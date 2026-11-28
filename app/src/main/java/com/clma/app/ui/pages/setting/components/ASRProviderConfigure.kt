@@ -512,7 +512,7 @@ private fun StepASRConfiguration(
         label = { Text(stringResource(R.string.setting_asr_configure_step_itn)) },
         description = { Text(stringResource(R.string.setting_asr_configure_step_itn_desc)) }
     ) {
-        androidx.compose.material3.Switch(
+        top.yukonga.miuix.kmp.basic.Switch(
             checked = setting.enableItn,
             onCheckedChange = { onValueChange(setting.copy(enableItn = it)) }
         )
@@ -522,7 +522,7 @@ private fun StepASRConfiguration(
         label = { Text(stringResource(R.string.setting_asr_configure_step_timestamp)) },
         description = { Text(stringResource(R.string.setting_asr_configure_step_timestamp_desc)) }
     ) {
-        androidx.compose.material3.Switch(
+        top.yukonga.miuix.kmp.basic.Switch(
             checked = setting.enableTimestamp,
             onCheckedChange = { onValueChange(setting.copy(enableTimestamp = it)) }
         )
@@ -620,7 +620,7 @@ private fun DashScopeStreamingASRConfiguration(
         label = { Text("保留方言") },
         description = { Text("仅 qwen-audio-3.1-asr-flash-streaming 支持：开启后保留方言表达，否则转写为普通话。") }
     ) {
-        androidx.compose.material3.Switch(
+        top.yukonga.miuix.kmp.basic.Switch(
             checked = setting.keepDialect,
             onCheckedChange = { onValueChange(setting.copy(keepDialect = it)) }
         )
