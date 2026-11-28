@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Adapted from OpenMausBot (https://github.com/milind-soni/OpenMausBot), src/locales/en.json, src/locales/zh.json.
-     Copyright 2026 Milind Soni and OpenMausBot contributors, Apache License 2.0
-     (third_party/openmausbot/LICENSE). Modified: localized for CLmA. -->
+<!-- Adapted from the Bot mode upstream project, src/locales/en.json, src/locales/zh.json.
+     Copyright 2026 Milind Soni and upstream contributors, Apache License 2.0
+     (see the license and attribution in third_party/). Modified: localized for CLmA. -->
 <resources>
     <string name="bot_config_save">保存</string>
     <string name="bot_bulletin_title">频道公告</string>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bot_wait_channel">Bot 条件等待</string>
+    <string name="bot_wait_done">已经等到 %1$s。</string>
+    <string name="bot_wait_expired">等待 %1$s 已超时，已停止。</string>
+    <string name="bot_wait_continue">等待条件已满足。请继续处理本会话中原来的请求。</string>
+</resources>
