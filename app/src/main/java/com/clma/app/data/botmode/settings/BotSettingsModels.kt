@@ -24,6 +24,10 @@ data class BotModeSettings(
     val showRoutineReliability: Boolean = true,
     val customThemes: List<com.clma.app.ui.theme.CustomTheme> = emptyList(),
     val activeThemeId: String? = null,
+    val aboutMe: String = "",
+    val everyBotRules: String = "",
+    val showAnnouncementCards: Boolean = true,
+    val dismissedAnnouncementIds: Set<String> = emptySet(),
     val allBotsPaused: Boolean = false,
 )
 
