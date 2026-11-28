@@ -171,6 +171,7 @@ class ClmaApp : Application() {
 
         // ChatService registers lifecycle observers and must be constructed on main.
         eagerlyInitChatService()
+        get<com.clma.app.data.botmode.local.BotLocalRuntime>()
 
         // Initialise the agent's `~` workspace at /data/data/<pkg>/files/workspace/.
         // Tools resolve `~` and `~/foo` paths to this dir, giving the LLM a stable

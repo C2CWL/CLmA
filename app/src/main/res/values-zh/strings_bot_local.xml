@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bot_local_settings">本机访问与触发器</string>
+    <string name="bot_local_api_title">Bot API</string>
+    <string name="bot_local_api_description">这部手机上的应用和脚本可以凭密钥向此机器人发送消息并获得文本回复。密钥就像密码。</string>
+    <string name="bot_local_enable">开启 Bot API</string>
+    <string name="bot_local_new_key">新密钥</string>
+    <string name="bot_local_disable">关闭 Bot API</string>
+    <string name="bot_local_api_instructions">向此地址发送带有“message”字段的 JSON POST 请求。在地址末尾加上 / 和返回的 id，再用 GET 查询结果。两个请求都需要将 Authorization 设为 Bearer 加上你的密钥。</string>
+    <string name="bot_local_key_once">现在复制密钥，它只显示这一次。新密钥会替换旧密钥。</string>
+    <string name="bot_local_hide_key">隐藏密钥</string>
+    <string name="bot_local_bind_failed">无法启动 Bot API。请释放回环端口，再创建新密钥。</string>
+    <string name="bot_local_save_failed">无法更改本机访问或触发器设置。请重试。</string>
+    <string name="bot_local_event_title">通知触发器</string>
+    <string name="bot_local_event_description">当应用发出匹配的通知时，标题和正文会发送给此机器人配置的模型提供方。回复会显示在机器人的对话中。已填写的筛选条件必须同时匹配。</string>
+    <string name="bot_local_notification_access">通知访问权限</string>
+    <string name="bot_local_event_package">应用包名</string>
+    <string name="bot_local_event_title_filter">标题包含 · 可选</string>
+    <string name="bot_local_event_text_filter">正文包含 · 可选</string>
+    <string name="bot_local_event_prompt">机器人要做什么？</string>
+    <string name="bot_local_event_save">保存并启用触发器</string>
+    <string name="bot_local_event_active">正按已保存的规则监听 %1$s</string>
+    <string name="bot_local_event_remove">移除触发器</string>
+</resources>
