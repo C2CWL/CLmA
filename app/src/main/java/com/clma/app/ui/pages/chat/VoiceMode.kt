@@ -22,6 +22,7 @@ import com.clma.asr.ASRProviderSetting
 import com.clma.asr.providers.DashScopeASRController
 import com.clma.asr.providers.VolcengineASRController
 import com.clma.asr.providers.OpenAIRealtimeASRController
+import com.clma.app.data.model.isBot
 import com.clma.app.data.datastore.Settings
 import com.clma.app.data.datastore.getSelectedASRProvider
 import com.clma.app.data.datastore.getSelectedTTSProvider
@@ -40,6 +41,35 @@ import org.koin.compose.koinInject
 /** Lives above adaptive drawer branches, so resizing does not recreate the voice session. */
 @Composable
 fun rememberVoiceModeStarter(vm: ChatVM, settings: Settings): () -> Unit {
+    val conversation by vm.conversation.collectAsStateWithLifecycle()
+    val bot = settings.assistants.firstOrNull { it.id == conversation.assistantId && it.isBot }
+    return rememberVoiceModeStarter(
+        voice = vm.voiceSession,
+        settings = settings,
+        botCall = bot != null,
+        createBotCall = { bot?.let { vm.createBotVoiceCall(it.id, it.name) } },
+        blockedByChat = {
+            when {
+                vm.currentChatModel.value == null -> R.string.chat_page_voice_select_model
+                vm.messageQueue.value.paused && vm.messageQueue.value.messages.isNotEmpty() ->
+                    R.string.chat_page_voice_resume_queue
+                bot == null && vm.conversation.value.currentMessages.any { message ->
+                    message.parts.any { it is UIMessagePart.Tool && it.isPending }
+                } -> R.string.chat_page_voice_pending_tools
+                else -> null
+            }
+        },
+    )
+}
+
+@Composable
+internal fun rememberVoiceModeStarter(
+    voice: VoiceSessionController,
+    settings: Settings,
+    botCall: Boolean,
+    createBotCall: () -> BotVoiceCall?,
+    blockedByChat: () -> Int? = { null },
+): () -> Unit {
     val context = LocalContext.current.applicationContext
     val client = koinInject<OkHttpClient>()
     val asr = LocalASRState.current
@@ -47,12 +77,11 @@ fun rememberVoiceModeStarter(vm: ChatVM, settings: Settings): () -> Unit {
     val toaster = LocalToaster.current
     val permission = rememberPermissionState(PermissionRecordAudio)
     PermissionManager(permission)
-    val voice = vm.voiceSession
     val state by voice.state.collectAsStateWithLifecycle()
     val provider = settings.getSelectedASRProvider()
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    DisposableEffect(voice, lifecycleOwner, provider, settings.getSelectedTTSProvider()) {
+    DisposableEffect(voice, lifecycleOwner, provider, settings.getSelectedTTSProvider(), botCall) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) voice.stop()
         }
@@ -64,46 +93,47 @@ fun rememberVoiceModeStarter(vm: ChatVM, settings: Settings): () -> Unit {
     }
 
     val start: () -> Unit = {
+        val chatBlock = blockedByChat()
         val blocked = when {
-            provider == null -> context.getString(R.string.chat_page_voice_configure_asr)
-            !provider.supportsServerVadVoiceMode -> context.getString(R.string.chat_page_voice_unsupported_asr)
-            vm.currentChatModel.value == null -> context.getString(R.string.chat_page_voice_select_model)
-            asr.state.value.isRecording -> context.getString(R.string.chat_page_voice_finish_dictation)
-            vm.messageQueue.value.paused && vm.messageQueue.value.messages.isNotEmpty() ->
-                context.getString(R.string.chat_page_voice_resume_queue)
-            vm.conversation.value.currentMessages.any { message ->
-                message.parts.any { it is UIMessagePart.Tool && it.isPending }
-            } -> context.getString(R.string.chat_page_voice_pending_tools)
-            else -> null
+            provider == null -> R.string.chat_page_voice_configure_asr
+            !provider.supportsServerVadVoiceMode -> R.string.chat_page_voice_unsupported_asr
+            chatBlock == R.string.chat_page_voice_select_model -> R.string.chat_page_voice_select_model
+            asr.state.value.isRecording -> R.string.chat_page_voice_finish_dictation
+            botCall && !tts.isAvailable.value -> R.string.bot_voice_configure_tts
+            else -> chatBlock
         }
         when {
-            blocked != null -> toaster.show(message = blocked)
+            blocked != null -> toaster.show(message = context.getString(blocked))
             !permission.allRequiredPermissionsGranted -> permission.requestPermissions()
-            else -> voice.start(
-                createAsr = { createVoiceAsr(context, client, checkNotNull(provider)) },
-                speak = if (tts.isAvailable.value) {
-                    { reply ->
-                        var text = reply
-                        if (settings.displaySetting.ttsOnlyReadQuoted) {
-                            text = text.extractQuotedContentAsText() ?: text
+            else -> {
+                val call = createBotCall()
+                if (!botCall || call != null) voice.start(
+                    createAsr = { createVoiceAsr(context, client, checkNotNull(provider)) },
+                    speak = if (tts.isAvailable.value) {
+                        { reply ->
+                            var text = reply
+                            if (call == null && settings.displaySetting.ttsOnlyReadQuoted) {
+                                text = text.extractQuotedContentAsText() ?: text
+                            }
+                            if (call == null && settings.displaySetting.ttsOnlyReadOutsideBrackets) {
+                                text = text.removeBracketedContent() ?: text
+                            }
+                            text = text.stripMarkdown()
+                            if (text.isNotBlank()) {
+                                tts.speak(text)
+                                // playbackState.Ended is also emitted between chunks. isSpeaking
+                                // remains true until the entire synthesis/playback queue finishes.
+                                combine(tts.isSpeaking, tts.error) { speaking, error ->
+                                    check(error == null) { error.orEmpty() }
+                                    !speaking
+                                }.first { it }
+                            }
                         }
-                        if (settings.displaySetting.ttsOnlyReadOutsideBrackets) {
-                            text = text.removeBracketedContent() ?: text
-                        }
-                        text = text.stripMarkdown()
-                        if (text.isNotBlank()) {
-                            tts.speak(text)
-                            // playbackState.Ended is also emitted between chunks. isSpeaking
-                            // remains true until the entire synthesis/playback queue finishes.
-                            combine(tts.isSpeaking, tts.error) { speaking, error ->
-                                check(error == null) { error.orEmpty() }
-                                !speaking
-                            }.first { it }
-                        }
-                    }
-                } else null,
-                stopSpeaking = tts::stop,
-            )
+                    } else null,
+                    stopSpeaking = tts::stop,
+                    botTurn = call?.let { it::turn },
+                )
+            }
         }
     }
 
