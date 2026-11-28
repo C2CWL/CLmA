@@ -20,6 +20,7 @@ data class QueuedMessage(
     val botModelOverride: Uuid? = null,
     val botRoutine: Boolean = false,
     val onGenerationStarted: (() -> Unit)? = null,
+    val expectedVoiceBotId: Uuid? = null,
 )
 
 data class MessageQueueState(
@@ -46,7 +47,12 @@ class MessageQueue {
     val state = mutableState.asStateFlow()
 
     @Synchronized
-    fun enqueue(parts: List<UIMessagePart>, answer: Boolean = true, reply: CompletableDeferred<String?>? = null) {
+    fun enqueue(
+        parts: List<UIMessagePart>,
+        answer: Boolean = true,
+        reply: CompletableDeferred<String?>? = null,
+        expectedVoiceBotId: Uuid? = null,
+    ) {
         if (parts.isEmptyInputMessage()) {
             reply?.complete(null)
             return
@@ -56,6 +62,7 @@ class MessageQueue {
                 parts = parts.toList(),
                 answer = answer,
                 reply = reply,
+                expectedVoiceBotId = expectedVoiceBotId,
             ),
         )
     }

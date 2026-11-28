@@ -43,21 +43,25 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.clma.app.data.botmode.parseBotMentions
-import com.clma.app.data.botmode.queue.ChannelResponder
-import com.clma.app.data.botmode.queue.ChannelTurnStatus
-import com.clma.app.data.botmode.queue.channelLead
 import com.clma.app.R
 import com.clma.app.Screen
 import com.clma.app.data.botmode.botAssistants
 import com.clma.app.data.botmode.botMembers
+import com.clma.app.data.botmode.parseBotMentions
+import com.clma.app.data.botmode.queue.ChannelResponder
+import com.clma.app.data.botmode.queue.ChannelTurnStatus
+import com.clma.app.data.botmode.queue.channelLead
+import com.clma.app.ui.components.ai.VoiceModeRow
 import com.clma.app.ui.components.ui.AssistantAvatar
 import com.clma.app.ui.context.LocalNavController
+import com.clma.app.ui.pages.chat.VoicePhase
+import com.clma.app.ui.pages.chat.rememberVoiceModeStarter
 import com.composables.icons.lucide.EllipsisVertical
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Send
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.ArrowLeft01
+import me.rerere.hugeicons.stroke.Voice
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 
@@ -103,6 +107,14 @@ fun BotChannelPage(channelId: String) {
     val members = ch.botMembers(settings)
     val mentions = parseBotMentions(draft, members)
     val lead = channelLead(members.map { it.id }, ch.leadAssistantId)
+    val voice by vm.voiceSession.state.collectAsStateWithLifecycle()
+    val startVoice = rememberVoiceModeStarter(
+        voice = vm.voiceSession,
+        settings = settings,
+        botCall = true,
+        createBotCall = vm::createVoiceCall,
+        blockedByChat = { R.string.bot_voice_member_unavailable.takeIf { members.isEmpty() } },
+    )
 
     Scaffold(
         topBar = {
@@ -132,6 +144,9 @@ fun BotChannelPage(channelId: String) {
                     }
                 },
                 actions = {
+                    IconButton(enabled = members.isNotEmpty() && !voice.isActive, onClick = startVoice) {
+                        Icon(HugeIcons.Voice, contentDescription = stringResource(R.string.bot_voice_start_channel))
+                    }
                     IconButton(onClick = { menuOpen = true }) {
                         Icon(Lucide.EllipsisVertical, contentDescription = stringResource(R.string.bot_channel_more))
                     }
@@ -153,6 +168,14 @@ fun BotChannelPage(channelId: String) {
                 Column(
                     Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 12.dp, vertical = 8.dp),
                 ) {
+                    if (voice.phase != VoicePhase.Off) {
+                        VoiceModeRow(
+                            state = voice,
+                            onStop = vm.voiceSession::stop,
+                            onRetry = startVoice,
+                            onToggleProgress = vm.voiceSession::toggleProgress,
+                        )
+                    }
                     Text(
                         when {
                             members.isEmpty() -> stringResource(R.string.bot_channel_no_members)
