@@ -18,6 +18,7 @@ import com.clma.app.data.notifications.NotificationEntry
 import com.clma.app.data.repository.ConversationRepository
 import com.clma.app.data.usage.UsageCallContext
 import com.clma.app.data.usage.UsagePurpose
+import com.clma.app.service.ChatService
 import io.ktor.server.cio.CIOApplicationEngine
 import io.ktor.server.engine.EmbeddedServer
 import java.io.File
@@ -58,12 +59,15 @@ internal class BotLocalRuntime(
     private val profiles: BotProfileStore,
     private val providers: ProviderManager,
     private val conversations: ConversationRepository,
+    private val chat: ChatService,
 ) {
     private val storage = AtomicFile(File(app.noBackupFilesDir, "bot_local.json"))
     private val configuration = Mutex()
     private val gate = Any()
     private val _config = MutableStateFlow<Map<String, BotLocalConfig>?>(null)
     val config = _config.asStateFlow()
+    private val _loadFailed = MutableStateFlow(false)
+    val loadFailed = _loadFailed.asStateFlow()
     private val _listenerReady = MutableStateFlow(false)
     val listenerReady = _listenerReady.asStateFlow()
     private var server: EmbeddedServer<CIOApplicationEngine, CIOApplicationEngine.Configuration>? = null
@@ -81,6 +85,10 @@ internal class BotLocalRuntime(
                     Json.decodeFromString<Map<String, BotLocalConfig>>(storage.readFully().decodeToString())
                 } catch (_: FileNotFoundException) {
                     emptyMap()
+                } catch (error: Exception) {
+                    if (error is CancellationException) throw error
+                    _loadFailed.value = true
+                    return@withLock
                 }
                 _config.value = saved
                 if (saved.values.any { it.keyDigest != null }) {
@@ -148,7 +156,7 @@ internal class BotLocalRuntime(
             server = candidate
             _listenerReady.value = true
         } catch (error: Exception) {
-            candidate.stop(gracePeriodMillis = 0, timeoutMillis = 1_000)
+            runCatching { candidate.stop(gracePeriodMillis = 0, timeoutMillis = 1_000) }
             throw error
         }
     }
@@ -187,7 +195,7 @@ internal class BotLocalRuntime(
             var reply: String? = null
             try {
                 if (_config.value?.get(bot)?.keyDigest == keyDigest) {
-                    reply = generate(bot, id, message)
+                    reply = generate(bot, id, message) { _config.value?.get(bot)?.keyDigest == keyDigest }
                 }
             } finally {
                 synchronized(gate) {
@@ -232,7 +240,9 @@ internal class BotLocalRuntime(
                         val event = Json.encodeToString(
                             mapOf("package" to entry.packageName, "title" to entry.title.take(2_000), "text" to entry.text),
                         )
-                        generate(bot, Uuid.random().toString(), event, rule.prompt)
+                        generate(bot, Uuid.random().toString(), event, rule.prompt) {
+                            _config.value?.get(bot)?.notificationRule == rule
+                        }
                     } finally {
                         synchronized(gate) { active.remove(bot) }
                     }
@@ -241,12 +251,21 @@ internal class BotLocalRuntime(
         }
     }
 
-    private suspend fun generate(bot: String, id: String, message: String, eventPrompt: String? = null): String? {
+    private suspend fun generate(
+        bot: String,
+        id: String,
+        message: String,
+        eventPrompt: String? = null,
+        stillEnabled: () -> Boolean,
+    ): String? {
         try {
             return withTimeoutOrNull(TURN_TIMEOUT_MS) {
                 val snapshot = settings.settingsFlow.value
                 val assistant = snapshot.assistants.firstOrNull { it.isBot && it.id.toString() == bot }
                     ?: return@withTimeoutOrNull null
+                if (chat.botAvailabilityError(assistant.id, unattended = true) != null || !stillEnabled()) {
+                    return@withTimeoutOrNull null
+                }
                 val model = snapshot.resolveChatModel(null, assistant.id) ?: return@withTimeoutOrNull null
                 val provider = model.findProvider(snapshot.providers)?.takeIf { it.enabled }
                     ?: return@withTimeoutOrNull null
@@ -280,7 +299,7 @@ internal class BotLocalRuntime(
                 val reply = answer.message.parts.filterIsInstance<UIMessagePart.Text>()
                     .joinToString("\n") { it.text }.take(32_000).takeIf(String::isNotBlank)
                     ?: return@withTimeoutOrNull null
-                if (!isBot(bot)) return@withTimeoutOrNull null
+                if (!isBot(bot) || !stillEnabled()) return@withTimeoutOrNull null
                 val title = if (eventPrompt == null) R.string.bot_local_api_title else R.string.bot_local_event_title
                 val conversation = Conversation.ofId(Uuid.parse(id), assistantId = assistant.id, newConversation = true)
                     .copy(title = app.getString(title), agentModeEnabled = false)

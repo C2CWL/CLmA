@@ -117,7 +117,6 @@ class ClmaApp : Application() {
         installProxyAwareNetworkClients()
         observeLocalSnapshots()
         initWorkManager()
-        get<com.clma.app.data.botmode.local.BotLocalRuntime>()
         get<AppScope>().launch(Dispatchers.IO) {
             com.clma.app.data.botmode.memory.BotMemoryWorker.observeBots(this@ClmaApp, get<SettingsStore>())
         }
@@ -172,6 +171,7 @@ class ClmaApp : Application() {
 
         // ChatService registers lifecycle observers and must be constructed on main.
         eagerlyInitChatService()
+        get<com.clma.app.data.botmode.local.BotLocalRuntime>()
 
         // Initialise the agent's `~` workspace at /data/data/<pkg>/files/workspace/.
         // Tools resolve `~` and `~/foo` paths to this dir, giving the LLM a stable

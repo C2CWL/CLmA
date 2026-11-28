@@ -338,6 +338,8 @@ fun BotInfoPage(botId: String, conversationId: String?) {
                 bots = settings.assistants.filter { it.isBot },
             )
 
+            com.clma.app.ui.pages.bot.settings.BotLocalSettings(bot.id.toString())
+
             // App connections
             BotCollapsibleGroup(
                 key = "apps",
