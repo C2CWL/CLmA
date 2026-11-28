@@ -4,6 +4,7 @@ import com.clma.app.utils.JsonInstant
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -38,6 +39,42 @@ class BotPeerRuntimeTest {
         } catch (e: IllegalArgumentException) {
             assertEquals(message, e.message)
         }
+    }
+
+    @Test fun `self review is isolated and handoff details are visible only to participants`() = runTest {
+        val store = Store()
+        val host = Host().apply { respond = { _, _ -> "PASS" } }
+        val runtime = BotPeerRuntime(this, store, host)
+        val verdict = BotTurnFollowup.review(runtime, "owner", "a", "a", "Request", "Draft")
+        assertEquals(BotTurnFollowup.Verdict.PASS, verdict)
+        val outgoing = runtime.handoffs("owner", "a").first().single()
+        assertEquals(PeerOrigin.OUTSIDE, outgoing.task.origin)
+        assertNotEquals("owner", outgoing.thread.conversationId)
+        assertEquals(outgoing, runtime.handoffs(outgoing.thread.conversationId, "a").first().single())
+        assertTrue(runtime.handoffs("owner", "b").first().isEmpty())
+    }
+
+    @Test fun `incident reassigns only once and a failed recovery needs the user`() = runTest {
+        val store = Store()
+        val host = Host().apply {
+            respond = { _, task ->
+                if (task.delivery == BotTurnFollowup.INCIDENT) "REASSIGN c"
+                else error("recovery failed")
+            }
+        }
+        val runtime = BotPeerRuntime(this, store, host)
+        repeat(2) {
+            BotTurnFollowup.escalate(runtime, "owner", "a", "b", "Request", "failure", "turn") {
+                mapOf("a" to "Author", "b" to "Peer", "c" to "Recovery", "d" to "Supervisor")
+            }
+        }
+        val incident = store.snapshot.tasks.single { it.delivery == BotTurnFollowup.INCIDENT }
+        val recovery = store.snapshot.tasks.single { it.delivery == BotTurnFollowup.RECOVERY }
+        assertEquals("b", BotTurnFollowup.recoveryTarget("RETRY", "b", setOf("b")))
+        assertNull(BotTurnFollowup.recoveryTarget("REASSIGN outsider", "b", setOf("b")))
+        assertEquals("c", recovery.botId)
+        assertEquals(BotTurnFollowup.NEEDS_USER, incident.detail)
+        assertEquals(PeerStatus.FAILED, recovery.status)
     }
 
     @Test fun `answers persist and threads can be reused only by their owner`() = runTest {

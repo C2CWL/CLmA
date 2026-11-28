@@ -1575,6 +1575,8 @@ class ChatService(
             keepAliveInBackground = answer,
         ) {
             if (queued.botRoutine) com.clma.app.data.ai.tools.HeadlessConversations.markParkable(conversationId)
+            var incidentRequest: UIMessage? = null
+            var incidentAuthor: Uuid? = null
             try {
                 finishInterruptedPendingTools(conversationId)
 
@@ -1611,6 +1613,12 @@ class ChatService(
                     throw IllegalStateException(context.getString(R.string.error_title_send_message))
                 }
                 session.submittingMessage = null
+                if (answer && assistant.isBot && !withUser.isTemporary &&
+                    !HeadlessConversations.isHeadless(conversationId) && !BotPeerToolPolicy.isPeer(conversationId)
+                ) {
+                    incidentRequest = withUser.currentMessages.lastOrNull()
+                    incidentAuthor = assistant.id
+                }
 
                 // Phase 16 — fast-path router. If the assistant has it enabled and the user's
                 // message matches a deterministic intent, run the matching tool and inject the
@@ -1654,6 +1662,9 @@ class ChatService(
                 if (e is CancellationException) throw e
                 session.messageQueue.pause()
                 addError(e, conversationId, title = context.getString(R.string.error_title_send_message))
+                val request = incidentRequest
+                val author = incidentAuthor
+                if (request != null && author != null) scheduleBotIncident(conversationId, author, request, e)
             } finally {
                 if (queued.botRoutine) com.clma.app.data.ai.tools.HeadlessConversations.unmark(conversationId)
             }
@@ -1698,7 +1709,9 @@ class ChatService(
         // re-read the global getCurrentAssistant() here or a mid-turn assistant switch makes the
         // router read fastPathRouterEnabled / localTools off the wrong assistant.
         if (!assistant.fastPathRouterEnabled) return false
-        if (assistant.isBot && botProfileStore.profile(assistant.id.toString()).checkWork) return false
+        if (assistant.isBot && !afterUserSave.isTemporary &&
+            botProfileStore.profile(assistant.id.toString()).checkWork
+        ) return false
 
         val userText = userParts.filterIsInstance<UIMessagePart.Text>().joinToString(" ") { it.text }.trim()
         if (userText.isBlank()) return false
@@ -2416,7 +2429,8 @@ class ChatService(
                         "peer_approval_unavailable"
                     }
                     // Tool-only assistant turns make reply.await() return ""; recover stored text.
-                    return peerTurnAnswerText(answer, messages)
+                    val previousIds = conversation.currentMessages.mapTo(hashSetOf()) { it.id }
+                    return peerTurnAnswerText(answer, messages.filterNot { it.id in previousIds })
                 } finally {
                     // Stop/join the generation before removing the safety scope, including timeout/cancellation.
                     withContext(kotlinx.coroutines.NonCancellable) {
@@ -2457,6 +2471,23 @@ class ChatService(
     internal fun observeBotReviewAnchor(conversationId: Uuid) =
         botReviewAnchors.map { it[conversationId] }
 
+    private fun scheduleBotIncident(conversationId: Uuid, author: Uuid, request: UIMessage, failure: Throwable) {
+        if (failure.botQuotaLimit(System.currentTimeMillis()) != null) return
+        appScope.launch {
+            try {
+                escalateBotTurn(
+                    conversationId, author.toString(), author.toString(),
+                    request.toText(), request.id.toString(), failure.javaClass.simpleName,
+                    textOnly = request.parts.all { it is UIMessagePart.Text },
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Could not escalate Bot turn (${e.javaClass.simpleName})")
+            }
+        }
+    }
+
     private suspend fun escalateBotTurn(
         conversationId: Uuid,
         source: String,
@@ -2466,6 +2497,9 @@ class ChatService(
         reason: String,
         textOnly: Boolean = true,
     ) {
+        val conversation = sessions[conversationId]?.state?.value
+            ?: conversationRepo.getConversationById(conversationId) ?: return
+        if (conversation.isTemporary || conversation.assistantId.toString() != source) return
         val profiles = botProfileStore.profiles.first()
         val roster = settingsStore.settingsFlow.value.assistants.filter { it.isBot }
         if (roster.none { it.id.toString() == source }) return
@@ -2476,9 +2510,9 @@ class ChatService(
         if (supervisor.id.toString() == failedBot || botAvailabilityError(supervisor.id, unattended = true) != null) return
         BotTurnFollowup.escalate(
             botPeerRuntime, conversationId.toString(), source, supervisor.id.toString(),
-            failedBot, request, reason, rootKey,
+            failedBot, request.ifBlank { "The request has no text to forward." }, reason, rootKey,
         ) {
-            if (!textOnly) emptyMap() else settingsStore.settingsFlow.value.assistants
+            if (!textOnly || request.isBlank()) emptyMap() else settingsStore.settingsFlow.value.assistants
                 .filter { it.isBot && botAvailabilityError(it.id, unattended = true) == null }
                 .associate { it.id.toString() to it.name }
         }
@@ -3060,12 +3094,11 @@ class ChatService(
         }
         val useExternalWebSearch = shouldUseExternalWebSearch(assistant, model, resolvedProvider)
 
-        val localBotTurn = assistant.isBot && messageRange == null &&
+        val localBotTurn = assistant.isBot && !initialConversation.isTemporary && messageRange == null &&
             !HeadlessConversations.isHeadless(conversationId) && !BotPeerToolPolicy.isPeer(conversationId)
         val turnRequest = initialConversation.currentMessages.lastOrNull { it.role == MessageRole.USER }
             ?.takeIf { localBotTurn }
         val reviewAnchor = turnRequest?.takeIf { botProfile?.checkWork == true }?.id
-        if (reviewAnchor != null) botReviewAnchors.update { it + (conversationId to reviewAnchor) }
         val generationResult = runCatching {
             // reset suggestions
             updateConversation(conversationId, initialConversation.copy(chatSuggestions = emptyList()))
@@ -3188,7 +3221,11 @@ class ChatService(
             ) ?: return
 
             // 聊天模式保留 provider 内置 Search / UrlContext / ImageGeneration，去掉其它内置工具。
-            val generationModel = if (conversation.agentModeEnabled) {
+            val automatedPeer = BotPeerToolPolicy.isPeer(conversationId) &&
+                botPeerRuntime.context(conversationId.toString())?.delivery in BotTurnFollowup.AUTOMATED
+            val generationModel = if (automatedPeer) {
+                model.copy(tools = emptySet())
+            } else if (conversation.agentModeEnabled) {
                 model
             } else {
                 model.copy(tools = ChatModeTools.filterBuiltIns(model.tools))
@@ -3239,6 +3276,7 @@ class ChatService(
                 }
             }
 
+            if (reviewAnchor != null) botReviewAnchors.update { it + (conversationId to reviewAnchor) }
             generationLoop.generateText(
                 settings = settings,
                 model = generationModel,
@@ -3386,9 +3424,7 @@ class ChatService(
                 toolsProvider = { toolSurface.tools() },
                 // Chat mode: GenerationLoop also injects memory_tool; restrict the combined
                 // list so nothing outside the allowlist reaches the model / tool prompts.
-                allowedToolNames = if (BotPeerToolPolicy.isPeer(conversationId) &&
-                    botPeerRuntime.context(conversationId.toString())?.delivery in BotTurnFollowup.AUTOMATED
-                ) {
+                allowedToolNames = if (automatedPeer) {
                     emptySet()
                 } else if (conversation.agentModeEnabled) {
                     null
@@ -3484,6 +3520,7 @@ class ChatService(
                 // misleading completion notification here.
                 if (
                     completionCause == null &&
+                    !automatedPeer &&
                     !isForeground.value &&
                     (botId != null || settings.displaySetting.enableNotificationOnMessageGeneration) &&
                     // Bot routine runs post their own result / approval notification.
@@ -3764,15 +3801,7 @@ class ChatService(
 
             it.printStackTrace()
             addError(it, conversationId, title = context.getString(R.string.error_title_generation))
-            if (turnRequest != null && quotaLimit == null) {
-                appScope.launch {
-                    escalateBotTurn(
-                        conversationId, assistant.id.toString(), assistant.id.toString(),
-                        turnRequest.toText(), turnRequest.id.toString(), it.javaClass.simpleName,
-                        textOnly = turnRequest.parts.all { part -> part is UIMessagePart.Text },
-                    )
-                }
-            }
+            if (turnRequest != null) scheduleBotIncident(conversationId, assistant.id, turnRequest, it)
             Logging.log(TAG, "handleMessageComplete: $it")
             Logging.log(TAG, it.stackTraceToString())
         }.onSuccess {
