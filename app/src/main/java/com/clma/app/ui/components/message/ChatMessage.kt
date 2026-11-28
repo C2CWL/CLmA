@@ -121,6 +121,7 @@ import com.clma.app.ui.modifier.shimmer
 import com.clma.app.ui.context.LocalSettings
 import com.clma.app.ui.pages.chat.PHOTO_TEXT_PLATE_ALPHA
 import com.clma.app.ui.pages.chat.assistantTextNeedsPhotoPlate
+import com.clma.app.data.model.isBot
 import com.clma.app.ui.pages.chat.chatPhotoShown
 import com.clma.app.ui.pages.chat.effectiveBackground
 import com.clma.app.ui.theme.LocalChatFontFamily
@@ -884,6 +885,16 @@ private fun MessagePartsBlock(
                 }
             }
         }
+    }
+
+    if (assistant?.isBot == true) {
+        parts.filterIsInstance<UIMessagePart.Tool>()
+            .filter { it.toolName == com.clma.app.data.ai.tools.local.BOT_VOICE_NOTE_TOOL }
+            .forEach { tool ->
+                tool.output.filterIsInstance<UIMessagePart.Document>().forEach { note ->
+                    androidx.compose.runtime.key(note.url) { BotVoiceNote(note.url) }
+                }
+            }
     }
 
     val recalledThreads = annotations.filterIsInstance<UIMessageAnnotation.RecalledThread>()

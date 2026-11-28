@@ -31,6 +31,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import com.clma.app.ui.components.ai.VoiceModeRow
+import com.clma.app.ui.pages.chat.VoicePhase
+import com.clma.app.ui.pages.chat.rememberVoiceModeStarter
+import me.rerere.hugeicons.stroke.Voice
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -100,6 +104,14 @@ fun BotChannelPage(channelId: String) {
     }
     val members = ch.botMembers(settings)
     val targets = vm.targetsFor(draft, members)
+    val voice by vm.voiceSession.state.collectAsStateWithLifecycle()
+    val startVoice = rememberVoiceModeStarter(
+        voice = vm.voiceSession,
+        settings = settings,
+        botCall = true,
+        createBotCall = vm::createVoiceCall,
+        blockedByChat = { R.string.bot_voice_member_unavailable.takeIf { members.isEmpty() } },
+    )
 
     Scaffold(
         topBar = {
@@ -129,6 +141,9 @@ fun BotChannelPage(channelId: String) {
                     }
                 },
                 actions = {
+                    IconButton(enabled = members.isNotEmpty() && !voice.isActive, onClick = startVoice) {
+                        Icon(HugeIcons.Voice, contentDescription = stringResource(R.string.bot_voice_start_channel))
+                    }
                     IconButton(onClick = { menuOpen = true }) {
                         Icon(Lucide.EllipsisVertical, contentDescription = stringResource(R.string.bot_channel_more))
                     }
@@ -150,6 +165,14 @@ fun BotChannelPage(channelId: String) {
                 Column(
                     Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 12.dp, vertical = 8.dp),
                 ) {
+                    if (voice.phase != VoicePhase.Off) {
+                        VoiceModeRow(
+                            state = voice,
+                            onStop = vm.voiceSession::stop,
+                            onRetry = startVoice,
+                            onToggleProgress = vm.voiceSession::toggleProgress,
+                        )
+                    }
                     lastResult?.let { r ->
                         val line = buildString {
                             if (r.sentTo.isNotEmpty()) append(stringResource(R.string.bot_channel_sent_to, r.sentTo.joinToString("、")))

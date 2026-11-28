@@ -71,6 +71,7 @@ val viewModelModule = module {
             settingsStore = get(),
             conversationRepo = get(),
             chatService = get(),
+            context = androidContext(),
         )
     }
     viewModelOf(::SettingVM)
