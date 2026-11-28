@@ -123,7 +123,6 @@ import com.clma.app.ui.modifier.shimmer
 import com.clma.app.ui.context.LocalSettings
 import com.clma.app.ui.pages.chat.PHOTO_TEXT_PLATE_ALPHA
 import com.clma.app.ui.pages.chat.assistantTextNeedsPhotoPlate
-import com.clma.app.data.model.isBot
 import com.clma.app.ui.pages.chat.chatPhotoShown
 import com.clma.app.ui.pages.chat.effectiveBackground
 import com.clma.app.ui.theme.LocalChatFontFamily
@@ -905,8 +904,17 @@ private fun MessagePartsBlock(
             }
     }
 
-    // Annotations (always rendered at the end)
-    if (annotations.isNotEmpty()) {
+    val recalledThreads = annotations.filterIsInstance<UIMessageAnnotation.RecalledThread>()
+        .distinctBy { it.conversationId }
+    recalledThreads.forEach { thread ->
+        Text(
+            text = stringResource(R.string.bot_recall_source, thread.title, thread.date),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+
+    val urlCitations = annotations.filterIsInstance<UIMessageAnnotation.UrlCitation>()
+    if (urlCitations.isNotEmpty()) {
         Column(
             modifier = Modifier.animateContentSize(),
         ) {
@@ -930,23 +938,17 @@ private fun MessagePartsBlock(
                             .padding(4.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        annotations.fastForEachIndexed { index, annotation ->
-                            when (annotation) {
-                                is UIMessageAnnotation.UrlCitation -> {
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Favicon(annotation.url, modifier = Modifier.size(20.dp))
-                                        Text(
-                                            text = buildAnnotatedString {
-                                                append("${index + 1}. ")
-                                                withLink(LinkAnnotation.Url(annotation.url)) {
-                                                    append(annotation.title.urlDecode())
-                                                }
-                                            }
-                                        )
+                        urlCitations.fastForEachIndexed { index, annotation ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Favicon(annotation.url, modifier = Modifier.size(20.dp))
+                                Text(
+                                    text = buildAnnotatedString {
+                                        append("${index + 1}. ")
+                                        withLink(LinkAnnotation.Url(annotation.url)) {
+                                            append(annotation.title.urlDecode())
+                                        }
                                     }
-                                }
+                                )
                             }
                         }
                     }
@@ -957,7 +959,7 @@ private fun MessagePartsBlock(
                     expand = !expand
                 }
             ) {
-                Text(stringResource(R.string.citations_count, annotations.size))
+                Text(stringResource(R.string.citations_count, urlCitations.size))
             }
         }
     }
