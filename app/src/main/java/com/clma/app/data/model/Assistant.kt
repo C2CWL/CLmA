@@ -195,7 +195,15 @@ data class Assistant(
     val botCostSaving: Boolean? = null,
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     val botToolGroupsOff: Set<String> = emptySet(),
+    val botMascot: BotMascotChoice = BotMascotChoice.CAT,
 )
+
+@Serializable
+enum class BotMascotChoice {
+    @SerialName("cat") CAT,
+    @SerialName("dog") DOG,
+    @SerialName("none") NONE,
+}
 
 /** Classic assistants vs Bot-mode bots; see [Assistant.library]. */
 @Serializable
