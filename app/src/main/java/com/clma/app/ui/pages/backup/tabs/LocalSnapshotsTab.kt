@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.clma.app.R
+import com.clma.app.data.sync.BackupItem
 import com.clma.app.data.sync.LocalSnapshot
 import com.clma.app.data.sync.LocalSnapshotConfig
 import com.clma.app.data.sync.LocalSnapshotManager
@@ -39,7 +40,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 @Composable
-fun LocalSnapshotsTab(onShowRestartDialog: () -> Unit) {
+fun LocalSnapshotsTab(onShowRestartDialog: () -> Unit, databaseOnly: Boolean = false) {
     val manager = koinInject<LocalSnapshotManager>()
     val scope = rememberCoroutineScope()
     var config by remember { mutableStateOf<LocalSnapshotConfig?>(null) }
@@ -50,7 +51,7 @@ fun LocalSnapshotsTab(onShowRestartDialog: () -> Unit) {
 
     suspend fun reload() {
         config = manager.config()
-        snapshots = manager.list()
+        snapshots = manager.list().filter { !databaseOnly || BackupItem.DATABASE.name in it.items }
     }
 
     fun update(transform: (LocalSnapshotConfig) -> LocalSnapshotConfig) {
@@ -58,6 +59,7 @@ fun LocalSnapshotsTab(onShowRestartDialog: () -> Unit) {
         scope.launch {
             try {
                 manager.updateConfig(transform)
+                if (databaseOnly) manager.checkDue()
                 reload()
                 error = false
             } catch (e: CancellationException) {
@@ -170,14 +172,18 @@ fun LocalSnapshotsTab(onShowRestartDialog: () -> Unit) {
         AlertDialog(
             onDismissRequest = { selected = null },
             title = { Text(stringResource(R.string.backup_page_restore)) },
-            text = { Text(stringResource(R.string.local_snapshot_restore_confirm)) },
+            text = {
+                Text(stringResource(
+                    if (databaseOnly) R.string.bot_doctor_restore_database_confirm else R.string.local_snapshot_restore_confirm
+                ))
+            },
             confirmButton = {
                 TextButton(onClick = {
                     selected = null
                     busy = true
                     scope.launch {
                         try {
-                            manager.restore(snapshot)
+                            if (databaseOnly) manager.restoreDatabase(snapshot) else manager.restore(snapshot)
                             error = false
                             onShowRestartDialog()
                         } catch (e: CancellationException) {
