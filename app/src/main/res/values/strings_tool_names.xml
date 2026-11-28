@@ -608,4 +608,6 @@
     <string name="tool_display_desc_list_bot_skills">List approved skills in this Bot’s library.</string>
     <string name="tool_display_name_read_bot_skill">Read saved skill</string>
     <string name="tool_display_desc_read_bot_skill">Read an approved skill in this Bot’s library.</string>
+  <string name="tool_display_name_read_app_logs">Read app logs</string>
+  <string name="tool_display_desc_read_app_logs">Filter and page through redacted application logs</string>
 </resources>

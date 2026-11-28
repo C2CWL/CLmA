@@ -12,6 +12,7 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.await
 import androidx.work.workDataOf
 import com.clma.app.R
 import com.clma.app.data.ai.net.GuardedDns
@@ -142,14 +143,13 @@ internal class BotWaits(private val context: Context) {
         try {
             // Commit the schedule first so a process kill cannot leave an unscheduled wait.
             // A worker whose record was never written will cancel itself on its first run.
-            work.enqueueUniquePeriodicWork(wait.id, ExistingPeriodicWorkPolicy.KEEP, request).result.get()
+            work.enqueueUniquePeriodicWork(wait.id, ExistingPeriodicWorkPolicy.KEEP, request).await()
             edit { waits ->
                 check(waits.size < 50 && waits.count { it.bot == wait.bot } < 10) { "Too many active waits." }
                 waits + wait
             }
         } catch (e: Exception) {
             work.cancelUniqueWork(wait.id)
-            if (e is java.util.concurrent.ExecutionException) throw IOException("Could not schedule the wait", e)
             throw e
         }
     }
