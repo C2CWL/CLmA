@@ -11,6 +11,8 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -51,6 +53,8 @@ data class PeerTask(
 @Serializable
 data class PeerSnapshot(val threads: List<PeerThread> = emptyList(), val tasks: List<PeerTask> = emptyList())
 
+data class PeerHandoff(val task: PeerTask, val thread: PeerThread)
+
 interface PeerStore {
     fun load(): PeerSnapshot
     fun save(snapshot: PeerSnapshot)
@@ -60,6 +64,7 @@ interface PeerHost {
     suspend fun isBot(id: String): Boolean
     suspend fun createConversation(botId: String, requester: String): String
     suspend fun turn(thread: PeerThread, task: PeerTask): String
+    suspend fun failed(task: PeerTask) = Unit
     suspend fun stop(conversationId: String)
 }
 
@@ -79,6 +84,18 @@ class BotPeerRuntime(private val scope: CoroutineScope, private val store: PeerS
             if (it.terminal) it else it.copy(status = PeerStatus.FAILED, detail = "process_restarted; not replayed")
         })
     }.also(store::save)
+    private val updates = MutableStateFlow(snapshot)
+
+    fun handoffs(conversationId: String, botId: String) = updates.map { state ->
+        val threads = state.threads.associateBy { it.id }
+        state.tasks.asReversed().mapNotNull { task ->
+            val thread = threads[task.threadId] ?: return@mapNotNull null
+            if ((task.requester == conversationId && task.sourceBot == botId) ||
+                (thread.conversationId == conversationId && task.botId == botId)
+            ) PeerHandoff(task, thread) else null
+        }
+    }
+
     private val jobs = mutableMapOf<String, Job>()
     private val settling = mutableSetOf<String>()
     private val active = java.util.concurrent.ConcurrentHashMap<String, PeerTask>()
@@ -87,17 +104,20 @@ class BotPeerRuntime(private val scope: CoroutineScope, private val store: PeerS
 
     @OptIn(DelicateCoroutinesApi::class)
     suspend fun submit(requester: String, sourceBot: String, botId: String, brief: String,
-                       delivery: String, threadId: String? = null, unattended: Boolean = false, rootKey: String = Uuid.random().toString()): PeerTask {
+                       delivery: String, threadId: String? = null, unattended: Boolean = false, rootKey: String = Uuid.random().toString(),
+                       once: Boolean = false): PeerTask {
         require(brief.isNotBlank() && brief.length <= 20_000) { "invalid_brief" }
-        require(delivery in setOf("ask_bot", "delegate_bot", "start_thread", "coordinate_bots")) { "invalid_delivery" }
+        require(delivery in setOf("ask_bot", "delegate_bot", "start_thread", "coordinate_bots") || delivery in BotTurnFollowup.AUTOMATED) { "invalid_delivery" }
         require(host.isBot(sourceBot) && host.isBot(botId)) { "bot_not_found" }
         return lock.withLock {
-            val parent = active[requester]
+            val automated = delivery in BotTurnFollowup.AUTOMATED
+            val parent = if (automated) null else active[requester]
             val chain = parent?.chain ?: listOf(sourceBot)
-            require(botId !in chain) { "peer_cycle" }
+            require(botId !in chain || (automated && threadId == null)) { "peer_cycle" }
             require(chain.size <= MAX_DEPTH) { "peer_depth_exceeded" }
             require(parent == null || parent.id !in settling && snapshot.tasks.any { it.id == parent.id && !it.terminal }) { "parent_settled" }
             val rootId = parent?.rootId ?: "$requester:$rootKey"
+            require(!once || snapshot.tasks.none { it.rootId == rootId && it.delivery == delivery }) { "peer_already_submitted" }
             require(snapshot.tasks.count { it.rootId == rootId } < MAX_EXECUTIONS) { "peer_budget_exceeded" }
             require(snapshot.tasks.size < MAX_RECORDS) { "peer_capacity" }
             val thread = if (threadId != null) {
@@ -111,13 +131,14 @@ class BotPeerRuntime(private val scope: CoroutineScope, private val store: PeerS
             require(snapshot.tasks.none { it.threadId == thread.id && !it.terminal }) { "peer_thread_busy" }
             val task = PeerTask(Uuid.random().toString(), rootId, parent?.id,
                 parent?.origin ?: if (unattended) PeerOrigin.OUTSIDE else PeerOrigin.PERSON,
-                requester, sourceBot, botId, thread.id, chain + botId, delivery, brief)
+                requester, sourceBot, botId, thread.id, if (botId in chain) chain else chain + botId, delivery, brief)
             val next = snapshot.copy(
                 threads = if (threadId == null) snapshot.threads + thread else snapshot.threads,
                 tasks = snapshot.tasks + task,
             )
             store.save(next)
             snapshot = next
+            updates.value = next
             // ATOMIC: the body always runs, even if cancelled before dispatch, so the
             // finally block in execute() settles the task instead of leaving it QUEUED.
             val job = scope.launch(start = CoroutineStart.ATOMIC) { execute(task, thread) }
@@ -207,7 +228,13 @@ class BotPeerRuntime(private val scope: CoroutineScope, private val store: PeerS
                 }
             }
         }
+        if (status in setOf(PeerStatus.FAILED, PeerStatus.TIMED_OUT) && task.parentId == null &&
+            task.delivery !in BotTurnFollowup.AUTOMATED
+        ) host.failed(task.copy(status = status, detail = detail))
     }
+
+    internal suspend fun recordDetail(task: PeerTask, detail: String) =
+        change(task.id, task.status, task.result, detail)
 
     private suspend fun change(id: String, status: PeerStatus, result: String = "", detail: String = "") = lock.withLock {
         val next = snapshot.copy(tasks = snapshot.tasks.map {
@@ -215,5 +242,6 @@ class BotPeerRuntime(private val scope: CoroutineScope, private val store: PeerS
         })
         store.save(next)
         snapshot = next
+        updates.value = next
     }
 }

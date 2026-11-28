@@ -78,12 +78,23 @@ fun BotProfileSettings(bot: Assistant, bots: List<Assistant>) {
             update { it.copy(chiefOfStaff = chief) }
         }
         val none = stringResource(R.string.bot_settings_none)
-        val teammates = bots.filter { it.id != bot.id }.map { it.id.toString() to it.name }
+        val teammates = bots.filter { it.isBot && it.id != bot.id }.map { it.id.toString() to it.name }
         BotChoiceRow(
             stringResource(R.string.bot_settings_reports_to),
             teammates.firstOrNull { it.first == profile.reportsTo }?.second ?: none,
             listOf(null to none) + teammates,
         ) { reportsTo -> update { it.copy(reportsTo = reportsTo) } }
+        BotSwitchRow(R.string.bot_review_title, profile.checkWork) { enabled ->
+            update { it.copy(checkWork = enabled) }
+        }
+        if (profile.checkWork) {
+            val self = stringResource(R.string.bot_review_self)
+            val checker = teammates.firstOrNull { it.first == profile.checkerBotId }?.second
+                ?: if (profile.checkerBotId == null) self else stringResource(R.string.bot_handoff_bot_unavailable)
+            BotChoiceRow(
+                stringResource(R.string.bot_review_checker), checker, listOf(null to self) + teammates,
+            ) { checkerId -> update { it.copy(checkerBotId = checkerId) } }
+        }
     }
 }
 
