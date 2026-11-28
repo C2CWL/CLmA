@@ -12,6 +12,7 @@ import com.clma.app.service.BotFollowUpWorker
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
@@ -27,8 +28,16 @@ internal fun botFollowUpTool(context: Context, conversation: () -> Conversation)
     parameters = {
         InputSchema.Obj(
             properties = buildJsonObject {
-                put("person", buildJsonObject { put("type", "string"); put("description", "Who owes the reply") })
-                put("subject", buildJsonObject { put("type", "string"); put("description", "What you are waiting for") })
+                put("person", buildJsonObject {
+                    put("type", "string")
+                    put("description", "Who owes the reply")
+                    put("maxLength", 80)
+                })
+                put("subject", buildJsonObject {
+                    put("type", "string")
+                    put("description", "What you are waiting for")
+                    put("maxLength", 240)
+                })
                 put("wait_for_user", buildJsonObject { put("type", "boolean") })
                 put("remind_in_minutes", buildJsonObject {
                     put("type", "integer")
@@ -43,12 +52,12 @@ internal fun botFollowUpTool(context: Context, conversation: () -> Conversation)
     execute = { raw ->
         val result = try {
             val args = raw as? JsonObject ?: error("Expected an object.")
-            val person = (args["person"] as? JsonPrimitive)?.content?.trim().orEmpty()
-            val subject = (args["subject"] as? JsonPrimitive)?.content?.trim().orEmpty()
+            val person = (args["person"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim().orEmpty()
+            val subject = (args["subject"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim().orEmpty()
             val minutes = (args["remind_in_minutes"] as? JsonPrimitive)?.intOrNull
-            val user = (args["wait_for_user"] as? JsonPrimitive)?.content
+            val user = (args["wait_for_user"] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull
             require(person.length in 1..80 && subject.length in 1..240) { "Provide a person and a short subject." }
-            require(minutes != null && minutes in 1..43200 && user in setOf("true", "false")) {
+            require(minutes != null && minutes in 1..43200 && user != null) {
                 "Provide a reminder in 1–43200 minutes and specify whether you are waiting for the user."
             }
             val thread = conversation()
@@ -58,7 +67,7 @@ internal fun botFollowUpTool(context: Context, conversation: () -> Conversation)
                 person = person,
                 subject = subject,
                 dueAt = System.currentTimeMillis() + minutes * 60_000L,
-                lastUserMessage = thread.inboxLastUserMessage().takeIf { user == "true" },
+                lastUserMessage = thread.inboxLastUserMessage().takeIf { user },
             )
             BotFollowUpWorker.schedule(context, thread.id, followUp)
             "Follow-up recorded. A local check is scheduled."

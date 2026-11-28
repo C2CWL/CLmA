@@ -55,7 +55,7 @@ class BotFollowUpWorker(context: Context, params: WorkerParameters) : CoroutineW
         }
 
         val notifications = koin.get<BotModeSettingsStore>().settings.first()
-        if (notifications.notifyReplies && notifications.notifyFollowUps &&
+        if (notifications.notifyFollowUps &&
             store.state.first().followUps[threadId]?.id == item.id
         ) postReminder(threadId, item)
         store.update { state ->
