@@ -1,0 +1,36 @@
+## CLmA 4.9
+
+- 设置页顶栏改用 Miuix Scaffold 与 TopAppBar
+- Bot 例程支持本地触发器
+- Bot 聊天在配额耗尽时自动等待
+- Bot 支持暂停与用量上限
+- 新增频道公告
+- 新增角色预设
+- 新增头像生成
+- 支持共享个人介绍与公告
+- 消息支持置顶
+- 新增未读上下文
+- 新增附件总览
+- 支持批量重命名
+- 新增回复建议
+- 新增自动化日历
+- 新增自定义主题
+- 支持 Bot 模型回退
+
+## Changes
+- Settings pages now use Miuix Scaffold and TopAppBar
+- Bot routines can run on local triggers
+- Bot chats auto-wait when quota is exhausted
+- Bots can be paused with usage caps
+- Added channel announcements
+- Added role presets
+- Added avatar generation
+- Shared personal profiles and announcements
+- Messages can be pinned
+- Added unread context
+- Added attachment overview
+- Bulk rename for messages
+- Added reply suggestions
+- Added automation calendar
+- Added custom themes
+- Added Bot model fallback

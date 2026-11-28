@@ -30,10 +30,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.clma.ai.provider.ImageGenerationParams
+import com.clma.ai.provider.Model
 import com.clma.ai.provider.ProviderManager
 import com.clma.ai.ui.ImageAspectRatio
 import com.clma.app.R
 import com.clma.app.data.botmode.settings.BotProfileStore
+import com.clma.app.data.botmode.settings.availableBotImageBackup
+import com.clma.app.data.botmode.settings.isBotStartupRefusal
+import com.clma.app.data.botmode.settings.isEnabledModel
 import com.clma.app.data.datastore.SettingsStore
 import com.clma.app.data.datastore.findModelById
 import com.clma.app.data.datastore.findProvider
@@ -42,6 +46,7 @@ import com.clma.app.data.model.isBot
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
@@ -61,8 +66,13 @@ private fun BotAvatarDialog(bot: Assistant, name: String, onAdopt: suspend (Bitm
     val profiles = koinInject<BotProfileStore>()
     val providers = koinInject<ProviderManager>()
     val settings by settingsStore.settingsFlow.collectAsStateWithLifecycle()
+    val botProfiles by profiles.profiles.collectAsStateWithLifecycle(initialValue = emptyMap())
     val model = settings.findModelById(settings.imageGenerationModelId)
-    val provider = model?.findProvider(settings.providers)
+        ?.takeIf { settings.isEnabledModel(it) }
+    val backup = settings.availableBotImageBackup(
+        botProfiles[bot.id.toString()]?.imageBackupModelId, settings.imageGenerationModelId,
+    )
+    val imageModel = model ?: backup
     var direction by rememberSaveable { mutableStateOf("") }
     var preview by remember { mutableStateOf<Bitmap?>(null) }
     var generating by remember { mutableStateOf(false) }
@@ -75,7 +85,7 @@ private fun BotAvatarDialog(bot: Assistant, name: String, onAdopt: suspend (Bitm
         title = { Text(stringResource(R.string.bot_avatar_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(if (provider == null) R.string.bot_avatar_no_provider else R.string.bot_avatar_provider_hint))
+                Text(stringResource(if (imageModel == null) R.string.bot_avatar_no_provider else R.string.bot_avatar_provider_hint))
                 OutlinedTextField(
                     value = direction,
                     onValueChange = { if (it.length <= 1_000) direction = it },
@@ -92,8 +102,8 @@ private fun BotAvatarDialog(bot: Assistant, name: String, onAdopt: suspend (Bitm
                         contentScale = ContentScale.Crop,
                     )
                 }
-                TextButton(enabled = !busy && model != null && provider != null, onClick = {
-                    if (model == null || provider == null) return@TextButton
+                TextButton(enabled = !busy && imageModel != null, onClick = {
+                    if (imageModel == null) return@TextButton
                     val artDirection = direction.trim()
                     generating = true
                     error = null
@@ -109,18 +119,30 @@ private fun BotAvatarDialog(bot: Assistant, name: String, onAdopt: suspend (Bitm
                                 if (artDirection.isNotEmpty()) append("\nArt direction: ").append(artDirection)
                             }
                             preview = withContext(Dispatchers.IO) {
-                                val result = providers.getProviderByType(provider).generateImage(
-                                    provider,
-                                    ImageGenerationParams(
-                                        model = model,
-                                        prompt = prompt,
-                                        numOfImages = 1,
-                                        aspectRatio = ImageAspectRatio.SQUARE,
-                                        customHeaders = model.customHeaders,
-                                        customBody = model.customBodies,
-                                    ),
-                                ).first { !it.partial }
-                                decodeAvatarPreview(result.data)
+                                var outputStarted = false
+                                suspend fun request(selected: Model): String {
+                                    val provider = checkNotNull(selected.findProvider(settings.providers))
+                                    return providers.getProviderByType(provider).generateImage(
+                                        provider,
+                                        ImageGenerationParams(
+                                            model = selected,
+                                            prompt = prompt,
+                                            numOfImages = 1,
+                                            aspectRatio = ImageAspectRatio.SQUARE,
+                                            customHeaders = selected.customHeaders,
+                                            customBody = selected.customBodies,
+                                        ),
+                                    ).onEach { outputStarted = true }.first { !it.partial }.data
+                                }
+                                val result = try {
+                                    request(imageModel)
+                                } catch (e: Exception) {
+                                    if (backup == null || backup.id == imageModel.id ||
+                                        outputStarted || !e.isBotStartupRefusal(image = true)
+                                    ) throw e
+                                    request(backup)
+                                }
+                                decodeAvatarPreview(result)
                             }
                         } catch (e: CancellationException) {
                             throw e
