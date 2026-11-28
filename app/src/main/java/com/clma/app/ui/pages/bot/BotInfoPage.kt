@@ -345,6 +345,8 @@ fun BotInfoPage(botId: String, conversationId: String?, routineId: String? = nul
                 }
             }
 
+            BotThreadLimitSetting(bot.botThreadLimit) { vm.setThreadLimit(it) }
+
             com.clma.app.ui.pages.bot.settings.BotAvailabilitySettings(bot.id, settings.providers)
 
             com.clma.app.ui.pages.bot.settings.BotProfileSettings(
