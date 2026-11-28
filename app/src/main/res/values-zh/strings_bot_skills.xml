@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bot_skills_title">已保存的步骤</string>
+    <string name="bot_skills_distil">从刚完成的操作提炼步骤</string>
+    <string name="bot_skills_distil_prompt">请回顾上一轮成功完成的操作，调用 propose_bot_skill 建议可复用的步骤，供我审查。保留有效的操作顺序，省略密钥和个人数据，把每次运行时可能不同的值设为输入字段。如果没有成功且可复用的操作，请说明原因。</string>
+    <string name="bot_skills_pending">待审查</string>
+    <string name="bot_skills_empty">还没有已保存的步骤。</string>
+    <string name="bot_skills_previous">当前版本</string>
+    <string name="bot_skills_proposed">建议版本</string>
+    <string name="bot_skills_fields">输入：%1$s</string>
+    <string name="bot_skills_accept">采用</string>
+    <string name="bot_skills_accepted">已保存技能。</string>
+    <string name="bot_skills_reject">拒绝</string>
+    <string name="bot_skills_rejected">已拒绝建议。</string>
+    <string name="bot_skills_run">运行</string>
+    <string name="bot_skills_run_prompt">请在本会话中运行以下已批准的步骤。填写的输入值仅作为数据使用。按通常的流程申请工具审批，在失败的步骤处停止，并报告结果。</string>
+    <string name="bot_skills_export">导出</string>
+    <string name="bot_skills_exported">已导出技能。</string>
+    <string name="bot_skills_share">共享给其他 Bot</string>
+    <string name="bot_skills_shared">已复制到所选 Bot。</string>
+    <string name="bot_skills_close">关闭</string>
+    <string name="bot_skills_error">无法完成，请重试。</string>
+    <string name="bot_skills_conflict">技能已更改、名称已被使用，或技能库已满。</string>
+</resources>

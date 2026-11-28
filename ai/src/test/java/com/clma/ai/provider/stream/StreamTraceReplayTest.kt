@@ -453,6 +453,12 @@ class StreamTraceReplayTest {
                         put("title", annotation.title)
                         put("url", annotation.url)
                     })
+                    is UIMessageAnnotation.RecalledThread -> add(buildJsonObject {
+                        put("type", "recalled_thread")
+                        put("conversationId", annotation.conversationId)
+                        put("title", annotation.title)
+                        put("date", annotation.date)
+                    })
                 }
             }
         }

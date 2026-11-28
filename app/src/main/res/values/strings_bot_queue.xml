@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bot_queue_thread_limit">Maximum running threads per Bot (%1$d)</string>
+    <string name="bot_queue_waiting_capacity">Queued until this Bot has an open thread slot.</string>
+    <string name="bot_queue_responder">Default responder</string>
+    <string name="bot_queue_everyone">Everyone responds</string>
+    <string name="bot_queue_lead">Channel lead</string>
+    <string name="bot_queue_auto">Auto</string>
+    <string name="bot_queue_auto_hint">Choose a responder by message content. If selection times out, the channel lead replies.</string>
+    <string name="bot_queue_timeout">Channel turn timeout (minutes)</string>
+    <string name="bot_queue_timeout_range">Enter a whole number from 1 to 1,440.</string>
+    <string name="bot_queue_title">Channel queue</string>
+    <string name="bot_queue_waiting">Queued</string>
+    <string name="bot_queue_running">Running</string>
+    <string name="bot_queue_last_round">Last round</string>
+    <string name="bot_queue_approval">Waiting for approval</string>
+    <string name="bot_queue_timed_out">Timed out</string>
+    <string name="bot_queue_failed">Failed</string>
+    <string name="bot_queue_replied">Replied</string>
+    <string name="bot_queue_member_status">%1$s: %2$s</string>
+    <string name="bot_queue_move_next">Move to next</string>
+    <string name="bot_queue_remove">Remove</string>
+</resources>

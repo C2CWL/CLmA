@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bot_local_settings">Local access and triggers</string>
+    <string name="bot_local_api_title">Bot API</string>
+    <string name="bot_local_api_description">Apps and scripts on this phone can send messages to this Bot with a key and receive text replies. The key works like a password.</string>
+    <string name="bot_local_enable">Enable Bot API</string>
+    <string name="bot_local_new_key">New key</string>
+    <string name="bot_local_disable">Turn off Bot API</string>
+    <string name="bot_local_api_instructions">POST JSON with a “message” field to this URL. Poll with GET by appending / and the returned id. For both requests, set Authorization to Bearer followed by your key.</string>
+    <string name="bot_local_key_once">Copy this key now. It is shown only once. A new key replaces the old one.</string>
+    <string name="bot_local_hide_key">Hide key</string>
+    <string name="bot_local_bind_failed">Bot API could not start. Free the loopback port and try creating a new key.</string>
+    <string name="bot_local_save_failed">Could not apply local access or trigger settings. Try again.</string>
+    <string name="bot_local_event_title">Notification trigger</string>
+    <string name="bot_local_event_description">When an app posts a matching notification, its title and text are sent to this Bot’s configured model provider. Replies appear in the Bot’s conversations. Both filters must match when filled in.</string>
+    <string name="bot_local_notification_access">Notification access</string>
+    <string name="bot_local_event_package">App package name</string>
+    <string name="bot_local_event_title_filter">Title contains · optional</string>
+    <string name="bot_local_event_text_filter">Text contains · optional</string>
+    <string name="bot_local_event_prompt">What should the Bot do?</string>
+    <string name="bot_local_event_save">Save and enable trigger</string>
+    <string name="bot_local_event_active">Watching %1$s with the saved rule</string>
+    <string name="bot_local_event_remove">Remove trigger</string>
+</resources>

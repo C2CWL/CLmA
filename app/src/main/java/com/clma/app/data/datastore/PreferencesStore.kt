@@ -40,6 +40,8 @@ import com.clma.ai.core.ReasoningLevel
 import com.clma.ai.provider.Model
 import com.clma.ai.provider.ProviderSetting
 import com.clma.ai.registry.ModelRegistry
+import com.clma.app.data.botmode.queue.ChannelResponder
+import com.clma.app.data.botmode.queue.DEFAULT_CHANNEL_TIMEOUT_MINUTES
 import com.clma.app.AppScope
 import com.clma.app.data.ai.AssistantResolver
 import com.clma.app.data.ai.ContextWindowResolver
@@ -1370,6 +1372,9 @@ data class BotChannel(
     val bulletin: String = "",
     val goal: String = "",
     val goalUpdatedAtMs: Long = 0,
+    val responder: ChannelResponder = ChannelResponder.EVERYONE,
+    val leadAssistantId: Uuid? = null,
+    val turnTimeoutMinutes: Int = DEFAULT_CHANNEL_TIMEOUT_MINUTES,
 )
 
 @Serializable
@@ -1480,7 +1485,7 @@ data class DisplaySetting(
     val volumeKeyScrollRatio: Float = 1.0f,
     val enableBounceOverscroll: Boolean = true,
     /**
-     * Bot mode (OpenMausBot-style contact shell). Off by default so classic drawer / chat
+     * Bot mode (contact shell). Off by default so classic drawer / chat
      * paths stay unchanged. When on, the drawer becomes a contact-style multi-bot list and
      * chat shows inline approval cards + per-bot model picking.
      */
@@ -1506,6 +1511,7 @@ data class DisplaySetting(
      * Null until Bot mode first sets up its library.
      */
     val botMainAssistantId: Uuid? = null,
+    val botPlaces: List<com.clma.app.data.botmode.BotPlace> = emptyList(),
 )
 
 @Serializable
