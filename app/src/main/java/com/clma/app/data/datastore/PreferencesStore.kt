@@ -1363,6 +1363,7 @@ data class BotChannel(
     val instructions: String = "",
     val workingFolder: BotWorkingFolder? = null,
     val topics: List<BotChannelTopic> = emptyList(),
+    val bulletin: String = "",
     val goal: String = "",
     val goalUpdatedAtMs: Long = 0,
 )

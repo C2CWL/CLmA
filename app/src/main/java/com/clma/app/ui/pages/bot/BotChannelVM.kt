@@ -10,7 +10,6 @@ import com.clma.app.data.botmode.hasTopic
 import com.clma.app.data.botmode.hasPendingApproval
 import com.clma.app.data.botmode.channelConversationId
 import com.clma.app.data.botmode.withBotChannelRemoved
-import com.clma.app.data.botmode.withBotChannelUpserted
 import com.clma.app.data.datastore.BotChannel
 import com.clma.app.data.datastore.BotChannelTopic
 import com.clma.app.data.datastore.Settings
@@ -169,10 +168,24 @@ class BotChannelVM(
         onReady(topicId)
     }
 
-    fun save(next: BotChannel) = viewModelScope.launch {
-        settingsStore.update { cur ->
-            val latest = cur.displaySetting.botChannels.find { it.id == id } ?: return@update cur
-            cur.copy(displaySetting = cur.displaySetting.withBotChannelUpserted(next.copy(topics = latest.topics)))
+    fun save(next: BotChannel) = updateChannel { current ->
+        current.copy(
+            name = next.name,
+            description = next.description,
+            memberAssistantIds = next.memberAssistantIds,
+            instructions = next.instructions,
+            workingFolder = next.workingFolder,
+        )
+    }
+
+    fun saveBulletin(text: String) = updateChannel { it.copy(bulletin = text.trim()) }
+
+    private fun updateChannel(transform: (BotChannel) -> BotChannel) = viewModelScope.launch {
+        settingsStore.update { current ->
+            val display = current.displaySetting
+            current.copy(displaySetting = display.copy(botChannels = display.botChannels.map {
+                if (it.id == id) transform(it) else it
+            }))
         }
     }
 
@@ -189,8 +202,10 @@ class BotChannelVM(
         val topic = BotChannelTopic(title = name)
         settingsStore.update { cur ->
             val latest = cur.displaySetting.botChannels.find { it.id == id } ?: return@update cur
-            val updated = latest.copy(topics = latest.topics + topic)
-            cur.copy(displaySetting = cur.displaySetting.withBotChannelUpserted(updated))
+            val display = cur.displaySetting
+            cur.copy(displaySetting = display.copy(botChannels = display.botChannels.map {
+                if (it.id == id) latest.copy(topics = latest.topics + topic) else it
+            }))
         }
         selectTopic(topic.id)
     }
