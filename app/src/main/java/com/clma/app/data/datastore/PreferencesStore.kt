@@ -1363,6 +1363,8 @@ data class BotChannel(
     val instructions: String = "",
     val workingFolder: BotWorkingFolder? = null,
     val topics: List<BotChannelTopic> = emptyList(),
+    val goal: String = "",
+    val goalUpdatedAtMs: Long = 0,
 )
 
 @Serializable
