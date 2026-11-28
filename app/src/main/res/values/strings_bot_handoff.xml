@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bot_handoff_title">Bot handoffs</string>
+    <string name="bot_handoff_attention">Bot handoffs · Needs you</string>
+    <string name="bot_handoff_recipient">Handed to %1$s</string>
+    <string name="bot_handoff_review_recipient">Checked by %1$s</string>
+    <string name="bot_handoff_supervisor_recipient">Escalated to %1$s</string>
+    <string name="bot_handoff_recovery_recipient">Recovery assigned to %1$s</string>
+    <string name="bot_handoff_bot_unavailable">Unavailable Bot</string>
+    <string name="bot_handoff_conversation_unavailable">Conversation unavailable</string>
+    <string name="bot_handoff_open">View exchange</string>
+    <string name="bot_handoff_close">Close</string>
+    <string name="bot_handoff_needs_user">Needs your help</string>
+    <string name="bot_handoff_queued">Waiting in queue</string>
+    <string name="bot_handoff_running">Working…</string>
+    <string name="bot_handoff_completed">Completed</string>
+    <string name="bot_handoff_failed">Could not complete</string>
+    <string name="bot_handoff_cancelled">Stopped</string>
+    <string name="bot_handoff_timed_out">Timed out</string>
+    <string name="bot_review_title">Check before done</string>
+    <string name="bot_review_checker">Checked by</string>
+    <string name="bot_review_self">This Bot</string>
+    <string name="bot_review_passed">Review passed</string>
+    <string name="bot_review_issues">Review found issues</string>
+    <string name="bot_review_issues_notice">The review found issues. Open Bot handoffs for feedback.</string>
+    <string name="bot_review_unchecked">Review could not be completed.</string>
+</resources>
