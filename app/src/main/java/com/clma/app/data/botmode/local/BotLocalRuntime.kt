@@ -14,6 +14,7 @@ import com.clma.app.data.datastore.SettingsStore
 import com.clma.app.data.datastore.findProvider
 import com.clma.app.data.datastore.resolveChatModel
 import com.clma.app.data.model.Conversation
+import com.clma.app.data.model.isBot
 import com.clma.app.data.notifications.NotificationEntry
 import com.clma.app.data.repository.ConversationRepository
 import com.clma.app.data.usage.UsageCallContext
