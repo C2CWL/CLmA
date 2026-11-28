@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bot_doctor_title">Diagnostics and recovery</string>
+    <string name="bot_doctor_workspace">Workspace and isolation</string>
+    <string name="bot_doctor_snapshots">Database snapshots</string>
+    <string name="bot_doctor_runs">Run history</string>
+    <string name="bot_doctor_trace">Execution trace</string>
+    <string name="bot_doctor_close">Close</string>
+    <string name="bot_doctor_isolation_scope">Android isolates CLmA from other apps. Workspace shells use PRoot with shared app mounts and device networking. This check verifies local setup only. Bot-to-bot isolation has not been verified.</string>
+    <string name="bot_doctor_approval">Bot approval level · %1$s</string>
+    <string name="bot_doctor_approval_ask">Ask</string>
+    <string name="bot_doctor_approval_auto">Auto</string>
+    <string name="bot_doctor_approval_full">Full access</string>
+    <string name="bot_doctor_no_workspace">No workspace is assigned to this Bot.</string>
+    <string name="bot_doctor_missing_record">The assigned workspace record is missing. Choose a workspace in Bot settings or restore a database snapshot.</string>
+    <string name="bot_doctor_workspace_unavailable">The workspace folder is missing or inaccessible. Recover its files from a workspace backup.</string>
+    <string name="bot_doctor_folders_ok">Workspace folders are readable and writable.</string>
+    <string name="bot_doctor_folders_missing">Some workspace folders are missing. Repair creates empty folders. Recover original files from a workspace backup.</string>
+    <string name="bot_doctor_folders_unavailable">One or more workspace folders are inaccessible or the wrong type.</string>
+    <string name="bot_doctor_shell_installing">The workspace reports that its Linux environment is being installed.</string>
+    <string name="bot_doctor_shell_disabled">Workspace shell is unavailable. Check the shell setup in workspace settings.</string>
+    <string name="bot_doctor_rootfs_missing">The workspace shell entry point is missing. Check the Linux environment in workspace settings.</string>
+    <string name="bot_doctor_runtime_missing">The PRoot executable or loader is missing or inaccessible.</string>
+    <string name="bot_doctor_shell_compatibility">PRoot is present. Shell compatibility mode is enabled.</string>
+    <string name="bot_doctor_shell_ready">The PRoot executable, loader and workspace shell entry point are present.</string>
+    <string name="bot_doctor_approvals_invalid">The workspace tool approval settings could not be read. Review them in workspace settings.</string>
+    <string name="bot_doctor_staging_found">Temporary files from a Linux installation are present.</string>
+    <string name="bot_doctor_db_ok">The shared Room database passed its quick integrity check.</string>
+    <string name="bot_doctor_db_failed">The shared Room database could not pass its quick integrity check.</string>
+    <string name="bot_doctor_error">Could not complete the workspace check.</string>
+    <string name="bot_doctor_repair">Repair missing folders</string>
+    <string name="bot_doctor_restore_database_confirm">Restore the app’s shared databases from this snapshot? Bot and classic conversations and usage may roll back. Current settings and workspace files are kept. A safety copy is taken before restore. Close and reopen CLmA to apply it.</string>
+    <string name="bot_doctor_runs_empty">No recorded runs are available here. Timing is recorded for new runs.</string>
+    <string name="bot_doctor_run_summary">%1$s · %2$d steps</string>
+    <string name="bot_doctor_model">Model · %1$s</string>
+    <string name="bot_doctor_tool">Tool · %1$s</string>
+    <string name="bot_doctor_timing">Start +%1$d ms · Duration %2$d ms</string>
+    <string name="bot_doctor_usage">Input %1$s · Output %2$s · Cost %3$s</string>
+    <string name="bot_doctor_estimated_cost">≈%1$s</string>
+    <string name="bot_doctor_interrupted">Interrupted or failed</string>
+    <string name="bot_doctor_probe">Test workspace mount</string>
+    <string name="bot_doctor_probe_ok">The workspace shell can access its workspace mount.</string>
+    <string name="bot_doctor_probe_failed">The workspace shell could not access its workspace mount.</string>
+</resources>
