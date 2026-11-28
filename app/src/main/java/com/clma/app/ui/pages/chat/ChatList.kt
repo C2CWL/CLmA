@@ -1,5 +1,6 @@
 package com.clma.app.ui.pages.chat
 
+import com.clma.app.data.model.isBot
 import androidx.compose.ui.graphics.graphicsLayer
 import com.clma.app.ui.motion.Motion
 import android.os.SystemClock
