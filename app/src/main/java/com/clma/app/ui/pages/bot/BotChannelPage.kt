@@ -247,6 +247,9 @@ fun BotChannelPage(channelId: String) {
                     }
                 }
             }
+            item(key = "bulletin") {
+                ChannelBulletin(ch.bulletin, onSave = { vm.saveBulletin(it) })
+            }
             if (ch.description.isNotBlank()) {
                 item(key = "desc") {
                     Text(
