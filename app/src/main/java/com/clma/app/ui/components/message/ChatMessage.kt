@@ -364,6 +364,7 @@ fun ChatMessage(
                                     photoShown = photoShown,
                                     hazeState = hazeState,
                                     chip = true,
+                                    traceBotId = assistant?.takeIf { it.isBot }?.id?.toString(),
                                 )
                             }
                         }
@@ -388,6 +389,7 @@ fun ChatMessage(
                     photoShown = photoShown,
                     hazeState = hazeState,
                     chip = modern,
+                    traceBotId = assistant?.takeIf { it.isBot }?.id?.toString(),
                 )
             }
         }

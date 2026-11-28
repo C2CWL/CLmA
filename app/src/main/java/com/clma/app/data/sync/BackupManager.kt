@@ -172,7 +172,12 @@ class BackupManager(
         )
     }
 
-    suspend fun stageRestore(archive: File, items: Collection<BackupItem>, encryptionPassword: String = "") =
+    suspend fun stageRestore(
+        archive: File,
+        items: Collection<BackupItem>,
+        encryptionPassword: String = "",
+        restoreSettings: Boolean = true,
+    ) =
         withContext(Dispatchers.IO) {
             val selected = BackupItem.normalize(items).toSet()
             restoreMutex.withLock {
@@ -194,7 +199,7 @@ class BackupManager(
                             quota.countEntry()
                             if (entry.isDirectory) continue
                             val target = when (entry.name) {
-                                "settings.json" -> File(staging, "settings.json")
+                                "settings.json" -> if (restoreSettings) File(staging, "settings.json") else null
                                 DatabaseBackup.ARCHIVE_DATABASE ->
                                     if (BackupItem.DATABASE in selected) stagedDatabase else null
 

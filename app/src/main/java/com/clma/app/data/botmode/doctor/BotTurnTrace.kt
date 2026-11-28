@@ -34,6 +34,7 @@ internal data class BotTraceRun(
     val startedAt: Long,
     val conversationId: String,
     val spans: List<BotTraceSpan>,
+    val messageIds: Set<String> = emptySet(),
 )
 
 internal class BotTurnTrace(
@@ -87,7 +88,7 @@ internal class BotTurnTrace(
         }
     }
 
-    suspend fun save() {
+    suspend fun save(messageIds: Set<String>) {
         val entries = synchronized(spans) { spans.sortedBy { it.offsetMs } }
         if (entries.isEmpty()) return
         withContext(NonCancellable + Dispatchers.IO) {
@@ -98,7 +99,7 @@ internal class BotTurnTrace(
                     val file = AtomicFile(File(directory, "$startedAt-${UUID.randomUUID()}.json"))
                     val stream = file.startWrite()
                     try {
-                        stream.write(Json.encodeToString(BotTraceRun(startedAt, conversationId, entries)).toByteArray())
+                        stream.write(Json.encodeToString(BotTraceRun(startedAt, conversationId, entries, messageIds)).toByteArray())
                         file.finishWrite(stream)
                     } catch (failure: Throwable) {
                         file.failWrite(stream)

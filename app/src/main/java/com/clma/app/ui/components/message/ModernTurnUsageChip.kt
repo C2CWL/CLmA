@@ -64,6 +64,7 @@ internal fun ModernTurnUsageChip(
     photoShown: Boolean = false,
     hazeState: HazeState? = null,
     modifier: Modifier = Modifier,
+    traceAction: (@Composable () -> Unit)? = null,
 ) {
     val usage = footer.usage
     if (usage == null) {
@@ -148,6 +149,7 @@ internal fun ModernTurnUsageChip(
             border = null,
         ) {
             TurnUsagePopoverContent(usage = usage, footer = footer)
+            traceAction?.invoke()
         }
     }
 }

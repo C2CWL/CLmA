@@ -26,6 +26,7 @@ import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.HazeColorEffect
 import dev.chrisbanes.haze.blur.hazeBlur
 import com.clma.ai.ui.UIMessage
+import com.clma.app.ui.pages.bot.BotMessageTraceAction
 import com.clma.app.data.usage.TurnFooter
 import com.clma.app.ui.context.LocalSettings
 import com.clma.app.ui.pages.chat.CHAT_WALLPAPER_HAZE_KEY
@@ -49,6 +50,7 @@ fun ChatMessageNerdLine(
     hazeState: HazeState? = null,
     // 现代布局：操作栏右端紧凑用量小方块（点开弹出本回合用量）；无用量时只显示结束时间。
     chip: Boolean = false,
+    traceBotId: String? = null,
 ) {
     val settings = LocalSettings.current.displaySetting
     val finishTime = chatMessageTimeText(message)
@@ -63,6 +65,9 @@ fun ChatMessageNerdLine(
                 photoShown = photoShown,
                 hazeState = hazeState,
                 modifier = modifier,
+                traceAction = if (traceBotId != null && !turnFooter.running) {
+                    { BotMessageTraceAction(traceBotId, message.id.toString()) }
+                } else null,
             )
         } else if (finishTime != null) {
             Text(
@@ -79,6 +84,10 @@ fun ChatMessageNerdLine(
     // A user message has no turn footer; when the ledger has nothing to say and the turn is not
     // running there is simply nothing to draw.
     if (!settings.showTokenUsage || turnFooter == null) return
+
+    if (traceBotId != null && !turnFooter.running) {
+        BotMessageTraceAction(traceBotId, message.id.toString())
+    }
 
     // Frosted only where Haze blurs for real (API 31+) and the page gave us its haze state.
     val style = usageLineStyle(photoShown, sdkInt = Build.VERSION.SDK_INT, hasHazeState = hazeState != null)

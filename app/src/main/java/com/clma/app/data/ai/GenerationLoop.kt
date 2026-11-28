@@ -931,6 +931,7 @@ class GenerationLoop(
         // continuation). The synthetic message is request-only: it is never
         // written back into the visible conversation.
         continuationFromPartial: Boolean = false,
+        recordBotTrace: Boolean = true,
     ): Flow<GenerationChunk> = channelFlow {
         // channelFlow, not flow: the TTFT steer watchdog (PR #71) collects the provider
         // stream in a child Job so it can cancel just that request. flow { emit() } rejects
@@ -962,9 +963,11 @@ class GenerationLoop(
             if (newParts == msg.parts) msg else msg.copy(parts = newParts)
         }
 
-        val trace = conversationId?.takeIf { assistant.isBot }?.let {
+        val trace = conversationId?.takeIf { assistant.isBot && recordBotTrace }?.let {
             BotTurnTrace(context, assistant.id.toString(), it.toString())
         }
+        val traceInputIds = trace?.let { messages.mapTo(hashSetOf()) { message -> message.id } }
+        val traceResponseIds = trace?.let { linkedSetOf<String>() }
         val diagnosticRun = GenerationDiagnostics.nextRun()
         val turnEvents = TurnEventLog()
         val outputProjection = conversationId?.let(::toolOutputProjection) ?: MicroCompaction()
@@ -1153,6 +1156,11 @@ class GenerationLoop(
                                 assistant = assistant,
                                 settings = settings
                             )
+                            if (traceResponseIds != null && traceInputIds != null) {
+                                messages.lastOrNull()?.takeIf { message ->
+                                    message.role == MessageRole.ASSISTANT && message.id !in traceInputIds
+                                }?.let { message -> traceResponseIds.add(message.id.toString()) }
+                            }
                             send(
                                 GenerationChunk.Messages(
                                     messages.visualTransforms(
@@ -1855,6 +1863,7 @@ class GenerationLoop(
                                 val worker = launch {
                                     val started = trace?.takeIf { remainingMs > 0 }?.start()
                                     var interrupted = true
+                                    var timedOut = false
                                     try {
                                         val output = if (remainingMs <= 0L) {
                                             Log.w(TAG, "generateText: ${toolDef.name} skipped — wall-clock budget already exceeded")
@@ -1884,6 +1893,7 @@ class GenerationLoop(
                                                         !com.clma.app.data.ai.tools.HeadlessConversations.canParkForApproval(conversationId),
                                                 )
                                             } ?: run {
+                                                timedOut = true
                                                 Log.w(TAG, "generateText: ${toolDef.name} cancelled — wall-clock budget exhausted mid-execution")
                                                 listOf(UIMessagePart.Text(json.encodeToString(buildJsonObject {
                                                     put("error", JsonPrimitive("tool_cancelled_wall_clock"))
@@ -1894,7 +1904,7 @@ class GenerationLoop(
                                                 })))
                                             }
                                         }
-                                        interrupted = false
+                                        interrupted = timedOut
                                         running.complete(output)
                                     } catch (failure: Throwable) {
                                         running.completeExceptionally(failure)
@@ -2075,7 +2085,7 @@ class GenerationLoop(
             videoBridge?.close()
             turnEvents.append(TurnEvent.Finished(answerFinished))
             GenerationDiagnostics.turnSummary(diagnosticRun, answerFinished, turnEvents.summary())
-            trace?.save()
+            trace?.save(traceResponseIds.orEmpty())
         }
 
     }

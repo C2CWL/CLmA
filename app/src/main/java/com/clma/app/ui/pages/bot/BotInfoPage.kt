@@ -223,6 +223,7 @@ fun BotInfoPage(botId: String, conversationId: String?) {
             }
 
             BotBriefSettings(settings, bot.id, conversationId?.let(Uuid::parseOrNull))
+            BotDoctorPanel(bot, conversationId)
 
             // Conversations
             BotCollapsibleGroup(
