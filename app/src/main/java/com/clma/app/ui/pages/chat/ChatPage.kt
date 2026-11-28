@@ -560,6 +560,7 @@ internal fun ChatPageContent(
                     val messageQueue by vm.messageQueue.collectAsStateWithLifecycle()
                     val voiceState by vm.voiceSession.state.collectAsStateWithLifecycle()
                     val botChat = setting.isBotAssistantId(conversation.assistantId)
+                    val modelSwitchNotice = if (botChat) vm.botModelSwitchNotice.collectAsStateWithLifecycle().value else null
                     val quotaWait = if (botChat) vm.botQuotaWait.collectAsStateWithLifecycle(initialValue = null).value else null
                     val visibleQuotaWait = remember(quotaWait, conversation.assistantId, conversation.messageNodes) {
                         quotaWait?.takeIf { it.matches(conversation) }
@@ -579,6 +580,7 @@ internal fun ChatPageContent(
                                     else stringResource(R.string.bot_fallback_using_default, fallback.fallbackLabel()),
                                 )
                             }
+                            modelSwitchNotice?.let { Text(it) }
                             if (botPaused) Text(stringResource(R.string.bot_quota_paused_message))
                             visibleQuotaWait?.let { wait ->
                                 BotQuotaCard(

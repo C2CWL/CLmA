@@ -9,12 +9,12 @@ import com.clma.ai.provider.ModelAbility
 import com.clma.ai.provider.ModelType
 import com.clma.ai.util.HttpException
 import com.clma.ai.util.HttpFailureMetadata
-import kotlin.coroutines.cancellation.CancellationException
 import com.clma.app.data.datastore.DEFAULT_AUTO_MODEL_ID
 import com.clma.app.data.datastore.Settings
 import com.clma.app.data.datastore.findModelById
 import com.clma.app.data.datastore.findProvider
 import com.clma.app.data.model.Assistant
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.uuid.Uuid
 
 internal fun Settings.isEnabledModel(model: Model): Boolean =
@@ -44,7 +44,7 @@ internal fun BotProfile.chatBackupIds(): List<Uuid> =
 internal fun Settings.nextBotChatBackup(profile: BotProfile, primary: Model, tried: Set<Uuid>): Model? =
     profile.chatBackupIds().asSequence()
         .filter { it != primary.id && it !in tried }
-        .mapNotNull(::availableBotChatModel)
+        .mapNotNull { availableBotChatModel(it) }
         .firstOrNull { it.canReplaceForBotChat(primary) }
 
 internal fun Throwable.isBotStartupRefusal(image: Boolean = false): Boolean {

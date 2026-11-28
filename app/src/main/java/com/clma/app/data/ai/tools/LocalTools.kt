@@ -1,5 +1,6 @@
 package com.clma.app.data.ai.tools
 
+import com.clma.app.data.model.isBot
 import com.clma.app.data.botmode.activeLibraryIsBot
 import com.clma.app.data.botmode.libraryScope
 import com.clma.app.data.botmode.libraryScopeOf

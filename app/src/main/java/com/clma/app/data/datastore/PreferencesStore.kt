@@ -66,6 +66,7 @@ import com.clma.app.data.datastore.migration.PreferenceStoreV10Migration
 import com.clma.app.data.datastore.migration.PreferenceStoreV11Migration
 import com.clma.app.data.datastore.migration.PreferenceStoreV12Migration
 import com.clma.app.data.model.Assistant
+import com.clma.app.data.model.isBot
 import com.clma.app.data.model.Avatar
 import com.clma.app.data.model.InjectionPosition
 import com.clma.app.data.model.Lorebook

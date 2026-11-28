@@ -1208,6 +1208,9 @@ class ChatService(
         return getOrCreateSession(conversationId).processingStatus
     }
 
+    internal fun observeBotModelSwitch(conversationId: Uuid): StateFlow<String?> =
+        getOrCreateSession(conversationId).botModelSwitchNotice
+
     fun getConversationJobs(): Flow<Map<Uuid, Job?>> {
         return _sessionsVersion.flatMapLatest {
             val currentSessions = sessions.values.toList()
@@ -2954,6 +2957,7 @@ class ChatService(
         botQuotaRecovery: Boolean = false,
         allowAutomaticQuotaRetry: Boolean = true,
         botRoutine: Boolean = false,
+        botStartupPrimary: Model? = null,
     ) {
         com.clma.common.android.Logging.log(TAG, "handleMessageComplete triggered for conversation: $conversationId")
         // A generation is one "turn" for read_window_tree's snapshot: within it a re-read can be
@@ -2977,6 +2981,9 @@ class ChatService(
         val quotaAnchor = initialConversation.currentMessages.lastOrNull()
             ?.takeIf { botQuotaRecovery && assistant.isBot && messageRange == null && it.role == MessageRole.USER }
         val startupProfile = botProfile?.takeIf { quotaAnchor != null && !botRoutine }
+        if (startupProfile != null && botStartupPrimary == null) {
+            getOrCreateSession(conversationId).botModelSwitchNotice.value = null
+        }
         val turnProducedOutput = AtomicBoolean(false)
         val startupRefusal = java.util.concurrent.atomic.AtomicReference<Throwable?>()
         // Bot cost-saving defaults (automatic + precision compaction). Request-scoped only: this
@@ -3010,6 +3017,7 @@ class ChatService(
             )
         }
 
+        val startupPrimary = botStartupPrimary ?: model
         val senderName = if (assistant.useAssistantAvatar) {
             assistant.name.ifEmpty { context.getString(R.string.assistant_page_default_assistant) }
         } else {
@@ -3234,7 +3242,7 @@ class ChatService(
                 isDeferredFailure = if (quotaAnchor == null) null else { failure ->
                     val canSwitch = startupProfile != null && !turnProducedOutput.get() &&
                         failure.isBotStartupRefusal() &&
-                        settings.nextBotChatBackup(startupProfile, model, routeAttempts) != null
+                        settings.nextBotChatBackup(startupProfile, startupPrimary, routeAttempts + model.id) != null
                     if (canSwitch) startupRefusal.set(failure)
                     canSwitch || failure.botQuotaLimit(System.currentTimeMillis()) != null
                 },
@@ -3483,7 +3491,7 @@ class ChatService(
             generationFailure != null && generateSequence(generationFailure) { it.cause }
                 .take(16).any { cause -> cause === startupRefusal.get() } &&
                 generationFailure.isBotStartupRefusal()
-        }?.let { settings.nextBotChatBackup(it, model, routeAttempts) }
+        }?.let { settings.nextBotChatBackup(it, startupPrimary, routeAttempts + model.id) }
         if ((startupBackup != null || quotaLimit?.outputStarted == false) && !turnProducedOutput.get()) {
             currentCoroutineContext().ensureActive()
             val conversation = getConversationFlow(conversationId).value
@@ -3499,19 +3507,19 @@ class ChatService(
                 val unchangedTurn = conversation.copy(messageNodes = conversation.messageNodes.take(originalNodes.size))
                 if (!saveConversation(conversationId, unchangedTurn)) throw checkNotNull(generationFailure)
                 val backup = startupBackup ?: if (quotaLimit != null && startupProfile != null) {
-                    settings.nextBotChatBackup(startupProfile, model, routeAttempts)
+                    settings.nextBotChatBackup(startupProfile, startupPrimary, routeAttempts + model.id)
                 } else null
                 if (backup != null) {
                     val notice = context.getString(
                         R.string.bot_fallback_switched, model.fallbackLabel(), backup.fallbackLabel(),
                     )
-                    addError(IllegalStateException(notice), conversationId)
-                    getOrCreateSession(conversationId).processingStatus.value = notice
+                    getOrCreateSession(conversationId).botModelSwitchNotice.value = notice
                     handleMessageComplete(
                         conversationId,
                         allowContextRetry = false,
                         overrideModelId = backup.id,
                         routeAttempts = routeAttempts + model.id,
+                        botStartupPrimary = startupPrimary,
                         botQuotaRecovery = true,
                         allowAutomaticQuotaRetry = allowAutomaticQuotaRetry,
                     )
