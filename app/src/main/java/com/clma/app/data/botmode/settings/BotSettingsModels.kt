@@ -49,6 +49,8 @@ data class BotProfile(
     val description: String = "",
     val chiefOfStaff: Boolean = false,
     val reportsTo: String? = null,
+    val checkWork: Boolean = false,
+    val checkerBotId: String? = null,
     val paused: Boolean = false,
     val backupModelId: Uuid? = null,
     val usageCaps: BotUsageCaps = BotUsageCaps(),
