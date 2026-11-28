@@ -2509,7 +2509,7 @@ class ChatService(
             postMessage = ::postBotThreadMessage,
             renameConversation = ::renameConversation,
             deleteConversation = { id ->
-                if (sessions[id]?.isInUse == true || quotaWaits.get(id) != null) false
+                if (quotaWaits.get(id) != null || sessions[id]?.isInUse == true || botThreadBusy(id)) false
                 else {
                     deleteConversationsInternal(listOf(id), preserveSharedFiles = true)
                     true
@@ -2628,6 +2628,7 @@ class ChatService(
     private suspend fun assembleChatModeToolSurface(
         surfaceAssistant: Assistant,
         conversationId: Uuid,
+        conversation: Conversation,
         model: Model,
         settings: Settings,
         includeSearchTools: Boolean,
@@ -2781,6 +2782,7 @@ class ChatService(
             return assembleChatModeToolSurface(
                 surfaceAssistant = surfaceAssistant,
                 conversationId = conversationId,
+                conversation = conversation,
                 model = model,
                 settings = settings,
                 includeSearchTools = includeSearchTools,

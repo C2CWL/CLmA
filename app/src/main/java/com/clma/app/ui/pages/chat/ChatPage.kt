@@ -557,7 +557,14 @@ internal fun ChatPageContent(
                 // title and fade out behind it.
                 topBar = {},
                 bottomBar = composer@{
-                    if (botChrome?.archived == true) return@composer
+                    if (botChrome?.archived == true) {
+                        Text(
+                            text = stringResource(R.string.bot_threads_restore_before_sending),
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        return@composer
+                    }
                     val messageQueue by vm.messageQueue.collectAsStateWithLifecycle()
                     val voiceState by vm.voiceSession.state.collectAsStateWithLifecycle()
                     val botChat = setting.isBotAssistantId(conversation.assistantId)
