@@ -27,6 +27,7 @@ internal fun VoiceModeRow(
     state: VoiceSessionState,
     onStop: () -> Unit,
     onRetry: () -> Unit,
+    onToggleProgress: (() -> Unit)? = null,
 ) {
     val isError = state.phase == VoicePhase.Error
     val statusColor = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
@@ -47,7 +48,10 @@ internal fun VoiceModeRow(
                         VoicePhase.Connecting -> stringResource(R.string.chat_page_voice_connecting)
                         VoicePhase.Listening -> if (state.pendingReplies > 0)
                             stringResource(R.string.chat_page_voice_listening_queued) else stringResource(R.string.chat_page_voice_listening)
-                        VoicePhase.Transcribing -> stringResource(R.string.chat_page_voice_transcribing)
+                        VoicePhase.Transcribing -> stringResource(
+                            if (state.botCall && state.pendingReplies > 0) R.string.bot_voice_waiting
+                            else R.string.chat_page_voice_transcribing
+                        )
                         VoicePhase.Speaking -> stringResource(R.string.chat_page_voice_speaking)
                         VoicePhase.Error -> stringResource(R.string.chat_page_voice_paused)
                     },
@@ -57,6 +61,13 @@ internal fun VoiceModeRow(
             }
             if (isError) TextButton(onClick = onRetry) { Text(stringResource(R.string.chat_page_voice_retry)) }
             TextButton(onClick = onStop) { Text(stringResource(R.string.chat_page_voice_end)) }
+        }
+        if (state.botCall && onToggleProgress != null && state.isActive) {
+            TextButton(onClick = onToggleProgress) {
+                Text(stringResource(
+                    if (state.announceProgress) R.string.bot_voice_progress_on else R.string.bot_voice_progress_off
+                ))
+            }
         }
         if (isError && !state.error.isNullOrBlank()) {
             Text(state.error, style = MaterialTheme.typography.bodySmall, color = statusColor)

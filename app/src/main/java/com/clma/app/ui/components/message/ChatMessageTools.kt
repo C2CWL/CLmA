@@ -249,7 +249,11 @@ fun ChainOfThoughtScope.ChatMessageToolStep(
     val isPending = tool.isPending
     val isDenied = tool.approvalState is ToolApprovalState.Denied
     val images = tool.output.filterIsInstance<UIMessagePart.Image>()
-    val documents = tool.output.filterIsInstance<UIMessagePart.Document>()
+    val documents = if (tool.toolName == com.clma.app.data.ai.tools.local.BOT_VOICE_NOTE_TOOL) {
+        emptyList()
+    } else {
+        tool.output.filterIsInstance<UIMessagePart.Document>()
+    }
     // Text parts nested in tool.output (e.g. run_js's webview payload) that carry
     // rikkahub.webview metadata never reach the top-level Text rendering branch in
     // ChatMessage.kt, since tool output is always folded into this step. Surface them
@@ -808,14 +812,14 @@ private fun AskUserAnsweredCard(tool: UIMessagePart.Tool) {
     }
 }
 
-private data class AskUserQuestion(
+internal data class AskUserQuestion(
     val id: String,
     val question: String,
     val options: List<String>,
     val selectionType: String = "text", // "text" | "single" | "multi"
 )
 
-private fun parseAskUserQuestions(arguments: kotlinx.serialization.json.JsonElement): List<AskUserQuestion> =
+internal fun parseAskUserQuestions(arguments: kotlinx.serialization.json.JsonElement): List<AskUserQuestion> =
     runCatching {
         arguments.jsonObject["questions"]?.jsonArray?.map { q ->
             val obj = q.jsonObject

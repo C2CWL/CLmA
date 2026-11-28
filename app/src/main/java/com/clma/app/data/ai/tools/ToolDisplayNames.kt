@@ -80,6 +80,7 @@ object ToolDisplayNames {
         "read_app_logs" to Res(R.string.tool_display_name_read_app_logs, R.string.tool_display_desc_read_app_logs),
         "generate_bug_report" to Res(R.string.tool_display_name_generate_bug_report, R.string.tool_display_desc_generate_bug_report),
         "clipboard_tool" to Res(R.string.tool_display_name_clipboard_tool, R.string.tool_display_desc_clipboard_tool),
+        "send_voice_note" to Res(R.string.tool_display_name_send_voice_note, R.string.tool_display_desc_send_voice_note),
         "text_to_speech" to Res(R.string.tool_display_name_text_to_speech, R.string.tool_display_desc_text_to_speech),
         "show_toast" to Res(R.string.tool_display_name_show_toast, R.string.tool_display_desc_show_toast),
         "post_notification" to Res(R.string.tool_display_name_post_notification, R.string.tool_display_desc_post_notification),
