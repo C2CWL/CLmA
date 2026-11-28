@@ -199,6 +199,7 @@ fun ChatInput(
     onStartVoiceMode: (() -> Unit)? = null,
     voiceState: VoiceSessionState = VoiceSessionState(),
     onStopVoiceMode: () -> Unit = {},
+    onToggleVoiceProgress: (() -> Unit)? = null,
     // Reports the text field's focus to the page, e.g. so opening the drawer only clears focus
     // when the field really holds it. Defaults to a no-op for callers that do not care.
     onInputFocusChanged: (Boolean) -> Unit = {},
@@ -453,6 +454,7 @@ fun ChatInput(
                             state = voiceState,
                             onStop = onStopVoiceMode,
                             onRetry = { onStartVoiceMode?.invoke() },
+                            onToggleProgress = onToggleVoiceProgress,
                         )
                         androidx.compose.material3.HorizontalDivider(
                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
