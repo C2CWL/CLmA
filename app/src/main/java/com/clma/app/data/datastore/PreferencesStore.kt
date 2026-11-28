@@ -1358,6 +1358,8 @@ data class BotChannel(
     val responder: ChannelResponder = ChannelResponder.EVERYONE,
     val leadAssistantId: Uuid? = null,
     val turnTimeoutMinutes: Int = 5,
+    val goal: String = "",
+    val goalUpdatedAtMs: Long = 0,
 )
 
 @Serializable
