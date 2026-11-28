@@ -3292,6 +3292,7 @@ class ChatService(
                         .takeIf { it.isNotEmpty() }?.joinToString("\n\n")
                 },
                 enforceBotApproval = botId != null,
+                recordBotTrace = !conversation.isTemporary,
                 isToolAutoApproved = { toolName ->
                     if (botId != null) {
                         shouldAutoApproveBotTool(botId, toolName)
