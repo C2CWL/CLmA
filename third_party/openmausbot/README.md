@@ -1,12 +1,109 @@
 # OpenMausBot (adapted portions)
 
 `LICENSE` is the full Apache License 2.0 text from OpenMausBot and `NOTICE`
-records the attribution. CLmA source files that port OpenMausBot logic carry a
-header like:
+records the attribution. The original file headers are collected below.
 
-```kotlin
-// Adapted from OpenMausBot (https://github.com/milind-soni/OpenMausBot),
-// <original path>, Copyright 2026 Milind Soni and OpenMausBot contributors,
-// Apache License 2.0 (third_party/openmausbot/LICENSE). Modified: ported to
-// Kotlin and changed for CLmA.
+### `app/src/main/java/com/clma/app/data/botmode/BotCalendarSchedule.kt`
+
+```text
+// Adapted from OpenMausBot (https://github.com/milind-soni/OpenMausBot), src/lib/routine-calendar.ts, server/routines.ts,
+// Copyright 2026 Milind Soni and OpenMausBot contributors, Apache License 2.0
+// (third_party/openmausbot/LICENSE). Modified: ported to Kotlin and changed for CLmA.
+```
+
+### `app/src/main/java/com/clma/app/data/botmode/BotChatText.kt`
+
+```text
+// Adapted from OpenMausBot (https://github.com/milind-soni/OpenMausBot), server/thread-title-generate.ts, server/routes/suggested-reply.ts, src/lib/unread-context.ts
+// Copyright 2026 Milind Soni and OpenMausBot contributors, Apache License 2.0 (third_party/openmausbot/LICENSE).
+// Modified: ported to Kotlin and changed for CLmA.
+```
+
+### `app/src/main/java/com/clma/app/data/botmode/BotRoutineTrigger.kt`
+
+```text
+// Adapted from OpenMausBot (https://github.com/milind-soni/OpenMausBot), server/routines.ts.
+// Copyright 2026 Milind Soni and OpenMausBot contributors, Apache License 2.0 (third_party/openmausbot/LICENSE). Modified: ported to Kotlin and changed for CLmA.
+```
+
+### `app/src/main/java/com/clma/app/data/botmode/settings/BotModelFallback.kt`
+
+```text
+// Adapted from OpenMausBot (https://github.com/milind-soni/OpenMausBot), server/thread-model.ts, server/automatic-recovery.ts, server/image-generation.ts
+// Copyright 2026 Milind Soni and OpenMausBot contributors, Apache License 2.0 (third_party/openmausbot/LICENSE). Modified: ported to Kotlin and changed for CLmA.
+```
+
+### `app/src/main/java/com/clma/app/data/botmode/settings/BotStartupRefusal.kt`
+
+```text
+// Adapted from OpenMausBot (https://github.com/milind-soni/OpenMausBot), server/thread-model.ts, server/automatic-recovery.ts, server/image-generation.ts
+// Copyright 2026 Milind Soni and OpenMausBot contributors, Apache License 2.0 (third_party/openmausbot/LICENSE). Modified: ported to Kotlin and changed for CLmA.
+```
+
+### `app/src/main/java/com/clma/app/service/BotRoutineEvents.kt`
+
+```text
+// Adapted from OpenMausBot (https://github.com/milind-soni/OpenMausBot), server/routines.ts, server/webhook-ingress.ts.
+// Copyright 2026 Milind Soni and OpenMausBot contributors, Apache License 2.0 (third_party/openmausbot/LICENSE). Modified: ported to Kotlin and changed for CLmA.
+```
+
+### `app/src/main/java/com/clma/app/service/BotRoutineWebhook.kt`
+
+```text
+// Adapted from OpenMausBot (https://github.com/milind-soni/OpenMausBot), server/webhook-ingress.ts.
+// Copyright 2026 Milind Soni and OpenMausBot contributors, Apache License 2.0 (third_party/openmausbot/LICENSE). Modified: ported to Kotlin and changed for CLmA.
+```
+
+### `app/src/main/java/com/clma/app/ui/components/ai/ChatInput.kt`
+
+```text
+// Adapted from OpenMausBot (https://github.com/milind-soni/OpenMausBot), src/components/SuggestedReplyGhost.tsx, src/components/use-suggested-reply.ts
+// Copyright 2026 Milind Soni and OpenMausBot contributors, Apache License 2.0 (third_party/openmausbot/LICENSE).
+// Modified: ported to Kotlin and changed for CLmA.
+```
+
+### `app/src/main/java/com/clma/app/ui/pages/bot/BotAutomationCalendar.kt`
+
+```text
+// Adapted from OpenMausBot (https://github.com/milind-soni/OpenMausBot), src/components/RoutineCalendarPage.tsx, src/components/RoutinesPage.tsx, src/components/automations/AutomationsCalendar.tsx,
+// Copyright 2026 Milind Soni and OpenMausBot contributors, Apache License 2.0
+// (third_party/openmausbot/LICENSE). Modified: ported to Kotlin and changed for CLmA.
+```
+
+### `app/src/main/java/com/clma/app/ui/pages/bot/BotBatchRename.kt`
+
+```text
+// Adapted from OpenMausBot (https://github.com/milind-soni/OpenMausBot), src/components/BulkSelectBar.tsx, server/thread-title-generate.ts
+// Copyright 2026 Milind Soni and OpenMausBot contributors, Apache License 2.0 (third_party/openmausbot/LICENSE).
+// Modified: ported to Kotlin and changed for CLmA.
+```
+
+### `app/src/main/java/com/clma/app/ui/pages/bot/BotChatHistory.kt`
+
+```text
+// Adapted from OpenMausBot (https://github.com/milind-soni/OpenMausBot), src/components/PinnedMessagesMenu.tsx, src/components/message-menu.tsx, server/routes/threads.ts, src/components/UnreadContextOverlay.tsx, src/components/UnreadContextCard.tsx, src/components/AttachmentGallery.tsx, server/conversation-attachments.ts
+// Copyright 2026 Milind Soni and OpenMausBot contributors, Apache License 2.0 (third_party/openmausbot/LICENSE).
+// Modified: ported to Kotlin and changed for CLmA.
+```
+
+### `app/src/main/java/com/clma/app/ui/pages/bot/settings/BotFallbackSettings.kt`
+
+```text
+// Adapted from OpenMausBot (https://github.com/milind-soni/OpenMausBot), src/components/AutomaticRecoverySettings.tsx, src/components/ImageGenerationSettings.tsx, src/locales/zh.json
+// Copyright 2026 Milind Soni and OpenMausBot contributors, Apache License 2.0 (third_party/openmausbot/LICENSE). Modified: ported to Kotlin and changed for CLmA.
+```
+
+### `app/src/main/java/com/clma/app/ui/pages/bot/settings/BotThemeSettings.kt`
+
+```text
+// Adapted from OpenMausBot (https://github.com/milind-soni/OpenMausBot), src/components/CustomThemesSettings.tsx, server/themes/store.ts,
+// Copyright 2026 Milind Soni and OpenMausBot contributors, Apache License 2.0
+// (third_party/openmausbot/LICENSE). Modified: ported to Kotlin and changed for CLmA.
+```
+
+### `app/src/main/res/values-zh/strings_bot_triggers.xml`
+
+```text
+<!-- Adapted from OpenMausBot (https://github.com/milind-soni/OpenMausBot), src/locales/zh.json.
+     Copyright 2026 Milind Soni and OpenMausBot contributors, Apache License 2.0 (third_party/openmausbot/LICENSE). Modified: ported to Kotlin and changed for CLmA. -->
 ```
