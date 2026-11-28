@@ -48,6 +48,6 @@ internal fun parseChannelChoice(answer: String, memberCount: Int): Int? {
     val fields = answer.trim().split(Regex("\\s+"))
     if (fields.size != 2) return null
     val choice = fields[0].toIntOrNull()?.takeIf { it in 0..memberCount } ?: return null
-    val confidence = fields[1].toDoubleOrNull()?.takeIf { it in 0.6..1.0 } ?: return null
+    if (fields[1].toDoubleOrNull()?.let { it in 0.6..1.0 } != true) return null
     return choice
 }

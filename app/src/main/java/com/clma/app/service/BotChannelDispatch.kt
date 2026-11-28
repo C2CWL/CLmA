@@ -34,7 +34,7 @@ internal class BotChannelDispatch(
     private suspend fun runRound(round: ChannelQueueEntry) {
         val settings = settingsStore.settingsFlow.value
         val channel = settings.displaySetting.botChannels.find { it.id == round.channelId } ?: return
-        val bots = channel.botMembers(settings)
+        val bots = channel.botMembers(settings).distinctBy { it.id }
         val members = bots.map { it.id }
         val lead = channelLead(members, channel.leadAssistantId) ?: return
         val targets = selectChannelResponders(
@@ -67,10 +67,11 @@ internal class BotChannelDispatch(
         coroutineScope {
             targets.forEach { botId ->
                 launch {
-                    queue.updateMember(round, botId, ChannelTurnStatus.RUNNING)
                     val status = try {
                         withTimeoutOrNull(timeoutMs) {
-                            chat.runChannelMember(botId, text, channelConversationId(channel.id, botId), channel.name)
+                            chat.runChannelMember(botId, text, channelConversationId(channel.id, botId), channel.name) {
+                                queue.updateMember(round, botId, ChannelTurnStatus.RUNNING)
+                            }
                         } ?: ChannelTurnStatus.TIMED_OUT
                     } catch (e: CancellationException) {
                         throw e

@@ -1370,7 +1370,13 @@ class ChatService(
         }
     }
 
-    internal suspend fun runChannelMember(assistantId: Uuid, text: String, topicId: Uuid, title: String): ChannelTurnStatus {
+    internal suspend fun runChannelMember(
+        assistantId: Uuid,
+        text: String,
+        topicId: Uuid,
+        title: String,
+        onStarted: () -> Unit,
+    ): ChannelTurnStatus {
         if (openBotChannelTopic(assistantId, topicId, title) == null) return ChannelTurnStatus.FAILED
         val messageId = Uuid.random()
         val session = getOrCreateSession(topicId)
@@ -1381,11 +1387,12 @@ class ChatService(
                     if (botAvailabilityError(assistantId, unattended = false) != null ||
                         session.messageQueue.state.value.paused
                     ) return@withRefSuspend ChannelTurnStatus.FAILED
-                    job = startBotScheduledTurn(topicId, assistantId, messageId, text)
+                    job = startBotScheduledTurn(topicId, assistantId, messageId, text, onStarted = onStarted)
                     if (job == null) delay(150)
                 }
-                job.join()
-                if (job.isCancelled || session.messageQueue.state.value.paused) return@withRefSuspend ChannelTurnStatus.FAILED
+                val started = checkNotNull(job)
+                started.join()
+                if (started.isCancelled || session.messageQueue.state.value.paused) return@withRefSuspend ChannelTurnStatus.FAILED
                 val messages = session.state.value.currentMessages
                 val anchor = messages.indexOfFirst { it.id == messageId }
                 if (anchor < 0) return@withRefSuspend ChannelTurnStatus.FAILED
@@ -1476,6 +1483,7 @@ class ChatService(
         text: String,
         modelOverride: Uuid? = null,
         parkable: Boolean = false,
+        onStarted: (() -> Unit)? = null,
     ): Job? {
         val stored = conversationRepo.getConversationById(conversationId) ?: return null
         if (stored.assistantId != assistantId) return null
@@ -1497,6 +1505,7 @@ class ChatService(
                 botMessageId = messageId,
                 botModelOverride = modelOverride,
                 botRoutine = parkable,
+                onGenerationStarted = onStarted,
             ))
         }
     }
@@ -1691,6 +1700,7 @@ class ChatService(
                         conversationId,
                         overrideModelId = queued.botModelOverride,
                         botRoutine = queued.botRoutine,
+                        onStarted = queued.onGenerationStarted,
                         botQuotaRecovery = assistant.isBot && queued.botMessageId == null && queued.reply == null &&
                             !HeadlessConversations.isHeadless(conversationId) &&
                             !BotPeerToolPolicy.isPeer(conversationId),
@@ -3005,11 +3015,13 @@ class ChatService(
         botQuotaRecovery: Boolean = false,
         allowAutomaticQuotaRetry: Boolean = true,
         botRoutine: Boolean = false,
+        onStarted: (() -> Unit)? = null,
     ) {
         val session = getOrCreateSession(conversationId)
         val assistantId = session.state.value.assistantId
         val settings = settingsStore.settingsFlow
         val generate: suspend () -> Unit = {
+            onStarted?.invoke()
             generateTurn(
                 conversationId, messageRange, overrideModelId = overrideModelId,
                 botQuotaRecovery = botQuotaRecovery, allowAutomaticQuotaRetry = allowAutomaticQuotaRetry,

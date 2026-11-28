@@ -19,6 +19,7 @@ data class QueuedMessage(
     val botMessageId: Uuid? = null,
     val botModelOverride: Uuid? = null,
     val botRoutine: Boolean = false,
+    val onGenerationStarted: (() -> Unit)? = null,
 )
 
 data class MessageQueueState(

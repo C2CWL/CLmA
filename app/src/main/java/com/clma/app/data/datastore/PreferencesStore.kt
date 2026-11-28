@@ -1,6 +1,5 @@
 package com.clma.app.data.datastore
 
-import com.clma.app.data.botmode.queue.ChannelResponder
 import android.content.Context
 import android.util.Log
 import androidx.datastore.core.CorruptionException
@@ -39,6 +38,7 @@ import com.clma.ai.core.ReasoningLevel
 import com.clma.ai.provider.Model
 import com.clma.ai.provider.ProviderSetting
 import com.clma.ai.registry.ModelRegistry
+import com.clma.app.data.botmode.queue.ChannelResponder
 import com.clma.app.AppScope
 import com.clma.app.data.ai.AssistantResolver
 import com.clma.app.data.ai.ContextWindowResolver
@@ -1355,11 +1355,11 @@ data class BotChannel(
     val name: String = "",
     val description: String = "",
     val memberAssistantIds: List<Uuid> = emptyList(),
+    val goal: String = "",
+    val goalUpdatedAtMs: Long = 0,
     val responder: ChannelResponder = ChannelResponder.EVERYONE,
     val leadAssistantId: Uuid? = null,
     val turnTimeoutMinutes: Int = 5,
-    val goal: String = "",
-    val goalUpdatedAtMs: Long = 0,
 )
 
 @Serializable
