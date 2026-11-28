@@ -179,7 +179,10 @@ fun BotInfoPage(botId: String, conversationId: String?, routineId: String? = nul
                         }
                     }
                 }
-                com.clma.app.ui.pages.bot.settings.BotActivityLabel(activity)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    BotMascot(activity.mascotState(), bot.botMascot)
+                    com.clma.app.ui.pages.bot.settings.BotActivityLabel(activity)
+                }
                 if (bot.systemPrompt.isNotBlank()) {
                     Text(
                         bot.systemPrompt.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty(),
@@ -275,6 +278,7 @@ fun BotInfoPage(botId: String, conversationId: String?, routineId: String? = nul
                 parkedRuns = parkedRuns,
                 initialRoutineId = routineId,
                 botId = bot.id,
+                mascot = bot.botMascot,
                 timezone = settings.customTimezone,
                 models = settings.providers.filter { it.enabled }.flatMap { provider ->
                     provider.models.filter {
@@ -345,6 +349,8 @@ fun BotInfoPage(botId: String, conversationId: String?, routineId: String? = nul
                 bot = bot,
                 bots = settings.assistants.filter { it.isBot },
             )
+
+            com.clma.app.ui.pages.bot.settings.BotMascotSetting(bot.botMascot, vm::setMascot)
 
             // App connections
             BotCollapsibleGroup(
