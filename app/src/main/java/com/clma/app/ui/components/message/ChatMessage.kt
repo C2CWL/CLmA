@@ -122,7 +122,6 @@ import com.clma.app.ui.modifier.shimmer
 import com.clma.app.ui.context.LocalSettings
 import com.clma.app.ui.pages.chat.PHOTO_TEXT_PLATE_ALPHA
 import com.clma.app.ui.pages.chat.assistantTextNeedsPhotoPlate
-import com.clma.app.data.model.isBot
 import com.clma.app.ui.pages.chat.chatPhotoShown
 import com.clma.app.ui.pages.chat.effectiveBackground
 import com.clma.app.ui.theme.LocalChatFontFamily
