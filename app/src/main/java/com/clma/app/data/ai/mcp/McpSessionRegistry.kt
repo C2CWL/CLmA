@@ -102,6 +102,12 @@ internal class McpSessionRegistry(
 
     fun getClient(configId: Uuid): Client? = sessions[configId]?.client
 
+    suspend fun getClientForApp(config: McpServerConfig): Client? = sessions[config.id]?.let { session ->
+        session.lifecycleMutex.withLock {
+            session.client?.takeIf { hasSameConnectionParameters(session.connectedConfig, config) }
+        }
+    }
+
     fun getStatus(configId: Uuid): Flow<McpStatus> = statusStore.get(configId)
 
     suspend fun reconcile(configs: List<McpServerConfig>) {
@@ -458,8 +464,7 @@ internal class McpSessionRegistry(
     }
 
     private fun createSdkClient(config: McpServerConfig): Client = Client(
-        clientInfo = Implementation(name = config.commonOptions.name, version = "1.0"),
-        options = com.clma.app.data.botmode.apps.MCP_APP_CLIENT_OPTIONS,
+        clientInfo = Implementation(name = config.commonOptions.name, version = "1.0")
     )
 
     private fun createTransport(config: McpServerConfig): AbstractTransport = when (config) {

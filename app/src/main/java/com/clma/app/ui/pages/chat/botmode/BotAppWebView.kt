@@ -22,13 +22,15 @@ import com.clma.app.data.datastore.DisplaySetting
 import com.clma.app.ui.theme.resolveFilesDirFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
-import kotlin.io.encoding.Base64
+import java.io.ByteArrayInputStream
 
 private const val APP_ORIGIN = "https://bot-app.invalid"
+private const val FONT_URL = "$APP_ORIGIN/chat-font"
 
 internal data class AppCallbacks(
     val input: JsonObject,
@@ -50,26 +52,27 @@ internal fun BotAppWebView(
     val currentCallbacks by rememberUpdatedState(callbacks)
     val currentError by rememberUpdatedState(callbackError)
     val fontPath = display.chatCustomFontPath.takeIf { display.chatFontFamily == ChatFontFamily.CUSTOM }
-    val font by produceState<String?>(null, fontPath) {
+    val font by produceState<ByteArray?>(null, fontPath) {
         value = withContext(Dispatchers.IO) {
             runCatching {
                 fontPath?.let { resolveFilesDirFile(context, it) }
                     ?.takeIf { it.isFile && it.length() in 1..4_194_304L }
-                    ?.let { Base64.encode(it.readBytes()) }
+                    ?.let { it.readBytes() }
             }.getOrNull()
         }
     }
     val hasBridge = callbacks != null && WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
-    val document = remember(html, display.chatFontFamily, font, hasBridge, callbacks?.input, callbacks?.result) {
+    val document = remember(html, display.chatFontFamily, font != null, hasBridge, callbacks?.input, callbacks?.result) {
         val family = when (display.chatFontFamily) {
             ChatFontFamily.SERIF -> "serif"
             ChatFontFamily.MONOSPACE -> "monospace"
             else -> if (font == null) "sans-serif" else "CLmAChat, sans-serif"
         }
-        val face = font?.let { "@font-face{font-family:CLmAChat;src:url(data:font/ttf;base64,$it)}" }.orEmpty()
+        val face = if (font == null) "" else "@font-face{font-family:CLmAChat;src:url($FONT_URL)}"
         sandboxDocument(html, "$face body{font-family:$family}", callbacks.takeIf { hasBridge })
     }
-    key(document, fontScale) {
+    key(document, fontScale, font) {
+        var activeCall by remember { mutableStateOf<Job?>(null) }
         AndroidView(
             modifier = Modifier.fillMaxWidth().height(360.dp),
             factory = { webContext ->
@@ -80,14 +83,24 @@ internal fun BotAppWebView(
                     settings.blockNetworkLoads = true
                     settings.domStorageEnabled = false
                     settings.textZoom = (fontScale * 100).toInt().coerceIn(50, 300)
+                    val fontBytes = font
                     webViewClient = object : WebViewClient() {
                         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
 
-                        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) =
-                            WebResourceResponse("text/plain", "UTF-8", null)
+                        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
+                            if (!request.isForMainFrame && request.url.toString() == FONT_URL && fontBytes != null) {
+                                return WebResourceResponse(
+                                    "font/ttf", null, 200, "OK",
+                                    mapOf("Access-Control-Allow-Origin" to "null", "X-Content-Type-Options" to "nosniff"),
+                                    ByteArrayInputStream(fontBytes),
+                                )
+                            }
+                            return WebResourceResponse("text/plain", "UTF-8", null)
+                        }
                     }
                     if (hasBridge) {
                         var busy = false
+                        var lastCall = -1_000L
                         WebViewCompat.addWebMessageListener(this, "ClmaHost", setOf(APP_ORIGIN)) {
                             _, message, _, isMainFrame, reply ->
                             val raw = message.data
@@ -97,12 +110,14 @@ internal fun BotAppWebView(
                             val id = request["id"] as? JsonPrimitive ?: return@addWebMessageListener
                             val name = (request["name"] as? JsonPrimitive)?.content
                             val args = request["arguments"] as? JsonObject
-                            if (busy || name.isNullOrBlank() || args == null) {
+                            val now = android.os.SystemClock.elapsedRealtime()
+                            if (busy || now - lastCall < 1_000 || name.isNullOrBlank() || args == null) {
                                 reply.postMessage(rpcReply(id, null, currentError))
                                 return@addWebMessageListener
                             }
+                            lastCall = now
                             busy = true
-                            scope.launch {
+                            activeCall = scope.launch {
                                 val result = try {
                                     currentCallbacks?.onCall?.invoke(name, args)
                                 } catch (_: TimeoutCancellationException) {
@@ -121,7 +136,9 @@ internal fun BotAppWebView(
                     loadDataWithBaseURL(APP_ORIGIN, document, "text/html", "UTF-8", null)
                 }
             },
+            onReset = null,
             onRelease = { view ->
+                activeCall?.cancel()
                 if (hasBridge) WebViewCompat.removeWebMessageListener(view, "ClmaHost")
                 view.stopLoading()
                 view.destroy()
@@ -144,7 +161,7 @@ private fun scriptLiteral(json: String) = json.replace("<", "\\u003c")
 private fun sandboxDocument(html: String, style: String, callbacks: AppCallbacks?): String {
     val isolated = """
         <!doctype html><meta charset="utf-8">
-        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; base-uri 'none'; form-action 'none'">
+        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data: $FONT_URL; base-uri 'none'; form-action 'none'">
         <meta name="viewport" content="width=device-width,initial-scale=1">
         <style>$style</style>
     """.trimIndent() + html

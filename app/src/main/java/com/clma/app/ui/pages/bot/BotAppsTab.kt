@@ -17,6 +17,7 @@ import com.clma.app.data.model.Assistant
 import com.clma.app.service.ChatService
 import com.clma.app.ui.pages.chat.botmode.BotAppPreview
 import org.koin.compose.koinInject
+import kotlin.uuid.Uuid
 
 @Composable
 internal fun BotAppsTab(
@@ -26,12 +27,13 @@ internal fun BotAppsTab(
     modifier: Modifier = Modifier,
 ) {
     val service: ChatService = koinInject()
-    val entries by produceState<List<Pair<Assistant, BotApp>>?>(null, bots) {
+    val appUpdate by service.botAppStore.updates.collectAsState()
+    val entries by produceState<List<Pair<Assistant, BotApp>>?>(null, bots, appUpdate) {
         value = bots.filter { it.isBot }.flatMap { bot ->
             service.botAppStore.list(bot.id).map { bot to it }
         }
     }
-    var opened by remember { mutableStateOf<Pair<Assistant, BotApp>?>(null) }
+    var opened by remember { mutableStateOf<Pair<Uuid, String>?>(null) }
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
         val apps = entries
         when {
@@ -42,7 +44,7 @@ internal fun BotAppsTab(
                     headlineContent = { Text(entry.second.title) },
                     supportingContent = { Text(entry.first.name) },
                     trailingContent = {
-                        TextButton(onClick = { opened = entry }) {
+                        TextButton(onClick = { opened = entry.first.id to entry.second.id }) {
                             Text(stringResource(R.string.bot_app_open))
                         }
                     },
@@ -50,7 +52,7 @@ internal fun BotAppsTab(
             }
         }
     }
-    opened?.let { (bot, app) ->
+    entries?.firstOrNull { (bot, app) -> opened == (bot.id to app.id) }?.let { (bot, app) ->
         if (bots.none { it.isBot && it.id == bot.id }) return@let
         AlertDialog(
             onDismissRequest = { opened = null },

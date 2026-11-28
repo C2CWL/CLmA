@@ -6,6 +6,8 @@ import android.util.AtomicFile
 import java.io.File
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -25,6 +27,8 @@ internal data class BotApp(
 
 internal class BotAppStore(private val root: File) {
     private val mutex = Mutex()
+    private val changes = MutableStateFlow(0L)
+    val updates = changes.asStateFlow()
 
     suspend fun list(bot: Uuid): List<BotApp> = withContext(Dispatchers.IO) {
         mutex.withLock {
@@ -78,6 +82,7 @@ internal class BotAppStore(private val root: File) {
             try {
                 stream.write(Json.encodeToString(app).encodeToByteArray())
                 file.finishWrite(stream)
+                changes.value++
             } catch (failure: Throwable) {
                 file.failWrite(stream)
                 throw failure

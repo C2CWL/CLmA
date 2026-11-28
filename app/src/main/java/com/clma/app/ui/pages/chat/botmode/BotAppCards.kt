@@ -44,12 +44,13 @@ internal fun BotAppCards(
     }
     if (cards.isEmpty()) return
     val service: ChatService = koinInject()
+    val appUpdate by service.botAppStore.updates.collectAsState()
     for ((tool, part, metadata) in cards) {
         key(tool.toolCallId, metadata.string(LOCAL_APP_CARD)) {
             val appId = metadata.string(LOCAL_APP_CARD)
                 ?.let { runCatching { Uuid.parse(it) }.getOrNull() }
             if (appId != null && tool.toolName == SAVE_BOT_APP) {
-                val app by produceState<BotApp?>(null, bot, appId, part) {
+                val app by produceState<BotApp?>(null, bot, appId, part, appUpdate) {
                     value = service.botAppStore.get(bot, appId)?.takeIf { it.conversation == conversation.toString() }
                 }
                 app?.let { stored ->
@@ -136,7 +137,7 @@ private fun McpBotAppCard(
                         display,
                         callbackError = stringResource(R.string.bot_app_callback_error),
                         callbacks = AppCallbacks(
-                            input = tool.inputAsJsonObject(),
+                            input = remember(tool.input) { tool.inputAsJsonObject().redactedForApp() },
                             result = (metadata["result"] as? JsonObject) ?: JsonObject(emptyMap()),
                             onCall = { name, args -> service.callMcpApp(bot, conversation, card, name, args) },
                         ),

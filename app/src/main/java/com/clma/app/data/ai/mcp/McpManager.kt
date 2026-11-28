@@ -82,7 +82,24 @@ class McpManager(
         },
     )
 
-    internal fun clientForApp(serverId: Uuid): Client? = sessionRegistry.getClient(serverId)
+    internal suspend fun clientForApp(serverId: Uuid, binding: String): Client? {
+        val config = settingsStore.settingsFlow.value.mcpServers.firstOrNull { it.id == serverId } ?: return null
+        if (!config.commonOptions.enable || config.appBinding() != binding) return null
+        return sessionRegistry.getClientForApp(config)
+    }
+
+    internal fun appBinding(serverId: Uuid): String? =
+        settingsStore.settingsFlow.value.mcpServers.firstOrNull { it.id == serverId }?.appBinding()
+
+    private fun McpServerConfig.appBinding(): String {
+        val connection = clone(commonOptions = commonOptions.copy(oauth = null)).connectionKey()
+        val oauth = commonOptions.oauth?.copy(accessToken = null, refreshToken = null, expiresAt = 0)
+        val identity = Json.encodeToString(connection.transportType) + Json.encodeToString(connection.serverUrl) +
+            Json.encodeToString(connection.clientName) + Json.encodeToString(connection.headers) +
+            Json.encodeToString(oauth) + (commonOptions.oauth?.isAuthorized == true)
+        return java.security.MessageDigest.getInstance("SHA-256").digest(identity.encodeToByteArray())
+            .joinToString("") { "%02x".format(it) }
+    }
 
     private val statusStore = McpStatusStore()
     private val oauthCallbackServer = OAuthLoopbackCallbackServer(

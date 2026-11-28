@@ -21,6 +21,7 @@ import com.clma.app.data.botmode.board.BotBoard
 import com.clma.app.data.botmode.board.BotBoardStore
 import com.clma.app.data.botmode.board.BotBoardTools
 import com.clma.app.data.botmode.apps.*
+import io.modelcontextprotocol.kotlin.sdk.client.Client
 import com.clma.app.data.botmode.BotPeerRuntime
 import com.clma.app.data.botmode.memory.BotMemoryStore
 import com.clma.app.data.botmode.memory.BotMemoryTools
@@ -861,16 +862,25 @@ class ChatService(
                     mcpManager.callTool(serverId, tool.name, it.jsonObject)
                 } else {
                     check(botAppsEligible(bot, conversationId))
+                    val currentTool = botMcpTools(bot, conversationId).firstOrNull { (id, _, entry) ->
+                        id == serverId && entry.name == tool.name && entry.modelVisible
+                    }?.third ?: error("MCP tool unavailable")
                     val client = mcpManager.conversationMcp.client(bot, conversationId, serverId)
-                    if (client == null) {
-                        check(botMcpTools(bot, conversationId).any { (id, _, entry) -> id == serverId && entry.name == tool.name })
-                    }
+                    val binding = if (client != null) serverId.toString() else mcpManager.appBinding(serverId)
                     val result = client?.callAppTool(tool.name, it.jsonObject)
                         ?: mcpManager.callForApp(serverId, tool.name, it.jsonObject)
                     val parts = mcpManager.toMessageParts(result)
-                    val uri = tool.appResourceUri
-                    if (uri == null || !tool.appVisible || result.isError == true) parts else
-                        listOf(McpAppCard(serverId, tool.name, uri).marker(bot, conversationId, result)) + parts
+                    val uri = currentTool.appResourceUri
+                    if (uri == null || binding == null || !currentTool.appVisible || result.isError == true) {
+                        parts
+                    } else {
+                        val card = McpAppCard(serverId, tool.name, uri, binding)
+                        if (isMcpAppAvailable(bot, conversationId, card)) {
+                            listOf(card.marker(bot, conversationId, result)) + parts
+                        } else {
+                            parts
+                        }
+                    }
                 }
             },
         )
@@ -1153,8 +1163,9 @@ class ChatService(
     fun dropSession(conversationId: Uuid) {
         clearAutoCompactionFailure(conversationId)
         AgentOverlay.clearPending(context, conversationId)
-        val session = sessions.remove(conversationId) ?: return
+        val session = sessions.remove(conversationId)
         mcpManager.conversationMcp.clear(conversationId, appScope)
+        if (session == null) return
         session.cleanup()
         sessionMutexes.remove(conversationId)
         compactionMutexes.remove(conversationId)
@@ -2244,6 +2255,11 @@ class ChatService(
                 if (assistant.isBot && toolPart.toolName in setOf(SAVE_BOT_APP, MOUNT_CHAT_MCP)) {
                     return RerunToolResult.Failure("app_write_requires_new_call")
                 }
+                if (assistant.isBot && toolPart.toolName.startsWith("mcp__") &&
+                    !shouldAutoApproveBotTool(assistant.id.toString(), toolPart.toolName)
+                ) {
+                    return RerunToolResult.Failure("mcp_tool_requires_new_approval")
+                }
                 if (assistant.isBot && BotBoardTools.isWrite(toolPart.toolName)) {
                     return RerunToolResult.Failure("board_write_requires_new_call")
                 }
@@ -2526,19 +2542,30 @@ class ChatService(
         return mcpManager.getAllAvailableTools(assistant) + mcpManager.conversationMcp.tools(bot, conversationId)
     }
 
-    private fun requireMcpApp(bot: Uuid, conversationId: Uuid, card: McpAppCard) {
-        check(botAppsEligible(bot, conversationId))
-        check(botMcpTools(bot, conversationId).any { (id, _, entry) ->
+    private fun isMcpAppAvailable(bot: Uuid, conversationId: Uuid, card: McpAppCard): Boolean {
+        if (!botAppsEligible(bot, conversationId)) return false
+        val temporary = mcpManager.conversationMcp.client(bot, conversationId, card.server) != null
+        val binding = if (temporary) card.server.toString() else mcpManager.appBinding(card.server)
+        return card.binding == binding && botMcpTools(bot, conversationId).any { (id, _, entry) ->
             id == card.server && entry.name == card.tool && entry.appVisible && entry.appResourceUri == card.uri
-        })
+        }
+    }
+
+    private suspend fun mcpAppClient(bot: Uuid, conversationId: Uuid, card: McpAppCard): Client {
+        check(isMcpAppAvailable(bot, conversationId, card))
+        val client = mcpManager.conversationMcp.client(bot, conversationId, card.server)
+            ?: mcpManager.clientForApp(card.server, card.binding)
+            ?: error("MCP server unavailable")
+        check(isMcpAppAvailable(bot, conversationId, card))
+        return client
     }
 
     internal suspend fun openMcpApp(bot: Uuid, conversationId: Uuid, card: McpAppCard): String {
-        requireMcpApp(bot, conversationId, card)
-        val client = mcpManager.conversationMcp.client(bot, conversationId, card.server)
-            ?: mcpManager.clientForApp(card.server)
-            ?: error("MCP server unavailable")
-        return kotlinx.coroutines.withTimeout(25_000) { client.readAppHtml(card.uri) }
+        val html = kotlinx.coroutines.withTimeout(25_000) {
+            mcpAppClient(bot, conversationId, card).readAppHtml(card.uri)
+        }
+        check(isMcpAppAvailable(bot, conversationId, card))
+        return html
     }
 
     internal suspend fun callMcpApp(
@@ -2548,7 +2575,7 @@ class ChatService(
         name: String,
         args: JsonObject,
     ): JsonObject {
-        requireMcpApp(bot, conversationId, card)
+        check(isMcpAppAvailable(bot, conversationId, card))
         require(args.toString().encodeToByteArray().size <= 32_768)
         val (_, serverName, _) = botMcpTools(bot, conversationId).firstOrNull { (id, _, entry) ->
             id == card.server && entry.name == name && entry.appVisible
@@ -2556,10 +2583,14 @@ class ChatService(
         val modelName = com.clma.app.data.ai.mcp.buildMcpToolName(card.server, serverName, name)
         check(!isBotPaused(bot) && shouldAutoApproveBotTool(bot.toString(), modelName))
         check(com.clma.app.data.ai.tools.HardlineCommandGuard.checkTool(modelName, args.toString()) == null)
-        requireMcpApp(bot, conversationId, card)
-        val client = mcpManager.conversationMcp.client(bot, conversationId, card.server)
         return kotlinx.coroutines.withTimeout(30_000) {
-            (client?.callAppTool(name, args) ?: mcpManager.callForApp(card.server, name, args)).appResult()
+            val client = mcpAppClient(bot, conversationId, card)
+            check(botMcpTools(bot, conversationId).any { (id, _, entry) ->
+                id == card.server && entry.name == name && entry.appVisible
+            })
+            val result = client.callAppTool(name, args).appResult()
+            check(isMcpAppAvailable(bot, conversationId, card))
+            result
         }
     }
 

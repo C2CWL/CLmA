@@ -75,8 +75,12 @@ internal class ConversationMcp(private val http: HttpClient) {
                 client.connect(StreamableHttpClientTransport(url = url.toString(), client = http))
                 mergeTools(emptyList(), client.listTools().tools)
             }
-            check(eligible())
-            val previous = mounts.put(conversation, Mount(bot, Uuid.random(), name, url.toString(), client, tools))
+            var previous: Mount? = null
+            mounts.compute(conversation) { _, existing ->
+                check(eligible())
+                previous = existing
+                Mount(bot, Uuid.random(), name, url.toString(), client, tools)
+            }
             adopted = true
             previous?.let { close(it.client) }
             listOf(UIMessagePart.Text("Mounted $name in this conversation. Its tools are available on the next turn."))
