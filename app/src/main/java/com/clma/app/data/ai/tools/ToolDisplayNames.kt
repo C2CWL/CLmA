@@ -257,6 +257,7 @@ object ToolDisplayNames {
         "keystore_verify" to Res(R.string.tool_display_name_keystore_verify, R.string.tool_display_desc_keystore_verify),
         "nfc_read_tag" to Res(R.string.tool_display_name_nfc_read_tag, R.string.tool_display_desc_nfc_read_tag),
         "nfc_write_tag" to Res(R.string.tool_display_name_nfc_write_tag, R.string.tool_display_desc_nfc_write_tag),
+        "data_show" to Res(R.string.tool_display_name_data_show, R.string.tool_display_desc_data_show),
         "wait_until" to Res(R.string.tool_display_name_wait_until, R.string.tool_display_desc_wait_until),
         "list_waits" to Res(R.string.tool_display_name_list_waits, R.string.tool_display_desc_list_waits),
         "cancel_wait" to Res(R.string.tool_display_name_cancel_wait, R.string.tool_display_desc_cancel_wait),

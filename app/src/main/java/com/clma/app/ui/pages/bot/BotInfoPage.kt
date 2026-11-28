@@ -354,6 +354,13 @@ fun BotInfoPage(botId: String, conversationId: String?, routineId: String? = nul
                 bots = settings.assistants.filter { it.isBot },
             )
 
+            BotToolGroupsSection(
+                bot = bot,
+                settings = settings,
+                conversation = conversations.firstOrNull { it.id.toString() == conversationId } ?: conversations.firstOrNull(),
+                onSetEnabled = { group, enabled -> vm.setToolGroup(group, enabled) },
+            )
+
             com.clma.app.ui.pages.bot.settings.BotLocalSettings(bot.id.toString())
             com.clma.app.ui.pages.bot.settings.BotMascotSetting(bot.botMascot, vm::setMascot)
 
