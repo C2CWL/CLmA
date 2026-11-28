@@ -40,6 +40,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -69,8 +70,12 @@ class BotInfoVM(
      * This bot's visible topics, newest first: top-level chats plus `[Peer]` threads.
      * Generic sub-agent runs stay filtered out via [isBotVisibleTopic].
      */
-    val conversations: StateFlow<List<Conversation>> = conversationRepo.getConversationsOfAssistant(id)
-        .map { list -> list.filter(::isBotVisibleTopic).sortedByDescending { it.updateAt } }
+    val conversations: StateFlow<List<Conversation>> = combine(
+        conversationRepo.getConversationsOfAssistant(id),
+        chatService.botThreads.observeState(),
+    ) { list, state ->
+        list.filter { isBotVisibleTopic(it) && !state.isArchived(it) }.sortedByDescending { it.updateAt }
+    }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private fun updateBot(transform: (Assistant) -> Assistant) = viewModelScope.launch {

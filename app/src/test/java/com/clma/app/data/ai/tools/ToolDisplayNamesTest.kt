@@ -53,6 +53,7 @@ class ToolDisplayNamesTest {
             "subagent_create", "subagent_update", "subagent_delete",
             "board_list", "board_get", "board_add", "board_claim",
             "board_update", "board_comment", "board_assign",
+            "list_threads", "open_thread", "post_to_thread", "rename_thread", "thread_notes_update",
         ) + BotMemoryTools.NAMES
         assertEquals(emptyList<String>(), names.filter { ToolDisplayNames.resFor(it) == null })
     }

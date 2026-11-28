@@ -596,4 +596,14 @@
   <string name="tool_display_desc_board_comment">为团队任务添加评论</string>
   <string name="tool_display_name_board_assign">分配看板任务</string>
   <string name="tool_display_desc_board_assign">将团队任务分配给你负责协调的 Bot</string>
+  <string name="tool_display_name_list_threads">列出对话</string>
+  <string name="tool_display_desc_list_threads">列出此机器人的对话。</string>
+  <string name="tool_display_name_open_thread">打开对话</string>
+  <string name="tool_display_desc_open_thread">为此机器人创建独立对话。</string>
+  <string name="tool_display_name_post_to_thread">跨对话留言</string>
+  <string name="tool_display_desc_post_to_thread">在此机器人的另一条对话中留言。</string>
+  <string name="tool_display_name_rename_thread">重命名对话</string>
+  <string name="tool_display_desc_rename_thread">更改此机器人的对话标题。</string>
+  <string name="tool_display_name_thread_notes_update">更新此对话的笔记</string>
+  <string name="tool_display_desc_thread_notes_update">保存或移除此对话独享的笔记。</string>
 </resources>

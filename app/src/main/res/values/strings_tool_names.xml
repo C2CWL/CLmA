@@ -596,4 +596,14 @@
   <string name="tool_display_desc_board_comment">Adds a comment to a team task</string>
   <string name="tool_display_name_board_assign">Assign board task</string>
   <string name="tool_display_desc_board_assign">Assigns a team task to a Bot you coordinate</string>
+  <string name="tool_display_name_list_threads">List conversations</string>
+  <string name="tool_display_desc_list_threads">List this Bot’s own conversations.</string>
+  <string name="tool_display_name_open_thread">Open topic</string>
+  <string name="tool_display_desc_open_thread">Create a separate conversation for this Bot.</string>
+  <string name="tool_display_name_post_to_thread">Post to conversation</string>
+  <string name="tool_display_desc_post_to_thread">Leave a message in another conversation owned by this Bot.</string>
+  <string name="tool_display_name_rename_thread">Rename conversation</string>
+  <string name="tool_display_desc_rename_thread">Change the title of one of this Bot’s conversations.</string>
+  <string name="tool_display_name_thread_notes_update">Update conversation notes</string>
+  <string name="tool_display_desc_thread_notes_update">Save or forget a fact in this conversation’s private notes.</string>
 </resources>

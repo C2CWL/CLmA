@@ -554,7 +554,8 @@ internal fun ChatPageContent(
                 // places its content over the top bar, and the conversation has to scroll UNDER the
                 // title and fade out behind it.
                 topBar = {},
-                bottomBar = {
+                bottomBar = composer@{
+                    if (botChrome?.archived == true) return@composer
                     val messageQueue by vm.messageQueue.collectAsStateWithLifecycle()
                     val voiceState by vm.voiceSession.state.collectAsStateWithLifecycle()
                     val botChat = setting.isBotAssistantId(conversation.assistantId)

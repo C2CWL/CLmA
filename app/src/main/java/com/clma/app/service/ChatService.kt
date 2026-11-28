@@ -16,6 +16,9 @@ import com.clma.app.data.repository.memoryScopeId
 import com.clma.app.data.botmode.board.BotBoard
 import com.clma.app.data.botmode.board.BotBoardStore
 import com.clma.app.data.botmode.board.BotBoardTools
+import com.clma.app.data.botmode.threads.BotThreads
+import com.clma.app.data.botmode.threads.BotThreadStore
+import com.clma.app.data.botmode.threads.BotThreadTools
 import com.clma.app.data.botmode.BotPeerRuntime
 import com.clma.app.data.botmode.memory.BotMemoryStore
 import com.clma.app.data.botmode.memory.BotMemoryTools
@@ -1583,21 +1586,26 @@ class ChatService(
                 // the new user message, otherwise that message can be appended to an empty
                 // in-memory session and visually replace the recovered history.
                 ensureHydrated(conversationId)
-                val currentConversation = session.state.value
+                val hydratedConversation = session.state.value
                 // Resolve the assistant from the conversation's own assistantId, not the
                 // global current-assistant pointer — otherwise switching assistants mid-
                 // generation makes one conversation preprocess input with another's config.
                 val settings = settingsStore.settingsFlow.first()
                 val assistant = AssistantResolver.forConversation(
                     settings = settings,
-                    conversationAssistantId = currentConversation.assistantId,
+                    conversationAssistantId = hydratedConversation.assistantId,
                 ).assistant
                 if (assistant.isBot) {
+                    if (botThreads.isArchived(hydratedConversation)) {
+                        error(context.getString(R.string.bot_threads_restore_before_sending))
+                    }
                     botAvailabilityError(assistant.id, unattended = false)?.let { throw IllegalStateException(it) }
                     quotaWaits.cancel(conversationId)
                 }
                 val processedContent = preprocessUserInputParts(content, assistant)
 
+                // A cross-topic delivery may have landed while this turn waited for archive state.
+                val currentConversation = if (assistant.isBot) session.state.value else hydratedConversation
                 // 添加消息到列表
                 val withUser = currentConversation.copy(
                     messageNodes = currentConversation.messageNodes + UIMessage(
@@ -2207,8 +2215,8 @@ class ChatService(
 
                 val settings = settingsStore.settingsFlow.first()
                 val assistant = AssistantResolver.forConversation(settings, conversation.assistantId).assistant
-                if (assistant.isBot && BotBoardTools.isWrite(toolPart.toolName)) {
-                    return RerunToolResult.Failure("board_write_requires_new_call")
+                if (assistant.isBot && (BotBoardTools.isWrite(toolPart.toolName) || BotThreadTools.isWrite(toolPart.toolName))) {
+                    return RerunToolResult.Failure("bot_write_requires_new_call")
                 }
                 val model = resolveGenerationModel(settings, conversation)
                     ?: return RerunToolResult.Failure("no chat model selected")
@@ -2468,6 +2476,55 @@ class ChatService(
         ) + checkBack
     }
 
+    internal val botThreads by lazy {
+        BotThreads(
+            store = BotThreadStore(context.filesDir),
+            repo = conversationRepo,
+            settings = { settingsStore.settingsFlow.value },
+            live = { id -> sessions[id]?.state?.value?.takeUnless { id in deletedConversationIds } },
+            busy = ::botThreadBusy,
+            inUse = { id -> sessions[id]?.isInUse == true },
+            postMessage = ::postBotThreadMessage,
+            renameConversation = ::renameConversation,
+            deleteConversation = { id ->
+                if (sessions[id]?.isInUse == true || quotaWaits.get(id) != null) false
+                else {
+                    deleteConversationsInternal(listOf(id), preserveSharedFiles = true)
+                    true
+                }
+            },
+        )
+    }
+
+    private fun botThreadBusy(id: Uuid): Boolean = sessions[id]?.let {
+        it.getJob() != null || it.submittingMessage != null || it.messageQueue.state.value.messages.isNotEmpty() ||
+            com.clma.app.data.botmode.hasPendingApproval(it.state.value)
+    } == true
+
+    private suspend fun postBotThreadMessage(botId: Uuid, id: Uuid, message: UIMessage) {
+        persistenceMutexFor(id).withLock {
+            val stored = conversationRepo.getConversationById(id)
+            require(stored != null && stored.assistantId == botId &&
+                sessions[id]?.state?.value?.assistantId?.let { it == botId } != false &&
+                id !in deletedConversationIds) { "Conversation unavailable." }
+            if (stored.getMessageNodeByMessageId(message.id) != null) return@withLock
+            require(!botThreadBusy(id) && !com.clma.app.data.botmode.hasPendingApproval(stored)) {
+                "Conversation is busy. Try again once its turn has finished."
+            }
+            val updated = stored.copy(
+                messageNodes = stored.messageNodes + message.toMessageNode(),
+                updateAt = java.time.Instant.now(),
+            )
+            check(persistConversationSnapshot(id, updated)) { "Could not save the message." }
+            sessions[id]?.let { updateConversation(id, updated) }
+        }
+    }
+
+    private fun botThreadToolsFor(assistant: Assistant, conversation: Conversation): List<Tool> =
+        if (assistant.isBot && conversation.assistantId == assistant.id && botThreads.eligible(conversation)) {
+            BotThreadTools.build(botThreads, assistant.id, conversation.id, assistant.enableMemory)
+        } else emptyList()
+
     private val botBoardStore by lazy { BotBoardStore(context) }
 
     private fun botBoardToolsFor(assistant: Assistant, conversationId: Uuid): List<com.clma.ai.core.Tool> {
@@ -2629,7 +2686,8 @@ class ChatService(
         val botTools = botMainToolsFor(surfaceAssistant, settings, conversationId) +
             botPeerToolsFor(surfaceAssistant, conversationId) +
             botMemoryToolsFor(surfaceAssistant, conversationId) +
-            botBoardToolsFor(surfaceAssistant, conversationId)
+            botBoardToolsFor(surfaceAssistant, conversationId) +
+            botThreadToolsFor(surfaceAssistant, conversation)
         return ChatToolSurface(
             fixed = com.clma.app.subagent.SubAgentSurface.apply(
                 conversationId = conversationId,
@@ -2775,6 +2833,7 @@ class ChatService(
             addAll(botPeerToolsFor(surfaceAssistant, conversationId))
             addAll(botMemoryToolsFor(surfaceAssistant, conversationId))
             addAll(botBoardToolsFor(surfaceAssistant, conversationId))
+            addAll(botThreadToolsFor(surfaceAssistant, conversation))
             // Fidelity Trio: spilled output reader & current conversation search (SQLite FTS5)
             add(com.clma.app.data.ai.tools.createToolOutputReadTool(context))
             add(
@@ -2966,6 +3025,9 @@ class ChatService(
             settings = storedSettings,
             conversationAssistantId = initialConversation.assistantId,
         ).assistant
+        if (assistant.isBot && botThreads.isArchived(initialConversation)) {
+            error(context.getString(R.string.bot_threads_restore_before_sending))
+        }
         val botProfile = if (assistant.isBot) botProfileStore.profile(assistant.id.toString()) else null
         if (botProfile != null && (botProfile.paused || botModeSettingsStore.settings.first().allBotsPaused)) {
             throw botPausedError()
@@ -3182,6 +3244,19 @@ class ChatService(
                 }
             }
 
+            val threadNotesPrompt = if (assistant.isBot && assistant.enableMemory &&
+                surfaceAssistant.id == assistant.id && conversation.assistantId == assistant.id
+            ) {
+                try {
+                    botThreads.notesPrompt(conversation)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Could not load conversation notes", e)
+                    null
+                }
+            } else null
+
             generationLoop.generateText(
                 settings = settings,
                 model = generationModel,
@@ -3198,7 +3273,7 @@ class ChatService(
                 // having to plumb a parameter all the way through sendMessage. Returns null
                 // for in-app conversations that didn't register one.
                 systemAddendum = buildEffectiveSystemAddendum(conversationId, surfaceAssistant).let { base ->
-                    listOfNotNull(base, sharedBotContext, profileAddendum, goalAddendum, botMemoryPrompt)
+                    listOfNotNull(base, sharedBotContext, profileAddendum, goalAddendum, botMemoryPrompt, threadNotesPrompt)
                         .takeIf { it.isNotEmpty() }?.joinToString("\n\n")
                 },
                 enforceBotApproval = botId != null,
@@ -5600,7 +5675,13 @@ class ChatService(
      * 批量删除会话。先记墓碑并停掉生成，再丢掉内存 session，最后在持久化锁里删库，
      * 避免进行中的 save 把行写回来。文件和搜索索引走 [ConversationRepository.deleteConversation]。
      */
-    suspend fun deleteConversations(conversationIds: Collection<Uuid>) {
+    suspend fun deleteConversations(conversationIds: Collection<Uuid>) =
+        deleteConversationsInternal(conversationIds, preserveSharedFiles = false)
+
+    private suspend fun deleteConversationsInternal(
+        conversationIds: Collection<Uuid>,
+        preserveSharedFiles: Boolean,
+    ) {
         val ids = conversationIds.distinct()
         if (ids.isEmpty()) return
         deletedConversationIds.addAll(ids)
@@ -5620,7 +5701,7 @@ class ChatService(
                         Log.w(TAG, "Could not clear quota wait for deleted conversation", it)
                     }
                 }
-                conversationRepo.deleteConversation(conversation)
+                conversationRepo.deleteConversation(conversation, preserveSharedFiles)
             }
         }
     }

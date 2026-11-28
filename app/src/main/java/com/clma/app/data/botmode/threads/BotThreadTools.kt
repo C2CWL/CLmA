@@ -17,6 +17,9 @@ import kotlinx.serialization.json.put
 import kotlin.uuid.Uuid
 
 internal object BotThreadTools {
+    fun isWrite(name: String): Boolean =
+        name in setOf("open_thread", "post_to_thread", "rename_thread", "thread_notes_update")
+
     fun build(threads: BotThreads, botId: Uuid, sourceId: Uuid, memoryEnabled: Boolean): List<Tool> =
         buildList {
             add(tool("list_threads", "List your own conversations, newest first. Pass page (starting at 1) for older results.",

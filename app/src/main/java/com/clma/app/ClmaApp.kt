@@ -135,6 +135,7 @@ class ClmaApp : Application() {
         HeadlessConversations.init(this)
         // Bot routine runs parked on an approval card (they outlive the worker that parked them).
         com.clma.app.data.botmode.BotRoutineApprovals.init(this)
+        com.clma.app.service.BotThreadCleanupWorker.schedule(this)
         get<AppScope>().launch(Dispatchers.IO) {
             com.clma.app.service.BotDailyBriefWorker.observeSchedule(this@ClmaApp)
         }

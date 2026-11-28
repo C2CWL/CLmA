@@ -484,7 +484,7 @@ class ConversationRepository(
         }
     }
 
-    suspend fun deleteConversation(conversation: Conversation) {
+    suspend fun deleteConversation(conversation: Conversation, preserveSharedFiles: Boolean = false) {
         usageLedger.initializeLifetimeUsage()
         // 获取完整的 Conversation（包含 messageNodes）以正确清理文件
         val fullConversation = if (conversation.messageNodes.isEmpty()) {
@@ -503,7 +503,10 @@ class ConversationRepository(
         // leave the conversation still present but unsearchable (matches insert/update,
         // which already index only after their transaction completes).
         messageFtsManager.deleteConversation(conversation.id.toString())
-        filesManager.deleteChatFiles(fullConversation.files)
+        val files = fullConversation.files
+        filesManager.deleteChatFiles(
+            if (preserveSharedFiles) files.filterNot { hasFileReference(it.toString()) } else files,
+        )
     }
 
     suspend fun searchMessages(
