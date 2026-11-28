@@ -365,7 +365,6 @@ class ChatVM(
         }
     }
 
-    // 为当前对话单独设置模型，不影响助手默认模型或其他对话
     internal fun setBotWorkingFolder(botId: Uuid, folder: BotWorkingFolder?) = viewModelScope.launch {
         if (isTemporary) return@launch
         settingsStore.update { current ->
@@ -381,6 +380,7 @@ class ChatVM(
         }
     }
 
+    // 为当前对话单独设置模型，不影响助手默认模型或其他对话
     fun setConversationChatModel(model: Model) {
         viewModelScope.launch {
             chatService.updateConversationState(_conversationId) { conversation ->

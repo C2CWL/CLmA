@@ -175,6 +175,8 @@ class BotChannelVM(
             memberAssistantIds = next.memberAssistantIds,
             instructions = next.instructions,
             workingFolder = next.workingFolder,
+            goal = next.goal,
+            goalUpdatedAtMs = if (current.goal == next.goal) current.goalUpdatedAtMs else next.goalUpdatedAtMs,
         )
     }
 
@@ -201,10 +203,9 @@ class BotChannelVM(
         if (name.isEmpty()) return@launch
         val topic = BotChannelTopic(title = name)
         settingsStore.update { cur ->
-            val latest = cur.displaySetting.botChannels.find { it.id == id } ?: return@update cur
             val display = cur.displaySetting
             cur.copy(displaySetting = display.copy(botChannels = display.botChannels.map {
-                if (it.id == id) latest.copy(topics = latest.topics + topic) else it
+                if (it.id == id) it.copy(topics = it.topics + topic) else it
             }))
         }
         selectTopic(topic.id)

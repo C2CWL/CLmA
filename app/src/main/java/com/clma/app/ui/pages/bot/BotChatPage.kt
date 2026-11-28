@@ -122,11 +122,12 @@ fun BotChatPage(botId: Uuid, conversationId: Uuid, text: String? = null, files: 
     val bot = setting.assistants.find { it.id == conversation.assistantId }
         ?: setting.assistants.find { it.id == botId }
         ?: setting.getCurrentAssistant()
-    val isBotConversation = bot.isBot && conversation.assistantId == bot.id && conversation.id == conversationId
-    val channelContext = if (isBotConversation) setting.botTopicContext(bot.id, conversationId) else null
-    val folder = if (isBotConversation) setting.botWorkingFolder(bot.id, conversationId) else null
-    var showFolder by rememberSaveable { mutableStateOf(false) }
-    if (showFolder && isBotConversation && channelContext == null) {
+    val ownedBotChat = bot.isBot && bot.id == botId &&
+        conversation.assistantId == botId && conversation.id == conversationId
+    val channelContext = if (ownedBotChat) setting.botTopicContext(bot.id, conversationId) else null
+    val folder = if (ownedBotChat) setting.botWorkingFolder(bot.id, conversationId) else null
+    var showFolder by rememberSaveable(botId, conversationId) { mutableStateOf(false) }
+    if (showFolder && ownedBotChat && channelContext == null) {
         AlertDialog(
             onDismissRequest = { showFolder = false },
             title = { Text(stringResource(R.string.bot_working_folder)) },
@@ -149,8 +150,6 @@ fun BotChatPage(botId: Uuid, conversationId: Uuid, text: String? = null, files: 
         }
     }
 
-    val ownedBotChat = bot.isBot && bot.id == botId &&
-        conversation.assistantId == botId && conversation.id == conversationId
     val scope = rememberCoroutineScope()
     var storedPin by androidx.compose.runtime.key(botId, conversationId) {
         rememberSharedPreferenceString("bot_message_pin/$botId/$conversationId")
@@ -312,7 +311,7 @@ fun BotChatPage(botId: Uuid, conversationId: Uuid, text: String? = null, files: 
                         Icon(Lucide.Info, contentDescription = stringResource(R.string.bot_chat_info))
                     }
                 }
-                if (isBotConversation && channelContext == null) {
+                if (ownedBotChat && channelContext == null) {
                     TextButton(
                         onClick = { showFolder = true },
                         modifier = Modifier.padding(horizontal = 8.dp),
