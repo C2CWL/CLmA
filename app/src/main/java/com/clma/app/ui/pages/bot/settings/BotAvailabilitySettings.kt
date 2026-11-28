@@ -73,6 +73,7 @@ internal fun BotAvailabilitySettings(botId: Uuid, providers: List<ProviderSettin
                 Text(stringResource(R.string.bot_quota_clear_backup))
             }
         }
+        BotFallbackSettings(botId, providers, profile, store)
     }
     BotCollapsibleGroup(
         key = "bot_usage_caps",

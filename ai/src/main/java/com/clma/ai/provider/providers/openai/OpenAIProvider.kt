@@ -1,5 +1,6 @@
 package com.clma.ai.provider.providers.openai
 
+import com.clma.ai.util.withHttpFailureMetadata
 import android.content.Context
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
@@ -279,7 +280,7 @@ class OpenAIProvider(
         val items = withContext(Dispatchers.IO) {
             val response = client.newCall(request).await()
             if (!response.isSuccessful) {
-                error("Failed to generate image: ${response.code} ${response.body?.string()}")
+                throw checkNotNull(IllegalStateException("Failed to generate image: ${response.code} ${response.body?.string()}").withHttpFailureMetadata(response))
             }
             parseImageResponse(response.body.string())
         }
@@ -376,7 +377,7 @@ class OpenAIProvider(
             throw DashScopeSubmitRejected(
                 message = "Failed to submit image task: ${submitResponse.code} $submitText",
                 endpointMismatch = isDashScopeEndpointModelMismatch(submitText),
-            )
+            ).also { it.withHttpFailureMetadata(submitResponse) }
         }
 
         // New generation: the synchronous response already carries the images.
@@ -468,7 +469,8 @@ class OpenAIProvider(
         val bodyStr = response.body.string()
         if (shouldFallbackToChatCompletionsImage(response.code, bodyStr)) return null
         if (!response.isSuccessful) {
-            error(extractOpenRouterErrorMessage(response.code, bodyStr))
+            throw checkNotNull(IllegalStateException(extractOpenRouterErrorMessage(response.code, bodyStr))
+                .withHttpFailureMetadata(response))
         }
         return parseOpenRouterImagesResponse(bodyStr)
     }
@@ -497,7 +499,7 @@ class OpenAIProvider(
         val response = client.newCall(request).await()
         val bodyStr = response.body.string()
         if (!response.isSuccessful) {
-            error("Failed to generate image: ${response.code} $bodyStr")
+            throw checkNotNull(IllegalStateException("Failed to generate image: ${response.code} $bodyStr").withHttpFailureMetadata(response))
         }
         return parseOpenRouterChatCompletionsImageResponse(bodyStr)
     }
