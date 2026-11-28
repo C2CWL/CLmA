@@ -35,6 +35,7 @@ import com.clma.app.data.botmode.settings.BotModeSettingsStore
 import com.clma.app.data.botmode.settings.BotProfileStore
 import com.clma.app.data.db.AppDatabase
 import com.clma.app.data.model.Assistant
+import com.clma.app.data.model.isBot
 import com.clma.app.data.repository.WorkspaceRepository
 import com.clma.app.ui.pages.backup.components.BackupDialog
 import com.clma.app.ui.pages.backup.tabs.LocalSnapshotsTab

@@ -105,6 +105,7 @@ import com.clma.app.data.model.AssistantAffectScope
 import com.clma.app.data.model.AssistantBackgroundMode
 import com.clma.app.data.model.MessageNode
 import com.clma.app.data.usage.TurnFooter
+import com.clma.app.data.model.isBot
 import com.clma.app.data.model.replaceRegexes
 import com.clma.app.ui.components.richtext.MarkdownBlock
 import com.clma.app.ui.components.richtext.ProvideWorkspaceImageResolver
