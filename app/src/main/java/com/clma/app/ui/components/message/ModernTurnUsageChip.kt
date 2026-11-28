@@ -19,6 +19,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -64,6 +65,7 @@ internal fun ModernTurnUsageChip(
     photoShown: Boolean = false,
     hazeState: HazeState? = null,
     modifier: Modifier = Modifier,
+    onShowTrace: (() -> Unit)? = null,
 ) {
     val usage = footer.usage
     if (usage == null) {
@@ -148,6 +150,12 @@ internal fun ModernTurnUsageChip(
             border = null,
         ) {
             TurnUsagePopoverContent(usage = usage, footer = footer)
+            if (onShowTrace != null) {
+                TextButton(onClick = {
+                    expanded = false
+                    onShowTrace()
+                }) { Text(stringResource(R.string.bot_doctor_trace)) }
+            }
         }
     }
 }
