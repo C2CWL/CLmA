@@ -262,7 +262,8 @@ fun ChainOfThoughtScope.ChatMessageToolStep(
         .filter { it.hasSkillWebviewMeta() }
     val toolCallStyle = LocalToolCallStyle.current
     val capsule = toolCallStyle == ToolCallStyle.CAPSULE
-    val capsuleForceOpen = isPending || isDenied || images.isNotEmpty() || documents.isNotEmpty() || webviewParts.isNotEmpty()
+    val xSources = remember(tool.toolName, context.content) { botXSources(tool.toolName, context.content) }
+    val capsuleForceOpen = isPending || isDenied || images.isNotEmpty() || documents.isNotEmpty() || webviewParts.isNotEmpty() || xSources.isNotEmpty()
     val expanded = userExpanded ?: when {
         capsule && capsuleForceOpen -> true
         capsule -> false
@@ -271,7 +272,7 @@ fun ChainOfThoughtScope.ChatMessageToolStep(
 
     // Summary detection is delegated to the registered renderer; image output, webview
     // cards, and denial reasons are common to all tools.
-    val hasExtraContent = renderer.hasSummary(context) || isDenied || images.isNotEmpty() || documents.isNotEmpty() || webviewParts.isNotEmpty()
+    val hasExtraContent = renderer.hasSummary(context) || isDenied || images.isNotEmpty() || documents.isNotEmpty() || webviewParts.isNotEmpty() || xSources.isNotEmpty()
 
     ControlledChainOfThoughtStep(
         expanded = expanded,
@@ -353,6 +354,7 @@ fun ChainOfThoughtScope.ChatMessageToolStep(
             {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     renderer.Summary(context)
+                    BotXSourceCards(xSources)
                     webviewParts.forEach { webviewPart ->
                         SkillWebviewCardOrNull(part = webviewPart)
                     }
@@ -1283,10 +1285,10 @@ private fun ToolApprovalForm(
         if (com.clma.app.connectors.ConnectorWriteApproval.requiresApproval(tool.toolName)) {
             Text(
                 text = stringResource(
-                    if (tool.toolName in com.clma.app.data.botmode.BotMainTools.WRITE_TOOL_NAMES) {
-                        R.string.bot_main_tool_approval_warning
-                    } else {
-                        R.string.connector_write_approval_warning
+                    when (tool.toolName) {
+                        com.clma.app.data.botmode.connections.BotConnectionTools.MAIL_SEND -> R.string.bot_connections_send_warning
+                        in com.clma.app.data.botmode.BotMainTools.WRITE_TOOL_NAMES -> R.string.bot_main_tool_approval_warning
+                        else -> R.string.connector_write_approval_warning
                     },
                 ),
                 style = MaterialTheme.typography.labelSmall,
