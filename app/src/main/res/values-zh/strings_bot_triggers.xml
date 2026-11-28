@@ -1,6 +1,7 @@
 <?xml version='1.0' encoding='UTF-8'?>
 <!-- Adapted from OpenMausBot (https://github.com/milind-soni/OpenMausBot), src/locales/zh.json.
      Copyright 2026 Milind Soni and OpenMausBot contributors, Apache License 2.0 (third_party/openmausbot/LICENSE). Modified: ported to Kotlin and changed for CLmA. -->
+<!-- Adapted third-party translations. See the repository’s third-party attribution for this file. -->
 <resources>
   <string name="bot_trigger_boot">设备启动时</string>
   <string name="bot_trigger_bot_finished">其他机器人完成任务时</string>

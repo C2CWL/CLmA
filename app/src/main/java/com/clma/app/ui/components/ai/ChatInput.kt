@@ -2,6 +2,8 @@
 // Copyright 2026 Milind Soni and OpenMausBot contributors, Apache License 2.0 (third_party/openmausbot/LICENSE).
 // Modified: ported to Kotlin and changed for CLmA.
 
+// Adapted third-party code. See the repository’s third-party attribution for this file.
+
 package com.clma.app.ui.components.ai
 
 import androidx.compose.animation.core.FastOutSlowInEasing

@@ -68,6 +68,7 @@ import org.koin.core.context.startKoin
 
 private const val TAG = "ClmaApp"
 
+const val BOT_WAIT_NOTIFICATION_CHANNEL_ID = "bot_condition_waits"
 const val CHAT_COMPLETED_NOTIFICATION_CHANNEL_ID = "chat_completed"
 const val CHAT_LIVE_UPDATE_NOTIFICATION_CHANNEL_ID = "chat_live_update"
 const val WEB_SERVER_NOTIFICATION_CHANNEL_ID = "web_server"
@@ -609,6 +610,12 @@ class ClmaApp : Application() {
             .setVibrationEnabled(true)
             .build()
         notificationManager.createNotificationChannel(chatCompletedChannel)
+
+        notificationManager.createNotificationChannel(
+            NotificationChannelCompat.Builder(
+                BOT_WAIT_NOTIFICATION_CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_LOW,
+            ).setName(getString(R.string.bot_wait_channel)).build()
+        )
 
         val chatLiveUpdateChannel = NotificationChannelCompat
             .Builder(

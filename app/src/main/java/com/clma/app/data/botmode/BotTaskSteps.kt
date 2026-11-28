@@ -9,7 +9,7 @@ import com.clma.app.subagent.SubAgentRun
 import com.clma.app.subagent.SubAgentStatus
 
 /**
- * Phone-side stand-in for OpenMausBot's cloud computer: steps built from the current
+ * Phone-side stand-in for the upstream cloud computer: steps built from the current
  * conversation's tool calls / server tools / sub-agent runs (not a remote desktop).
  */
 enum class BotTaskStepStatus {
