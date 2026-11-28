@@ -143,6 +143,7 @@ android {
         generateLocaleConfig = true
     }
     packaging {
+        resources.merges += setOf("META-INF/LICENSE.md", "META-INF/NOTICE.md")
         jniLibs {
             useLegacyPackaging = true
             pickFirsts += "lib/*/libtermux.so"

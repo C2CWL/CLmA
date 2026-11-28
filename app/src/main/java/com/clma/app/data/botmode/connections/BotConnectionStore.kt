@@ -20,7 +20,7 @@ internal data class BotMailAccount(
     val smtpStartTls: Boolean,
 ) {
     fun validate() {
-        require(address.length <= 254 && address.none { it.isWhitespace() || it.isISOControl() })
+        require('@' in address && address.length <= 254 && address.none { it.isWhitespace() || it.isISOControl() })
         require(username.isNotBlank() && password.isNotEmpty())
         require(listOf(imapHost, smtpHost).all { it.matches(Regex("[A-Za-z0-9][A-Za-z0-9.-]{0,252}")) })
         require(imapPort in 1..65535 && smtpPort in 1..65535)

@@ -222,6 +222,7 @@ fun BotInfoPage(botId: String, conversationId: String?) {
                 }
             }
 
+            BotConnectionSettings(bot.id.toString())
             BotBriefSettings(settings, bot.id, conversationId?.let(Uuid::parseOrNull))
 
             // Conversations

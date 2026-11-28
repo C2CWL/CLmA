@@ -1,5 +1,7 @@
 package com.clma.app.data.ai.tools
 
+import com.clma.app.data.botmode.connections.BotConnectionTools
+import com.clma.app.data.botmode.connections.BotXResearch
 import com.clma.app.data.botmode.memory.BotMemoryTools
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -53,7 +55,8 @@ class ToolDisplayNamesTest {
             "subagent_create", "subagent_update", "subagent_delete",
             "board_list", "board_get", "board_add", "board_claim",
             "board_update", "board_comment", "board_assign",
-        ) + BotMemoryTools.NAMES
+            BotConnectionTools.MAIL_LIST, BotConnectionTools.MAIL_READ, BotConnectionTools.MAIL_SEND,
+        ) + BotMemoryTools.NAMES + BotXResearch.names
         assertEquals(emptyList<String>(), names.filter { ToolDisplayNames.resFor(it) == null })
     }
 

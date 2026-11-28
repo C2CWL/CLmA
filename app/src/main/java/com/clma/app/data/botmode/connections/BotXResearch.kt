@@ -32,8 +32,11 @@ internal object BotXResearch {
                     val url = input.toHttpUrl()
                     require(url.isHttps && url.host in setOf("x.com", "www.x.com", "twitter.com", "www.twitter.com"))
                     url.pathSegments.let { parts ->
-                        require(parts.size == 3 && parts[1] == "status")
-                        parts[2]
+                        require(
+                            (parts.size == 3 && parts[1] == "status") ||
+                                (parts.size == 4 && parts.take(3) == listOf("i", "web", "status"))
+                        )
+                        parts.last()
                     }
                 }
                 require(idPattern.matches(id))
@@ -43,7 +46,7 @@ internal object BotXResearch {
                 val handle = input.removePrefix("@")
                 require(handlePattern.matches(handle))
                 val profile = get(token, "users/by/username/$handle", mapOf("user.fields" to "description,public_metrics"))
-                val user = profile["data"] as? JsonObject ?: return@withContext profile
+                val user = profile["data"] as? JsonObject ?: throw ConnectionFailure("x_result_unavailable")
                 if (name == "x_profile") return@withContext buildJsonObject {
                     put("sources", buildJsonArray {
                         add(buildJsonObject {
@@ -78,7 +81,7 @@ internal object BotXResearch {
                         put("url", "https://x.com/${verifiedHandle ?: "i/web"}/status/$id")
                         put("author", verifiedHandle?.let { "@$it" }.orEmpty())
                         put("date", post["created_at"].text().take(40))
-                        put("text", post["text"].text().take(1500))
+                        put("text", post["text"].text().take(500))
                     })
                 }
             })
