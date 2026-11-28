@@ -1354,6 +1354,9 @@ data class BotChannel(
     val name: String = "",
     val description: String = "",
     val memberAssistantIds: List<Uuid> = emptyList(),
+    val bulletin: String = "",
+    val goal: String = "",
+    val goalUpdatedAtMs: Long = 0,
 )
 
 @Serializable

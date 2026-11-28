@@ -26,6 +26,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -39,19 +40,26 @@ import com.clma.app.R
 import com.clma.app.Screen
 import com.clma.app.ui.context.LocalNavController
 import com.clma.app.data.botmode.botAssistants
-import com.clma.app.data.botmode.withBotChannelUpserted
+import com.clma.app.data.botmode.BOT_ROLE_NAME_LIMIT
+import com.clma.app.data.botmode.BOT_ROLE_PROMPT_LIMIT
+import com.clma.app.ui.pages.bot.settings.BotHomeAnnouncement
+import com.clma.app.data.files.SkillManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.koin.compose.koinInject
 import com.composables.icons.lucide.Bot
+import com.composables.icons.lucide.LayoutGrid
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Plus
 import com.composables.icons.lucide.Users
 import com.composables.icons.lucide.Settings as LucideSettings
 import org.koin.androidx.compose.koinViewModel
 
-private enum class BotHomeTab { BOTS, CHANNELS }
+private enum class BotHomeTab { BOTS, CHANNELS, BOARD }
 
 /**
  * Bot mode root, separate from the classic chat page and drawer: a chat-app style bot list,
- * channels, and a settings shortcut in a bottom bar. Classic mode never reaches this screen.
+ * channels, a team board, and a settings shortcut in a bottom bar. Classic mode never reaches this screen.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -61,7 +69,7 @@ fun BotHomePage(vm: BotHomeVM = koinViewModel()) {
     val items by vm.items.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(BotHomeTab.BOTS) }
     val assistantVm: AssistantVM = koinViewModel()
-    var showNewBot by remember { mutableStateOf(false) }
+    var showNewBot by rememberSaveable { mutableStateOf(false) }
     var showNewChannel by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<BotHomeItem?>(null) }
 
@@ -70,10 +78,10 @@ fun BotHomePage(vm: BotHomeVM = koinViewModel()) {
             TopAppBar(
                 title = {
                     Text(
-                        text = if (tab == BotHomeTab.BOTS) {
-                            stringResource(R.string.bot_home_title)
-                        } else {
-                            stringResource(R.string.bot_home_tab_channels)
+                        text = when (tab) {
+                            BotHomeTab.BOTS -> stringResource(R.string.bot_home_title)
+                            BotHomeTab.CHANNELS -> stringResource(R.string.bot_home_tab_channels)
+                            BotHomeTab.BOARD -> stringResource(R.string.bot_board_heading)
                         },
                         fontWeight = FontWeight.Bold,
                     )
@@ -86,7 +94,7 @@ fun BotHomePage(vm: BotHomeVM = koinViewModel()) {
                         IconButton(onClick = { showNewBot = true }) {
                             Icon(Lucide.Plus, contentDescription = stringResource(R.string.bot_home_new_bot))
                         }
-                    } else {
+                    } else if (tab == BotHomeTab.CHANNELS) {
                         IconButton(onClick = { showNewChannel = true }) {
                             Icon(Lucide.Plus, contentDescription = stringResource(R.string.bot_channel_new))
                         }
@@ -109,6 +117,12 @@ fun BotHomePage(vm: BotHomeVM = koinViewModel()) {
                     label = { Text(stringResource(R.string.bot_home_tab_channels)) },
                 )
                 NavigationBarItem(
+                    selected = tab == BotHomeTab.BOARD,
+                    onClick = { tab = BotHomeTab.BOARD },
+                    icon = { Icon(Lucide.LayoutGrid, contentDescription = null) },
+                    label = { Text(stringResource(R.string.bot_board_tab)) },
+                )
+                NavigationBarItem(
                     // Settings is the existing settings hub, pushed on top; the tab never stays selected.
                     selected = false,
                     onClick = { nav.navigate(Screen.Setting) },
@@ -120,6 +134,7 @@ fun BotHomePage(vm: BotHomeVM = koinViewModel()) {
     ) { padding ->
         when (tab) {
             BotHomeTab.BOTS -> BotListTab(
+                announcement = { BotHomeAnnouncement() },
                 items = items,
                 hiddenCount = settings.botsHiddenForManage().size,
                 onOpen = { item ->
@@ -137,6 +152,11 @@ fun BotHomePage(vm: BotHomeVM = koinViewModel()) {
                 modifier = Modifier.padding(padding),
             )
 
+            BotHomeTab.BOARD -> BotBoardTab(
+                bots = settings.botAssistants(),
+                modifier = Modifier.padding(padding),
+            )
+
             BotHomeTab.CHANNELS -> BotChannelsTab(
                 settings = settings,
                 onOpen = { channel -> nav.navigate(Screen.BotChannel(channel.id.toString())) },
@@ -148,9 +168,9 @@ fun BotHomePage(vm: BotHomeVM = koinViewModel()) {
     if (showNewBot) {
         NewBotDialog(
             onDismiss = { showNewBot = false },
-            onCreate = { name, prompt, makeMain ->
+            onCreate = { name, prompt, makeMain, skills ->
                 showNewBot = false
-                vm.createBot(name, prompt, makeMain) { id ->
+                vm.createBot(name, prompt, makeMain, skills) { id ->
                     // Avatar, model and the rest are set on the bot's info page.
                     nav.navigate(Screen.BotInfo(botId = id.toString()))
                 }
@@ -165,8 +185,7 @@ fun BotHomePage(vm: BotHomeVM = koinViewModel()) {
             onDismiss = { showNewChannel = false },
             onSave = { channel ->
                 showNewChannel = false
-                vm.updateDisplaySetting(settings.displaySetting.withBotChannelUpserted(channel))
-                nav.navigate(Screen.BotChannel(channel.id.toString()))
+                vm.createChannel(channel) { nav.navigate(Screen.BotChannel(channel.id.toString())) }
             },
         )
     }
@@ -195,26 +214,59 @@ fun BotHomePage(vm: BotHomeVM = koinViewModel()) {
 @Composable
 private fun NewBotDialog(
     onDismiss: () -> Unit,
-    onCreate: (name: String, systemPrompt: String, makeMain: Boolean) -> Unit,
+    onCreate: (name: String, systemPrompt: String, makeMain: Boolean, skills: Set<String>) -> Unit,
 ) {
     var name by rememberSaveable { mutableStateOf("") }
     var prompt by rememberSaveable { mutableStateOf("") }
     var makeMain by rememberSaveable { mutableStateOf(false) }
+    var skillNames by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    var enableSkills by rememberSaveable { mutableStateOf(false) }
+    var importing by remember { mutableStateOf(false) }
+    val skillManager = koinInject<SkillManager>()
+    var installedSkills by remember(skillNames) { mutableStateOf<Set<String>?>(null) }
+    LaunchedEffect(skillManager, skillNames) {
+        installedSkills = if (skillNames.isEmpty()) emptySet() else withContext(Dispatchers.IO) {
+            skillNames.filterTo(mutableSetOf()) { skillManager.getSkillMetadata(it) != null }
+        }
+    }
+    val available = skillNames.filter(installedSkills.orEmpty()::contains)
+    val unavailable = installedSkills?.let { skillNames - it }.orEmpty()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.bot_new_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                BotRolePresetPicker(onImporting = { importing = it }) { preset ->
+                    name = preset.name
+                    prompt = preset.prompt
+                    skillNames = ArrayList(preset.skills.distinct())
+                    enableSkills = false
+                }
+                if (available.isNotEmpty()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = enableSkills, onCheckedChange = { enableSkills = it })
+                        Text(stringResource(R.string.bot_presets_enable_skills, available.joinToString(", ")))
+                    }
+                }
+                if (unavailable.isNotEmpty()) {
+                    Text(
+                        stringResource(R.string.bot_presets_missing_skills, unavailable.joinToString(", ")),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
                 OutlinedTextField(
                     value = name,
-                    onValueChange = { name = it },
+                    onValueChange = { if (it.length <= BOT_ROLE_NAME_LIMIT) name = it },
                     label = { Text(stringResource(R.string.bot_new_name)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
                     value = prompt,
-                    onValueChange = { prompt = it },
+                    onValueChange = { if (it.length <= BOT_ROLE_PROMPT_LIMIT) prompt = it },
                     label = { Text(stringResource(R.string.bot_new_prompt)) },
                     minLines = 3,
                     maxLines = 6,
@@ -232,7 +284,10 @@ private fun NewBotDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onCreate(name, prompt, makeMain) }, enabled = name.isNotBlank()) {
+            TextButton(
+                onClick = { onCreate(name, prompt, makeMain, if (enableSkills) available.toSet() else emptySet()) },
+                enabled = name.isNotBlank() && !importing && (skillNames.isEmpty() || installedSkills != null),
+            ) {
                 Text(stringResource(R.string.bot_new_create))
             }
         },

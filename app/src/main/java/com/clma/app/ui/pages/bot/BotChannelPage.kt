@@ -209,12 +209,24 @@ fun BotChannelPage(channelId: String) {
             modifier = Modifier.fillMaxSize().padding(padding),
             contentPadding = PaddingValues(vertical = 8.dp),
         ) {
+            item(key = "bulletin") {
+                ChannelBulletin(ch.bulletin, onSave = { vm.saveBulletin(it) })
+            }
             if (ch.description.isNotBlank()) {
                 item(key = "desc") {
                     Text(
                         ch.description,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                    )
+                }
+            }
+            if (ch.goal.isNotBlank()) {
+                item(key = "goal") {
+                    Text(
+                        stringResource(R.string.bot_goal_display, ch.goal),
+                        style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
                     )
                 }
