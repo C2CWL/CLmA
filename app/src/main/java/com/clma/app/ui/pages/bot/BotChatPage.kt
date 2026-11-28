@@ -33,6 +33,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
+import com.clma.app.data.botmode.BotBriefStore
+import com.clma.app.data.botmode.goalChannel
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
@@ -107,6 +110,9 @@ fun BotChatPage(botId: Uuid, conversationId: Uuid, text: String? = null, files: 
     val bot = setting.assistants.find { it.id == conversation.assistantId }
         ?: setting.assistants.find { it.id == botId }
         ?: setting.getCurrentAssistant()
+    val context = LocalContext.current
+    val goals by remember(context) { BotBriefStore(context).conversationGoals() }
+        .collectAsStateWithLifecycle(initialValue = emptyMap())
     val botName = bot.name.ifBlank { stringResource(R.string.assistant_page_default_assistant) }
 
     val drawerState = rememberDrawerState(DrawerValue.Closed) // no drawer in Bot chat
@@ -194,6 +200,15 @@ fun BotChatPage(botId: Uuid, conversationId: Uuid, text: String? = null, files: 
                     IconButton(onClick = { nav.navigate(Screen.BotInfo(botId = bot.id.toString(), conversationId = conversation.id.toString())) }) {
                         Icon(Lucide.Info, contentDescription = stringResource(R.string.bot_chat_info))
                     }
+                }
+                if (bot.isBot && !conversation.isTemporary && setting.goalChannel(bot.id, conversationId) == null) {
+                    BotGoalRunCard(
+                        key = "chat:$conversationId",
+                        goal = goals[conversationId]?.text.orEmpty(),
+                        start = { it.startConversationGoal(bot.id, conversationId) },
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        canStart = !active,
+                    )
                 }
                 AnimatedVisibility(
                     visible = chipVisible && summary != null,

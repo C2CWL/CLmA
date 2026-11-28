@@ -23,7 +23,6 @@ internal data class GoalTurnResult(val text: String, val decision: GoalDecision?
 internal class BotGoalRunner(
     context: Context,
     private val scope: CoroutineScope,
-    private val createConversation: suspend (Assistant) -> Uuid,
     private val turn: suspend (Uuid, Uuid, String, Boolean) -> GoalTurnResult?,
 ) {
     private val store = BotGoalStore(context)
@@ -35,10 +34,6 @@ internal class BotGoalRunner(
         if (run?.status == GoalStatus.WORKING && live[key] != run.id) {
             record.copy(run = run.copy(status = GoalStatus.INTERRUPTED))
         } else record
-    }
-
-    fun save(key: String, goal: String) = scope.launch {
-        store.update(key) { it.copy(goal = goal.trim().take(GOAL_MAX_LENGTH)) }
     }
 
     @Synchronized
@@ -53,7 +48,8 @@ internal class BotGoalRunner(
         lead: Assistant,
         conversationId: Uuid?,
         members: List<Assistant>,
-        stillEligible: () -> Boolean,
+        stillEligible: suspend () -> Boolean,
+        openTopic: suspend (Assistant) -> Uuid?,
     ) {
         if (jobs.containsKey(key) || goal.isBlank() || goal.length > GOAL_MAX_LENGTH) return
         var run = BotGoalRun(Uuid.random().toString(), goal.trim(), lead.id.toString(), lead.name)
@@ -67,7 +63,7 @@ internal class BotGoalRunner(
                 }
                 val outcome = try {
                     withTimeoutOrNull(GOAL_DEADLINE_MS) {
-                        execute(run, lead, conversationId, members, stillEligible, ::publish)
+                        execute(run, lead, conversationId, members, stillEligible, openTopic, ::publish)
                     } ?: run.copy(status = GoalStatus.TIMEOUT)
                 } catch (e: CancellationException) {
                     withContext(NonCancellable) { publish(run.copy(status = GoalStatus.STOPPED)) }
@@ -99,7 +95,8 @@ internal class BotGoalRunner(
         lead: Assistant,
         conversationId: Uuid?,
         members: List<Assistant>,
-        stillEligible: () -> Boolean,
+        stillEligible: suspend () -> Boolean,
+        openTopic: suspend (Assistant) -> Uuid?,
         publish: suspend (BotGoalRun) -> Unit,
     ): BotGoalRun {
         val conversations = mutableMapOf<Uuid, Uuid>()
@@ -114,7 +111,8 @@ internal class BotGoalRunner(
         repeat(GOAL_MAX_TURNS) { index ->
             if (!stillEligible()) return run.copy(status = GoalStatus.UNAVAILABLE)
             val isLead = current.id == lead.id
-            val thread = conversations[current.id] ?: createConversation(current).also { conversations[current.id] = it }
+            val thread = conversations[current.id] ?: openTopic(current)?.also { conversations[current.id] = it }
+                ?: return run.copy(status = GoalStatus.UNAVAILABLE)
             run = run.copy(turns = index + 1, conversationId = thread.toString(), turnBotId = current.id.toString())
             publish(run)
             val result = turn(

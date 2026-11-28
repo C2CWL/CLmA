@@ -304,6 +304,7 @@ fun BotInfoPage(botId: String, conversationId: String?) {
                     onClick = { nav.navigate(Screen.AssistantPrompt(bot.id.toString())) },
                 )
                 com.clma.app.ui.pages.bot.settings.BotDescriptionSettings(bot.id.toString())
+                com.clma.app.ui.pages.bot.settings.BotProfileChangesSection(bot.id.toString())
             }
 
             InfoRow(
