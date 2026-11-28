@@ -23,7 +23,6 @@ import com.clma.app.data.botmode.board.BotBoardTools
 import com.clma.app.data.botmode.inbox.InboxThread
 import com.clma.app.data.botmode.inbox.toInboxThread
 import com.clma.app.data.botmode.inbox.botFollowUpTool
-import com.clma.app.data.botmode.isBotVisibleTopic
 import com.clma.app.data.botmode.BotPeerRuntime
 import com.clma.app.data.botmode.memory.BotMemoryStore
 import com.clma.app.data.botmode.memory.BotMemoryTools

@@ -21,6 +21,7 @@ import com.clma.app.data.botmode.inbox.PersonFollowUp
 import com.clma.app.data.botmode.inbox.inboxLastUserMessage
 import com.clma.app.data.botmode.settings.BotModeSettingsStore
 import com.clma.app.data.datastore.SettingsStore
+import com.clma.app.data.model.isBot
 import com.clma.app.data.repository.ConversationRepository
 import com.clma.app.utils.sendNotification
 import kotlinx.coroutines.flow.first
