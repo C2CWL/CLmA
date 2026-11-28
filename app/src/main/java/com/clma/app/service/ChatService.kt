@@ -17,6 +17,8 @@ import com.clma.app.data.botmode.settings.botSharedContextPrompt
 import com.clma.app.data.botmode.settings.notificationSettings
 import com.clma.app.data.botmode.settings.requiresBotToolConsent
 import com.clma.app.data.repository.memoryScopeId
+import com.clma.app.data.botmode.actions.BotSkills
+import com.clma.app.data.botmode.actions.BotWaits
 import com.clma.app.data.botmode.board.BotBoard
 import com.clma.app.data.botmode.board.BotBoardStore
 import com.clma.app.data.botmode.board.BotBoardTools
@@ -1509,6 +1511,7 @@ class ChatService(
         text: String,
         modelOverride: Uuid? = null,
         parkable: Boolean = false,
+        answer: Boolean = true,
         onStarted: (() -> Unit)? = null,
     ): Job? {
         val stored = conversationRepo.getConversationById(conversationId) ?: return null
@@ -1528,6 +1531,7 @@ class ChatService(
             }
             sendQueuedMessage(session, QueuedMessage(
                 parts = listOf(UIMessagePart.Text(text)),
+                answer = answer,
                 botMessageId = messageId,
                 botModelOverride = modelOverride,
                 botRoutine = parkable,
@@ -1714,17 +1718,18 @@ class ChatService(
                         context.getString(R.string.bot_voice_member_unavailable)
                     }
                 }
-                if (assistant.isBot) {
+                val botNotice = !answer && queued.botMessageId != null
+                if (assistant.isBot && !botNotice) {
                     botAvailabilityError(assistant.id, unattended = false)?.let { throw IllegalStateException(it) }
                     quotaWaits.cancel(conversationId)
                 }
-                val processedContent = preprocessUserInputParts(content, assistant)
+                val processedContent = if (botNotice) content else preprocessUserInputParts(content, assistant)
 
                 // 添加消息到列表
                 val withUser = currentConversation.copy(
                     messageNodes = currentConversation.messageNodes + UIMessage(
                         id = queued.botMessageId ?: Uuid.random(),
-                        role = MessageRole.USER,
+                        role = if (botNotice) MessageRole.ASSISTANT else MessageRole.USER,
                         parts = processedContent,
                     ).toMessageNode(),
                 )
@@ -1774,7 +1779,7 @@ class ChatService(
                 })
                 // Voice owns playback, including when its observer has already left the page.
                 // The ordinary autoplay collector must not read a late voice reply again.
-                if (queued.reply == null) _generationDoneFlow.emit(conversationId)
+                if (queued.reply == null && !botNotice) _generationDoneFlow.emit(conversationId)
             } catch (e: Exception) {
                 diagnosticFailed = true
                 FunctionalDiagnostics.event(if (e is CancellationException) "message.cancelled" else "message.failed", diagnosticInstance)
@@ -2352,6 +2357,10 @@ class ChatService(
                 if (assistant.isBot && BotBoardTools.isWrite(toolPart.toolName)) {
                     return RerunToolResult.Failure("board_write_requires_new_call")
                 }
+                if (assistant.isBot && (toolPart.toolName in BotWaits.writeTools ||
+                        toolPart.toolName == BotSkills.PROPOSE_TOOL)) {
+                    return RerunToolResult.Failure("bot_write_requires_new_call")
+                }
                 val model = resolveGenerationModel(settings, conversation)
                     ?: return RerunToolResult.Failure("no chat model selected")
 
@@ -2686,6 +2695,71 @@ class ChatService(
         ) + checkBack
     }
 
+    internal suspend fun hasBotActionConversation(bot: Uuid, chat: Uuid): Boolean {
+        val settings = settingsStore.settingsFlow.first { !it.init }
+        if (chat in deletedConversationIds || HeadlessConversations.isHeadless(chat) ||
+            BotPeerToolPolicy.isPeer(chat) || settings.assistants.none { it.id == bot && it.isBot }) return false
+        return conversationRepo.getConversationById(chat)?.assistantId == bot
+    }
+
+    internal fun botWaitWorkspace(bot: Uuid): String? =
+        settingsStore.settingsFlow.value.assistants.find { it.isBot && it.id == bot }?.workspaceId?.toString()
+
+    internal suspend fun botWaitFileExists(workspace: String, path: String): Boolean =
+        try {
+            workspaceRepository.resolveFile(workspace, com.clma.workspace.WorkspaceStorageArea.FILES, path).isFile
+        } catch (_: IllegalArgumentException) {
+            false
+        } catch (_: IllegalStateException) {
+            false
+        }
+
+    internal suspend fun deliverBotWait(
+        bot: Uuid,
+        chat: Uuid,
+        event: Uuid,
+        notice: String,
+        followUp: String?,
+    ): Boolean {
+        fun Conversation.hasEvent() = messageNodes.any { node -> node.messages.any { it.id == event } }
+        if (!hasBotActionConversation(bot, chat)) return true
+        if (conversationRepo.getConversationById(chat)?.hasEvent() == true) return true
+        if (followUp != null && botAvailabilityError(bot, unattended = true) != null) return false
+        val job = startBotScheduledTurn(
+            chat, bot, event,
+            listOfNotNull(notice, followUp).joinToString("\n\n"),
+            answer = followUp != null,
+        ) ?: return false
+        job.join()
+        return conversationRepo.getConversationById(chat)?.hasEvent() == true
+    }
+
+    internal suspend fun notifyBotWait(chat: Uuid, event: Uuid, notice: String) {
+        val settings = settingsStore.settingsFlow.value
+        if (!settings.displaySetting.enableNotificationOnMessageGeneration ||
+            !botModeSettingsStore.notificationSettings().notifyReplies) return
+        val bot = conversationRepo.getConversationById(chat)?.assistantId ?: return
+        val assistant = settings.assistants.find { it.id == bot && it.isBot } ?: return
+        context.sendNotification(
+            channelId = com.clma.app.BOT_WAIT_NOTIFICATION_CHANNEL_ID,
+            notificationId = event.hashCode(),
+        ) {
+            title = assistant.name.ifBlank { context.getString(R.string.bot_wait_channel) }
+            content = notice
+            autoCancel = true
+            onlyAlertOnce = true
+            category = NotificationCompat.CATEGORY_MESSAGE
+            contentIntent = getPendingIntent(context, chat)
+        }
+    }
+
+    private fun botActionToolsFor(assistant: Assistant, chat: Uuid): List<Tool> {
+        if (!assistant.isBot || HeadlessConversations.isHeadless(chat) || BotPeerToolPolicy.isPeer(chat)) {
+            return emptyList()
+        }
+        return BotWaits(context).tools(assistant.id, chat, this) + BotSkills(context).tools(assistant.id, chat, this)
+    }
+
     private val botBoardStore by lazy { BotBoardStore(context) }
 
     private fun botBoardToolsFor(assistant: Assistant, conversationId: Uuid): List<com.clma.ai.core.Tool> {
@@ -3004,6 +3078,7 @@ class ChatService(
             addAll(botPeerToolsFor(surfaceAssistant, conversationId))
             addAll(botMemoryToolsFor(surfaceAssistant, conversationId))
             addAll(botBoardToolsFor(surfaceAssistant, conversationId))
+            addAll(botActionToolsFor(surfaceAssistant, conversationId))
             // Fidelity Trio: spilled output reader & current conversation search (SQLite FTS5)
             add(com.clma.app.data.ai.tools.createToolOutputReadTool(context))
             add(
