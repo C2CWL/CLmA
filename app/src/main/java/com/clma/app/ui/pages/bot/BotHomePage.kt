@@ -53,13 +53,15 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Plus
 import com.composables.icons.lucide.Users
 import com.composables.icons.lucide.Settings as LucideSettings
+import me.rerere.hugeicons.HugeIcons
+import me.rerere.hugeicons.stroke.Calendar03
 import org.koin.androidx.compose.koinViewModel
 
-private enum class BotHomeTab { BOTS, CHANNELS, BOARD, APPS }
+private enum class BotHomeTab { BOTS, CHANNELS, AUTOMATIONS, BOARD, APPS }
 
 /**
  * Bot mode root, separate from the classic chat page and drawer: a chat-app style bot list,
- * channels, a team board, and a settings shortcut in a bottom bar. Classic mode never reaches this screen.
+ * channels, automations, a team board, and a settings shortcut in a bottom bar. Classic mode never reaches this screen.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -81,6 +83,7 @@ fun BotHomePage(vm: BotHomeVM = koinViewModel()) {
                         text = when (tab) {
                             BotHomeTab.BOTS -> stringResource(R.string.bot_home_title)
                             BotHomeTab.CHANNELS -> stringResource(R.string.bot_home_tab_channels)
+                            BotHomeTab.AUTOMATIONS -> stringResource(R.string.bot_calendar_title)
                             BotHomeTab.BOARD -> stringResource(R.string.bot_board_heading)
                             BotHomeTab.APPS -> stringResource(R.string.bot_apps_title)
                         },
@@ -116,6 +119,12 @@ fun BotHomePage(vm: BotHomeVM = koinViewModel()) {
                     onClick = { tab = BotHomeTab.CHANNELS },
                     icon = { Icon(Lucide.Users, contentDescription = null) },
                     label = { Text(stringResource(R.string.bot_home_tab_channels)) },
+                )
+                NavigationBarItem(
+                    selected = tab == BotHomeTab.AUTOMATIONS,
+                    onClick = { tab = BotHomeTab.AUTOMATIONS },
+                    icon = { Icon(HugeIcons.Calendar03, contentDescription = null) },
+                    label = { Text(stringResource(R.string.bot_calendar_title)) },
                 )
                 NavigationBarItem(
                     selected = tab == BotHomeTab.BOARD,
@@ -163,6 +172,11 @@ fun BotHomePage(vm: BotHomeVM = koinViewModel()) {
                 bots = settings.botAssistants(),
                 display = settings.displaySetting,
                 onConversation = { bot, conversation -> nav.navigate(Screen.BotChat(bot.id.toString(), conversation)) },
+                modifier = Modifier.padding(padding),
+            )
+
+            BotHomeTab.AUTOMATIONS -> BotAutomationCalendar(
+                settings = settings,
                 modifier = Modifier.padding(padding),
             )
 

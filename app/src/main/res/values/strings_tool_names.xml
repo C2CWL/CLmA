@@ -602,4 +602,6 @@
     <string name="tool_display_desc_bot_app_read">Read a saved app’s source and revision.</string>
     <string name="tool_display_name_mcp_mount_conversation">Connect temporary MCP server</string>
     <string name="tool_display_desc_mcp_mount_conversation">Connect an MCP tool source for this conversation.</string>
+  <string name="tool_display_name_read_app_logs">Read app logs</string>
+  <string name="tool_display_desc_read_app_logs">Filter and page through redacted application logs</string>
 </resources>
