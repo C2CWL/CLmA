@@ -606,4 +606,6 @@
   <string name="tool_display_desc_rename_thread">Change the title of one of this Bot’s conversations.</string>
   <string name="tool_display_name_thread_notes_update">Update conversation notes</string>
   <string name="tool_display_desc_thread_notes_update">Save or forget a fact in this conversation’s private notes.</string>
+  <string name="tool_display_name_read_app_logs">Read app logs</string>
+  <string name="tool_display_desc_read_app_logs">Filter and page through redacted application logs</string>
 </resources>

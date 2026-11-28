@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.WindowInsets
 import com.clma.app.data.botmode.isBotAssistantId
 import com.clma.app.ui.pages.chat.botmode.BotQuotaCard
+import com.clma.app.data.botmode.settings.availableBotChatModel
+import com.clma.app.data.botmode.settings.fallbackLabel
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -485,7 +487,7 @@ internal fun ChatPageContent(
     var showConversationSettings by remember { mutableStateOf(false) }
     // Clear Bot-mode unread for this conversation / assistant while the chat is open.
     LaunchedEffect(conversation.id, setting.assistantId, setting.displaySetting.botModeEnabled) {
-        if (!setting.displaySetting.botModeEnabled) return@LaunchedEffect
+        if (botChrome != null || !setting.displaySetting.botModeEnabled) return@LaunchedEffect
         val ds = setting.displaySetting
         val cleared = ds
             .withBotUnreadClearedConversation(conversation.id)
@@ -559,6 +561,7 @@ internal fun ChatPageContent(
                     val messageQueue by vm.messageQueue.collectAsStateWithLifecycle()
                     val voiceState by vm.voiceSession.state.collectAsStateWithLifecycle()
                     val botChat = setting.isBotAssistantId(conversation.assistantId)
+                    val modelSwitchNotice = if (botChat) vm.botModelSwitchNotice.collectAsStateWithLifecycle().value else null
                     val quotaWait = if (botChat) vm.botQuotaWait.collectAsStateWithLifecycle(initialValue = null).value else null
                     val visibleQuotaWait = remember(quotaWait, conversation.assistantId, conversation.messageNodes) {
                         quotaWait?.takeIf { it.matches(conversation) }
@@ -569,6 +572,16 @@ internal fun ChatPageContent(
                     } else false
                     ChatInput(
                         statusContent = {
+                            if (botChat && conversation.chatModelId != null &&
+                                setting.availableBotChatModel(conversation.chatModelId) == null
+                            ) {
+                                val fallback = setting.resolveChatModel(conversation.chatModelId, conversation.assistantId)
+                                Text(
+                                    if (fallback == null) stringResource(R.string.bot_fallback_no_default)
+                                    else stringResource(R.string.bot_fallback_using_default, fallback.fallbackLabel()),
+                                )
+                            }
+                            modelSwitchNotice?.let { Text(it) }
                             if (botPaused) Text(stringResource(R.string.bot_quota_paused_message))
                             visibleQuotaWait?.let { wait ->
                                 BotQuotaCard(
@@ -593,6 +606,7 @@ internal fun ChatPageContent(
                         settings = setting,
                         hazeState = hazeState,
                         completionProviders = completionProviders,
+                        botReplySuggestion = botChrome?.replySuggestion,
                         onCancelClick = {
                             vm.stopGeneration()
                         },
@@ -779,6 +793,8 @@ internal fun ChatPageContent(
                         onRerunTool = { toolCallId ->
                             vm.rerunTool(toolCallId)
                         },
+                        pinnedMessageIds = botChrome?.pinnedMessageIds.orEmpty(),
+                        onTogglePin = botChrome?.onTogglePin,
                         onToggleFavorite = { node ->
                             vm.toggleMessageFavorite(node)
                         },

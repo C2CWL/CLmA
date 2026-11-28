@@ -13,4 +13,7 @@ class BotChatChrome(
     val topBar: @Composable () -> Unit,
     val onOpenConversation: (Uuid) -> Unit,
     val archived: Boolean = false,
+    val pinnedMessageIds: Set<Uuid> = emptySet(),
+    val onTogglePin: ((Uuid) -> Unit)? = null,
+    val replySuggestion: String? = null,
 )

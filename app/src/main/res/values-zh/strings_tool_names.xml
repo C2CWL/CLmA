@@ -606,4 +606,6 @@
   <string name="tool_display_desc_rename_thread">更改此机器人的对话标题。</string>
   <string name="tool_display_name_thread_notes_update">更新此对话的笔记</string>
   <string name="tool_display_desc_thread_notes_update">保存或移除此对话独享的笔记。</string>
+  <string name="tool_display_name_read_app_logs">读取应用日志</string>
+  <string name="tool_display_desc_read_app_logs">按关键词筛选、分页读取脱敏应用日志</string>
 </resources>
