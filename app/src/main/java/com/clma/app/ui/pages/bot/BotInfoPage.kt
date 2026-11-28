@@ -159,6 +159,7 @@ fun BotInfoPage(botId: String, conversationId: String?) {
                     modifier = Modifier.size(88.dp),
                     onUpdate = { vm.setAvatar(it) },
                 )
+                BotAvatarGenerator(bot, name, vm::saveGeneratedAvatar)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         name,
@@ -221,6 +222,8 @@ fun BotInfoPage(botId: String, conversationId: String?) {
                     )
                 }
             }
+
+            BotBriefSettings(settings, bot.id, conversationId?.let(Uuid::parseOrNull))
 
             // Conversations
             BotCollapsibleGroup(
@@ -328,6 +331,8 @@ fun BotInfoPage(botId: String, conversationId: String?) {
                     Switch(checked = BotCostPolicy.isActive(bot), onCheckedChange = { vm.setCostSaving(it) })
                 }
             }
+
+            com.clma.app.ui.pages.bot.settings.BotAvailabilitySettings(bot.id, settings.providers)
 
             com.clma.app.ui.pages.bot.settings.BotProfileSettings(
                 bot = bot,
@@ -449,6 +454,7 @@ fun BotInfoPage(botId: String, conversationId: String?) {
                     value = "",
                     onClick = { nav.navigate(Screen.SettingChatLayout) },
                 )
+                BotRolePresetExport(bot, name)
                 exportNote?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 InfoRow(
                     title = stringResource(R.string.bot_info_advanced),
