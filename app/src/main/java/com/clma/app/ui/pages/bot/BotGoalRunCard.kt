@@ -84,11 +84,17 @@ internal fun BotGoalRunCard(
                     }
                 }
             }
-            Text(goal.ifBlank { run?.goal.orEmpty() }, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(run?.goal ?: goal, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (run != null) {
                 Text(
                     stringResource(R.string.bot_goal_run_turns, run.coordinatorName, run.turns, GOAL_MAX_TURNS),
                     style = MaterialTheme.typography.labelMedium,
+                )
+                if (run.detail.isNotBlank()) Text(
+                    run.detail,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Row {
                     TextButton(onClick = { showDetails = true }) {

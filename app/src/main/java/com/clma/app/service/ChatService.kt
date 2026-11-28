@@ -1394,7 +1394,8 @@ class ChatService(
                 val current = settingsStore.settingsFlow.value
                 val saved = current.displaySetting.botChannels.find { it.id == channelId }
                 saved != null && saved.goal == channel.goal && saved.goalUpdatedAtMs == channel.goalUpdatedAtMs &&
-                    saved.memberAssistantIds == channel.memberAssistantIds && !isBotPaused(lead.id)
+                    saved.memberAssistantIds == channel.memberAssistantIds &&
+                    current.assistants.any { it.id == lead.id && it.isBot } && !isBotPaused(lead.id)
             },
             openTopic = { bot ->
                 openBotChannelTopic(bot.id, channelConversationId(channelId, bot.id), channel.name)
@@ -1418,8 +1419,7 @@ class ChatService(
         val messageId = Uuid.random()
         val job = synchronized(session) {
             if (settingsStore.settingsFlow.value.assistants.none { it.id == botId && it.isBot } ||
-                session.getJob() != null || session.messageQueue.state.value.messages.isNotEmpty() ||
-                session.messageQueue.state.value.paused
+                session.getJob() != null || session.messageQueue.state.value.messages.isNotEmpty()
             ) return null
             if (session.state.value.messageNodes.isEmpty()) updateConversation(conversationId, stored)
             if (session.state.value.assistantId != botId ||
@@ -1427,6 +1427,7 @@ class ChatService(
                     message.parts.any { it is UIMessagePart.Tool && it.isPending }
                 }
             ) return null
+            session.messageQueue.resume()
             sendQueuedMessage(session, QueuedMessage(
                 parts = listOf(UIMessagePart.Text(instruction)),
                 reply = reply,
@@ -1440,9 +1441,8 @@ class ChatService(
             if (messages.any { message -> message.parts.any { it is UIMessagePart.Tool && it.isPending } }) {
                 return GoalTurnResult("", needsApproval = true)
             }
-            if (session.messageQueue.state.value.paused) return null
             val answer = reply.await() ?: return null
-            if (answer.isBlank() && control.decision == null) return null
+            check(!session.messageQueue.state.value.paused) { "Goal generation failed" }
             return GoalTurnResult(answer, control.decision)
         } finally {
             if (!job.isCompleted) withContext(kotlinx.coroutines.NonCancellable) {
@@ -3094,6 +3094,9 @@ class ChatService(
             settings = storedSettings,
             conversationAssistantId = initialConversation.assistantId,
         ).assistant
+        if (goalControl != null) {
+            check(assistant.isBot && assistant.id == goalControl.botId && !initialConversation.isTemporary)
+        }
         val botProfile = if (assistant.isBot) botProfileStore.profile(assistant.id.toString()) else null
         if (botProfile != null && (botProfile.paused || botModeSettingsStore.settings.first().allBotsPaused)) {
             throw botPausedError()
