@@ -84,7 +84,7 @@ internal object BotAppSettingsTool {
             val token = "$conversationId:${Uuid.random()}"
             var changed = false
             var handled = false
-            store.update { settings ->
+            store.updateFromBotSettingCard { settings ->
                 check(eligible() && settings.assistants.any { it.id == assistantId && it.isBot }) {
                     "Settings changes require an active Bot chat."
                 }
@@ -113,7 +113,7 @@ internal object BotAppSettingsTool {
         check(token.startsWith("$conversationId:"))
         val (setting, value) = change
         var undone = false
-        store.update { settings ->
+        store.updateFromBotSettingCard { settings ->
             val display = settings.displaySetting
             val receipt = display.botSettingReceipts[setting.id]
             check(settings.assistants.any { it.id == assistantId && it.isBot } &&
@@ -128,12 +128,10 @@ internal object BotAppSettingsTool {
 
     /** A manual edit to this preference invalidates its receipt, even if the value changes back later. */
     fun dropStaleReceipts(previous: DisplaySetting, next: DisplaySetting): DisplaySetting {
-        if (next.botSettingReceipts.isEmpty()) return next
-        val receipts = next.botSettingReceipts.filter { (id, receipt) ->
+        if (previous.botSettingReceipts.isEmpty() && next.botSettingReceipts.isEmpty()) return next
+        val receipts = previous.botSettingReceipts.filter { (id, _) ->
             val setting = Setting.entries.firstOrNull { it.id == id }
-            setting != null && (
-                previous.botSettingReceipts[id] != receipt || setting.read(previous) == setting.read(next)
-            )
+            setting != null && setting.read(previous) == setting.read(next)
         }
         return next.copy(botSettingReceipts = receipts)
     }

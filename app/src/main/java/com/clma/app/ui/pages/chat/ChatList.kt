@@ -148,6 +148,7 @@ fun ChatList(
         onToolApproval,
         onToolAnswer,
         botModeEnabled = settings.displaySetting.botModeEnabled,
+        isBotConversation = settings.assistants.any { it.id == conversation.assistantId && it.isBot },
     ) {
         AnimatedContent(
             targetState = previewMode,
