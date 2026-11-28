@@ -130,6 +130,7 @@ import com.clma.app.data.ai.compaction.PrecisionObservationMaskTransformer
 import com.clma.app.data.ai.compaction.tomc.TomcSummaryLedger
 import com.clma.app.data.ai.compaction.tomc.TomcTurn
 import com.clma.app.data.ai.compaction.tomc.TomcAgentCompiler
+import com.clma.app.data.datastore.getSelectedTTSProvider
 import com.clma.app.data.datastore.CompactionEngine
 import com.clma.app.data.botmode.withBotUnreadMarked
 import com.clma.app.data.ai.CompactedMessageView
@@ -1123,7 +1124,11 @@ class ChatService(
 
     // ---- 初始化对话 ----
 
-    suspend fun initializeConversation(conversationId: Uuid, isTemporary: Boolean = false) {
+    suspend fun initializeConversation(
+        conversationId: Uuid,
+        isTemporary: Boolean = false,
+        selectAssistant: Boolean = true,
+    ) {
         val session = getOrCreateSession(conversationId) // 确保 session 存在
         val conversation = conversationRepo.getConversationById(conversationId)
         if (conversation != null) {
@@ -1150,7 +1155,7 @@ class ChatService(
                 // Keep the live content but still follow the stored assistant binding.
                 updateConversationState(conversationId) { it.copy(assistantId = conversation.assistantId) }
             }
-            if (settingsStore.settingsFlow.value.isInActiveLibrary(conversation.assistantId)) {
+            if (selectAssistant && settingsStore.settingsFlow.value.isInActiveLibrary(conversation.assistantId)) {
                 settingsStore.updateAssistant(conversation.assistantId)
             }
         } else {
@@ -1183,6 +1188,13 @@ class ChatService(
      */
     suspend fun sendToBotConversation(assistantId: Uuid, text: String): Uuid? {
         if (text.isBlank()) return null
+        val conversationId = resolveBotChannelConversation(assistantId) ?: return null
+        initializeConversation(conversationId)
+        sendMessage(conversationId, listOf(UIMessagePart.Text(text)))
+        return conversationId
+    }
+
+    internal suspend fun resolveBotChannelConversation(assistantId: Uuid): Uuid? {
         val settings = settingsStore.settingsFlow.value
         val bot = settings.assistants.find { it.id == assistantId && it.isBot } ?: return null
         val latest = com.clma.app.data.botmode.latestTopLevelConversation(
@@ -1193,8 +1205,6 @@ class ChatService(
             assistantId = bot.id,
             newConversation = true,
         ).updateCurrentMessages(bot.presetMessages).also { conversationRepo.insertConversation(it) }.id
-        initializeConversation(conversationId)
-        sendMessage(conversationId, listOf(UIMessagePart.Text(text)))
         return conversationId
     }
 
@@ -1381,10 +1391,22 @@ class ChatService(
         ConversationSteers.contains(conversationId, messageId)
 
     /** Enqueue immediately; the result belongs to this item even after edits or later turns. */
-    fun enqueueVoiceMessage(conversationId: Uuid, text: String): Deferred<String?> {
+    fun enqueueVoiceMessage(
+        conversationId: Uuid,
+        text: String,
+        expectedBotId: Uuid? = null,
+    ): Deferred<String?> {
         val session = getOrCreateSession(conversationId)
         val reply = CompletableDeferred<String?>()
         synchronized(session) {
+            if (expectedBotId != null) {
+                check(session.state.value.assistantId == expectedBotId &&
+                    settingsStore.settingsFlow.value.assistants.any { it.id == expectedBotId && it.isBot }
+                ) { context.getString(R.string.bot_voice_member_unavailable) }
+                check(session.getJob()?.isCompleted != false && session.messageQueue.state.value.messages.isEmpty()) {
+                    context.getString(R.string.bot_voice_busy)
+                }
+            }
             check(text.isNotBlank()) { context.getString(R.string.chat_page_voice_empty) }
             check(!session.messageQueue.state.value.paused || session.messageQueue.state.value.messages.isEmpty()) {
                 context.getString(R.string.chat_page_voice_resume_queue)
@@ -1738,11 +1760,12 @@ class ChatService(
         answer: String? = null,
         scope: ApprovalScope = ApprovalScope.Once,
         toolName: String? = null,
-    ) {
+        expectedVoiceBotId: Uuid? = null,
+    ): Job? {
         val session = getOrCreateSession(conversationId)
         val convMutex = mutexFor(conversationId)
         val botGrant = (conversationId to toolCallId).takeIf { scope == ApprovalScope.BotScope }
-        if (botGrant != null && !botGrantsInFlight.add(botGrant)) return
+        if (botGrant != null && !botGrantsInFlight.add(botGrant)) return null
 
         // Capture the preceding job before registering the lazy approval job as its successor.
         val priorGenerationJob = session.getJob()
@@ -1786,6 +1809,10 @@ class ChatService(
                         // Restore persisted approval cards before mutating the conversation.
                         ensureHydrated(conversationId)
                         val conversation = session.state.value
+                        if (expectedVoiceBotId != null &&
+                            (conversation.assistantId != expectedVoiceBotId ||
+                                settingsStore.settingsFlow.value.assistants.none { it.id == expectedVoiceBotId && it.isBot })
+                        ) return@withLock
                         // Ignore double taps and stale approvals for completed or inactive tools.
                         if (conversation.currentMessages.none { message ->
                                 message.getTools().any { it.toolCallId == toolCallId && it.isPending }
@@ -1873,7 +1900,7 @@ class ChatService(
                         handleMessageComplete(conversationId)
                     }
                 }
-                _generationDoneFlow.emit(conversationId)
+                if (expectedVoiceBotId == null) _generationDoneFlow.emit(conversationId)
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 session.messageQueue.pause()
@@ -1885,6 +1912,7 @@ class ChatService(
 
         if (botGrant != null) job.invokeOnCompletion { botGrantsInFlight.remove(botGrant) }
         session.setJob(job, cancelPrevious = false)
+        return job
     }
 
     /**
@@ -2365,6 +2393,9 @@ class ChatService(
             context = localContext,
         )
         val fixedTools = buildList {
+            if (surfaceAssistant.isBot && LocalToolOption.Tts in surfaceAssistant.localTools &&
+                !localContext.isHeadless && settings.getSelectedTTSProvider() != null
+            ) add(localTools.botVoiceNoteTool())
             if (includeSearchTools) {
                 addAll(createSearchTools(settings))
             }
@@ -2534,6 +2565,9 @@ class ChatService(
         }
 
         val fixedTools = buildList {
+            if (surfaceAssistant.isBot && LocalToolOption.Tts in surfaceAssistant.localTools &&
+                !localContext.isHeadless && settings.getSelectedTTSProvider() != null
+            ) add(localTools.botVoiceNoteTool())
             if (includeSearchTools) {
                 addAll(createSearchTools(settings))
             }
