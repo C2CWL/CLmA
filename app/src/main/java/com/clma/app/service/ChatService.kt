@@ -153,6 +153,12 @@ import com.clma.app.data.ai.compaction.PrecisionObservationMaskTransformer
 import com.clma.app.data.ai.compaction.tomc.TomcSummaryLedger
 import com.clma.app.data.ai.compaction.tomc.TomcTurn
 import com.clma.app.data.ai.compaction.tomc.TomcAgentCompiler
+import com.clma.app.data.datastore.getSelectedTTSProvider
+import com.clma.app.data.ai.tools.local.botVoiceNoteTool
+import com.clma.app.data.ai.tools.ToolApprovalPolicy
+import com.clma.app.data.ai.tools.ToolInvocationContext
+import com.clma.tts.controller.TtsSynthesizer
+import com.clma.tts.provider.TTSManager
 import com.clma.app.data.datastore.CompactionEngine
 import com.clma.app.data.botmode.withBotUnreadMarked
 import com.clma.app.data.botmode.latestReplyBoundary
@@ -626,6 +632,7 @@ class ChatService(
     private val botModeSettingsStore: BotModeSettingsStore,
     private val botProfileStore: BotProfileStore,
     private val usageRecordDao: UsageRecordDao,
+    private val ttsManager: TTSManager,
 ) {
     // workspace 系统提示注入 (依赖 workspaceRepository, 故在类内构造)
     private val workspaceReminderTransformer = WorkspaceReminderTransformer(workspaceRepository)
@@ -1551,10 +1558,22 @@ class ChatService(
         ConversationSteers.contains(conversationId, messageId)
 
     /** Enqueue immediately; the result belongs to this item even after edits or later turns. */
-    fun enqueueVoiceMessage(conversationId: Uuid, text: String): Deferred<String?> {
+    fun enqueueVoiceMessage(
+        conversationId: Uuid,
+        text: String,
+        expectedBotId: Uuid? = null,
+    ): Deferred<String?> {
         val session = getOrCreateSession(conversationId)
         val reply = CompletableDeferred<String?>()
         synchronized(session) {
+            if (expectedBotId != null) {
+                check(session.state.value.assistantId == expectedBotId &&
+                    settingsStore.settingsFlow.value.assistants.any { it.id == expectedBotId && it.isBot }
+                ) { context.getString(R.string.bot_voice_member_unavailable) }
+                check(session.getJob()?.isCompleted != false && session.messageQueue.state.value.messages.isEmpty()) {
+                    context.getString(R.string.bot_voice_busy)
+                }
+            }
             check(text.isNotBlank()) { context.getString(R.string.chat_page_voice_empty) }
             check(!session.messageQueue.state.value.paused || session.messageQueue.state.value.messages.isEmpty()) {
                 context.getString(R.string.chat_page_voice_resume_queue)
@@ -1563,7 +1582,11 @@ class ChatService(
                 message.parts.any { it is UIMessagePart.Tool && it.isPending }
             }) { context.getString(R.string.chat_page_voice_tools_before_resume) }
             if (session.messageQueue.state.value.messages.isEmpty()) session.messageQueue.resume()
-            session.messageQueue.enqueue(listOf(UIMessagePart.Text(text)), reply = reply)
+            session.messageQueue.enqueue(
+                listOf(UIMessagePart.Text(text)),
+                reply = reply,
+                expectedVoiceBotId = expectedBotId,
+            )
             dispatchNextQueuedMessage(conversationId)
         }
         return reply
@@ -1612,6 +1635,11 @@ class ChatService(
                     settings = settings,
                     conversationAssistantId = currentConversation.assistantId,
                 ).assistant
+                queued.expectedVoiceBotId?.let { expected ->
+                    check(currentConversation.assistantId == expected && assistant.id == expected && assistant.isBot) {
+                        context.getString(R.string.bot_voice_member_unavailable)
+                    }
+                }
                 if (assistant.isBot) {
                     botAvailabilityError(assistant.id, unattended = false)?.let { throw IllegalStateException(it) }
                     quotaWaits.cancel(conversationId)
@@ -1931,11 +1959,13 @@ class ChatService(
         answer: String? = null,
         scope: ApprovalScope = ApprovalScope.Once,
         toolName: String? = null,
-    ) {
+        expectedVoiceBotId: Uuid? = null,
+        expectedVoiceTool: UIMessagePart.Tool? = null,
+    ): Job? {
         val session = getOrCreateSession(conversationId)
         val convMutex = mutexFor(conversationId)
         val botGrant = (conversationId to toolCallId).takeIf { scope == ApprovalScope.BotScope }
-        if (botGrant != null && !botGrantsInFlight.add(botGrant)) return
+        if (botGrant != null && !botGrantsInFlight.add(botGrant)) return null
 
         // Capture the preceding job before registering the lazy approval job as its successor.
         val priorGenerationJob = session.getJob()
@@ -1979,6 +2009,10 @@ class ChatService(
                         // Restore persisted approval cards before mutating the conversation.
                         ensureHydrated(conversationId)
                         val conversation = session.state.value
+                        if (expectedVoiceBotId != null &&
+                            (conversation.assistantId != expectedVoiceBotId ||
+                                settingsStore.settingsFlow.value.assistants.none { it.id == expectedVoiceBotId && it.isBot })
+                        ) return@withLock
                         if (approved && settingsStore.settingsFlow.value.assistants.any {
                                 it.id == conversation.assistantId && it.isBot
                             } && isBotPaused(conversation.assistantId)
@@ -1997,6 +2031,10 @@ class ChatService(
                         val pendingCall = conversation.currentMessages.asSequence()
                             .flatMap { it.getTools().asSequence() }
                             .first { it.toolCallId == toolCallId && it.isPending }
+                        if (expectedVoiceBotId != null &&
+                            (pendingCall != expectedVoiceTool ||
+                                pendingCall.toolName == ToolApprovalPolicy.REQUEST_SECRET_TOOL_NAME)
+                        ) return@withLock
                         if (approved && scope == ApprovalScope.BotScope) {
                             val bot = settingsStore.settingsFlow.value.assistants.firstOrNull {
                                 it.id == conversation.assistantId && it.isBot
@@ -2070,7 +2108,7 @@ class ChatService(
                         handleMessageComplete(conversationId)
                     }
                 }
-                _generationDoneFlow.emit(conversationId)
+                if (expectedVoiceBotId == null) _generationDoneFlow.emit(conversationId)
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 session.messageQueue.pause()
@@ -2082,6 +2120,7 @@ class ChatService(
 
         if (botGrant != null) job.invokeOnCompletion { botGrantsInFlight.remove(botGrant) }
         session.setJob(job, cancelPrevious = false)
+        return job
     }
 
     /**
@@ -2581,6 +2620,12 @@ class ChatService(
         }
     }
 
+    private fun voiceNoteFor(assistant: Assistant, settings: Settings, invocation: ToolInvocationContext): Tool? {
+        if (!assistant.isBot || LocalToolOption.Tts !in assistant.localTools || invocation.isHeadless) return null
+        val provider = settings.getSelectedTTSProvider() ?: return null
+        return botVoiceNoteTool(context, TtsSynthesizer(ttsManager), provider)
+    }
+
     /**
      * Chat-mode surface: only [ChatModeTools.ALLOWED_TOOL_NAMES], each still gated by its
      * normal enable conditions. Always DIRECT (no progressive catalog / MCP / workspace /
@@ -2670,7 +2715,8 @@ class ChatService(
             botPeerToolsFor(surfaceAssistant, conversationId) +
             botMemoryToolsFor(surfaceAssistant, conversationId) +
             botBoardToolsFor(surfaceAssistant, conversationId) +
-            botWorkingFolderToolsFor(surfaceAssistant, conversationId)
+            botWorkingFolderToolsFor(surfaceAssistant, conversationId) +
+            listOfNotNull(voiceNoteFor(surfaceAssistant, settings, localContext))
         return ChatToolSurface(
             fixed = com.clma.app.subagent.SubAgentSurface.apply(
                 conversationId = conversationId,
@@ -2781,6 +2827,7 @@ class ChatService(
         }
 
         val fixedTools = buildList {
+            voiceNoteFor(surfaceAssistant, settings, localContext)?.let { add(it) }
             if (includeSearchTools) {
                 addAll(createSearchTools(settings))
             }
@@ -3262,6 +3309,7 @@ class ChatService(
                         .takeIf { it.isNotEmpty() }?.joinToString("\n\n")
                 },
                 enforceBotApproval = botId != null,
+                recordBotTrace = !conversation.isTemporary,
                 isToolAutoApproved = { toolName ->
                     if (botId != null) {
                         shouldAutoApproveBotTool(botId, toolName)

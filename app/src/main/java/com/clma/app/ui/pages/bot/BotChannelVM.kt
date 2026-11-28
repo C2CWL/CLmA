@@ -1,6 +1,9 @@
 package com.clma.app.ui.pages.bot
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
+import com.clma.app.ui.pages.chat.BotVoiceCall
+import com.clma.app.ui.pages.chat.VoiceSessionController
 import androidx.lifecycle.viewModelScope
 import com.clma.app.data.botmode.botMembers
 import com.clma.app.data.botmode.botPreviewLine
@@ -55,6 +58,7 @@ class BotChannelVM(
     private val settingsStore: SettingsStore,
     private val conversationRepo: ConversationRepository,
     private val chatService: ChatService,
+    private val context: Context,
 ) : ViewModel() {
     private val id = Uuid.parse(channelId)
 
@@ -114,6 +118,40 @@ class BotChannelVM(
 
     private val _lastResult = MutableStateFlow<BotChannelSendResult?>(null)
     val lastResult: StateFlow<BotChannelSendResult?> = _lastResult.asStateFlow()
+
+    val voiceSession = VoiceSessionController(viewModelScope, context::getString) {
+        error("Channel calls require a Bot turn")
+    }
+
+    internal fun createVoiceCall() = BotVoiceCall(
+        context, chatService,
+        targets = { text ->
+            val settings = settingsStore.settingsFlow.value
+            val current = settings.displaySetting.botChannels.find { it.id == id }
+            if (current == null) {
+                emptyList()
+            } else {
+                val bots = current.botMembers(settings)
+                val message = channelMessageText(current, bots.map { it.name }, text)
+                val named = bots.filter { bot ->
+                    bot.name.isNotBlank() && (
+                        text.startsWith(bot.name + " ", ignoreCase = true) ||
+                            listOf(',', '，', ':', '：').any { text.startsWith(bot.name + it, ignoreCase = true) }
+                        )
+                }
+                val targets = named.ifEmpty { targetsFor(text, bots) }
+                targets.mapNotNull { bot ->
+                    chatService.openBotChannelTopic(bot.id, channelConversationId(id, bot.id), current.name)
+                        ?.let { BotVoiceCall.Target(bot.id, bot.name, it, message) }
+                }
+            }
+        },
+        isAvailable = { target ->
+            val settings = settingsStore.settingsFlow.value
+            settings.displaySetting.botChannels.find { it.id == id }
+                ?.botMembers(settings)?.any { it.id == target.botId } == true
+        },
+    )
 
     /** Members [text] would reach right now (@-mentions, or everyone). */
     fun targetsFor(text: String, bots: List<Assistant>): List<Assistant> {

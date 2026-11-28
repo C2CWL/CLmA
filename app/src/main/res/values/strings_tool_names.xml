@@ -600,4 +600,6 @@
   <string name="tool_display_desc_read_app_logs">Filter and page through redacted application logs</string>
   <string name="tool_display_name_bot_working_folder">Read working folder</string>
   <string name="tool_display_desc_bot_working_folder">List folders or read text files in the selected working folder.</string>
+    <string name="tool_display_name_send_voice_note">Send Voice Message</string>
+    <string name="tool_display_desc_send_voice_note">Attach a playable voice message to the reply.</string>
 </resources>
