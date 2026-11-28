@@ -99,6 +99,8 @@ class BotInfoVM(
 
     fun setAvatar(avatar: com.clma.app.data.model.Avatar) = updateBot { it.copy(avatar = avatar) }
 
+    fun setThreadLimit(limit: Int) = updateBot { it.copy(botThreadLimit = limit) }
+
     suspend fun saveGeneratedAvatar(image: Bitmap): Boolean = withContext(Dispatchers.IO + NonCancellable) {
         if (settings.value.assistants.none { it.id == id && it.isBot }) return@withContext false
         val dir = appContext.filesDir.resolve(FileFolders.IMAGES).apply { mkdirs() }

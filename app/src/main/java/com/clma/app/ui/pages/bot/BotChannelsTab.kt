@@ -41,6 +41,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import com.clma.app.data.botmode.queue.CHANNEL_TIMEOUT_MINUTES
+import com.clma.app.data.botmode.queue.DEFAULT_CHANNEL_TIMEOUT_MINUTES
+import com.clma.app.data.botmode.queue.ChannelResponder
+import com.clma.app.data.botmode.queue.channelLead
 import com.clma.app.R
 import com.clma.app.data.botmode.botMembers
 import com.clma.app.data.datastore.BotChannel
@@ -147,6 +153,12 @@ fun BotChannelEditDialog(
     var name by rememberSaveable { mutableStateOf(initial?.name.orEmpty()) }
     var desc by rememberSaveable { mutableStateOf(initial?.description.orEmpty()) }
     var goal by rememberSaveable { mutableStateOf(initial?.goal.orEmpty()) }
+    var responder by rememberSaveable { mutableStateOf(initial?.responder ?: ChannelResponder.EVERYONE) }
+    var leadId by rememberSaveable { mutableStateOf(initial?.leadAssistantId?.toString()) }
+    var timeout by rememberSaveable {
+        mutableStateOf((initial?.turnTimeoutMinutes ?: DEFAULT_CHANNEL_TIMEOUT_MINUTES).toString())
+    }
+    val validTimeout = timeout.toIntOrNull()?.takeIf { it in CHANNEL_TIMEOUT_MINUTES }
     val botIds = remember(bots) { bots.map { it.id }.toSet() }
     var members by remember { mutableStateOf(initial?.memberAssistantIds.orEmpty().filter { it in botIds }.toSet()) }
     AlertDialog(
@@ -194,11 +206,53 @@ fun BotChannelEditDialog(
                         )
                     }
                 }
+                Text(stringResource(R.string.bot_queue_responder), style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ChannelResponder.entries.forEach { mode ->
+                        FilterChip(
+                            selected = responder == mode,
+                            onClick = { responder = mode },
+                            label = {
+                                Text(stringResource(when (mode) {
+                                    ChannelResponder.EVERYONE -> R.string.bot_queue_everyone
+                                    ChannelResponder.LEAD -> R.string.bot_queue_lead
+                                    ChannelResponder.AUTO -> R.string.bot_queue_auto
+                                }))
+                            },
+                        )
+                    }
+                }
+                if (responder != ChannelResponder.EVERYONE && members.isNotEmpty()) {
+                    val selected = channelLead(
+                        bots.map { it.id }.filter { it in members },
+                        leadId?.let { Uuid.parse(it) },
+                    )
+                    Text(stringResource(R.string.bot_queue_lead), style = MaterialTheme.typography.labelLarge)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        bots.filter { it.id in members }.forEach { bot ->
+                            FilterChip(
+                                selected = selected == bot.id,
+                                onClick = { leadId = bot.id.toString() },
+                                label = { Text(bot.name) },
+                            )
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = timeout,
+                    onValueChange = { timeout = it },
+                    label = { Text(stringResource(R.string.bot_queue_timeout)) },
+                    supportingText = { if (validTimeout == null) Text(stringResource(R.string.bot_queue_timeout_range)) },
+                    isError = validTimeout == null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         },
         confirmButton = {
             TextButton(
-                enabled = name.isNotBlank(),
+                enabled = name.isNotBlank() && validTimeout != null,
                 onClick = {
                     // Keep the bot order of the library for a stable avatar row.
                     val ordered = bots.map { it.id }.filter { it in members }
@@ -207,6 +261,9 @@ fun BotChannelEditDialog(
                             name = name.trim(),
                             description = desc.trim(),
                             memberAssistantIds = ordered,
+                            responder = responder,
+                            leadAssistantId = channelLead(ordered, leadId?.let { Uuid.parse(it) }),
+                            turnTimeoutMinutes = validTimeout ?: DEFAULT_CHANNEL_TIMEOUT_MINUTES,
                             goal = goal.trim(),
                             goalUpdatedAtMs = if (goal.trim() == initial?.goal.orEmpty()) {
                                 initial?.goalUpdatedAtMs ?: 0
