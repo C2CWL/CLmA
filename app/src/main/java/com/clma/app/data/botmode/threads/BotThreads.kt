@@ -3,6 +3,7 @@
 // (third_party/openmausbot/LICENSE). Modified: ported to Kotlin and changed for CLmA.
 package com.clma.app.data.botmode.threads
 
+import com.clma.app.data.model.isBot
 import com.clma.ai.ui.UIMessage
 import com.clma.app.data.ai.tools.HeadlessConversations
 import com.clma.app.data.botmode.BotPeerToolPolicy
