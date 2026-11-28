@@ -78,7 +78,7 @@ import kotlin.uuid.Uuid
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BotInfoPage(botId: String, conversationId: String?) {
+fun BotInfoPage(botId: String, conversationId: String?, routineId: String? = null) {
     val vm: BotInfoVM = koinViewModel(key = "bot-info-$botId", parameters = { parametersOf(botId) })
     val assistantVm: AssistantVM = koinViewModel()
     val nav = LocalNavController.current
@@ -273,8 +273,10 @@ fun BotInfoPage(botId: String, conversationId: String?) {
 
             // Routines (自动任务): this bot's scheduled jobs, on the existing scheduler.
             BotRoutinesGroup(
+                sourceBots = settings.assistants.filter { it.isBot && it.id != bot.id },
                 routines = routines,
                 parkedRuns = parkedRuns,
+                initialRoutineId = routineId,
                 botId = bot.id,
                 mascot = bot.botMascot,
                 timezone = settings.customTimezone,
