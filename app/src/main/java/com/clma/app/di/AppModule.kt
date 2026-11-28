@@ -316,6 +316,7 @@ val appModule = module {
             botModeSettingsStore = get(),
             botProfileStore = get(),
             usageRecordDao = get(),
+            ttsManager = get(),
             workspaceRepository = get(),
             folderRepository = get(),
         )
