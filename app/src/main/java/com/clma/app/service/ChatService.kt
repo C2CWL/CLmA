@@ -2626,9 +2626,7 @@ class ChatService(
                 id = newId,
                 assistantId = assistantId,
                 messages = listOf(
-                    com.clma.app.data.model.toMessageNode(
-                        com.clma.ai.ui.UIMessage.user(request.body),
-                    ),
+                    com.clma.ai.ui.UIMessage.user(request.body).toMessageNode(),
                 ),
             ).copy(title = request.title, parentConversationId = conversationId)
             conversationRepo.insertConversation(conversation)
