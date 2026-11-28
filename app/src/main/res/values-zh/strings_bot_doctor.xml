@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bot_doctor_title">诊断与恢复</string>
+    <string name="bot_doctor_workspace">工作区与隔离</string>
+    <string name="bot_doctor_snapshots">数据库快照</string>
+    <string name="bot_doctor_runs">运行记录</string>
+    <string name="bot_doctor_trace">执行过程</string>
+    <string name="bot_doctor_close">关闭</string>
+    <string name="bot_doctor_isolation_scope">Android 将 CLmA 与其他应用隔离。工作区命令使用 PRoot，可访问应用共享挂载和设备网络。此处仅检查本地配置，未验证机器人之间的隔离。</string>
+    <string name="bot_doctor_approval">机器人审批级别 · %1$s</string>
+    <string name="bot_doctor_approval_ask">询问</string>
+    <string name="bot_doctor_approval_auto">自动审批</string>
+    <string name="bot_doctor_approval_full">完全访问</string>
+    <string name="bot_doctor_no_workspace">此机器人尚未绑定工作区。</string>
+    <string name="bot_doctor_missing_record">绑定的工作区记录缺失。请在机器人设置中选择工作区，或恢复数据库快照。</string>
+    <string name="bot_doctor_workspace_unavailable">工作区文件夹缺失或无法访问。请从工作区备份恢复文件。</string>
+    <string name="bot_doctor_folders_ok">工作区文件夹可读写。</string>
+    <string name="bot_doctor_folders_missing">部分工作区文件夹缺失。修复会创建空文件夹，原有文件需从工作区备份恢复。</string>
+    <string name="bot_doctor_folders_unavailable">一个或多个工作区文件夹无法访问，或类型不正确。</string>
+    <string name="bot_doctor_shell_installing">工作区记录显示正在安装 Linux 环境。</string>
+    <string name="bot_doctor_shell_disabled">工作区终端不可用。请在工作区设置中检查终端配置。</string>
+    <string name="bot_doctor_rootfs_missing">工作区终端的入口缺失。请在工作区设置中检查 Linux 环境。</string>
+    <string name="bot_doctor_runtime_missing">PRoot 可执行文件或加载器缺失，或无法访问。</string>
+    <string name="bot_doctor_shell_compatibility">PRoot 文件齐全，已启用终端兼容模式。</string>
+    <string name="bot_doctor_shell_ready">已找到 PRoot 可执行文件、加载器和工作区终端入口。</string>
+    <string name="bot_doctor_approvals_invalid">无法读取工作区工具审批设置。请前往工作区设置检查。</string>
+    <string name="bot_doctor_staging_found">发现 Linux 安装留下的临时文件。</string>
+    <string name="bot_doctor_db_ok">共享 Room 数据库通过快速完整性检查。</string>
+    <string name="bot_doctor_db_failed">共享 Room 数据库未能通过快速完整性检查。</string>
+    <string name="bot_doctor_error">无法完成工作区检查。</string>
+    <string name="bot_doctor_repair">修复缺失的文件夹</string>
+    <string name="bot_doctor_restore_database_confirm">从此快照恢复应用的共享数据库？机器人和经典助手的会话与用量可能回退。当前设置和工作区文件会保留。恢复前将创建保护副本。关闭并重新打开 CLmA 后生效。</string>
+    <string name="bot_doctor_runs_empty">暂无运行记录。新的运行才会计时。</string>
+    <string name="bot_doctor_run_summary">%1$s · %2$d 个步骤</string>
+    <string name="bot_doctor_model">模型 · %1$s</string>
+    <string name="bot_doctor_tool">工具调用 · %1$s</string>
+    <string name="bot_doctor_timing">开始 +%1$d 毫秒 · 时长 %2$d 毫秒</string>
+    <string name="bot_doctor_usage">输入 %1$s · 输出 %2$s · 费用 %3$s</string>
+    <string name="bot_doctor_estimated_cost">约 %1$s</string>
+    <string name="bot_doctor_interrupted">已中断或失败</string>
+    <string name="bot_doctor_probe">检查工作区挂载</string>
+    <string name="bot_doctor_probe_ok">工作区终端可以访问其工作区挂载。</string>
+    <string name="bot_doctor_probe_failed">工作区终端无法访问其工作区挂载。</string>
+</resources>
