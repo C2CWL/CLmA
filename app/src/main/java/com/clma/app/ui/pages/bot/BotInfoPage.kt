@@ -222,6 +222,8 @@ fun BotInfoPage(botId: String, conversationId: String?) {
                 }
             }
 
+            BotBriefSettings(settings, bot.id, conversationId?.let(Uuid::parseOrNull))
+
             // Conversations
             BotCollapsibleGroup(
                 key = "conversations",
@@ -328,6 +330,8 @@ fun BotInfoPage(botId: String, conversationId: String?) {
                     Switch(checked = BotCostPolicy.isActive(bot), onCheckedChange = { vm.setCostSaving(it) })
                 }
             }
+
+            com.clma.app.ui.pages.bot.settings.BotAvailabilitySettings(bot.id, settings.providers)
 
             com.clma.app.ui.pages.bot.settings.BotProfileSettings(
                 bot = bot,
