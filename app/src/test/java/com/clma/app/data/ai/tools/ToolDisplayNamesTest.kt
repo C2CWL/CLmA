@@ -57,6 +57,8 @@ class ToolDisplayNamesTest {
             "board_list", "board_get", "board_add", "board_claim",
             "board_update", "board_comment", "board_assign",
             BotConnectionTools.MAIL_LIST, BotConnectionTools.MAIL_READ, BotConnectionTools.MAIL_SEND,
+            "wait_until", "list_waits", "cancel_wait",
+            "propose_bot_skill", "list_bot_skills", "read_bot_skill",
         ) + BotMemoryTools.NAMES + BotXResearch.names
         assertEquals(emptyList<String>(), names.filter { ToolDisplayNames.resFor(it) == null })
     }

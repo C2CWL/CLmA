@@ -17,6 +17,8 @@ import com.clma.app.data.botmode.settings.botSharedContextPrompt
 import com.clma.app.data.botmode.settings.notificationSettings
 import com.clma.app.data.botmode.settings.requiresBotToolConsent
 import com.clma.app.data.repository.memoryScopeId
+import com.clma.app.data.botmode.actions.BotSkills
+import com.clma.app.data.botmode.actions.BotWaits
 import com.clma.app.data.botmode.board.BotBoard
 import com.clma.app.data.botmode.board.BotBoardStore
 import com.clma.app.data.botmode.connections.BotConnectionTools
@@ -25,6 +27,8 @@ import com.clma.app.data.botmode.BotTurnFollowup
 import com.clma.app.data.botmode.BotPeerRuntime
 import com.clma.app.data.botmode.memory.BotMemoryStore
 import com.clma.app.data.botmode.memory.BotMemoryTools
+import com.clma.app.data.botmode.goalChannel
+import com.clma.app.data.botmode.memory.BotTurnRecall
 import com.clma.app.data.botmode.memory.buildPrompt
 import com.clma.app.data.botmode.memory.recordCompletedTurn
 import com.clma.app.data.botmode.BotPeerTools
@@ -1508,6 +1512,7 @@ class ChatService(
         text: String,
         modelOverride: Uuid? = null,
         parkable: Boolean = false,
+        answer: Boolean = true,
         onStarted: (() -> Unit)? = null,
     ): Job? {
         val stored = conversationRepo.getConversationById(conversationId) ?: return null
@@ -1527,6 +1532,7 @@ class ChatService(
             }
             sendQueuedMessage(session, QueuedMessage(
                 parts = listOf(UIMessagePart.Text(text)),
+                answer = answer,
                 botMessageId = messageId,
                 botModelOverride = modelOverride,
                 botRoutine = parkable,
@@ -1713,17 +1719,18 @@ class ChatService(
                         context.getString(R.string.bot_voice_member_unavailable)
                     }
                 }
-                if (assistant.isBot) {
+                val botNotice = !answer && queued.botMessageId != null
+                if (assistant.isBot && !botNotice) {
                     botAvailabilityError(assistant.id, unattended = false)?.let { throw IllegalStateException(it) }
                     quotaWaits.cancel(conversationId)
                 }
-                val processedContent = preprocessUserInputParts(content, assistant)
+                val processedContent = if (botNotice) content else preprocessUserInputParts(content, assistant)
 
                 // 添加消息到列表
                 val withUser = currentConversation.copy(
                     messageNodes = currentConversation.messageNodes + UIMessage(
                         id = queued.botMessageId ?: Uuid.random(),
-                        role = MessageRole.USER,
+                        role = if (botNotice) MessageRole.ASSISTANT else MessageRole.USER,
                         parts = processedContent,
                     ).toMessageNode(),
                 )
@@ -1773,7 +1780,7 @@ class ChatService(
                 })
                 // Voice owns playback, including when its observer has already left the page.
                 // The ordinary autoplay collector must not read a late voice reply again.
-                if (queued.reply == null) _generationDoneFlow.emit(conversationId)
+                if (queued.reply == null && !botNotice) _generationDoneFlow.emit(conversationId)
             } catch (e: Exception) {
                 diagnosticFailed = true
                 FunctionalDiagnostics.event(if (e is CancellationException) "message.cancelled" else "message.failed", diagnosticInstance)
@@ -2351,6 +2358,10 @@ class ChatService(
                 if (assistant.isBot && BotBoardTools.isWrite(toolPart.toolName)) {
                     return RerunToolResult.Failure("board_write_requires_new_call")
                 }
+                if (assistant.isBot && (toolPart.toolName in BotWaits.writeTools ||
+                        toolPart.toolName == BotSkills.PROPOSE_TOOL)) {
+                    return RerunToolResult.Failure("bot_write_requires_new_call")
+                }
                 val model = resolveGenerationModel(settings, conversation)
                     ?: return RerunToolResult.Failure("no chat model selected")
 
@@ -2693,6 +2704,71 @@ class ChatService(
         else emptyList()
     }
 
+    internal suspend fun hasBotActionConversation(bot: Uuid, chat: Uuid): Boolean {
+        val settings = settingsStore.settingsFlow.first { !it.init }
+        if (chat in deletedConversationIds || HeadlessConversations.isHeadless(chat) ||
+            BotPeerToolPolicy.isPeer(chat) || settings.assistants.none { it.id == bot && it.isBot }) return false
+        return conversationRepo.getConversationById(chat)?.assistantId == bot
+    }
+
+    internal fun botWaitWorkspace(bot: Uuid): String? =
+        settingsStore.settingsFlow.value.assistants.find { it.isBot && it.id == bot }?.workspaceId?.toString()
+
+    internal suspend fun botWaitFileExists(workspace: String, path: String): Boolean =
+        try {
+            workspaceRepository.resolveFile(workspace, com.clma.workspace.WorkspaceStorageArea.FILES, path).isFile
+        } catch (_: IllegalArgumentException) {
+            false
+        } catch (_: IllegalStateException) {
+            false
+        }
+
+    internal suspend fun deliverBotWait(
+        bot: Uuid,
+        chat: Uuid,
+        event: Uuid,
+        notice: String,
+        followUp: String?,
+    ): Boolean {
+        fun Conversation.hasEvent() = messageNodes.any { node -> node.messages.any { it.id == event } }
+        if (!hasBotActionConversation(bot, chat)) return true
+        if (conversationRepo.getConversationById(chat)?.hasEvent() == true) return true
+        if (followUp != null && botAvailabilityError(bot, unattended = true) != null) return false
+        val job = startBotScheduledTurn(
+            chat, bot, event,
+            listOfNotNull(notice, followUp).joinToString("\n\n"),
+            answer = followUp != null,
+        ) ?: return false
+        job.join()
+        return conversationRepo.getConversationById(chat)?.hasEvent() == true
+    }
+
+    internal suspend fun notifyBotWait(chat: Uuid, event: Uuid, notice: String) {
+        val settings = settingsStore.settingsFlow.value
+        if (!settings.displaySetting.enableNotificationOnMessageGeneration ||
+            !botModeSettingsStore.notificationSettings().notifyReplies) return
+        val bot = conversationRepo.getConversationById(chat)?.assistantId ?: return
+        val assistant = settings.assistants.find { it.id == bot && it.isBot } ?: return
+        context.sendNotification(
+            channelId = com.clma.app.BOT_WAIT_NOTIFICATION_CHANNEL_ID,
+            notificationId = event.hashCode(),
+        ) {
+            title = assistant.name.ifBlank { context.getString(R.string.bot_wait_channel) }
+            content = notice
+            autoCancel = true
+            onlyAlertOnce = true
+            category = NotificationCompat.CATEGORY_MESSAGE
+            contentIntent = getPendingIntent(context, chat)
+        }
+    }
+
+    private fun botActionToolsFor(assistant: Assistant, chat: Uuid): List<Tool> {
+        if (!assistant.isBot || HeadlessConversations.isHeadless(chat) || BotPeerToolPolicy.isPeer(chat)) {
+            return emptyList()
+        }
+        return BotWaits(context).tools(assistant.id, chat, this) + BotSkills(context).tools(assistant.id, chat, this)
+    }
+
     private val botBoardStore by lazy { BotBoardStore(context) }
 
     private fun botBoardToolsFor(assistant: Assistant, conversationId: Uuid): List<com.clma.ai.core.Tool> {
@@ -3013,6 +3089,7 @@ class ChatService(
             addAll(botMemoryToolsFor(surfaceAssistant, conversationId))
             addAll(botBoardToolsFor(surfaceAssistant, conversationId))
             addAll(botConnectionToolsFor(surfaceAssistant, conversationId))
+            addAll(botActionToolsFor(surfaceAssistant, conversationId))
             // Fidelity Trio: spilled output reader & current conversation search (SQLite FTS5)
             add(com.clma.app.data.ai.tools.createToolOutputReadTool(context))
             add(
@@ -3261,32 +3338,42 @@ class ChatService(
         // Bot cost-saving defaults (automatic + precision compaction). Request-scoped only: this
         // copy is never written back. Classic assistants get storedSettings unchanged.
         val settings = BotCostPolicy.effectiveSettings(storedSettings, assistant)
-        val model = resolveGenerationModel(
-            settings, initialConversation, overrideModelId, peerFallbackModels[conversationId],
-        )
-            ?: throw IllegalStateException(
-                if (assistant.isBot && initialConversation.chatModelId != null &&
-                    settings.availableBotChatModel(initialConversation.chatModelId) == null
-                ) context.getString(R.string.bot_fallback_no_default)
-                else "No chat model selected. Pick one in Settings → Default models, or send /model in Telegram."
+        val (model, resolvedProvider) = runCatching {
+            val model = resolveGenerationModel(
+                settings, initialConversation, overrideModelId, peerFallbackModels[conversationId],
             )
-        // Defence against an upstream-Settings bug where disabling all providers can leave
-        // the assistant's chatModelId pointing at a model whose provider has enabled=false:
-        // the model lookup walks every provider regardless of state, so without this gate
-        // inference fires (and bills) against the "disabled" provider's API key. Surface
-        // the disabled state clearly instead of silently spending tokens.
-        val resolvedProvider = model.findProvider(settings.providers)
-        if (resolvedProvider == null) {
-            throw IllegalStateException(
-                "Selected model '${model.displayName.ifBlank { model.modelId }}' has no matching provider. " +
-                    "Pick a different model in Settings or with /model."
-            )
-        }
-        if (!resolvedProvider.enabled) {
-            throw IllegalStateException(
-                "Provider '${resolvedProvider.name}' is disabled — refusing to send. " +
-                    "Re-enable it in Settings → Providers, or pick a different model with /model."
-            )
+                ?: throw IllegalStateException(
+                    if (assistant.isBot && initialConversation.chatModelId != null &&
+                        settings.availableBotChatModel(initialConversation.chatModelId) == null
+                    ) context.getString(R.string.bot_fallback_no_default)
+                    else "No chat model selected. Pick one in Settings → Default models, or send /model in Telegram."
+                )
+            // Defence against an upstream-Settings bug where disabling all providers can leave
+            // the assistant's chatModelId pointing at a model whose provider has enabled=false:
+            // the model lookup walks every provider regardless of state, so without this gate
+            // inference fires (and bills) against the "disabled" provider's API key. Surface
+            // the disabled state clearly instead of silently spending tokens.
+            val resolvedProvider = model.findProvider(settings.providers)
+            if (resolvedProvider == null) {
+                throw IllegalStateException(
+                    "Selected model '${model.displayName.ifBlank { model.modelId }}' has no matching provider. " +
+                        "Pick a different model in Settings or with /model."
+                )
+            }
+            if (!resolvedProvider.enabled) {
+                throw IllegalStateException(
+                    "Provider '${resolvedProvider.name}' is disabled — refusing to send. " +
+                        "Re-enable it in Settings → Providers, or pick a different model with /model."
+                )
+            }
+            model to resolvedProvider
+        }.getOrElse { error ->
+            if (error !is CancellationException && assistant.isBot && !botRoutine &&
+                !com.clma.app.data.ai.tools.HeadlessConversations.canParkForApproval(conversationId)
+            ) {
+                notifyBotTurn(conversationId, assistant.name, BotFeedbackEvent.FAILED)
+            }
+            throw error
         }
 
         val startupPrimary = botStartupPrimary ?: model
@@ -3480,6 +3567,20 @@ class ChatService(
                 }
             }
 
+            val recallUser = messagesForGeneration.lastOrNull { it.role == MessageRole.USER && !it.isSynthetic }
+            val botRecall = if (botMemory != null && recallUser != null &&
+                conversation.assistantId == assistant.id && conversation.parentConversationId == null &&
+                !conversation.isDelegatedConversation &&
+                !com.clma.app.data.ai.tools.HeadlessConversations.isHeadless(conversationId) &&
+                settings.goalChannel(assistant.id, conversationId) == null &&
+                !recallUser.toText().startsWith("[Channel: ")
+            ) {
+                BotTurnRecall.load(
+                    recallUser, botMemory, conversationRepo, assistant.id, conversationId,
+                    context.getString(R.string.bot_recall_untitled_thread),
+                )
+            } else null
+
             if (reviewAnchor != null) botReviewAnchors.update { it + (conversationId to reviewAnchor) }
             generationLoop.generateText(
                 settings = settings,
@@ -3618,13 +3719,14 @@ class ChatService(
                     addAll(inputTransformers)
                     add(templateTransformer)
                     add(workspaceReminderTransformer)
+                    botRecall?.inputTransformer?.let(::add)
                     // Before the budget reminder, so its estimate matches the masked request.
                     // Off is a no-op and does not copy the message list.
                     add(PrecisionObservationMaskTransformer)
                     // 放在最后: 估算的是已注入模板 / workspace 引导之后的最终请求上下文
                     add(ContextBudgetReminderTransformer)
                 },
-                outputTransformers = outputTransformers,
+                outputTransformers = if (botRecall == null) outputTransformers else outputTransformers + botRecall,
                 // P2-05 — a snapshot plus a per-step provider: `tools` is what the first request
                 // of this turn sends, `toolsProvider` is re-read before every later step so a
                 // `tool_open` result is honoured inside the SAME turn instead of costing the
@@ -3749,7 +3851,7 @@ class ChatService(
                     completionCause == null &&
                     !automatedPeer &&
                     !isForeground.value &&
-                    (botId != null || settings.displaySetting.enableNotificationOnMessageGeneration) &&
+                    botId == null && settings.displaySetting.enableNotificationOnMessageGeneration &&
                     // Bot routine runs post their own result / approval notification.
                     !com.clma.app.data.ai.tools.HeadlessConversations.canParkForApproval(conversationId)
                 ) {
@@ -3759,14 +3861,13 @@ class ChatService(
                         .flatMap { it.parts.asReversed().asSequence() }
                         .filterIsInstance<UIMessagePart.Tool>()
                         .firstOrNull { it.isPending }
-                    val botNotifications = botId?.let { botModeSettingsStore.notificationSettings() }
-                    if (pendingTool != null && botNotifications?.notifyApprovals != false) {
+                    if (pendingTool != null) {
                         sendToolApprovalRequiredNotification(
                             conversationId = conversationId,
                             senderName = senderName,
                             pendingTool = pendingTool,
                         )
-                    } else if (pendingTool == null && botNotifications?.notifyReplies != false) {
+                    } else {
                         sendGenerationDoneNotification(conversationId, senderName)
                     }
                 }
@@ -4002,6 +4103,8 @@ class ChatService(
             }
         }
 
+        val deliverBotFeedback = assistant.isBot && !botRoutine &&
+            !com.clma.app.data.ai.tools.HeadlessConversations.canParkForApproval(conversationId)
         generationResult.onFailure {
             if (it is CancellationException) throw it
             sessions[conversationId]?.messageQueue?.pause()
@@ -4036,10 +4139,22 @@ class ChatService(
             it.printStackTrace()
             addError(it, conversationId, title = context.getString(R.string.error_title_generation))
             if (turnRequest != null) scheduleBotIncident(conversationId, assistant.id, turnRequest, it)
+            if (deliverBotFeedback) {
+                notifyBotTurn(conversationId, assistant.name, BotFeedbackEvent.FAILED)
+            }
             Logging.log(TAG, "handleMessageComplete: $it")
             Logging.log(TAG, it.stackTraceToString())
         }.onSuccess {
             val finalConversation = getConversationFlow(conversationId).value
+
+            if (deliverBotFeedback) {
+                val pending = finalConversation.currentMessages.asReversed().asSequence()
+                    .flatMap { it.parts.asReversed().asSequence() }
+                    .filterIsInstance<UIMessagePart.Tool>()
+                    .firstOrNull { it.isPending }
+                val event = pending?.let { BotFeedbackEvent.pending(it.toolName) } ?: BotFeedbackEvent.DONE
+                notifyBotTurn(conversationId, assistant.name, event)
+            }
 
             if (isStalledTurn(succeeded = true, lastMessage = finalConversation.currentMessages.lastOrNull())) {
                 // A stalled success (reasoning/tool-only turn) needs a way forward, not topic
@@ -5767,6 +5882,37 @@ class ChatService(
     }
 
     // ---- 通知 ----
+
+    private suspend fun notifyBotTurn(conversationId: Uuid, botName: String, event: BotFeedbackEvent) {
+        val display = settingsStore.settingsFlow.value.displaySetting
+        BotFeedback.deliver(
+            context = context,
+            settings = botModeSettingsStore.notificationSettings(),
+            event = event,
+            channelId = CHAT_COMPLETED_NOTIFICATION_CHANNEL_ID,
+            showNotification = !isForeground.value && display.enableNotificationOnMessageGeneration,
+            allowVibration = display.enableMessageGenerationHapticEffect,
+        ) {
+            val name = botName.ifBlank { context.getString(R.string.assistant_page_default_assistant) }
+            val titleRes = when (event) {
+                BotFeedbackEvent.APPROVAL -> R.string.bot_feedback_approval_title
+                BotFeedbackEvent.QUESTION -> R.string.bot_feedback_question_title
+                BotFeedbackEvent.FAILED -> R.string.bot_feedback_failed_title
+                else -> R.string.bot_feedback_done_title
+            }
+            context.sendNotification(CHAT_COMPLETED_NOTIFICATION_CHANNEL_ID, getLiveUpdateNotificationId(conversationId) + 2_000_000) {
+                title = context.getString(titleRes, name)
+                if (event == BotFeedbackEvent.DONE) {
+                    content = getConversationFlow(conversationId).value.currentMessages
+                        .lastOrNull()?.toText()?.trim()?.take(120).orEmpty()
+                }
+                autoCancel = true
+                silent = true
+                category = NotificationCompat.CATEGORY_MESSAGE
+                contentIntent = getPendingIntent(context, conversationId)
+            }
+        }
+    }
 
     private fun sendGenerationDoneNotification(conversationId: Uuid, senderName: String) {
         // 先取消 Live Update 通知

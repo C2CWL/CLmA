@@ -43,6 +43,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.clma.ai.core.MessageRole
+import com.clma.ai.ui.UIMessagePart
+import com.clma.ai.ui.ToolApprovalState
 import com.clma.app.R
 import com.clma.app.Screen
 import com.clma.app.data.botmode.BotTaskStepStatus
@@ -287,6 +290,18 @@ fun BotChatPage(botId: Uuid, conversationId: Uuid, text: String? = null, files: 
                     }
                     if (bot.isBot) IconButton(onClick = { showInbox = true }) {
                         Icon(Lucide.Mail, contentDescription = stringResource(R.string.bot_connections_inbox))
+                    }
+                    if (bot.isBot && conversation.assistantId == bot.id && !conversation.isTemporary) {
+                        val lastTurn = conversation.currentMessages.asReversed().takeWhile { it.role != MessageRole.USER }
+                        val tools = lastTurn.flatMap { it.parts }.filterIsInstance<UIMessagePart.Tool>()
+                        BotSavedSkills(
+                            bot = bot,
+                            chat = conversation.id,
+                            recipients = setting.assistants.filter { it.isBot && it.id != bot.id },
+                            canDistil = !active && tools.isNotEmpty() &&
+                                tools.all { it.isExecuted && it.approvalState !is ToolApprovalState.Denied },
+                            onRun = { vm.handleMessageSend(listOf(UIMessagePart.Text(it))) },
+                        )
                     }
                     if (ownedBotChat) {
                         BotHistoryMenu(
