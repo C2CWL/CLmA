@@ -2,6 +2,10 @@ package com.clma.app.service
 
 import com.clma.app.data.botmode.settings.BotModeSettingsStore
 import com.clma.app.data.botmode.settings.BotProfileStore
+import com.clma.app.data.botmode.settings.availableBotChatModel
+import com.clma.app.data.botmode.settings.fallbackLabel
+import com.clma.app.data.botmode.settings.isBotStartupRefusal
+import com.clma.app.data.botmode.settings.nextBotChatBackup
 import com.clma.app.data.botmode.settings.BotTeamMember
 import com.clma.app.data.botmode.settings.canGrantForBot
 import com.clma.app.data.botmode.settings.LiveBotConversation
@@ -1213,6 +1217,9 @@ class ChatService(
     fun getProcessingStatusFlow(conversationId: Uuid): StateFlow<String?> {
         return getOrCreateSession(conversationId).processingStatus
     }
+
+    internal fun observeBotModelSwitch(conversationId: Uuid): StateFlow<String?> =
+        getOrCreateSession(conversationId).botModelSwitchNotice
 
     fun getConversationJobs(): Flow<Map<Uuid, Job?>> {
         return _sessionsVersion.flatMapLatest {
@@ -3081,6 +3088,7 @@ class ChatService(
         botQuotaRecovery: Boolean = false,
         allowAutomaticQuotaRetry: Boolean = true,
         botRoutine: Boolean = false,
+        botStartupPrimary: Model? = null,
     ) {
         com.clma.common.android.Logging.log(TAG, "handleMessageComplete triggered for conversation: $conversationId")
         // A generation is one "turn" for read_window_tree's snapshot: within it a re-read can be
@@ -3103,7 +3111,12 @@ class ChatService(
         }
         val quotaAnchor = initialConversation.currentMessages.lastOrNull()
             ?.takeIf { botQuotaRecovery && assistant.isBot && messageRange == null && it.role == MessageRole.USER }
+        val startupProfile = botProfile?.takeIf { quotaAnchor != null && !botRoutine }
+        if (startupProfile != null && botStartupPrimary == null) {
+            getOrCreateSession(conversationId).botModelSwitchNotice.value = null
+        }
         val turnProducedOutput = AtomicBoolean(false)
+        val startupRefusal = java.util.concurrent.atomic.AtomicReference<Throwable?>()
         // Bot cost-saving defaults (automatic + precision compaction). Request-scoped only: this
         // copy is never written back. Classic assistants get storedSettings unchanged.
         val settings = BotCostPolicy.effectiveSettings(storedSettings, assistant)
@@ -3111,7 +3124,10 @@ class ChatService(
             settings, initialConversation, overrideModelId, peerFallbackModels[conversationId],
         )
             ?: throw IllegalStateException(
-                "No chat model selected. Pick one in Settings → Default models, or send /model in Telegram."
+                if (assistant.isBot && initialConversation.chatModelId != null &&
+                    settings.availableBotChatModel(initialConversation.chatModelId) == null
+                ) context.getString(R.string.bot_fallback_no_default)
+                else "No chat model selected. Pick one in Settings → Default models, or send /model in Telegram."
             )
         // Defence against an upstream-Settings bug where disabling all providers can leave
         // the assistant's chatModelId pointing at a model whose provider has enabled=false:
@@ -3132,6 +3148,7 @@ class ChatService(
             )
         }
 
+        val startupPrimary = botStartupPrimary ?: model
         val senderName = if (assistant.useAssistantAvatar) {
             assistant.name.ifEmpty { context.getString(R.string.assistant_page_default_assistant) }
         } else {
@@ -3354,7 +3371,11 @@ class ChatService(
                 },
                 onTurnOutput = { if (quotaAnchor != null) turnProducedOutput.set(true) },
                 isDeferredFailure = if (quotaAnchor == null) null else { failure ->
-                    failure.botQuotaLimit(System.currentTimeMillis()) != null
+                    val canSwitch = startupProfile != null && !turnProducedOutput.get() &&
+                        failure.isBotStartupRefusal() &&
+                        settings.nextBotChatBackup(startupProfile, startupPrimary, routeAttempts + model.id) != null
+                    if (canSwitch) startupRefusal.set(failure)
+                    canSwitch || failure.botQuotaLimit(System.currentTimeMillis()) != null
                 },
                 onAfterToolExecution = { generatedMessages ->
                     if (messageRange != null || !settings.enableAutoCompaction) {
@@ -3615,7 +3636,12 @@ class ChatService(
         val generationFailure = generationResult.exceptionOrNull()
         val quotaLimit = generationFailure?.takeIf { quotaAnchor != null }
             ?.botQuotaLimit(System.currentTimeMillis())
-        if (quotaLimit != null && !quotaLimit.outputStarted && !turnProducedOutput.get()) {
+        val startupBackup = startupProfile?.takeIf {
+            generationFailure != null && generateSequence(generationFailure) { it.cause }
+                .take(16).any { cause -> cause === startupRefusal.get() } &&
+                generationFailure.isBotStartupRefusal()
+        }?.let { settings.nextBotChatBackup(it, startupPrimary, routeAttempts + model.id) }
+        if ((startupBackup != null || quotaLimit?.outputStarted == false) && !turnProducedOutput.get()) {
             currentCoroutineContext().ensureActive()
             val conversation = getConversationFlow(conversationId).value
             val originalNodes = initialConversation.messageNodes
@@ -3629,25 +3655,26 @@ class ChatService(
             ) {
                 val unchangedTurn = conversation.copy(messageNodes = conversation.messageNodes.take(originalNodes.size))
                 if (!saveConversation(conversationId, unchangedTurn)) throw checkNotNull(generationFailure)
-                val backup = botProfile?.backupModelId?.let { settings.findModelById(it) }
-                    ?.takeIf {
-                        it.id != model.id && it.id !in routeAttempts && it.id != DEFAULT_AUTO_MODEL_ID &&
-                            it.findProvider(settings.providers)?.enabled == true
-                    }
+                val backup = startupBackup ?: if (quotaLimit != null && startupProfile != null) {
+                    settings.nextBotChatBackup(startupProfile, startupPrimary, routeAttempts + model.id)
+                } else null
                 if (backup != null) {
-                    getOrCreateSession(conversationId).processingStatus.value = context.getString(
-                        R.string.bot_quota_backup_continuing, backup.displayName.ifBlank { backup.modelId },
+                    val notice = context.getString(
+                        R.string.bot_fallback_switched, model.fallbackLabel(), backup.fallbackLabel(),
                     )
+                    getOrCreateSession(conversationId).botModelSwitchNotice.value = notice
                     generateTurn(
                         conversationId,
                         allowContextRetry = false,
                         overrideModelId = backup.id,
                         routeAttempts = routeAttempts + model.id,
+                        botStartupPrimary = startupPrimary,
                         botQuotaRecovery = true,
                         allowAutomaticQuotaRetry = allowAutomaticQuotaRetry,
                     )
                     return
                 }
+                checkNotNull(quotaLimit)
                 val session = getOrCreateSession(conversationId)
                 session.messageQueue.pause()
                 session.processingStatus.value = null
@@ -3735,6 +3762,7 @@ class ChatService(
         // The autoModelRouting setting gates the whole path, including cooldown.
         if (
             settings.autoModelRouting &&
+            startupProfile == null &&
             quotaLimit == null &&
             !(botRoutine && generationFailure?.let(com.clma.app.data.botmode.routine.RoutineChecks::quotaFailure) == true) &&
             messageRange == null &&

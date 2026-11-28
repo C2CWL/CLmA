@@ -1,0 +1,13 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<resources>
+  <string name="bot_fallback_add_chat">添加备用 AI…</string>
+  <string name="bot_fallback_chat_help">当提供方证明请求从未开始时，按顺序使用备用模型。</string>
+  <string name="bot_fallback_image">备用图像模型</string>
+  <string name="bot_fallback_image_help">仅在基础提供方无法启动时使用。</string>
+  <string name="bot_fallback_image_none">无</string>
+  <string name="bot_fallback_no_default">此对话的模型不可用。请为此机器人选择一个可用的模型。</string>
+  <string name="bot_fallback_remove_chat">从备用列表移除 %1$s</string>
+  <string name="bot_fallback_switched">%1$s 无法启动，此次回复已切换到 %2$s。</string>
+  <string name="bot_fallback_unknown">%1$s（不可用）</string>
+  <string name="bot_fallback_using_default">此对话的模型不可用，正在使用 %1$s。</string>
+</resources>
