@@ -117,6 +117,7 @@ class ClmaApp : Application() {
         installProxyAwareNetworkClients()
         observeLocalSnapshots()
         initWorkManager()
+        get<com.clma.app.data.botmode.local.BotLocalRuntime>()
         get<AppScope>().launch(Dispatchers.IO) {
             com.clma.app.data.botmode.memory.BotMemoryWorker.observeBots(this@ClmaApp, get<SettingsStore>())
         }

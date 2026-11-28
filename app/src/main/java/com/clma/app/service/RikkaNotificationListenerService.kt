@@ -9,6 +9,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import com.clma.app.BuildConfig
 import com.clma.app.data.notifications.NotificationEntry
+import com.clma.app.data.botmode.local.BotLocalRuntime
+import org.koin.android.ext.android.get
 
 private const val TAG = "RikkaNListener"
 // Generous ring so a busy morning (school bus app + Slack + WhatsApp + Instagram +
@@ -70,7 +72,11 @@ open class RikkaNotificationListenerService : NotificationListenerService() {
         invalidateActiveCache()
 
         // Append / replace by key (dedup updates of the same notification).
+        val previous = recent.value.lastOrNull { it.key == entry.key }
         appendToRing(entry)
+        if (previous == null || previous.title != entry.title || previous.text != entry.text) {
+            get<BotLocalRuntime>().onNotification(entry)
+        }
 
         // Phase 12 — fan out to the workflow notification trigger dispatcher. The dispatcher
         // checks the matching workflows itself; with zero matching, this is a no-op.
