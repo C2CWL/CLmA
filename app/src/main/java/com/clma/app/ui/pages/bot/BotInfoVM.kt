@@ -80,6 +80,8 @@ class BotInfoVM(
 
     fun setAvatar(avatar: com.clma.app.data.model.Avatar) = updateBot { it.copy(avatar = avatar) }
 
+    fun setThreadLimit(limit: Int) = updateBot { it.copy(botThreadLimit = limit) }
+
     fun setModel(modelId: Uuid) = updateBot { it.copy(chatModelId = modelId) }
 
     /** null = the Bot default (on); only an explicit "off" is stored (same as the detail page). */

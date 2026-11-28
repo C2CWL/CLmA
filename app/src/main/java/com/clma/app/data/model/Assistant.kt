@@ -18,6 +18,8 @@ import kotlin.uuid.Uuid
 @Serializable
 data class Assistant(
     val id: Uuid = Uuid.random(),
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val botThreadLimit: Int = 3,
     val chatModelId: Uuid? = null, // 如果为null, 使用全局默认模型
     val name: String = "",
     val avatar: Avatar = Avatar.Dummy,

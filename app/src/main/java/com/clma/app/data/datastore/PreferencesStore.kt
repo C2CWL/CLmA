@@ -1,5 +1,6 @@
 package com.clma.app.data.datastore
 
+import com.clma.app.data.botmode.queue.ChannelResponder
 import android.content.Context
 import android.util.Log
 import androidx.datastore.core.CorruptionException
@@ -1354,6 +1355,9 @@ data class BotChannel(
     val name: String = "",
     val description: String = "",
     val memberAssistantIds: List<Uuid> = emptyList(),
+    val responder: ChannelResponder = ChannelResponder.EVERYONE,
+    val leadAssistantId: Uuid? = null,
+    val turnTimeoutMinutes: Int = 5,
 )
 
 @Serializable
