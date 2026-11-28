@@ -122,6 +122,10 @@ val dataSourceModule = module {
     }
 
     single {
+        get<AppDatabase>().conversationProgressDao()
+    }
+
+    single {
         get<AppDatabase>().memoryDao()
     }
 

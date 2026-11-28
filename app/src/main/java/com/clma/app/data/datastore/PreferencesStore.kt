@@ -253,6 +253,7 @@ class SettingsStore(
         val ENABLE_AUTO_COMPACTION = booleanPreferencesKey("enable_auto_compaction")
         val ENABLE_TOMC_COMPACTION_LEDGER = booleanPreferencesKey("enable_tomc_compaction_ledger")
         val ENABLE_PRECISION_COMPACTION = booleanPreferencesKey("enable_precision_compaction")
+        val ENABLE_CONVERSATION_PROGRESS = booleanPreferencesKey("enable_conversation_progress")
         val AUTO_COMPACTION_THRESHOLD_MODE = stringPreferencesKey("auto_compaction_threshold_mode")
         val AUTO_COMPACTION_THRESHOLD_PERCENT = intPreferencesKey("auto_compaction_threshold_percent")
         val AUTO_COMPACTION_THRESHOLD_TOKENS_K = intPreferencesKey("auto_compaction_threshold_tokens_k")
@@ -400,6 +401,7 @@ class SettingsStore(
                 preferences[ENABLE_AUTO_COMPACTION] = settings.enableAutoCompaction
                 preferences[ENABLE_TOMC_COMPACTION_LEDGER] = settings.enableTomcCompactionLedger
                 preferences[ENABLE_PRECISION_COMPACTION] = settings.enablePrecisionCompaction
+                preferences[ENABLE_CONVERSATION_PROGRESS] = settings.enableConversationProgress
                 preferences[AUTO_COMPACTION_THRESHOLD_MODE] = settings.autoCompactionThresholdMode.name
                 preferences[AUTO_COMPACTION_THRESHOLD_PERCENT] =
                     settings.autoCompactionThresholdPercent.coerceIn(5, 95)
@@ -538,6 +540,7 @@ class SettingsStore(
                 enableAutoCompaction = preferences[ENABLE_AUTO_COMPACTION] == true,
                 enableTomcCompactionLedger = preferences[ENABLE_TOMC_COMPACTION_LEDGER] ?: true,
                 enablePrecisionCompaction = preferences[ENABLE_PRECISION_COMPACTION] == true,
+                enableConversationProgress = preferences[ENABLE_CONVERSATION_PROGRESS] == true,
                 autoCompactionThresholdMode = preferences[AUTO_COMPACTION_THRESHOLD_MODE]
                     ?.let { value -> runCatching { AutoCompactionThresholdMode.valueOf(value) }.getOrNull() }
                     ?: AutoCompactionThresholdMode.PERCENT,
@@ -983,6 +986,7 @@ class SettingsStore(
     private fun compactionTrace(settings: Settings): String =
         "engine=${settings.compactionEngine} ledger=${settings.enableTomcCompactionLedger} " +
             "precision=${settings.enablePrecisionCompaction} " +
+            "progress=${settings.enableConversationProgress} " +
             "mode=${settings.autoCompactionThresholdMode} percent=${settings.autoCompactionThresholdPercent} " +
             "tokensK=${settings.autoCompactionThresholdTokensK} keep=${settings.autoCompactionKeepRecentToolCalls} " +
             "target=${settings.contextCompactionTargetTokensK}"
@@ -1149,6 +1153,8 @@ data class Settings(
     val enableTomcCompactionLedger: Boolean = true,
     /** Request-only observation mask. Off keeps today's request bytes. */
     val enablePrecisionCompaction: Boolean = false,
+    /** Per-conversation progress card tools and volatile prompt injection. Off by default. */
+    val enableConversationProgress: Boolean = false,
     val autoCompactionThresholdMode: AutoCompactionThresholdMode = AutoCompactionThresholdMode.PERCENT,
     val autoCompactionThresholdPercent: Int = 80,
     val autoCompactionThresholdTokensK: Int = 32,

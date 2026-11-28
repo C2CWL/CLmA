@@ -930,6 +930,7 @@ class GenerationLoop(
         // continuation). The synthetic message is request-only: it is never
         // written back into the visible conversation.
         continuationFromPartial: Boolean = false,
+        progressPrompt: String = "",
     ): Flow<GenerationChunk> = channelFlow {
         // channelFlow, not flow: the TTFT steer watchdog (PR #71) collects the provider
         // stream in a child Job so it can cancel just that request. flow { emit() } rejects
@@ -1179,6 +1180,7 @@ class GenerationLoop(
                         conversationLorebookIds = conversationLorebookIds,
                         workspaceCwd = workspaceCwd,
                         continuationFromPartial = continuationFromPartial && stepIndex == 0,
+                        progressPrompt = progressPrompt,
                         turnEvents = turnEvents,
                         outputProjection = outputProjection,
                     )
@@ -2180,6 +2182,7 @@ class GenerationLoop(
         hasPendingSteer: () -> Boolean = { false },
         onTurnOutput: () -> Unit,
         isDeferredFailure: ((Throwable) -> Boolean)?,
+        progressPrompt: String = "",
     ): Boolean {
         // 本 step 是否被用户插话打断（SteerInterrupt）。调用方据此决定是否继续下一 step。
         var steered = false
@@ -2242,6 +2245,7 @@ class GenerationLoop(
                 toolPrompts = toolPrompts,
                 systemAddendum = systemAddendum,
                 policyPrompt = runtimePolicy,
+                progressPrompt = progressPrompt,
             )
             val systemParts = buildList {
                 if (stableSystem.isNotBlank()) add(UIMessagePart.Text(stableSystem))
