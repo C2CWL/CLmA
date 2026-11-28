@@ -270,6 +270,7 @@ fun BotInfoPage(botId: String, conversationId: String?, routineId: String? = nul
 
             // Routines (自动任务): this bot's scheduled jobs, on the existing scheduler.
             BotRoutinesGroup(
+                sourceBots = settings.assistants.filter { it.isBot && it.id != bot.id },
                 routines = routines,
                 parkedRuns = parkedRuns,
                 initialRoutineId = routineId,
