@@ -10,6 +10,7 @@ import com.clma.ai.ui.UIMessagePart
 import com.clma.app.R
 import com.clma.app.data.datastore.DisplaySetting
 import com.clma.app.data.datastore.SettingsStore
+import com.clma.app.data.model.isBot
 import com.clma.app.utils.JsonInstant
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement

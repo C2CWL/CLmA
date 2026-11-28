@@ -93,6 +93,7 @@ import com.clma.app.data.ai.AssistantResolver
 import com.clma.app.data.model.AssistantBackgroundMode
 import com.clma.app.data.model.Conversation
 import com.clma.app.data.model.MessageNode
+import com.clma.app.data.model.isBot
 import com.clma.app.service.ChatError
 import com.clma.app.ui.components.message.ChatMessage
 import com.clma.app.ui.components.message.ToolInteractionDialogHost

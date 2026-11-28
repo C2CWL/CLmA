@@ -600,4 +600,6 @@
     <string name="tool_display_desc_bot_batch">提出批量处理计划并汇总各任务结果。</string>
     <string name="tool_display_name_bot_app_settings">应用设置</string>
     <string name="tool_display_desc_bot_app_settings">提出受支持的显示设置变更，等待确认。</string>
+  <string name="tool_display_name_read_app_logs">读取应用日志</string>
+  <string name="tool_display_desc_read_app_logs">按关键词筛选、分页读取脱敏应用日志</string>
 </resources>
