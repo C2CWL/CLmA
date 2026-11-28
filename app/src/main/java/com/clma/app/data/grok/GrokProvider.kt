@@ -1,5 +1,6 @@
 package com.clma.app.data.grok
 
+import com.clma.ai.util.withHttpFailureMetadata
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -210,7 +211,7 @@ class GrokProvider(
             val bodyStr = response.body.string()
             if (!response.isSuccessful) {
                 if (response.code == 401) repository.markInvalid(account.id)
-                error("Failed to generate image: ${response.code} $bodyStr")
+                throw checkNotNull(IllegalStateException("Failed to generate image: ${response.code} $bodyStr").withHttpFailureMetadata(response))
             }
             parseGrokImageResponse(bodyStr)
         }

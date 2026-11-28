@@ -1167,7 +1167,7 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
 
             val response = client.newCall(request).await()
             if (!response.isSuccessful) {
-                error("Failed to generate image: ${response.code} ${response.body.string()}")
+                throw checkNotNull(IllegalStateException("Failed to generate image: ${response.code} ${response.body.string()}").withHttpFailureMetadata(response))
             }
 
             val bodyStr = response.body.string()

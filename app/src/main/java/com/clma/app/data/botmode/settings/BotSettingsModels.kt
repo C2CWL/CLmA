@@ -45,6 +45,8 @@ data class BotProfile(
     val paused: Boolean = false,
     val backupModelId: Uuid? = null,
     val usageCaps: BotUsageCaps = BotUsageCaps(),
+    val additionalBackupModelIds: List<Uuid> = emptyList(),
+    val imageBackupModelId: Uuid? = null,
 )
 
 internal object BotSettingsCodec {
