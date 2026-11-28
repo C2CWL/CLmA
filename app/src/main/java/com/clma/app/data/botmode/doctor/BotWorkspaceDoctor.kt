@@ -11,7 +11,9 @@ import com.clma.app.data.repository.WorkspaceRepository
 import com.clma.app.utils.JsonInstant
 import com.clma.workspace.WorkspaceManager
 import com.clma.workspace.WorkspaceShellStatus
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.nio.file.Files
@@ -20,6 +22,7 @@ import java.nio.file.LinkOption.NOFOLLOW_LINKS
 internal data class WorkspaceDoctorReport(
     val findings: List<Int>,
     val canRepair: Boolean = false,
+    val canProbe: Boolean = false,
 )
 
 internal class BotWorkspaceDoctor(
@@ -28,7 +31,11 @@ internal class BotWorkspaceDoctor(
     private val manager: WorkspaceManager,
     private val database: AppDatabase,
 ) {
-    suspend fun inspect(bot: Assistant, repair: Boolean = false): WorkspaceDoctorReport =
+    suspend fun inspect(
+        bot: Assistant,
+        repair: Boolean = false,
+        probe: Boolean = false,
+    ): WorkspaceDoctorReport =
         withContext(Dispatchers.IO) {
             require(bot.isBot)
             val id = bot.workspaceId?.toString()
@@ -36,7 +43,10 @@ internal class BotWorkspaceDoctor(
             val workspace = repository.getById(id)
                 ?: return@withContext WorkspaceDoctorReport(listOf(R.string.bot_doctor_missing_record))
             val root = runCatching { manager.workspaceDir(workspace.root) }.getOrNull()
-            if (root == null || !directoryIsUsable(root) || root.parentFile?.canonicalFile != root.parentFile) {
+            val expectedBase = File(context.filesDir, "workspaces")
+            if (root == null || !directoryIsUsable(expectedBase) || !directoryIsUsable(root) ||
+                root.canonicalFile != File(expectedBase.canonicalFile, workspace.root)
+            ) {
                 return@withContext WorkspaceDoctorReport(listOf(R.string.bot_doctor_workspace_unavailable))
             }
 
@@ -59,6 +69,9 @@ internal class BotWorkspaceDoctor(
             val missing = directories.any(::isAbsent)
             val ready = workspace.shellStatus == WorkspaceShellStatus.READY.name
             val installing = workspace.shellStatus == WorkspaceShellStatus.INSTALLING.name
+            val rootfsReady = ready && directoryIsUsable(linux) && manager.hasRootfs(workspace.root)
+            val runtimeReady = rootfsReady && hasShellRuntime()
+            val canProbe = runtimeReady && directories.all(::directoryIsUsable)
             val findings = buildList {
                 add(when {
                     directories.all(::directoryIsUsable) -> R.string.bot_doctor_folders_ok
@@ -68,16 +81,19 @@ internal class BotWorkspaceDoctor(
                 add(when {
                     installing -> R.string.bot_doctor_shell_installing
                     !ready -> R.string.bot_doctor_shell_disabled
-                    !directoryIsUsable(linux) || !manager.hasRootfs(workspace.root) -> R.string.bot_doctor_rootfs_missing
-                    !hasShellRuntime() -> R.string.bot_doctor_runtime_missing
+                    !rootfsReady -> R.string.bot_doctor_rootfs_missing
+                    !runtimeReady -> R.string.bot_doctor_runtime_missing
                     workspace.shellCompatibilityMode -> R.string.bot_doctor_shell_compatibility
                     else -> R.string.bot_doctor_shell_ready
                 })
+                if (probe && canProbe) {
+                    add(if (probeWorkspaceMount(workspace.root)) R.string.bot_doctor_probe_ok else R.string.bot_doctor_probe_failed)
+                }
                 if (runCatching { JsonInstant.decodeFromString<Map<String, Boolean>>(workspace.toolApprovals) }.isFailure) {
                     add(R.string.bot_doctor_approvals_invalid)
                 }
                 if (!installing && directoryIsUsable(temp) && temp.list().orEmpty().any {
-                    it == "rootfs-staging" || it == "rootfs.tar.gz" || it == "rootfs.tar.xz" || it == "rootfs.tar.zst"
+                    it == "rootfs-staging" || it == "rootfs.tar.gz" || it == "rootfs.tar.xz"
                 }) {
                     add(R.string.bot_doctor_staging_found)
                 }
@@ -88,7 +104,24 @@ internal class BotWorkspaceDoctor(
                 }.getOrDefault(false)
                 add(if (databaseResult) R.string.bot_doctor_db_ok else R.string.bot_doctor_db_failed)
             }
-            WorkspaceDoctorReport(findings, canRepair = canCreate && missing)
+            WorkspaceDoctorReport(findings, canRepair = canCreate && missing, canProbe = canProbe)
+        }
+
+    // The diagnostic only exercises the existing workspace mount using a fixed shell built-in.
+    private suspend fun probeWorkspaceMount(root: String): Boolean =
+        try {
+            runInterruptible {
+                val result = manager.executeCommand(
+                    root = root,
+                    command = "test -d /workspace && test -r /workspace && test -w /workspace",
+                    timeoutMillis = 3_000L,
+                )
+                !result.timedOut && result.exitCode == 0
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
         }
 
     private fun hasShellRuntime(): Boolean {

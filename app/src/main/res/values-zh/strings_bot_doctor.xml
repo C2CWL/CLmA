@@ -38,4 +38,7 @@
     <string name="bot_doctor_usage">输入 %1$s · 输出 %2$s · 费用 %3$s</string>
     <string name="bot_doctor_estimated_cost">约 %1$s</string>
     <string name="bot_doctor_interrupted">已中断或失败</string>
+    <string name="bot_doctor_probe">检查工作区挂载</string>
+    <string name="bot_doctor_probe_ok">工作区终端可以访问其工作区挂载。</string>
+    <string name="bot_doctor_probe_failed">工作区终端无法访问其工作区挂载。</string>
 </resources>

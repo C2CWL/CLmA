@@ -4,6 +4,7 @@ import android.util.Log
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import java.util.concurrent.atomic.AtomicBoolean
 import com.clma.app.data.botmode.doctor.BotTurnTrace
 import com.clma.ai.core.TokenUsage
 import com.clma.ai.provider.Provider
@@ -86,17 +87,24 @@ internal class UsageRecordingProvider<T : ProviderSetting>(
             if (traceStart != null) trace?.finishModel(params, traceStart, startedAt, null, true)
             throw failure
         }
-        val measured = if (trace != null && traceStart != null) flow {
-            var usage: TokenUsage? = null
-            var interrupted = true
-            try {
-                source.collect { chunk ->
-                    if (chunk is StreamChunk.Usage) usage = chunk.usage
-                    emit(chunk)
+        val measured = if (trace != null && traceStart != null) {
+            val firstCollection = AtomicBoolean(true)
+            flow {
+                // Transport retries can collect this same flow again.
+                val first = firstCollection.getAndSet(false)
+                val attemptStart = if (first) traceStart else trace.start()
+                val attemptAt = if (first) startedAt else System.currentTimeMillis()
+                var usage: TokenUsage? = null
+                var interrupted = true
+                try {
+                    source.collect { chunk ->
+                        if (chunk is StreamChunk.Usage) usage = chunk.usage
+                        emit(chunk)
+                    }
+                    interrupted = false
+                } finally {
+                    trace.finishModel(params, attemptStart, attemptAt, usage, interrupted)
                 }
-                interrupted = false
-            } finally {
-                trace.finishModel(params, traceStart, startedAt, usage, interrupted)
             }
         } else source
         return measured.recordUsageOnce(

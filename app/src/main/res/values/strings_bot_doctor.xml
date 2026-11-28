@@ -38,4 +38,7 @@
     <string name="bot_doctor_usage">Input %1$s · Output %2$s · Cost %3$s</string>
     <string name="bot_doctor_estimated_cost">≈%1$s</string>
     <string name="bot_doctor_interrupted">Interrupted or failed</string>
+    <string name="bot_doctor_probe">Test workspace mount</string>
+    <string name="bot_doctor_probe_ok">The workspace shell can access its workspace mount.</string>
+    <string name="bot_doctor_probe_failed">The workspace shell could not access its workspace mount.</string>
 </resources>

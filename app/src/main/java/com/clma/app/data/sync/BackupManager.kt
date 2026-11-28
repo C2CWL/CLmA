@@ -235,6 +235,9 @@ class BackupManager(
                         }
                     }
                     require(restoredEntries > 0) { "No selected data found in the backup" }
+                    if (!restoreSettings && BackupItem.DATABASE in selected) {
+                        require(stagedDatabase.isFile) { "Snapshot has no app database" }
+                    }
                     require(!stagedWal.exists() || stagedDatabase.exists()) { "Backup WAL has no matching database" }
                     require(!stagedUsageWal.exists() || stagedUsage.exists()) { "Usage WAL has no matching database" }
                     if (stagedDatabase.exists()) {

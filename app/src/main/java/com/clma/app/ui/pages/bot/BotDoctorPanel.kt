@@ -107,7 +107,7 @@ private fun WorkspaceDoctorDialog(bot: Assistant, onDismiss: () -> Unit) {
     var report by remember { mutableStateOf<WorkspaceDoctorReport?>(null) }
     var approval by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(true) }
-    suspend fun inspect(repair: Boolean) {
+    suspend fun inspect(repair: Boolean = false, probe: Boolean = false) {
         busy = true
         try {
             val level = profiles.profile(bot.id.toString()).approvalLevel ?: defaults.settings.first().approvalLevel
@@ -116,7 +116,7 @@ private fun WorkspaceDoctorDialog(bot: Assistant, onDismiss: () -> Unit) {
                 BotApprovalLevel.AUTO -> R.string.bot_doctor_approval_auto
                 BotApprovalLevel.FULL -> R.string.bot_doctor_approval_full
             })
-            report = doctor.inspect(bot, repair)
+            report = doctor.inspect(bot, repair, probe)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -125,7 +125,7 @@ private fun WorkspaceDoctorDialog(bot: Assistant, onDismiss: () -> Unit) {
             busy = false
         }
     }
-    LaunchedEffect(bot.id, bot.workspaceId) { inspect(repair = false) }
+    LaunchedEffect(bot.id, bot.workspaceId) { inspect() }
 
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
@@ -142,6 +142,10 @@ private fun WorkspaceDoctorDialog(bot: Assistant, onDismiss: () -> Unit) {
             if (report?.canRepair == true) {
                 TextButton(enabled = !busy, onClick = { scope.launch { inspect(repair = true) } }) {
                     Text(stringResource(R.string.bot_doctor_repair))
+                }
+            } else if (report?.canProbe == true) {
+                TextButton(enabled = !busy, onClick = { scope.launch { inspect(probe = true) } }) {
+                    Text(stringResource(R.string.bot_doctor_probe))
                 }
             }
         },

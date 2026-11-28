@@ -12,13 +12,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeSourceSelection
 import dev.chrisbanes.haze.HazeState
@@ -26,7 +31,8 @@ import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.HazeColorEffect
 import dev.chrisbanes.haze.blur.hazeBlur
 import com.clma.ai.ui.UIMessage
-import com.clma.app.ui.pages.bot.BotMessageTraceAction
+import com.clma.app.R
+import com.clma.app.ui.pages.bot.BotTraceDialog
 import com.clma.app.data.usage.TurnFooter
 import com.clma.app.ui.context.LocalSettings
 import com.clma.app.ui.pages.chat.CHAT_WALLPAPER_HAZE_KEY
@@ -54,6 +60,11 @@ fun ChatMessageNerdLine(
 ) {
     val settings = LocalSettings.current.displaySetting
     val finishTime = chatMessageTimeText(message)
+    val showTrace = traceBotId != null && settings.showTokenUsage && turnFooter?.running == false
+    var traceOpen by remember(traceBotId, message.id) { mutableStateOf(false) }
+    if (showTrace && traceOpen && traceBotId != null) {
+        BotTraceDialog(traceBotId, messageId = message.id.toString()) { traceOpen = false }
+    }
 
     // Modern layout: compact chip (+ optional popover). Show finish time even when token usage
     // is off or the ledger has not landed yet.
@@ -65,9 +76,7 @@ fun ChatMessageNerdLine(
                 photoShown = photoShown,
                 hazeState = hazeState,
                 modifier = modifier,
-                traceAction = if (traceBotId != null && !turnFooter.running) {
-                    { BotMessageTraceAction(traceBotId, message.id.toString()) }
-                } else null,
+                onShowTrace = if (showTrace) ({ traceOpen = true }) else null,
             )
         } else if (finishTime != null) {
             Text(
@@ -85,8 +94,8 @@ fun ChatMessageNerdLine(
     // running there is simply nothing to draw.
     if (!settings.showTokenUsage || turnFooter == null) return
 
-    if (traceBotId != null && !turnFooter.running) {
-        BotMessageTraceAction(traceBotId, message.id.toString())
+    if (showTrace) {
+        TextButton(onClick = { traceOpen = true }) { Text(stringResource(R.string.bot_doctor_trace)) }
     }
 
     // Frosted only where Haze blurs for real (API 31+) and the page gave us its haze state.

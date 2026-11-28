@@ -39,13 +39,6 @@ import java.util.Currency
 import java.util.Date
 
 @Composable
-internal fun BotMessageTraceAction(botId: String, messageId: String) {
-    var open by remember(botId, messageId) { mutableStateOf(false) }
-    TextButton(onClick = { open = true }) { Text(stringResource(R.string.bot_doctor_trace)) }
-    if (open) BotTraceDialog(botId, messageId = messageId) { open = false }
-}
-
-@Composable
 internal fun BotTraceDialog(
     botId: String,
     conversationId: String? = null,
