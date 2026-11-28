@@ -29,7 +29,7 @@ internal fun botActionTool(
     needsApproval = { approval },
     execute = { args ->
         try {
-            listOf(UIMessagePart.Text(execute(args.jsonObject)))
+            listOf(UIMessagePart.Text(execute(args as? JsonObject ?: error("Invalid arguments"))))
         } catch (e: CancellationException) {
             throw e
         } catch (e: IllegalArgumentException) {
@@ -43,6 +43,6 @@ internal fun botActionTool(
 )
 
 internal fun JsonObject.actionText(key: String, max: Int): String =
-    this[key]?.jsonPrimitive?.contentOrNull.orEmpty().trim().also {
+    (this[key] as? JsonPrimitive)?.contentOrNull.orEmpty().trim().also {
         require(it.length <= max) { "$key exceeds $max characters." }
     }

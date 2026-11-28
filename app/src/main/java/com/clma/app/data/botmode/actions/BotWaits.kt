@@ -27,7 +27,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
-import java.io.File
 import java.io.IOException
 import java.net.Proxy
 import java.security.MessageDigest
@@ -48,6 +47,7 @@ internal data class BotWait(
     val followUp: String,
     val expiresAt: Long,
     val baseline: String? = null,
+    val workspace: String? = null,
     val timedOut: Boolean? = null,
 )
 
@@ -88,13 +88,19 @@ internal class BotWaits(private val context: Context) {
             val hours = if (hoursText.isEmpty()) 24 else hoursText.toIntOrNull()
             require(kind in setOf("url_changed", "file_exists") && label.isNotEmpty() &&
                 hours != null && hours in 1..168) { "Invalid wait kind, label or duration." }
+            val workspace = if (kind == "file_exists") {
+                require(target.isNotBlank() && target.split('/').all {
+                    it.isNotBlank() && it != "." && it != ".."
+                } && target.none { it == '\\' || it.isISOControl() }) { "Use a path relative to workspace Files." }
+                requireNotNull(service.botWaitWorkspace(bot)) { "This Bot has no workspace." }
+            } else null
             val baseline = if (kind == "url_changed") fingerprint(target) else null
-            if (kind == "file_exists" && service.botWaitFileExists(bot, target)) {
+            if (workspace != null && service.botWaitFileExists(workspace, target)) {
                 "The file is already present."
             } else {
                 val id = Uuid.random().toString()
                 val wait = BotWait(id, bot.toString(), chat.toString(), label, kind, target,
-                    args.actionText("follow_up", 4000), System.currentTimeMillis() + hours * 3_600_000L, baseline)
+                    args.actionText("follow_up", 4000), System.currentTimeMillis() + hours * 3_600_000L, baseline, workspace)
                 edit { waits ->
                     check(waits.size < 50 && waits.count { it.bot == wait.bot } < 10) { "Too many active waits." }
                     waits + wait
@@ -135,6 +141,7 @@ internal class BotWaits(private val context: Context) {
     )
 
     companion object {
+        val writeTools = setOf("wait_until", "cancel_wait")
         private const val MAX_BYTES = 2L * 1024 * 1024
         private val client = OkHttpClient.Builder()
             .dns(GuardedDns())
@@ -178,7 +185,8 @@ class BotWaitWorker(context: Context, params: WorkerParameters) :
                 val expired = System.currentTimeMillis() >= wait.expiresAt
                 val matched = !expired && when (wait.kind) {
                     "url_changed" -> BotWaits.fingerprint(wait.target) != wait.baseline
-                    "file_exists" -> chatService.botWaitFileExists(bot, wait.target)
+                    "file_exists" -> wait.workspace?.takeIf { it == chatService.botWaitWorkspace(bot) }
+                        ?.let { chatService.botWaitFileExists(it, wait.target) } == true
                     else -> false
                 }
                 if (!expired && !matched) return Result.success()
@@ -190,8 +198,8 @@ class BotWaitWorker(context: Context, params: WorkerParameters) :
                 if (timedOut) R.string.bot_wait_expired else R.string.bot_wait_done, event.label,
             )
             if (chatService.deliverBotWait(bot, chat, Uuid.parse(id), notice,
-                    event.followUp.takeUnless { timedOut || it.isBlank() })) {
-                chatService.notifyBotWait(chat, notice)
+                    event.followUp.ifBlank { applicationContext.getString(R.string.bot_wait_continue) }.takeUnless { timedOut })) {
+                chatService.notifyBotWait(chat, Uuid.parse(id), notice)
                 waits.remove(id)
                 finish(id)
             } else {
