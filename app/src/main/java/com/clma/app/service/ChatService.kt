@@ -21,6 +21,7 @@ import com.clma.app.data.botmode.actions.BotSkills
 import com.clma.app.data.botmode.actions.BotWaits
 import com.clma.app.data.botmode.board.BotBoard
 import com.clma.app.data.botmode.board.BotBoardStore
+import com.clma.app.data.botmode.connections.BotConnectionTools
 import com.clma.app.data.botmode.board.BotBoardTools
 import com.clma.app.data.botmode.BotTurnFollowup
 import com.clma.app.data.botmode.BotPeerRuntime
@@ -2695,6 +2696,14 @@ class ChatService(
         ) + checkBack
     }
 
+    private suspend fun botConnectionToolsFor(assistant: Assistant, conversationId: Uuid): List<com.clma.ai.core.Tool> {
+        fun canAccess() = sessions[conversationId]?.state?.value?.assistantId == assistant.id &&
+            settingsStore.settingsFlow.value.assistants.any { it.id == assistant.id && it.isBot } &&
+            !com.clma.app.data.ai.tools.HeadlessConversations.isHeadless(conversationId)
+        return if (assistant.isBot && canAccess()) BotConnectionTools.build(context, assistant, ::canAccess)
+        else emptyList()
+    }
+
     internal suspend fun hasBotActionConversation(bot: Uuid, chat: Uuid): Boolean {
         val settings = settingsStore.settingsFlow.first { !it.init }
         if (chat in deletedConversationIds || HeadlessConversations.isHeadless(chat) ||
@@ -2928,6 +2937,7 @@ class ChatService(
             botPeerToolsFor(surfaceAssistant, conversationId) +
             botMemoryToolsFor(surfaceAssistant, conversationId) +
             botBoardToolsFor(surfaceAssistant, conversationId) +
+            botConnectionToolsFor(surfaceAssistant, conversationId) +
             listOfNotNull(voiceNoteFor(surfaceAssistant, settings, localContext))
         return ChatToolSurface(
             fixed = com.clma.app.subagent.SubAgentSurface.apply(
@@ -3078,6 +3088,7 @@ class ChatService(
             addAll(botPeerToolsFor(surfaceAssistant, conversationId))
             addAll(botMemoryToolsFor(surfaceAssistant, conversationId))
             addAll(botBoardToolsFor(surfaceAssistant, conversationId))
+            addAll(botConnectionToolsFor(surfaceAssistant, conversationId))
             addAll(botActionToolsFor(surfaceAssistant, conversationId))
             // Fidelity Trio: spilled output reader & current conversation search (SQLite FTS5)
             add(com.clma.app.data.ai.tools.createToolOutputReadTool(context))
