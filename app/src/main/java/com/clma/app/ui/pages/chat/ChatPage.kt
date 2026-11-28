@@ -596,6 +596,7 @@ internal fun ChatPageContent(
                         onInputFocusChanged = onInputFocusChanged,
                         voiceState = voiceState,
                         onStopVoiceMode = vm.voiceSession::stop,
+                        onToggleVoiceProgress = vm.voiceSession::toggleProgress,
                         state = inputState,
                         messageQueue = messageQueue,
                         onRemoveQueuedMessage = vm::removeQueuedMessage,
