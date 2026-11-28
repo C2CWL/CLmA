@@ -6,7 +6,7 @@ import com.clma.app.data.model.Assistant
 import com.clma.app.data.model.AssistantLibrary
 
 /**
- * Minimal Markdown team-pack format (OpenMausBot-inspired, phone-side):
+ * Minimal Markdown team-pack format for the phone:
  *
  * ```
  * ---

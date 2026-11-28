@@ -1354,6 +1354,7 @@ data class BotChannel(
     val name: String = "",
     val description: String = "",
     val memberAssistantIds: List<Uuid> = emptyList(),
+    val bulletin: String = "",
     val goal: String = "",
     val goalUpdatedAtMs: Long = 0,
 )
@@ -1466,7 +1467,7 @@ data class DisplaySetting(
     val volumeKeyScrollRatio: Float = 1.0f,
     val enableBounceOverscroll: Boolean = true,
     /**
-     * Bot mode (OpenMausBot-style contact shell). Off by default so classic drawer / chat
+     * Bot mode (contact shell). Off by default so classic drawer / chat
      * paths stay unchanged. When on, the drawer becomes a contact-style multi-bot list and
      * chat shows inline approval cards + per-bot model picking.
      */

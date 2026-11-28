@@ -39,7 +39,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Phone-side stand-in for OpenMausBot's cloud computer: task steps + the existing virtual-display
+ * Phone-side stand-in for the upstream cloud computer: task steps + the existing virtual-display
  * live preview. Pause stops the current generation; take-over stops it and shows
  * [VirtualDisplayPreviewWindow] when a display is already running; otherwise the panel keeps
  * the step list and offers create / manage so the user can send the next message themselves.

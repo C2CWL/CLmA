@@ -1,5 +1,5 @@
-// Adapted from OpenMausBot (https://github.com/milind-soni/OpenMausBot), src/components/Reactions.tsx, src/components/widget/WidgetMessage.tsx, src/components/widget/WidgetControls.tsx
-// Copyright 2026 Milind Soni and OpenMausBot contributors, Apache License 2.0 (third_party/openmausbot/LICENSE). Modified: ported to Kotlin and changed for CLmA.
+// Adapted from the upstream project (see third_party/openmausbot/NOTICE), src/components/Reactions.tsx, src/components/widget/WidgetMessage.tsx, src/components/widget/WidgetControls.tsx
+// Copyright 2026 Milind Soni and upstream contributors, Apache License 2.0 (third_party/openmausbot/LICENSE). Modified: ported to Kotlin and changed for CLmA.
 package com.clma.app.ui.pages.chat
 
 import androidx.compose.foundation.background
