@@ -8,16 +8,18 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlin.uuid.Uuid
 
-internal enum class ChannelTurnStatus { WAITING, RUNNING, TIMED_OUT, FAILED, SENT }
+internal enum class ChannelTurnStatus { WAITING, RUNNING, APPROVAL, TIMED_OUT, FAILED, SENT }
 
 internal data class ChannelQueueEntry(
     val channelId: Uuid,
     val text: String,
     val id: Uuid = Uuid.random(),
     val active: Boolean = false,
+    val finished: Boolean = false,
     val responders: Map<Uuid, ChannelTurnStatus> = emptyMap(),
 )
 
@@ -72,7 +74,15 @@ internal class ChannelQueue(
     }
 
     @Synchronized
-    private fun next(channelId: Uuid): ChannelQueueEntry? {
+    fun updateMember(round: ChannelQueueEntry, member: Uuid, status: ChannelTurnStatus) {
+        pending.value = pending.value.map {
+            if (it.id == round.id) it.copy(responders = it.responders + (member to status)) else it
+        }
+    }
+
+    @Synchronized
+    private fun next(channelId: Uuid, worker: Job): ChannelQueueEntry? {
+        if (workers[channelId] !== worker || !worker.isActive) return null
         val round = pending.value.firstOrNull { it.channelId == channelId }?.copy(active = true)
         if (round == null) workers.remove(channelId)
         else pending.value = pending.value.map { if (it.id == round.id) round else it }
@@ -80,8 +90,9 @@ internal class ChannelQueue(
     }
 
     private suspend fun drain(channelId: Uuid) {
+        val worker = checkNotNull(currentCoroutineContext()[Job])
         while (true) {
-            val round = next(channelId) ?: return
+            val round = next(channelId, worker) ?: return
             try {
                 runRound(round)
             } catch (e: CancellationException) {
@@ -90,7 +101,7 @@ internal class ChannelQueue(
                 onError(e)
             } finally {
                 synchronized(this) {
-                    pending.value.find { it.id == round.id }?.let { completed.value += channelId to it }
+                    pending.value.find { it.id == round.id }?.let { completed.value += channelId to it.copy(active = false, finished = true) }
                     pending.value = pending.value.filterNot { it.id == round.id }
                 }
             }

@@ -213,6 +213,9 @@ import com.clma.app.data.datastore.getEffectiveContextLength
 import com.clma.app.data.datastore.resolveChatModel
 import com.clma.app.data.files.FilesManager
 import com.clma.app.data.model.Assistant
+import com.clma.app.data.botmode.queue.BotThreadGate
+import com.clma.app.data.botmode.queue.ChannelTurnStatus
+import com.clma.app.data.botmode.queue.DEFAULT_BOT_THREADS
 import com.clma.app.data.model.isBot
 import com.clma.app.data.botmode.BotCostPolicy
 import com.clma.app.data.model.Conversation
@@ -1339,12 +1342,74 @@ class ChatService(
             topicId
         }
 
-    /** Channel sends use the normal chat queue and Bot approval policy. */
-    suspend fun sendToBotConversation(assistantId: Uuid, text: String, topicId: Uuid, title: String): Uuid? {
-        if (text.isBlank()) return null
-        val conversationId = openBotChannelTopic(assistantId, topicId, title) ?: return null
-        sendMessage(conversationId, listOf(UIMessagePart.Text(text)))
-        return conversationId
+    internal val channelDispatch by lazy {
+        BotChannelDispatch(appScope, settingsStore, this, ::chooseChannelResponder) { error ->
+            com.clma.common.android.Logging.log(TAG, "Channel round failed: ${error.javaClass.simpleName}")
+        }
+    }
+
+    internal suspend fun channelRoutingDescription(botId: Uuid): String =
+        botProfileStore.profile(botId.toString()).description
+
+    private suspend fun chooseChannelResponder(
+        settings: Settings,
+        lead: Uuid,
+        prompt: String,
+    ): String? {
+        if (botAvailabilityError(lead, unattended = false) != null) return null
+        val model = settings.findModelById(settings.fastModelId)?.takeIf {
+            it.id != DEFAULT_AUTO_MODEL_ID && it.findProvider(settings.providers)?.enabled == true
+        } ?: settings.resolveChatModel(null, lead) ?: return null
+        val provider = model.findProvider(settings.providers)?.takeIf { it.enabled } ?: return null
+        return withContext(UsageCallContext(purpose = UsagePurpose.MAIN, assistantId = lead.toString())) {
+            providerManager.getProviderByType(provider).generateText(
+                providerSetting = provider,
+                messages = listOf(UIMessage.user(prompt)),
+                params = TextGenerationParams(model = model, maxTokens = 32),
+            ).message.toText()
+        }
+    }
+
+    internal suspend fun runChannelMember(assistantId: Uuid, text: String, topicId: Uuid, title: String): ChannelTurnStatus {
+        if (openBotChannelTopic(assistantId, topicId, title) == null) return ChannelTurnStatus.FAILED
+        val messageId = Uuid.random()
+        val session = getOrCreateSession(topicId)
+        return session.withRefSuspend {
+            var job: Job? = null
+            try {
+                while (job == null) {
+                    if (botAvailabilityError(assistantId, unattended = false) != null ||
+                        session.messageQueue.state.value.paused
+                    ) return@withRefSuspend ChannelTurnStatus.FAILED
+                    job = startBotScheduledTurn(topicId, assistantId, messageId, text)
+                    if (job == null) delay(150)
+                }
+                job.join()
+                if (job.isCancelled || session.messageQueue.state.value.paused) return@withRefSuspend ChannelTurnStatus.FAILED
+                val messages = session.state.value.currentMessages
+                val anchor = messages.indexOfFirst { it.id == messageId }
+                if (anchor < 0) return@withRefSuspend ChannelTurnStatus.FAILED
+                val replies = messages.drop(anchor + 1).takeWhile { it.role != MessageRole.USER }
+                when {
+                    replies.any { message -> message.parts.any { it is UIMessagePart.Tool && it.isPending } } ->
+                        ChannelTurnStatus.APPROVAL
+                    replies.any { it.role == MessageRole.ASSISTANT } -> ChannelTurnStatus.SENT
+                    else -> ChannelTurnStatus.FAILED
+                }
+            } finally {
+                val ownedJob = job
+                if (ownedJob != null && !ownedJob.isCompleted) {
+                    withContext(NonCancellable) {
+                        ownedJob.cancelAndJoin()
+                        synchronized(session) {
+                            if (session.getJob() == null && session.messageQueue.state.value.messages.isEmpty()) {
+                                session.messageQueue.resume()
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     // ---- 发送消息 ----
@@ -2931,7 +2996,46 @@ class ChatService(
 
     // ---- 处理消息补全 ----
 
+    private val botThreadGate = BotThreadGate()
+
     private suspend fun handleMessageComplete(
+        conversationId: Uuid,
+        messageRange: ClosedRange<Int>? = null,
+        overrideModelId: Uuid? = null,
+        botQuotaRecovery: Boolean = false,
+        allowAutomaticQuotaRetry: Boolean = true,
+        botRoutine: Boolean = false,
+    ) {
+        val session = getOrCreateSession(conversationId)
+        val assistantId = session.state.value.assistantId
+        val settings = settingsStore.settingsFlow
+        val generate: suspend () -> Unit = {
+            generateTurn(
+                conversationId, messageRange, overrideModelId = overrideModelId,
+                botQuotaRecovery = botQuotaRecovery, allowAutomaticQuotaRetry = allowAutomaticQuotaRetry,
+                botRoutine = botRoutine,
+            )
+        }
+        if (settings.value.assistants.none { it.id == assistantId && it.isBot }) {
+            generate()
+            return
+        }
+        val limits = settings.map { snapshot ->
+            snapshot.assistants.firstOrNull { it.id == assistantId && it.isBot }?.botThreadLimit ?: DEFAULT_BOT_THREADS
+        }.distinctUntilChanged()
+        val waiting = context.getString(R.string.bot_queue_waiting_capacity)
+        session.processingStatus.value = waiting
+        try {
+            botThreadGate.run(assistantId, conversationId, limits) {
+                session.processingStatus.compareAndSet(waiting, null)
+                generate()
+            }
+        } finally {
+            session.processingStatus.compareAndSet(waiting, null)
+        }
+    }
+
+    private suspend fun generateTurn(
         conversationId: Uuid,
         messageRange: ClosedRange<Int>? = null,
         allowContextRetry: Boolean = true,
@@ -3487,7 +3591,7 @@ class ChatService(
                     getOrCreateSession(conversationId).processingStatus.value = context.getString(
                         R.string.bot_quota_backup_continuing, backup.displayName.ifBlank { backup.modelId },
                     )
-                    handleMessageComplete(
+                    generateTurn(
                         conversationId,
                         allowContextRetry = false,
                         overrideModelId = backup.id,
@@ -3559,7 +3663,7 @@ class ChatService(
                             )
                         }
                 }
-                handleMessageComplete(
+                generateTurn(
                     conversationId = conversationId,
                     messageRange = null,
                     allowContextRetry = false,
@@ -3624,7 +3728,7 @@ class ChatService(
                         R.string.chat_page_model_routing,
                         routedModel.displayName.ifBlank { routedModel.modelId },
                     )
-                handleMessageComplete(
+                generateTurn(
                     conversationId = conversationId,
                     messageRange = null,
                     allowContextRetry = false,
