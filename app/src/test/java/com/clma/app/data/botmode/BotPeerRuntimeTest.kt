@@ -64,7 +64,7 @@ class BotPeerRuntimeTest {
         }
         val runtime = BotPeerRuntime(this, store, host)
         repeat(2) {
-            BotTurnFollowup.escalate(runtime, "owner", "a", "b", "Request", "failure", "turn") {
+            BotTurnFollowup.escalate(runtime, "owner", "a", "d", "b", "Request", "failure", "turn") {
                 mapOf("a" to "Author", "b" to "Peer", "c" to "Recovery", "d" to "Supervisor")
             }
         }
@@ -75,6 +75,17 @@ class BotPeerRuntimeTest {
         assertEquals("c", recovery.botId)
         assertEquals(BotTurnFollowup.NEEDS_USER, incident.detail)
         assertEquals(PeerStatus.FAILED, recovery.status)
+    }
+
+    @Test fun `a supervisor cannot retry a request it only saw in part`() = runTest {
+        val host = Host().apply { respond = { _, _ -> "RETRY" } }
+        val runtime = BotPeerRuntime(this, Store(), host)
+        BotTurnFollowup.escalate(runtime, "owner", "a", "c", "b", "x".repeat(15_001), "failed", "turn") {
+            mapOf("b" to "Worker")
+        }
+        val incident = runtime.handoffs("owner", "a").first().single().task
+        assertEquals(BotTurnFollowup.INCIDENT, incident.delivery)
+        assertEquals(BotTurnFollowup.NEEDS_USER, incident.detail)
     }
 
     @Test fun `answers persist and threads can be reused only by their owner`() = runTest {

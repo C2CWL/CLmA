@@ -1,4 +1,4 @@
-// Adapted from OpenMausBot (https://github.com/milind-soni/OpenMausBot), src/components/HandoffStatusChip.tsx, src/components/PeerExchange.tsx,
+// Adapted from OpenMausBot (https://github.com/milind-soni/OpenMausBot), src/components/HandoffCard.tsx, src/components/HandoffStatusChip.tsx, src/components/PeerExchange.tsx,
 // Copyright 2026 Milind Soni and OpenMausBot contributors, Apache License 2.0
 // (third_party/openmausbot/LICENSE). Modified: ported to Kotlin and changed for CLmA.
 package com.clma.app.ui.pages.chat.botmode

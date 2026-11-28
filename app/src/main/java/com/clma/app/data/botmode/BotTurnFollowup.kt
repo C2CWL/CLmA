@@ -91,7 +91,7 @@ internal object BotTurnFollowup {
             )
             runtime.await(conversationId, report.id)
         } ?: return
-        val current = if (brief.length <= 19_800) roster().keys - supervisor else emptySet()
+        val current = if (brief.length <= 15_000) roster().keys intersect candidates.keys else emptySet()
         val target = if (incident.status == PeerStatus.COMPLETED) {
             recoveryTarget(incident.result, failedBot, current)
         } else null

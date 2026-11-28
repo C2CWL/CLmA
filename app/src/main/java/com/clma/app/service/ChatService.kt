@@ -1709,10 +1709,6 @@ class ChatService(
         // re-read the global getCurrentAssistant() here or a mid-turn assistant switch makes the
         // router read fastPathRouterEnabled / localTools off the wrong assistant.
         if (!assistant.fastPathRouterEnabled) return false
-        if (assistant.isBot && !afterUserSave.isTemporary &&
-            botProfileStore.profile(assistant.id.toString()).checkWork
-        ) return false
-
         val userText = userParts.filterIsInstance<UIMessagePart.Text>().joinToString(" ") { it.text }.trim()
         if (userText.isBlank()) return false
 
@@ -3092,7 +3088,9 @@ class ChatService(
         } else {
             model.displayName
         }
-        val useExternalWebSearch = shouldUseExternalWebSearch(assistant, model, resolvedProvider)
+        val automatedPeer = BotPeerToolPolicy.isPeer(conversationId) &&
+            botPeerRuntime.context(conversationId.toString())?.delivery in BotTurnFollowup.AUTOMATED
+        val useExternalWebSearch = !automatedPeer && shouldUseExternalWebSearch(assistant, model, resolvedProvider)
 
         val localBotTurn = assistant.isBot && !initialConversation.isTemporary && messageRange == null &&
             !HeadlessConversations.isHeadless(conversationId) && !BotPeerToolPolicy.isPeer(conversationId)
@@ -3114,7 +3112,7 @@ class ChatService(
             // Deliberately once per conversation: Assistant.localTools defaults to time_info, so
             // nearly every assistant has something to advertise, and an unguarded warning would
             // fire on every single turn.
-            if (!model.abilities.contains(ModelAbility.TOOL)) {
+            if (!automatedPeer && !model.abilities.contains(ModelAbility.TOOL)) {
                 val advertisesTools = useExternalWebSearch ||
                     mcpManager.getAllAvailableTools().isNotEmpty() ||
                     assistant.localTools.isNotEmpty()
@@ -3221,8 +3219,6 @@ class ChatService(
             ) ?: return
 
             // 聊天模式保留 provider 内置 Search / UrlContext / ImageGeneration，去掉其它内置工具。
-            val automatedPeer = BotPeerToolPolicy.isPeer(conversationId) &&
-                botPeerRuntime.context(conversationId.toString())?.delivery in BotTurnFollowup.AUTOMATED
             val generationModel = if (automatedPeer) {
                 model.copy(tools = emptySet())
             } else if (conversation.agentModeEnabled) {
