@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bot_queue_thread_limit">每个机器人同时运行的对话上限（%1$d）</string>
+    <string name="bot_queue_waiting_capacity">已排入队列，等这个机器人有空闲的对话名额时就会开始。</string>
+    <string name="bot_queue_responder">默认回复者</string>
+    <string name="bot_queue_everyone">所有人都回复</string>
+    <string name="bot_queue_lead">频道负责人</string>
+    <string name="bot_queue_auto">自动</string>
+    <string name="bot_queue_auto_hint">由决策模型按消息内容挑选回复者，选择超时由频道负责人回复。</string>
+    <string name="bot_queue_timeout">频道轮次上限（分钟）</string>
+    <string name="bot_queue_timeout_range">请输入 1 到 1,440 之间的整数。</string>
+    <string name="bot_queue_title">频道队列</string>
+    <string name="bot_queue_waiting">排队中</string>
+    <string name="bot_queue_running">正在运行</string>
+    <string name="bot_queue_last_round">上一轮</string>
+    <string name="bot_queue_approval">等待批准</string>
+    <string name="bot_queue_timed_out">已超时</string>
+    <string name="bot_queue_failed">失败</string>
+    <string name="bot_queue_replied">已回复</string>
+    <string name="bot_queue_member_status">%1$s：%2$s</string>
+    <string name="bot_queue_move_next">移到下一条</string>
+    <string name="bot_queue_remove">移除</string>
+</resources>
