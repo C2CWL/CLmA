@@ -48,7 +48,7 @@ import com.composables.icons.lucide.Users
 import com.composables.icons.lucide.Settings as LucideSettings
 import org.koin.androidx.compose.koinViewModel
 
-private enum class BotHomeTab { BOTS, CHANNELS, BOARD }
+private enum class BotHomeTab { BOTS, CHANNELS, BOARD, APPS }
 
 /**
  * Bot mode root, separate from the classic chat page and drawer: a chat-app style bot list,
@@ -75,6 +75,7 @@ fun BotHomePage(vm: BotHomeVM = koinViewModel()) {
                             BotHomeTab.BOTS -> stringResource(R.string.bot_home_title)
                             BotHomeTab.CHANNELS -> stringResource(R.string.bot_home_tab_channels)
                             BotHomeTab.BOARD -> stringResource(R.string.bot_board_heading)
+                            BotHomeTab.APPS -> stringResource(R.string.bot_apps_title)
                         },
                         fontWeight = FontWeight.Bold,
                     )
@@ -116,6 +117,12 @@ fun BotHomePage(vm: BotHomeVM = koinViewModel()) {
                     label = { Text(stringResource(R.string.bot_board_tab)) },
                 )
                 NavigationBarItem(
+                    selected = tab == BotHomeTab.APPS,
+                    onClick = { tab = BotHomeTab.APPS },
+                    icon = { Icon(Lucide.LayoutGrid, contentDescription = null) },
+                    label = { Text(stringResource(R.string.bot_apps_title)) },
+                )
+                NavigationBarItem(
                     // Settings is the existing settings hub, pushed on top; the tab never stays selected.
                     selected = false,
                     onClick = { nav.navigate(Screen.Setting) },
@@ -141,6 +148,13 @@ fun BotHomePage(vm: BotHomeVM = koinViewModel()) {
                 onSetMain = { vm.setMain(it.bot) },
                 onDelete = { deleting = it },
                 onManageHidden = { nav.navigate(Screen.SettingChatLayout) },
+                modifier = Modifier.padding(padding),
+            )
+
+            BotHomeTab.APPS -> BotAppsTab(
+                bots = settings.botAssistants(),
+                display = settings.displaySetting,
+                onConversation = { bot, conversation -> nav.navigate(Screen.BotChat(bot.id.toString(), conversation)) },
                 modifier = Modifier.padding(padding),
             )
 

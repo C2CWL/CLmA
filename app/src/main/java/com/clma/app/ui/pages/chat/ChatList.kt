@@ -85,6 +85,7 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.launch
 import com.clma.ai.ui.UIMessage
+import com.clma.app.ui.pages.chat.botmode.BotAppCards
 import com.clma.app.R
 import com.clma.app.data.datastore.ChatLayout
 import com.clma.app.data.datastore.Settings
@@ -459,6 +460,9 @@ private fun ChatListNormal(
                             onRerunTool = onRerunTool,
                             lastMessage = node.id == lastMessageNodeId,
                         )
+                        if (assistant?.isBot == true && !selecting) {
+                            BotAppCards(group.displayMessage, assistant.id, conversation.id, settings.displaySetting)
+                        }
                     }
                 }
             }
