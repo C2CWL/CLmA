@@ -3613,7 +3613,7 @@ class ChatService(
         // The autoModelRouting setting gates the whole path, including cooldown.
         if (
             settings.autoModelRouting &&
-            (!assistant.isBot || botRoutine) &&
+            startupProfile == null &&
             quotaLimit == null &&
             !(botRoutine && generationFailure?.let(com.clma.app.data.botmode.routine.RoutineChecks::quotaFailure) == true) &&
             messageRange == null &&

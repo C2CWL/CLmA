@@ -23,12 +23,11 @@ import com.clma.ai.provider.ProviderManager
 import com.clma.ai.ui.ImageAspectRatio
 import com.clma.ai.ui.ImageGenerationItem
 import com.clma.ai.ui.UIMessagePart
-import com.clma.app.data.botmode.settings.canGenerateBotImages
+import com.clma.app.data.botmode.settings.availableBotImageBackup
 import com.clma.app.data.botmode.settings.isBotStartupRefusal
 import com.clma.app.data.botmode.settings.isEnabledModel
 import com.clma.app.data.datastore.Settings
 import com.clma.app.data.datastore.SettingsStore
-import com.clma.app.data.datastore.findModelById
 import com.clma.ai.provider.Model
 import kotlin.uuid.Uuid
 import com.clma.app.data.datastore.findProvider
@@ -248,9 +247,7 @@ private suspend fun runImageTool(
     val backup = if (sourcePaths == null &&
         (requestedModel.isNullOrBlank() || primary?.id == settings.imageGenerationModelId)
     ) {
-        settings.findModelById(imageBackupId(settings))?.takeIf {
-            it.id != primary?.id && it.canGenerateBotImages() && settings.isEnabledModel(it)
-        }
+        settings.availableBotImageBackup(imageBackupId(settings), primary?.id)
     } else null
     val model = primary?.takeIf { backup == null || settings.isEnabledModel(it) } ?: backup
     if (model == null) {
@@ -275,10 +272,10 @@ private suspend fun runImageTool(
     }
 
     var outputStarted = false
-    suspend fun generateAndSave(selected: Model): List<GeneratedImageInfo> {
+    suspend fun requestImages(selected: Model): Flow<ImageGenerationItem> {
         val provider = checkNotNull(selected.findProvider(settings.providers))
         val providerImpl = providerManager.getProviderByType(provider)
-        val items = if (sourcePaths == null) {
+        return if (sourcePaths == null) {
             providerImpl.generateImage(
                 providerSetting = provider,
                 params = ImageGenerationParams(
@@ -304,7 +301,10 @@ private suspend fun runImageTool(
                 ),
             )
         }
-        return saveGeneratedImages(
+    }
+
+    suspend fun save(selected: Model, items: Flow<ImageGenerationItem>): List<GeneratedImageInfo> =
+        saveGeneratedImages(
             items = items.onEach { outputStarted = true },
             modelName = selected.displayName,
             prompt = prompt,
@@ -313,18 +313,18 @@ private suspend fun runImageTool(
             filesManager = filesManager,
             genMediaRepository = genMediaRepository,
         )
-    }
 
+    val originalItems = if (backup == null) requestImages(model) else null
     var usedModel = model
     val saved = try {
         try {
-            generateAndSave(model)
+            save(model, originalItems ?: requestImages(model))
         } catch (e: Exception) {
             if (backup == null || model.id == backup.id || outputStarted || !e.isBotStartupRefusal(image = true)) {
                 throw e
             }
             usedModel = backup
-            generateAndSave(backup)
+            save(backup, requestImages(backup))
         }
     } catch (e: CancellationException) {
         throw e

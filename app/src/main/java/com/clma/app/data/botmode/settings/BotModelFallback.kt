@@ -7,14 +7,12 @@ import com.clma.ai.provider.Modality
 import com.clma.ai.provider.Model
 import com.clma.ai.provider.ModelAbility
 import com.clma.ai.provider.ModelType
-import com.clma.ai.util.HttpException
-import com.clma.ai.util.HttpFailureMetadata
+import com.clma.ai.provider.ProviderSetting
 import com.clma.app.data.datastore.DEFAULT_AUTO_MODEL_ID
 import com.clma.app.data.datastore.Settings
 import com.clma.app.data.datastore.findModelById
 import com.clma.app.data.datastore.findProvider
 import com.clma.app.data.model.Assistant
-import kotlin.coroutines.cancellation.CancellationException
 import kotlin.uuid.Uuid
 
 internal fun Settings.isEnabledModel(model: Model): Boolean =
@@ -35,8 +33,17 @@ internal fun Model.canReplaceForBotChat(primary: Model): Boolean =
         (ModelAbility.TOOL !in primary.abilities || ModelAbility.TOOL in abilities) &&
         tools.containsAll(primary.tools)
 
-internal fun Model.canGenerateBotImages(): Boolean =
+private fun Model.canGenerateBotImages(): Boolean =
     type == ModelType.IMAGE || Modality.IMAGE in outputModalities
+
+internal fun Settings.availableBotImageBackup(id: Uuid?, primaryId: Uuid?): Model? =
+    findModelById(id)?.takeIf {
+        it.id != primaryId && it.canGenerateBotImages() && isEnabledModel(it) &&
+            when (it.findProvider(providers)) {
+                is ProviderSetting.OpenAI, is ProviderSetting.Google, is ProviderSetting.Grok -> true
+                else -> false
+            }
+    }
 
 internal fun BotProfile.chatBackupIds(): List<Uuid> =
     (listOfNotNull(backupModelId) + additionalBackupModelIds).distinct()
@@ -46,17 +53,5 @@ internal fun Settings.nextBotChatBackup(profile: BotProfile, primary: Model, tri
         .filter { it != primary.id && it !in tried }
         .mapNotNull { availableBotChatModel(it) }
         .firstOrNull { it.canReplaceForBotChat(primary) }
-
-internal fun Throwable.isBotStartupRefusal(image: Boolean = false): Boolean {
-    if (this is CancellationException) return false
-    val failures = generateSequence(this) { it.cause }.take(16).toList()
-    if (failures.any { it is CancellationException }) return false
-    val metadata = failures.flatMap { it.suppressed.filterIsInstance<HttpFailureMetadata>() }
-    if (metadata.any { it.outputStarted }) return false
-    val status = metadata.firstOrNull()?.status
-        ?: failures.filterIsInstance<HttpException>().firstNotNullOfOrNull { it.statusCode }
-    return status == 401 || status == 402 || status == 429 ||
-        (if (image) status == 403 else status == 404)
-}
 
 internal fun Model.fallbackLabel(): String = displayName.ifBlank { modelId }
