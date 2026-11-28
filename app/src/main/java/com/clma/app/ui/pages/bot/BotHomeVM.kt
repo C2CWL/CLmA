@@ -6,8 +6,6 @@ import com.clma.app.data.botmode.BotHomeRow
 import com.clma.app.data.botmode.BotPlace
 import com.clma.app.data.botmode.botAssistants
 import com.clma.app.data.botmode.saveBotPlace
-import com.clma.app.data.botmode.withBotChannelUpserted
-import com.clma.app.data.datastore.BotChannel
 import com.clma.app.data.botmode.botPreviewLine
 import com.clma.app.data.botmode.botUnreadConversationId
 import com.clma.app.data.botmode.botUnreadCount
@@ -23,6 +21,8 @@ import com.clma.app.data.botmode.withBotHidden
 import com.clma.app.data.botmode.withBotPinned
 import com.clma.app.data.botmode.withBotUnreadClearedForAssistant
 import com.clma.app.data.botmode.withBotUnreadMarked
+import com.clma.app.data.botmode.withBotChannelUpserted
+import com.clma.app.data.datastore.BotChannel
 import com.clma.app.data.datastore.Settings
 import com.clma.app.data.datastore.SettingsStore
 import com.clma.app.data.model.Assistant
@@ -150,7 +150,7 @@ class BotHomeVM(
                 if (place.id == placeId) place.copy(channelIds = place.channelIds + channel.id) else place
             }))
         }
-        onCreated()
+        if (settings.value.displaySetting.botChannels.any { it.id == channel.id }) onCreated()
     }
 
     fun togglePin(bot: Assistant) = viewModelScope.launch {
@@ -172,21 +172,28 @@ class BotHomeVM(
     }
 
     /** New bot in the Bot library; returns its id once stored. */
-    fun createBot(name: String, systemPrompt: String, makeMain: Boolean, placeId: Uuid?, onCreated: (Uuid) -> Unit) =
-        viewModelScope.launch {
-            val bot = com.clma.app.data.botmode.BotMainTools.newBot(name = name, systemPrompt = systemPrompt)
-            settingsStore.update { s ->
-                val ds = s.displaySetting
-                val added = s.copy(
-                    assistants = s.assistants + bot,
-                    displaySetting = ds.copy(botPlaces = ds.botPlaces.map { place ->
-                        if (place.id == placeId) place.copy(botIds = place.botIds + bot.id) else place
-                    }),
-                )
-                if (makeMain) added.withMainBot(bot.id) else added
-            }
-            onCreated(bot.id)
+    fun createBot(
+        name: String,
+        systemPrompt: String,
+        makeMain: Boolean,
+        skills: Set<String>,
+        placeId: Uuid?,
+        onCreated: (Uuid) -> Unit,
+    ) = viewModelScope.launch {
+        val bot = com.clma.app.data.botmode.BotMainTools.newBot(name = name, systemPrompt = systemPrompt)
+            .let { it.copy(enabledSkills = it.enabledSkills + skills) }
+        settingsStore.update { s ->
+            val ds = s.displaySetting
+            val added = s.copy(
+                assistants = s.assistants + bot,
+                displaySetting = ds.copy(botPlaces = ds.botPlaces.map { place ->
+                    if (place.id == placeId) place.copy(botIds = place.botIds + bot.id) else place
+                }),
+            )
+            if (makeMain) added.withMainBot(bot.id) else added
         }
+        if (settings.value.assistants.any { it.id == bot.id }) onCreated(bot.id)
+    }
 
     /** Marks the bot unread (its latest conversation); clears it when it already is. */
     fun toggleUnread(row: BotHomeRow) = viewModelScope.launch {
