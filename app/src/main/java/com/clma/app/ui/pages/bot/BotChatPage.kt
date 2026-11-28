@@ -345,6 +345,7 @@ fun BotChatPage(botId: Uuid, conversationId: Uuid, text: String? = null, files: 
         botChrome = BotChatChrome(
             topBar = topBar,
             onOpenConversation = openConversation,
+            mascot = bot.botMascot,
             pinnedMessageIds = pinnedIds,
             onTogglePin = if (ownedBotChat) {
                 { id ->
