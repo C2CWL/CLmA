@@ -29,6 +29,7 @@ import com.clma.app.data.botmode.settings.BotOutboundPolicy
 import com.clma.app.data.botmode.settings.BotProfile
 import com.clma.app.data.botmode.settings.BotProfileStore
 import com.clma.app.data.model.Assistant
+import com.clma.app.data.model.isBot
 import com.clma.app.ui.pages.bot.BotCollapsibleGroup
 import org.koin.compose.koinInject
 

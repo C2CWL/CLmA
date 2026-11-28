@@ -29,6 +29,7 @@ import com.clma.app.data.botmode.BotTurnFollowup
 import com.clma.app.data.botmode.PeerHandoff
 import com.clma.app.data.botmode.PeerStatus
 import com.clma.app.data.model.Assistant
+import com.clma.app.data.model.isBot
 import com.clma.app.ui.components.ui.AppAlertDialog
 import kotlinx.coroutines.launch
 import kotlin.uuid.Uuid

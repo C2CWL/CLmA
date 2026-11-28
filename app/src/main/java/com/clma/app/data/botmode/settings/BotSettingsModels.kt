@@ -22,6 +22,8 @@ data class BotModeSettings(
     val notifyRoutineResults: Boolean = true,
     val notifyApprovals: Boolean = true,
     val showRoutineReliability: Boolean = true,
+    val customThemes: List<com.clma.app.ui.theme.CustomTheme> = emptyList(),
+    val activeThemeId: String? = null,
     val aboutMe: String = "",
     val everyBotRules: String = "",
     val showAnnouncementCards: Boolean = true,
@@ -46,6 +48,8 @@ data class BotProfile(
     val paused: Boolean = false,
     val backupModelId: Uuid? = null,
     val usageCaps: BotUsageCaps = BotUsageCaps(),
+    val additionalBackupModelIds: List<Uuid> = emptyList(),
+    val imageBackupModelId: Uuid? = null,
 )
 
 internal object BotSettingsCodec {
