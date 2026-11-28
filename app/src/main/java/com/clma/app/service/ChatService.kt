@@ -2212,8 +2212,11 @@ class ChatService(
 
                 val settings = settingsStore.settingsFlow.first()
                 val assistant = AssistantResolver.forConversation(settings, conversation.assistantId).assistant
-                if (assistant.isBot && (BotBoardTools.isWrite(toolPart.toolName) ||
-                        toolPart.toolName in BotWaits.writeTools || toolPart.toolName == BotSkills.PROPOSE_TOOL)) {
+                if (assistant.isBot && BotBoardTools.isWrite(toolPart.toolName)) {
+                    return RerunToolResult.Failure("board_write_requires_new_call")
+                }
+                if (assistant.isBot && (toolPart.toolName in BotWaits.writeTools ||
+                        toolPart.toolName == BotSkills.PROPOSE_TOOL)) {
                     return RerunToolResult.Failure("bot_write_requires_new_call")
                 }
                 val model = resolveGenerationModel(settings, conversation)
@@ -2526,6 +2529,7 @@ class ChatService(
             title = assistant.name.ifBlank { context.getString(R.string.bot_wait_channel) }
             content = notice
             autoCancel = true
+            onlyAlertOnce = true
             category = NotificationCompat.CATEGORY_MESSAGE
             contentIntent = getPendingIntent(context, chat)
         }

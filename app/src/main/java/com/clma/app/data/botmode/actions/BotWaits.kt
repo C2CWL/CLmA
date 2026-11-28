@@ -18,6 +18,7 @@ import com.clma.app.data.ai.net.GuardedDns
 import com.clma.app.data.ai.net.hostIsBlockedLiteral
 import com.clma.app.service.ChatService
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -49,6 +50,7 @@ internal data class BotWait(
     val baseline: String? = null,
     val workspace: String? = null,
     val timedOut: Boolean? = null,
+    val notified: Boolean = false,
 )
 
 internal class BotWaits(private val context: Context) {
@@ -70,11 +72,16 @@ internal class BotWaits(private val context: Context) {
         waits.map { if (it.id == id && it.timedOut == null) it.copy(timedOut = timeout) else it }
     }
 
+    suspend fun markNotified(id: String) = edit { waits ->
+        waits.map { if (it.id == id) it.copy(notified = true) else it }
+    }
+
     fun tools(bot: Uuid, chat: Uuid, service: ChatService) = listOf(
         botActionTool(
             "wait_until",
             "Wait locally for a public webpage to change or a file to appear in this Bot's workspace Files. " +
-                "Checks run in the background roughly every 15 minutes. Resume this chat when ready.",
+                "Checks run in the background roughly every 15 minutes. End the current turn after registering " +
+                "and let the app resume this chat when the condition is met.",
             mapOf("kind" to "url_changed or file_exists", "target" to "Public URL or workspace-relative path",
                 "label" to "Short user-facing description", "follow_up" to "Original user's requested continuation",
                 "hours" to "Whole hours before timeout, 1–168, default 24"),
@@ -101,20 +108,7 @@ internal class BotWaits(private val context: Context) {
                 val id = Uuid.random().toString()
                 val wait = BotWait(id, bot.toString(), chat.toString(), label, kind, target,
                     args.actionText("follow_up", 4000), System.currentTimeMillis() + hours * 3_600_000L, baseline, workspace)
-                edit { waits ->
-                    check(waits.size < 50 && waits.count { it.bot == wait.bot } < 10) { "Too many active waits." }
-                    waits + wait
-                }
-                try {
-                    val request = PeriodicWorkRequestBuilder<BotWaitWorker>(15, TimeUnit.MINUTES)
-                        .setInputData(workDataOf("waitId" to id)).build()
-                    withContext(Dispatchers.IO) {
-                        work.enqueueUniquePeriodicWork(id, ExistingPeriodicWorkPolicy.KEEP, request).result.get()
-                    }
-                } catch (e: java.util.concurrent.ExecutionException) {
-                    remove(id)
-                    throw IOException("Could not schedule the wait", e)
-                }
+                schedule(wait)
                 "Waiting for $label. Wait ID: $id."
             }
         },
@@ -139,6 +133,26 @@ internal class BotWaits(private val context: Context) {
             } else "No pending wait with that ID."
         },
     )
+
+    private suspend fun schedule(wait: BotWait) = withContext(Dispatchers.IO + NonCancellable) {
+        val request = PeriodicWorkRequestBuilder<BotWaitWorker>(15, TimeUnit.MINUTES)
+            .setInitialDelay(15, TimeUnit.MINUTES)
+            .setInputData(workDataOf("waitId" to wait.id))
+            .build()
+        try {
+            // Commit the schedule first so a process kill cannot leave an unscheduled wait.
+            // A worker whose record was never written will cancel itself on its first run.
+            work.enqueueUniquePeriodicWork(wait.id, ExistingPeriodicWorkPolicy.KEEP, request).result.get()
+            edit { waits ->
+                check(waits.size < 50 && waits.count { it.bot == wait.bot } < 10) { "Too many active waits." }
+                waits + wait
+            }
+        } catch (e: Exception) {
+            work.cancelUniqueWork(wait.id)
+            if (e is java.util.concurrent.ExecutionException) throw IOException("Could not schedule the wait", e)
+            throw e
+        }
+    }
 
     companion object {
         val writeTools = setOf("wait_until", "cancel_wait")
@@ -197,9 +211,13 @@ class BotWaitWorker(context: Context, params: WorkerParameters) :
             val notice = applicationContext.getString(
                 if (timedOut) R.string.bot_wait_expired else R.string.bot_wait_done, event.label,
             )
-            if (chatService.deliverBotWait(bot, chat, Uuid.parse(id), notice,
-                    event.followUp.ifBlank { applicationContext.getString(R.string.bot_wait_continue) }.takeUnless { timedOut })) {
-                chatService.notifyBotWait(chat, Uuid.parse(id), notice)
+            val eventId = Uuid.parse(id)
+            if (!event.notified) {
+                chatService.notifyBotWait(chat, eventId, notice)
+                waits.markNotified(id)
+            }
+            val followUp = event.followUp.ifBlank { applicationContext.getString(R.string.bot_wait_continue) }
+            if (chatService.deliverBotWait(bot, chat, eventId, notice, followUp.takeUnless { timedOut })) {
                 waits.remove(id)
                 finish(id)
             } else {
