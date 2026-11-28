@@ -6,11 +6,13 @@ import com.clma.app.data.botmode.botMembers
 import com.clma.app.data.botmode.botPreviewLine
 import com.clma.app.data.botmode.channelMessageText
 import com.clma.app.data.botmode.channelTargets
+import com.clma.app.data.botmode.hasTopic
 import com.clma.app.data.botmode.hasPendingApproval
 import com.clma.app.data.botmode.channelConversationId
 import com.clma.app.data.botmode.withBotChannelRemoved
 import com.clma.app.data.botmode.withBotChannelUpserted
 import com.clma.app.data.datastore.BotChannel
+import com.clma.app.data.datastore.BotChannelTopic
 import com.clma.app.data.datastore.Settings
 import com.clma.app.data.datastore.SettingsStore
 import com.clma.app.data.model.Assistant
@@ -37,6 +39,7 @@ import kotlin.uuid.Uuid
 /** One member of a channel with its real latest-conversation state (nothing made up). */
 data class BotChannelMemberRow(
     val bot: Assistant,
+    val topicId: Uuid,
     val conversationId: Uuid?,
     val preview: String,
     val updatedAt: java.time.Instant?,
@@ -56,6 +59,9 @@ class BotChannelVM(
 ) : ViewModel() {
     private val id = Uuid.parse(channelId)
 
+    private val _selectedTopic = MutableStateFlow(id)
+    val selectedTopic = _selectedTopic.asStateFlow()
+
     val settings: StateFlow<Settings> = settingsStore.settingsFlow
 
     val channel: StateFlow<BotChannel?> = settingsStore.settingsFlow
@@ -71,19 +77,20 @@ class BotChannelVM(
         .map { jobs -> jobs.filterValues { it?.isActive == true }.keys }
         .distinctUntilChanged()
 
-    val rows: StateFlow<List<BotChannelMemberRow>> = members
-        .flatMapLatest { bots ->
+    val rows: StateFlow<List<BotChannelMemberRow>> = combine(members, selectedTopic) { bots, topic -> bots to topic }
+        .flatMapLatest { (bots, topic) ->
             if (bots.isEmpty()) {
                 flowOf(emptyList())
             } else {
-                combine(bots.map { bot -> channelTopic(bot.id).map { bot to it } }) { it.toList() }
+                combine(bots.map { bot -> channelTopic(bot.id, topic).map { Triple(bot, topic, it) } }) { it.toList() }
             }
         }
         .let { latest ->
             combine(latest, generatingIds) { pairs, generating ->
-                pairs.map { (bot, conv) ->
+                pairs.map { (bot, topic, conv) ->
                     BotChannelMemberRow(
                         bot = bot,
+                        topicId = topic,
                         conversationId = conv?.id,
                         preview = botPreviewLine(conv),
                         updatedAt = conv?.updateAt,
@@ -95,9 +102,9 @@ class BotChannelVM(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    private fun channelTopic(botId: Uuid): Flow<Conversation?> =
+    private fun channelTopic(botId: Uuid, topicId: Uuid): Flow<Conversation?> =
         conversationRepo.getConversationsOfAssistant(botId)
-            .map { conversations -> conversations.find { it.id == channelConversationId(id, botId) } }
+            .map { conversations -> conversations.find { it.id == channelConversationId(id, topicId, botId) } }
             .distinctUntilChanged { a, b -> a?.id == b?.id && a?.updateAt == b?.updateAt }
             .mapLatest { summary ->
                 summary?.let { runCatching { conversationRepo.getConversationById(it.id) }.getOrNull() ?: it }
@@ -118,21 +125,24 @@ class BotChannelVM(
     /**
      * Sends [text] to each targeted member in its own topic for this channel.
      */
-    fun send(text: String) = viewModelScope.launch {
+    fun send(text: String, topicId: Uuid) = viewModelScope.launch {
         val s = settingsStore.settingsFlow.value
         val ch = s.displaySetting.botChannels.find { it.id == id } ?: return@launch
+        if (!ch.hasTopic(topicId) || _sending.value) return@launch
+        val title = ch.topics.find { it.id == topicId }?.title ?: ch.name
         val bots = ch.botMembers(s)
         val targets = targetsFor(text, bots)
         if (text.isBlank() || targets.isEmpty()) return@launch
         _sending.value = true
         val names = bots.map { it.name }
-        val message = channelMessageText(ch, names, text)
+        val topic = ch.topics.find { it.id == topicId }
+        val message = channelMessageText(ch, names, text, topic?.title)
         val sent = mutableListOf<String>()
         val failed = mutableListOf<String>()
         try {
             targets.forEach { bot ->
                 val result = try {
-                    chatService.sendToBotConversation(bot.id, message, channelConversationId(id, bot.id), ch.name)
+                    chatService.sendToBotConversation(bot.id, message, channelConversationId(id, topicId, bot.id), title)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
@@ -142,21 +152,47 @@ class BotChannelVM(
             }
         } finally {
             _sending.value = false
-            _lastResult.value = BotChannelSendResult(sent, failed)
+            if (_selectedTopic.value == topicId) _lastResult.value = BotChannelSendResult(sent, failed)
         }
     }
 
     /** Open the same persisted topic that channel sends target. */
     fun openMember(row: BotChannelMemberRow, onReady: (Uuid) -> Unit) = viewModelScope.launch {
         val currentChannel = channel.value ?: return@launch
+        if (_selectedTopic.value != row.topicId || !currentChannel.hasTopic(row.topicId) ||
+            row.bot.id !in currentChannel.memberAssistantIds
+        ) return@launch
+        val title = currentChannel.topics.find { it.id == row.topicId }?.title ?: currentChannel.name
         val topicId = chatService.openBotChannelTopic(
-            row.bot.id, channelConversationId(id, row.bot.id), currentChannel.name,
+            row.bot.id, channelConversationId(id, row.topicId, row.bot.id), title,
         ) ?: return@launch
         onReady(topicId)
     }
 
     fun save(next: BotChannel) = viewModelScope.launch {
-        settingsStore.update { cur -> cur.copy(displaySetting = cur.displaySetting.withBotChannelUpserted(next)) }
+        settingsStore.update { cur ->
+            val latest = cur.displaySetting.botChannels.find { it.id == id } ?: return@update cur
+            cur.copy(displaySetting = cur.displaySetting.withBotChannelUpserted(next.copy(topics = latest.topics)))
+        }
+    }
+
+    fun selectTopic(topicId: Uuid) {
+        if (settings.value.displaySetting.botChannels.any { it.id == id && it.hasTopic(topicId) }) {
+            _selectedTopic.value = topicId
+            _lastResult.value = null
+        }
+    }
+
+    fun createTopic(title: String) = viewModelScope.launch {
+        val name = title.trim()
+        if (name.isEmpty()) return@launch
+        val topic = BotChannelTopic(title = name)
+        settingsStore.update { cur ->
+            val latest = cur.displaySetting.botChannels.find { it.id == id } ?: return@update cur
+            val updated = latest.copy(topics = latest.topics + topic)
+            cur.copy(displaySetting = cur.displaySetting.withBotChannelUpserted(updated))
+        }
+        selectTopic(topic.id)
     }
 
     fun delete(onDone: () -> Unit) = viewModelScope.launch {

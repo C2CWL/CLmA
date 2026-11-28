@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
@@ -26,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,6 +45,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.clma.app.R
 import com.clma.app.Screen
+import com.clma.app.data.botmode.botTopicContext
+import com.clma.app.data.botmode.botWorkingFolder
 import com.clma.app.data.botmode.BotTaskStepStatus
 import com.clma.app.data.botmode.botTaskChipSummary
 import com.clma.app.data.botmode.buildBotTaskSteps
@@ -107,6 +112,20 @@ fun BotChatPage(botId: Uuid, conversationId: Uuid, text: String? = null, files: 
     val bot = setting.assistants.find { it.id == conversation.assistantId }
         ?: setting.assistants.find { it.id == botId }
         ?: setting.getCurrentAssistant()
+    val isBotConversation = bot.isBot && conversation.assistantId == bot.id && conversation.id == conversationId
+    val channelContext = if (isBotConversation) setting.botTopicContext(bot.id, conversationId) else null
+    val folder = if (isBotConversation) setting.botWorkingFolder(bot.id, conversationId) else null
+    var showFolder by rememberSaveable { mutableStateOf(false) }
+    if (showFolder && isBotConversation && channelContext == null) {
+        AlertDialog(
+            onDismissRequest = { showFolder = false },
+            title = { Text(stringResource(R.string.bot_working_folder)) },
+            text = { BotWorkingFolderControls(folder) { vm.setBotWorkingFolder(bot.id, it) } },
+            confirmButton = {
+                TextButton(onClick = { showFolder = false }) { Text(stringResource(R.string.bot_working_folder_done)) }
+            },
+        )
+    }
     val botName = bot.name.ifBlank { stringResource(R.string.assistant_page_default_assistant) }
 
     val drawerState = rememberDrawerState(DrawerValue.Closed) // no drawer in Bot chat
@@ -194,6 +213,27 @@ fun BotChatPage(botId: Uuid, conversationId: Uuid, text: String? = null, files: 
                     IconButton(onClick = { nav.navigate(Screen.BotInfo(botId = bot.id.toString(), conversationId = conversation.id.toString())) }) {
                         Icon(Lucide.Info, contentDescription = stringResource(R.string.bot_chat_info))
                     }
+                }
+                if (isBotConversation && channelContext == null) {
+                    TextButton(
+                        onClick = { showFolder = true },
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    ) {
+                        Text(
+                            if (folder == null) stringResource(R.string.bot_working_folder)
+                            else stringResource(R.string.bot_working_folder_selected, folder.name),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                } else if (channelContext != null && folder != null) {
+                    Text(
+                        stringResource(R.string.bot_working_folder_selected, folder.name),
+                        modifier = Modifier.padding(start = 16.dp, bottom = 8.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
                 AnimatedVisibility(
                     visible = chipVisible && summary != null,

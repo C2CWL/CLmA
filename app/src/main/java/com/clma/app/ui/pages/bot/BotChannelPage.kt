@@ -2,6 +2,7 @@ package com.clma.app.ui.pages.bot
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -76,7 +77,11 @@ fun BotChannelPage(channelId: String) {
     var menuOpen by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
-    var draft by rememberSaveable { mutableStateOf("") }
+    val selectedTopic by vm.selectedTopic.collectAsStateWithLifecycle()
+    var topicMenuOpen by remember { mutableStateOf(false) }
+    var creatingTopic by rememberSaveable { mutableStateOf(false) }
+    var topicTitle by rememberSaveable { mutableStateOf("") }
+    var draft by rememberSaveable(selectedTopic.toString()) { mutableStateOf("") }
 
     val ch = channel
     if (ch == null) {
@@ -193,7 +198,7 @@ fun BotChannelPage(channelId: String) {
                             FilledIconButton(
                                 enabled = draft.isNotBlank() && targets.isNotEmpty(),
                                 onClick = {
-                                    vm.send(draft)
+                                    vm.send(draft, selectedTopic)
                                     draft = ""
                                 },
                             ) {
@@ -209,6 +214,39 @@ fun BotChannelPage(channelId: String) {
             modifier = Modifier.fillMaxSize().padding(padding),
             contentPadding = PaddingValues(vertical = 8.dp),
         ) {
+            item(key = "topic") {
+                val defaultTitle = stringResource(R.string.bot_channel_topic_main)
+                Box(Modifier.padding(horizontal = 12.dp)) {
+                    TextButton(onClick = { topicMenuOpen = true }) {
+                        Text(
+                            stringResource(
+                                R.string.bot_channel_topic_selected,
+                                ch.topics.find { it.id == selectedTopic }?.title ?: defaultTitle,
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    DropdownMenu(expanded = topicMenuOpen, onDismissRequest = { topicMenuOpen = false }) {
+                        DropdownMenuItem(text = { Text(defaultTitle) }, onClick = {
+                            topicMenuOpen = false
+                            vm.selectTopic(ch.id)
+                        })
+                        ch.topics.forEach { topic ->
+                            DropdownMenuItem(text = { Text(topic.title) }, onClick = {
+                                topicMenuOpen = false
+                                vm.selectTopic(topic.id)
+                            })
+                        }
+                        HorizontalDivider()
+                        DropdownMenuItem(text = { Text(stringResource(R.string.bot_channel_topic_new)) }, onClick = {
+                            topicMenuOpen = false
+                            topicTitle = ""
+                            creatingTopic = true
+                        })
+                    }
+                }
+            }
             if (ch.description.isNotBlank()) {
                 item(key = "desc") {
                     Text(
@@ -236,7 +274,7 @@ fun BotChannelPage(channelId: String) {
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                 )
             }
-            items(rows, key = { it.bot.id.toString() }) { row ->
+            items(rows.filter { it.topicId == selectedTopic }, key = { it.bot.id.toString() }) { row ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -284,6 +322,30 @@ fun BotChannelPage(channelId: String) {
         }
     }
 
+    if (creatingTopic) {
+        AlertDialog(
+            onDismissRequest = { creatingTopic = false },
+            title = { Text(stringResource(R.string.bot_channel_topic_new)) },
+            text = {
+                OutlinedTextField(
+                    value = topicTitle,
+                    onValueChange = { topicTitle = it.take(120) },
+                    label = { Text(stringResource(R.string.bot_channel_topic_title)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                TextButton(enabled = topicTitle.isNotBlank(), onClick = {
+                    vm.createTopic(topicTitle)
+                    creatingTopic = false
+                }) { Text(stringResource(R.string.bot_mode_channels_save)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { creatingTopic = false }) { Text(stringResource(R.string.bot_home_cancel)) }
+            },
+        )
+    }
     if (editing) {
         BotChannelEditDialog(
             initial = ch,

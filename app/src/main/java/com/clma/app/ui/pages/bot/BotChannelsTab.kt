@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import com.clma.app.R
 import com.clma.app.data.botmode.botMembers
 import com.clma.app.data.datastore.BotChannel
+import com.clma.app.data.datastore.BotWorkingFolder
 import com.clma.app.data.datastore.Settings
 import com.clma.app.data.model.Assistant
 import com.clma.app.ui.components.ui.AssistantAvatar
@@ -147,6 +148,10 @@ fun BotChannelEditDialog(
     var name by rememberSaveable { mutableStateOf(initial?.name.orEmpty()) }
     var desc by rememberSaveable { mutableStateOf(initial?.description.orEmpty()) }
     var goal by rememberSaveable { mutableStateOf(initial?.goal.orEmpty()) }
+    var instructions by rememberSaveable { mutableStateOf(initial?.instructions.orEmpty()) }
+    var folder by rememberSaveable(stateSaver = WorkingFolderSaver) {
+        mutableStateOf<BotWorkingFolder?>(initial?.workingFolder)
+    }
     val botIds = remember(bots) { bots.map { it.id }.toSet() }
     var members by remember { mutableStateOf(initial?.memberAssistantIds.orEmpty().filter { it in botIds }.toSet()) }
     AlertDialog(
@@ -182,6 +187,15 @@ fun BotChannelEditDialog(
                     maxLines = 5,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                OutlinedTextField(
+                    value = instructions,
+                    onValueChange = { instructions = it.take(8_000) },
+                    label = { Text(stringResource(R.string.bot_channel_instructions)) },
+                    minLines = 2,
+                    maxLines = 5,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                BotWorkingFolderControls(folder) { folder = it }
                 Text(stringResource(R.string.bot_mode_channels_pick_members), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     bots.forEach { bot ->
@@ -207,6 +221,8 @@ fun BotChannelEditDialog(
                             name = name.trim(),
                             description = desc.trim(),
                             memberAssistantIds = ordered,
+                            instructions = instructions.trim(),
+                            workingFolder = folder,
                             goal = goal.trim(),
                             goalUpdatedAtMs = if (goal.trim() == initial?.goal.orEmpty()) {
                                 initial?.goalUpdatedAtMs ?: 0

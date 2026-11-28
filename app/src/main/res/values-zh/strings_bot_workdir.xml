@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bot_working_folder">工作文件夹</string>
+    <string name="bot_working_folder_selected">工作文件夹：%1$s</string>
+    <string name="bot_working_folder_choose">选择工作文件夹</string>
+    <string name="bot_working_folder_clear">清除</string>
+    <string name="bot_working_folder_done">完成</string>
+    <string name="bot_working_folder_read_access">Bot 可列出所选文件夹的内容和读取文本文件，具体取决于各自的工具审批设置。</string>
+    <string name="bot_working_folder_error">无法打开工作文件夹。</string>
+    <string name="bot_channel_instructions">频道共享指示</string>
+    <string name="bot_channel_topic_main">主对话</string>
+    <string name="bot_channel_topic_selected">话题：%1$s</string>
+    <string name="bot_channel_topic_new">新话题</string>
+    <string name="bot_channel_topic_title">话题名称</string>
+</resources>

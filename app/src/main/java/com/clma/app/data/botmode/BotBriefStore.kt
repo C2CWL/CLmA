@@ -94,9 +94,7 @@ internal fun Settings.briefCoordinatorId(profiles: Map<String, BotProfile>): Uui
     botAssistants().firstOrNull { profiles[it.id.toString()]?.chiefOfStaff == true }?.id ?: mainBot()?.id
 
 fun Settings.goalChannel(botId: Uuid, topicId: Uuid): BotChannel? =
-    displaySetting.botChannels.firstOrNull {
-        botId in it.memberAssistantIds && channelConversationId(it.id, botId) == topicId
-    }
+    botTopicContext(botId, topicId)?.channel
 
 internal fun BotChannel.savedGoal(): BotGoal? =
     goal.takeIf(String::isNotBlank)?.let { BotGoal(it, goalUpdatedAtMs) }

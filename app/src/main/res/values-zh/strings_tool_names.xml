@@ -596,4 +596,6 @@
   <string name="tool_display_desc_board_comment">为团队任务添加评论</string>
   <string name="tool_display_name_board_assign">分配看板任务</string>
   <string name="tool_display_desc_board_assign">将团队任务分配给你负责协调的 Bot</string>
+    <string name="tool_display_name_bot_working_folder">读取工作文件夹</string>
+    <string name="tool_display_desc_bot_working_folder">列出所选工作文件夹的内容或读取文本文件。</string>
 </resources>

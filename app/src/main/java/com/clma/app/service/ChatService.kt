@@ -12,6 +12,11 @@ import com.clma.app.data.botmode.settings.botProfilePrompt
 import com.clma.app.data.botmode.settings.notificationSettings
 import com.clma.app.data.botmode.settings.requiresBotToolConsent
 import com.clma.app.data.repository.memoryScopeId
+import com.clma.app.data.botmode.BOT_WORKING_FOLDER_TOOL
+import com.clma.app.data.botmode.botConversationFolderKey
+import com.clma.app.data.botmode.botWorkingContextPrompt
+import com.clma.app.data.botmode.botWorkingFolder
+import com.clma.app.data.botmode.createBotWorkingFolderTool
 import com.clma.app.data.botmode.board.BotBoard
 import com.clma.app.data.botmode.board.BotBoardStore
 import com.clma.app.data.botmode.board.BotBoardTools
@@ -2206,6 +2211,9 @@ class ChatService(
 
                 val settings = settingsStore.settingsFlow.first()
                 val assistant = AssistantResolver.forConversation(settings, conversation.assistantId).assistant
+                if (toolPart.toolName == BOT_WORKING_FOLDER_TOOL) {
+                    return RerunToolResult.Failure("working_folder_read_requires_new_call")
+                }
                 if (assistant.isBot && BotBoardTools.isWrite(toolPart.toolName)) {
                     return RerunToolResult.Failure("board_write_requires_new_call")
                 }
@@ -2467,6 +2475,16 @@ class ChatService(
         ) + checkBack
     }
 
+    private fun botWorkingFolderToolsFor(assistant: Assistant, conversationId: Uuid): List<Tool> {
+        if (!assistant.isBot) return emptyList()
+        val session = getConversationFlow(conversationId)
+        fun currentFolder() = settingsStore.settingsFlow.value.botWorkingFolder(assistant.id, conversationId)
+            .takeIf { session.value.assistantId == assistant.id && conversationId !in deletedConversationIds }
+
+        val folder = currentFolder() ?: return emptyList()
+        return listOf(createBotWorkingFolderTool(context, folder, ::currentFolder))
+    }
+
     private val botBoardStore by lazy { BotBoardStore(context) }
 
     private fun botBoardToolsFor(assistant: Assistant, conversationId: Uuid): List<com.clma.ai.core.Tool> {
@@ -2628,7 +2646,8 @@ class ChatService(
         val botTools = botMainToolsFor(surfaceAssistant, settings, conversationId) +
             botPeerToolsFor(surfaceAssistant, conversationId) +
             botMemoryToolsFor(surfaceAssistant, conversationId) +
-            botBoardToolsFor(surfaceAssistant, conversationId)
+            botBoardToolsFor(surfaceAssistant, conversationId) +
+            botWorkingFolderToolsFor(surfaceAssistant, conversationId)
         return ChatToolSurface(
             fixed = com.clma.app.subagent.SubAgentSurface.apply(
                 conversationId = conversationId,
@@ -2774,6 +2793,7 @@ class ChatService(
             addAll(botPeerToolsFor(surfaceAssistant, conversationId))
             addAll(botMemoryToolsFor(surfaceAssistant, conversationId))
             addAll(botBoardToolsFor(surfaceAssistant, conversationId))
+            addAll(botWorkingFolderToolsFor(surfaceAssistant, conversationId))
             // Fidelity Trio: spilled output reader & current conversation search (SQLite FTS5)
             add(com.clma.app.data.ai.tools.createToolOutputReadTool(context))
             add(
@@ -3136,6 +3156,14 @@ class ChatService(
             }
 
             val botId = assistant.id.toString().takeIf { assistant.isBot }
+            val workingContext = if (botId != null && !BotPeerToolPolicy.isPeer(conversationId)) {
+                settings.botWorkingContextPrompt(
+                    botId = assistant.id,
+                    conversationId = conversationId,
+                    includeFolderTool = toolSurface.tools().any { it.name == BOT_WORKING_FOLDER_TOOL },
+                    load = conversationRepo::getConversationById,
+                )
+            } else null
             val botProfiles = if (botId == null) emptyMap() else botProfileStore.profiles.first()
             val profileAddendum = botId?.let { id ->
                 botProfiles[id]?.let { profile ->
@@ -3196,7 +3224,7 @@ class ChatService(
                 // having to plumb a parameter all the way through sendMessage. Returns null
                 // for in-app conversations that didn't register one.
                 systemAddendum = buildEffectiveSystemAddendum(conversationId, surfaceAssistant).let { base ->
-                    listOfNotNull(base, profileAddendum, goalAddendum, botMemoryPrompt)
+                    listOfNotNull(base, profileAddendum, goalAddendum, botMemoryPrompt, workingContext)
                         .takeIf { it.isNotEmpty() }?.joinToString("\n\n")
                 },
                 enforceBotApproval = botId != null,
@@ -5619,6 +5647,14 @@ class ChatService(
                     }
                 }
                 conversationRepo.deleteConversation(conversation)
+                val folderKey = botConversationFolderKey(conversation.assistantId, id)
+                if (folderKey in settingsStore.settingsFlow.value.displaySetting.botConversationFolders) {
+                    settingsStore.update { current ->
+                        current.copy(displaySetting = current.displaySetting.copy(
+                            botConversationFolders = current.displaySetting.botConversationFolders - folderKey,
+                        ))
+                    }
+                }
             }
         }
     }

@@ -16,7 +16,8 @@ internal fun BotChannel.hasTopic(topicId: Uuid): Boolean =
     topicId == id || topics.any { it.id == topicId }
 
 internal fun channelConversationId(channelId: Uuid, topicId: Uuid, botId: Uuid): Uuid =
-    Uuid.parse(UUID.nameUUIDFromBytes("channel:$channelId:$topicId:$botId".toByteArray(Charsets.UTF_8)).toString())
+    if (topicId == channelId) channelConversationId(channelId, botId)
+    else Uuid.parse(UUID.nameUUIDFromBytes("clma:bot:channel:$channelId:$topicId:$botId".encodeToByteArray()).toString())
 
 internal data class BotTopicContext(val channel: BotChannel, val topicId: Uuid)
 
@@ -35,8 +36,11 @@ internal fun Settings.botWorkingFolder(botId: Uuid, conversationId: Uuid): BotWo
     if (!isBotAssistantId(botId)) return null
     val topic = botTopicContext(botId, conversationId)
     return if (topic != null) topic.channel.workingFolder
-    else displaySetting.botConversationFolders[conversationId.toString()]
+    else displaySetting.botConversationFolders[botConversationFolderKey(botId, conversationId)]
 }
+
+internal fun botConversationFolderKey(botId: Uuid, conversationId: Uuid): String =
+    "$botId:$conversationId"
 
 internal suspend fun Settings.botWorkingContextPrompt(
     botId: Uuid,
