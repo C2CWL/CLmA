@@ -650,6 +650,9 @@ class RouteActivity : FragmentActivity() {
                                 TranslatorPage()
                             }
 
+                            entry<Screen.BotFeedback> {
+                                com.clma.app.ui.pages.bot.settings.BotFeedbackPage()
+                            }
                             entry<Screen.BotSettings> {
                                 com.clma.app.ui.pages.bot.settings.BotSettingsPage()
                             }
@@ -1064,6 +1067,9 @@ sealed interface Screen : NavKey {
 
     @Serializable
     data object BotInbox : Screen
+
+    @Serializable
+    data object BotFeedback : Screen
 
     @Serializable
     data object BotSettings : Screen
