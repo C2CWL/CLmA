@@ -1,5 +1,6 @@
 package com.clma.app.data.model
 
+import com.clma.app.data.botmode.queue.DEFAULT_BOT_THREADS
 import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -194,7 +195,7 @@ data class Assistant(
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     val botCostSaving: Boolean? = null,
     @EncodeDefault(EncodeDefault.Mode.NEVER)
-    val botThreadLimit: Int = 3,
+    val botThreadLimit: Int = DEFAULT_BOT_THREADS,
 )
 
 /** Classic assistants vs Bot-mode bots; see [Assistant.library]. */

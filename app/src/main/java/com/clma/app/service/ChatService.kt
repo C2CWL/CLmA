@@ -73,7 +73,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -1051,7 +1050,7 @@ class ChatService(
                 onGenerationFinished = { id, cause ->
                     val session = sessions[id]
                     messageDeleteBarriers.remove(id)
-                    if (cause != null) session?.messageQueue?.pause()
+                    if (cause != null && cause !is ChannelTurnCancelled) session?.messageQueue?.pause()
                     if (session?.state?.value?.currentMessages?.any { message ->
                             message.parts.any { it is UIMessagePart.Tool && it.isPending }
                         } == true) {
@@ -1370,6 +1369,8 @@ class ChatService(
         }
     }
 
+    private class ChannelTurnCancelled : CancellationException()
+
     internal suspend fun runChannelMember(
         assistantId: Uuid,
         text: String,
@@ -1380,41 +1381,40 @@ class ChatService(
         if (openBotChannelTopic(assistantId, topicId, title) == null) return ChannelTurnStatus.FAILED
         val messageId = Uuid.random()
         val session = getOrCreateSession(topicId)
-        return session.withRefSuspend {
-            var job: Job? = null
+        // Keep the session available while waiting without marking its replies as read.
+        session.acquirePersistence()
+        var job: Job? = null
+        try {
+            while (job == null) {
+                if (botAvailabilityError(assistantId, unattended = false) != null ||
+                    session.messageQueue.state.value.paused
+                ) return ChannelTurnStatus.FAILED
+                job = startBotScheduledTurn(topicId, assistantId, messageId, text, onStarted = onStarted)
+                if (job == null) delay(150)
+            }
+            job.join()
+            if (job.isCancelled || session.messageQueue.state.value.paused) return ChannelTurnStatus.FAILED
+            val messages = session.state.value.currentMessages
+            val anchor = messages.indexOfFirst { it.id == messageId }
+            if (anchor < 0) return ChannelTurnStatus.FAILED
+            val replies = messages.drop(anchor + 1).takeWhile { it.role != MessageRole.USER }
+            return when {
+                replies.any { message -> message.parts.any { it is UIMessagePart.Tool && it.isPending } } ->
+                    ChannelTurnStatus.APPROVAL
+                replies.any { it.role == MessageRole.ASSISTANT } -> ChannelTurnStatus.SENT
+                else -> ChannelTurnStatus.FAILED
+            }
+        } finally {
+            val ownedJob = job
             try {
-                while (job == null) {
-                    if (botAvailabilityError(assistantId, unattended = false) != null ||
-                        session.messageQueue.state.value.paused
-                    ) return@withRefSuspend ChannelTurnStatus.FAILED
-                    job = startBotScheduledTurn(topicId, assistantId, messageId, text, onStarted = onStarted)
-                    if (job == null) delay(150)
-                }
-                val started = checkNotNull(job)
-                started.join()
-                if (started.isCancelled || session.messageQueue.state.value.paused) return@withRefSuspend ChannelTurnStatus.FAILED
-                val messages = session.state.value.currentMessages
-                val anchor = messages.indexOfFirst { it.id == messageId }
-                if (anchor < 0) return@withRefSuspend ChannelTurnStatus.FAILED
-                val replies = messages.drop(anchor + 1).takeWhile { it.role != MessageRole.USER }
-                when {
-                    replies.any { message -> message.parts.any { it is UIMessagePart.Tool && it.isPending } } ->
-                        ChannelTurnStatus.APPROVAL
-                    replies.any { it.role == MessageRole.ASSISTANT } -> ChannelTurnStatus.SENT
-                    else -> ChannelTurnStatus.FAILED
-                }
-            } finally {
-                val ownedJob = job
                 if (ownedJob != null && !ownedJob.isCompleted) {
                     withContext(NonCancellable) {
-                        ownedJob.cancelAndJoin()
-                        synchronized(session) {
-                            if (session.getJob() == null && session.messageQueue.state.value.messages.isEmpty()) {
-                                session.messageQueue.resume()
-                            }
-                        }
+                        ownedJob.cancel(ChannelTurnCancelled())
+                        ownedJob.join()
                     }
                 }
+            } finally {
+                session.releasePersistence()
             }
         }
     }

@@ -63,6 +63,22 @@ class BotQueueTest {
     }
 
     @Test
+    fun clearedChannelCanImmediatelyQueueNewWork() = runTest {
+        val channel = Uuid.random()
+        val queue = ChannelQueue(this, { round ->
+            if (round.text == "running") delay(Long.MAX_VALUE)
+        }, { throw it })
+        queue.enqueue(channel, "running")
+        queue.enqueue(channel, "discard")
+        runCurrent()
+        queue.clear(channel)
+        queue.enqueue(channel, "new")
+        runCurrent()
+        assertEquals(emptyList<ChannelQueueEntry>(), queue.entries.value)
+        assertEquals("new", queue.lastRound.value[channel]?.text)
+    }
+
+    @Test
     fun routingHonorsMentionsAndFallsBackToLeadOnTimeout() = runTest {
         val first = Uuid.random()
         val lead = Uuid.random()
