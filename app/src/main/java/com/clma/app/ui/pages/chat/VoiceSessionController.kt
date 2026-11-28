@@ -31,6 +31,8 @@ data class VoiceSessionState(
     val transcript: String = "",
     val error: String? = null,
     val pendingReplies: Int = 0,
+    val botCall: Boolean = false,
+    val announceProgress: Boolean = true,
 ) {
     val isActive: Boolean get() = phase != VoicePhase.Off && phase != VoicePhase.Error
 }
@@ -55,14 +57,17 @@ class VoiceSessionController(
         createAsr: () -> ASRController,
         speak: (suspend (String) -> Unit)?,
         stopSpeaking: () -> Unit,
+        botTurn: (suspend (String, suspend (String) -> Unit, () -> Boolean) -> Unit)? = null,
     ) {
         if (job?.isCompleted == false) return
-        mutableState.value = VoiceSessionState(VoicePhase.Connecting)
+        mutableState.update {
+            VoiceSessionState(VoicePhase.Connecting, botCall = botTurn != null, announceProgress = it.announceProgress)
+        }
         job = scope.launch {
             try {
                 stopSpeaking()
                 delay(200)
-                runSession(createAsr, speak)
+                runSession(createAsr, speak, botTurn)
             } catch (e: Exception) {
                 if (e is CancellationException && !currentCoroutineContext().isActive) throw e
                 mutableState.update {
@@ -84,6 +89,7 @@ class VoiceSessionController(
     private suspend fun runSession(
         createAsr: () -> ASRController,
         speak: (suspend (String) -> Unit)?,
+        botTurn: (suspend (String, suspend (String) -> Unit, () -> Boolean) -> Unit)?,
     ) = coroutineScope {
         val events = Channel<Event>(Channel.UNLIMITED)
         val submitted = Channel<Deferred<String?>>(Channel.UNLIMITED)
@@ -132,9 +138,22 @@ class VoiceSessionController(
                         capture = null
                         asr = null
                         if (event.text.isNotBlank()) {
-                            val reply = enqueueMessage(event.text)
-                            mutableState.update { it.copy(transcript = event.text, pendingReplies = it.pendingReplies + 1) }
-                            submitted.send(reply)
+                            if (botTurn == null) {
+                                val reply = enqueueMessage(event.text)
+                                mutableState.update { it.copy(transcript = event.text, pendingReplies = it.pendingReplies + 1) }
+                                submitted.send(reply)
+                            } else {
+                                mutableState.update { it.copy(transcript = event.text, pendingReplies = 1) }
+                                botTurn(event.text, { words ->
+                                    if (words.isNotBlank()) {
+                                        mutableState.update { it.copy(phase = VoicePhase.Speaking) }
+                                        checkNotNull(speak)(words)
+                                        delay(300)
+                                        mutableState.update { it.copy(phase = VoicePhase.Transcribing) }
+                                    }
+                                }, { mutableState.value.announceProgress })
+                                mutableState.update { it.copy(pendingReplies = 0) }
+                            }
                         }
                     }
                     is Event.Reply -> {
@@ -183,8 +202,12 @@ class VoiceSessionController(
         }
     }
 
+    fun toggleProgress() {
+        mutableState.update { it.copy(announceProgress = !it.announceProgress) }
+    }
+
     fun stop() {
         job?.cancel()
-        mutableState.value = VoiceSessionState()
+        mutableState.update { VoiceSessionState(announceProgress = it.announceProgress) }
     }
 }

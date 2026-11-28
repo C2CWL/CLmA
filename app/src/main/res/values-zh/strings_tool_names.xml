@@ -600,4 +600,6 @@
   <string name="tool_display_desc_bot_follow_up">设置本地提醒，回看尚未回复的事项。</string>
   <string name="tool_display_name_read_app_logs">读取应用日志</string>
   <string name="tool_display_desc_read_app_logs">按关键词筛选、分页读取脱敏应用日志</string>
+    <string name="tool_display_name_send_voice_note">发送语音消息</string>
+    <string name="tool_display_desc_send_voice_note">为回复附上可播放的语音消息。</string>
 </resources>
