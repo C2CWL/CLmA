@@ -600,4 +600,6 @@
   <string name="tool_display_desc_propose_profile_change">Submit a change to the Bot profile for the owner to review.</string>
   <string name="tool_display_name_read_app_logs">Read app logs</string>
   <string name="tool_display_desc_read_app_logs">Filter and page through redacted application logs</string>
+    <string name="tool_display_name_send_voice_note">Send Voice Message</string>
+    <string name="tool_display_desc_send_voice_note">Attach a playable voice message to the reply.</string>
 </resources>

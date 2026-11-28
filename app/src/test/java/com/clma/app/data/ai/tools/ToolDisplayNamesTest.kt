@@ -50,6 +50,7 @@ class ToolDisplayNamesTest {
         val names = listOf(
             "browser_open", "browser_eval_js", "browser_done", "request_secret",
             "generate_image", "edit_image", "generate_video",
+            "send_voice_note",
             "subagent_create", "subagent_update", "subagent_delete",
             "board_list", "board_get", "board_add", "board_claim",
             "board_update", "board_comment", "board_assign", "propose_profile_change",
