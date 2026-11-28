@@ -259,6 +259,8 @@ class ChatVM(
 
     fun clearAllErrors() = chatService.clearAllErrors()
 
+    internal val botModelSwitchNotice = chatService.observeBotModelSwitch(_conversationId)
+
     internal val botQuotaWait = chatService.observeBotQuotaWait(_conversationId)
 
     internal fun observeBotPaused(botId: Uuid) = chatService.observeBotPaused(botId)
@@ -307,6 +309,17 @@ class ChatVM(
             settingsStore.update(newSettings)
         }
     }
+
+    internal suspend fun clearBotChatUnread(entry: com.clma.app.data.datastore.BotUnreadEntry) {
+        if (entry.conversationId != _conversationId) return
+        settingsStore.update { settings ->
+            val display = settings.displaySetting
+            settings.copy(displaySetting = display.copy(botUnreadEntries = display.botUnreadEntries - entry))
+        }
+    }
+
+    internal suspend fun suggestBotReply(source: Conversation): String? =
+        if (source.id == _conversationId) chatService.suggestBotReply(source) else null
 
     fun setSearchMode(mode: SearchMode) {
         val target = conversation.value

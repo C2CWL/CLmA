@@ -598,4 +598,6 @@
   <string name="tool_display_desc_board_assign">Assigns a team task to a Bot you coordinate</string>
   <string name="tool_display_name_propose_profile_change">Propose profile change</string>
   <string name="tool_display_desc_propose_profile_change">Submit a change to the Bot profile for the owner to review.</string>
+  <string name="tool_display_name_read_app_logs">Read app logs</string>
+  <string name="tool_display_desc_read_app_logs">Filter and page through redacted application logs</string>
 </resources>
