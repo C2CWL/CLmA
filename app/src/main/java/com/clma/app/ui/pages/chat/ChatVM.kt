@@ -259,6 +259,13 @@ class ChatVM(
 
     fun clearAllErrors() = chatService.clearAllErrors()
 
+    internal fun observeBotHandoffs(botId: Uuid) = chatService.observeBotHandoffs(_conversationId, botId)
+
+    internal val botReviewAnchor = chatService.observeBotReviewAnchor(_conversationId)
+
+    internal suspend fun canOpenBotHandoff(conversationId: Uuid, botId: Uuid) =
+        chatService.canOpenBotHandoff(conversationId, botId)
+
     internal val botQuotaWait = chatService.observeBotQuotaWait(_conversationId)
 
     internal fun observeBotPaused(botId: Uuid) = chatService.observeBotPaused(botId)

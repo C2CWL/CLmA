@@ -15,6 +15,7 @@ import com.clma.app.data.repository.memoryScopeId
 import com.clma.app.data.botmode.board.BotBoard
 import com.clma.app.data.botmode.board.BotBoardStore
 import com.clma.app.data.botmode.board.BotBoardTools
+import com.clma.app.data.botmode.BotTurnFollowup
 import com.clma.app.data.botmode.BotPeerRuntime
 import com.clma.app.data.botmode.memory.BotMemoryStore
 import com.clma.app.data.botmode.memory.BotMemoryTools
@@ -1697,6 +1698,7 @@ class ChatService(
         // re-read the global getCurrentAssistant() here or a mid-turn assistant switch makes the
         // router read fastPathRouterEnabled / localTools off the wrong assistant.
         if (!assistant.fastPathRouterEnabled) return false
+        if (assistant.isBot && botProfileStore.profile(assistant.id.toString()).checkWork) return false
 
         val userText = userParts.filterIsInstance<UIMessagePart.Text>().joinToString(" ") { it.text }.trim()
         if (userText.isBlank()) return false
@@ -2430,8 +2432,56 @@ class ChatService(
                 }
             }
 
+            override suspend fun failed(task: PeerTask) {
+                escalateBotTurn(
+                    Uuid.parse(task.requester), task.sourceBot, task.botId, task.brief,
+                    task.rootId.removePrefix("${task.requester}:"), task.status.name,
+                )
+            }
+
             override suspend fun stop(conversationId: String) { stopGeneration(Uuid.parse(conversationId)) }
         })
+    }
+
+    internal fun observeBotHandoffs(conversationId: Uuid, botId: Uuid) = kotlinx.coroutines.flow.flow {
+        val runtime = withContext(Dispatchers.IO) { botPeerRuntime }
+        runtime.handoffs(conversationId.toString(), botId.toString()).collect { emit(it) }
+    }
+
+    internal suspend fun canOpenBotHandoff(conversationId: Uuid, botId: Uuid): Boolean =
+        settingsStore.settingsFlow.value.assistants.any { it.isBot && it.id == botId } &&
+            conversationRepo.getConversationById(conversationId)?.assistantId == botId
+
+    private val botReviewAnchors = MutableStateFlow<Map<Uuid, Uuid>>(emptyMap())
+
+    internal fun observeBotReviewAnchor(conversationId: Uuid) =
+        botReviewAnchors.map { it[conversationId] }
+
+    private suspend fun escalateBotTurn(
+        conversationId: Uuid,
+        source: String,
+        failedBot: String,
+        request: String,
+        rootKey: String,
+        reason: String,
+        textOnly: Boolean = true,
+    ) {
+        val profiles = botProfileStore.profiles.first()
+        val roster = settingsStore.settingsFlow.value.assistants.filter { it.isBot }
+        if (roster.none { it.id.toString() == source }) return
+        val reporter = profiles[failedBot]?.reportsTo ?: profiles[source]?.reportsTo
+        val supervisor = roster.firstOrNull { it.id.toString() == reporter }
+            ?: roster.singleOrNull { it.id.toString() != failedBot && profiles[it.id.toString()]?.chiefOfStaff == true }
+            ?: return
+        if (supervisor.id.toString() == failedBot || botAvailabilityError(supervisor.id, unattended = true) != null) return
+        BotTurnFollowup.escalate(
+            botPeerRuntime, conversationId.toString(), source, supervisor.id.toString(),
+            failedBot, request, reason, rootKey,
+        ) {
+            if (!textOnly) emptyMap() else settingsStore.settingsFlow.value.assistants
+                .filter { it.isBot && botAvailabilityError(it.id, unattended = true) == null }
+                .associate { it.id.toString() to it.name }
+        }
     }
 
     private fun botPeerToolsFor(assistant: Assistant, conversationId: Uuid): List<com.clma.ai.core.Tool> {
@@ -2683,6 +2733,9 @@ class ChatService(
         lastUserText: String = "",
     ): ChatToolSurface? {
         if (BotPeerToolPolicy.isPeer(conversationId)) {
+            if (botPeerRuntime.context(conversationId.toString())?.delivery in BotTurnFollowup.AUTOMATED) {
+                return ChatToolSurface(fixed = emptyList())
+            }
             val localContext = ToolSurfaceResolver.chatContext(
                 assistant = surfaceAssistant, conversationId = conversationId, model = model,
                 isHeadless = true, appPlaybook = coldMemoryPlaybookReader(surfaceAssistant),
@@ -3007,6 +3060,12 @@ class ChatService(
         }
         val useExternalWebSearch = shouldUseExternalWebSearch(assistant, model, resolvedProvider)
 
+        val localBotTurn = assistant.isBot && messageRange == null &&
+            !HeadlessConversations.isHeadless(conversationId) && !BotPeerToolPolicy.isPeer(conversationId)
+        val turnRequest = initialConversation.currentMessages.lastOrNull { it.role == MessageRole.USER }
+            ?.takeIf { localBotTurn }
+        val reviewAnchor = turnRequest?.takeIf { botProfile?.checkWork == true }?.id
+        if (reviewAnchor != null) botReviewAnchors.update { it + (conversationId to reviewAnchor) }
         val generationResult = runCatching {
             // reset suggestions
             updateConversation(conversationId, initialConversation.copy(chatSuggestions = emptyList()))
@@ -3327,7 +3386,11 @@ class ChatService(
                 toolsProvider = { toolSurface.tools() },
                 // Chat mode: GenerationLoop also injects memory_tool; restrict the combined
                 // list so nothing outside the allowlist reaches the model / tool prompts.
-                allowedToolNames = if (conversation.agentModeEnabled) {
+                allowedToolNames = if (BotPeerToolPolicy.isPeer(conversationId) &&
+                    botPeerRuntime.context(conversationId.toString())?.delivery in BotTurnFollowup.AUTOMATED
+                ) {
+                    emptySet()
+                } else if (conversation.agentModeEnabled) {
                     null
                 } else {
                     ChatModeTools.ALLOWED_TOOL_NAMES + toolSurface.tools()
@@ -3352,12 +3415,42 @@ class ChatService(
                 cancelLiveUpdateNotification(conversationId)
 
                 // 可能被取消了，或者意外结束，兜底更新
-                val updatedConversation = getConversationFlow(conversationId).value.copy(
+                var updatedConversation = getConversationFlow(conversationId).value.copy(
                     messageNodes = getConversationFlow(conversationId).value.messageNodes.map { node ->
                         node.copy(messages = node.messages.map { it.finishReasoning() })
                     },
                     updateAt = Instant.now()
                 )
+                if (completionCause == null && reviewAnchor != null && turnRequest != null &&
+                    updatedConversation.assistantId == assistant.id
+                ) {
+                    val turn = updatedConversation.currentMessages.dropWhile { it.id != reviewAnchor }.drop(1)
+                    val draft = turn.filter { it.role == MessageRole.ASSISTANT }.joinToString("\n") { it.toText() }
+                    if (draft.isNotBlank() && turn.none { message -> message.getTools().any { it.isPending } }) {
+                        val checker = botProfile?.checkerBotId ?: assistant.id.toString()
+                        val verdict = if (turnRequest.parts.all { it is UIMessagePart.Text }) {
+                            BotTurnFollowup.review(
+                                botPeerRuntime, conversationId.toString(), assistant.id.toString(),
+                                checker, turnRequest.toText(), draft,
+                            )
+                        } else BotTurnFollowup.Verdict.UNCHECKED
+                        val notice = when (verdict) {
+                            BotTurnFollowup.Verdict.PASS -> null
+                            BotTurnFollowup.Verdict.ISSUES -> R.string.bot_review_issues_notice
+                            BotTurnFollowup.Verdict.UNCHECKED -> R.string.bot_review_unchecked
+                        }
+                        if (notice != null) {
+                            val latest = turn.last { it.role == MessageRole.ASSISTANT }
+                            updatedConversation = updatedConversation.updateCurrentMessages(
+                                updatedConversation.currentMessages.map { message ->
+                                    if (message.id == latest.id) {
+                                        message.copy(parts = message.parts + UIMessagePart.Text(context.getString(notice)))
+                                    } else message
+                                },
+                            )
+                        }
+                    }
+                }
                 updateConversation(conversationId, updatedConversation)
                 // The stream may end because it is waiting for approval, because the user
                 // stopped it, or because transport failed. All three cases must leave the latest
@@ -3450,7 +3543,7 @@ class ChatService(
                         }
 
                         // 如果应用不在前台，发送 Live Update 通知
-                        if (!isForeground.value && botId == null &&
+                        if (reviewAnchor == null && !isForeground.value && botId == null &&
                             settings.displaySetting.enableNotificationOnMessageGeneration &&
                             settings.displaySetting.enableLiveUpdateNotification
                         ) {
@@ -3461,6 +3554,7 @@ class ChatService(
             }
         }
 
+        if (reviewAnchor != null) botReviewAnchors.update { it - conversationId }
         val generationFailure = generationResult.exceptionOrNull()
         val quotaLimit = generationFailure?.takeIf { quotaAnchor != null }
             ?.botQuotaLimit(System.currentTimeMillis())
@@ -3670,6 +3764,15 @@ class ChatService(
 
             it.printStackTrace()
             addError(it, conversationId, title = context.getString(R.string.error_title_generation))
+            if (turnRequest != null && quotaLimit == null) {
+                appScope.launch {
+                    escalateBotTurn(
+                        conversationId, assistant.id.toString(), assistant.id.toString(),
+                        turnRequest.toText(), turnRequest.id.toString(), it.javaClass.simpleName,
+                        textOnly = turnRequest.parts.all { part -> part is UIMessagePart.Text },
+                    )
+                }
+            }
             Logging.log(TAG, "handleMessageComplete: $it")
             Logging.log(TAG, it.stackTraceToString())
         }.onSuccess {
