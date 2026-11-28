@@ -2,6 +2,10 @@ package com.clma.app.service
 
 import com.clma.app.data.botmode.settings.BotModeSettingsStore
 import com.clma.app.data.botmode.settings.BotProfileStore
+import com.clma.app.data.botmode.settings.availableBotChatModel
+import com.clma.app.data.botmode.settings.fallbackLabel
+import com.clma.app.data.botmode.settings.isBotStartupRefusal
+import com.clma.app.data.botmode.settings.nextBotChatBackup
 import com.clma.app.data.botmode.settings.BotTeamMember
 import com.clma.app.data.botmode.settings.canGrantForBot
 import com.clma.app.data.botmode.settings.LiveBotConversation
@@ -147,6 +151,13 @@ import com.clma.app.data.ai.compaction.tomc.TomcAgentCompiler
 import com.clma.app.data.datastore.getSelectedTTSProvider
 import com.clma.app.data.datastore.CompactionEngine
 import com.clma.app.data.botmode.withBotUnreadMarked
+import com.clma.app.data.botmode.latestReplyBoundary
+import com.clma.app.data.botmode.botChatText
+import com.clma.app.data.botmode.botChatLocalModels
+import com.clma.app.data.botmode.isBotVisibleTopic
+import com.clma.app.data.botmode.botTitlePrompt
+import com.clma.app.data.botmode.botReplyPrompt
+import com.clma.app.data.botmode.questionBefore
 import com.clma.app.data.ai.CompactedMessageView
 import com.clma.app.data.ai.ContextCompactionView
 import com.clma.app.data.ai.ToolSurfaceResolver
@@ -1072,6 +1083,7 @@ class ChatService(
                                         displaySetting = settings.displaySetting.withBotUnreadMarked(
                                             conversationId = conv.id,
                                             assistantId = conv.assistantId,
+                                            firstReplyId = conv.currentMessages.latestReplyBoundary()?.id,
                                         )
                                     )
                                 }
@@ -1204,6 +1216,9 @@ class ChatService(
     fun getProcessingStatusFlow(conversationId: Uuid): StateFlow<String?> {
         return getOrCreateSession(conversationId).processingStatus
     }
+
+    internal fun observeBotModelSwitch(conversationId: Uuid): StateFlow<String?> =
+        getOrCreateSession(conversationId).botModelSwitchNotice
 
     fun getConversationJobs(): Flow<Map<Uuid, Job?>> {
         return _sessionsVersion.flatMapLatest {
@@ -2451,6 +2466,13 @@ class ChatService(
             }
 
             override suspend fun stop(conversationId: String) { stopGeneration(Uuid.parse(conversationId)) }
+
+            override fun onCompleted(task: PeerTask, result: String) {
+                BotRoutineEvents.emit(
+                    context, com.clma.app.data.botmode.BotRoutineEventKind.BOT_FINISHED,
+                    task.botId, title = task.id, body = result,
+                )
+            }
         })
     }
 
@@ -2975,6 +2997,7 @@ class ChatService(
         botQuotaRecovery: Boolean = false,
         allowAutomaticQuotaRetry: Boolean = true,
         botRoutine: Boolean = false,
+        botStartupPrimary: Model? = null,
     ) {
         com.clma.common.android.Logging.log(TAG, "handleMessageComplete triggered for conversation: $conversationId")
         // A generation is one "turn" for read_window_tree's snapshot: within it a re-read can be
@@ -2997,7 +3020,12 @@ class ChatService(
         }
         val quotaAnchor = initialConversation.currentMessages.lastOrNull()
             ?.takeIf { botQuotaRecovery && assistant.isBot && messageRange == null && it.role == MessageRole.USER }
+        val startupProfile = botProfile?.takeIf { quotaAnchor != null && !botRoutine }
+        if (startupProfile != null && botStartupPrimary == null) {
+            getOrCreateSession(conversationId).botModelSwitchNotice.value = null
+        }
         val turnProducedOutput = AtomicBoolean(false)
+        val startupRefusal = java.util.concurrent.atomic.AtomicReference<Throwable?>()
         // Bot cost-saving defaults (automatic + precision compaction). Request-scoped only: this
         // copy is never written back. Classic assistants get storedSettings unchanged.
         val settings = BotCostPolicy.effectiveSettings(storedSettings, assistant)
@@ -3005,7 +3033,10 @@ class ChatService(
             settings, initialConversation, overrideModelId, peerFallbackModels[conversationId],
         )
             ?: throw IllegalStateException(
-                "No chat model selected. Pick one in Settings → Default models, or send /model in Telegram."
+                if (assistant.isBot && initialConversation.chatModelId != null &&
+                    settings.availableBotChatModel(initialConversation.chatModelId) == null
+                ) context.getString(R.string.bot_fallback_no_default)
+                else "No chat model selected. Pick one in Settings → Default models, or send /model in Telegram."
             )
         // Defence against an upstream-Settings bug where disabling all providers can leave
         // the assistant's chatModelId pointing at a model whose provider has enabled=false:
@@ -3026,6 +3057,7 @@ class ChatService(
             )
         }
 
+        val startupPrimary = botStartupPrimary ?: model
         val senderName = if (assistant.useAssistantAvatar) {
             assistant.name.ifEmpty { context.getString(R.string.assistant_page_default_assistant) }
         } else {
@@ -3248,7 +3280,11 @@ class ChatService(
                 },
                 onTurnOutput = { if (quotaAnchor != null) turnProducedOutput.set(true) },
                 isDeferredFailure = if (quotaAnchor == null) null else { failure ->
-                    failure.botQuotaLimit(System.currentTimeMillis()) != null
+                    val canSwitch = startupProfile != null && !turnProducedOutput.get() &&
+                        failure.isBotStartupRefusal() &&
+                        settings.nextBotChatBackup(startupProfile, startupPrimary, routeAttempts + model.id) != null
+                    if (canSwitch) startupRefusal.set(failure)
+                    canSwitch || failure.botQuotaLimit(System.currentTimeMillis()) != null
                 },
                 onAfterToolExecution = { generatedMessages ->
                     if (messageRange != null || !settings.enableAutoCompaction) {
@@ -3411,6 +3447,24 @@ class ChatService(
                     }
                 }
 
+                if (completionCause == null && botId != null &&
+                    !com.clma.app.data.ai.tools.HeadlessConversations.isHeadless(conversationId)
+                ) {
+                    val reply = updatedConversation.currentMessages.lastOrNull()
+                    if (reply?.role == MessageRole.ASSISTANT &&
+                        reply.parts.filterIsInstance<UIMessagePart.Tool>().none { it.isPending }
+                    ) {
+                        val text = reply.parts.filterIsInstance<UIMessagePart.Text>()
+                            .joinToString(" ") { it.text.take(1000) }
+                        if (text.isNotBlank()) {
+                            BotRoutineEvents.emit(
+                                context, com.clma.app.data.botmode.BotRoutineEventKind.BOT_FINISHED,
+                                botId, updatedConversation.title, text,
+                            )
+                        }
+                    }
+                }
+
                 // A Pending tool is an intentional pause, not a completed response. Surface the
                 // approval request when the UI is backgrounded so the foreground-service chip
                 // disappearing is not mistaken for the turn finishing. Transport failures and
@@ -3491,7 +3545,12 @@ class ChatService(
         val generationFailure = generationResult.exceptionOrNull()
         val quotaLimit = generationFailure?.takeIf { quotaAnchor != null }
             ?.botQuotaLimit(System.currentTimeMillis())
-        if (quotaLimit != null && !quotaLimit.outputStarted && !turnProducedOutput.get()) {
+        val startupBackup = startupProfile?.takeIf {
+            generationFailure != null && generateSequence(generationFailure) { it.cause }
+                .take(16).any { cause -> cause === startupRefusal.get() } &&
+                generationFailure.isBotStartupRefusal()
+        }?.let { settings.nextBotChatBackup(it, startupPrimary, routeAttempts + model.id) }
+        if ((startupBackup != null || quotaLimit?.outputStarted == false) && !turnProducedOutput.get()) {
             currentCoroutineContext().ensureActive()
             val conversation = getConversationFlow(conversationId).value
             val originalNodes = initialConversation.messageNodes
@@ -3505,25 +3564,26 @@ class ChatService(
             ) {
                 val unchangedTurn = conversation.copy(messageNodes = conversation.messageNodes.take(originalNodes.size))
                 if (!saveConversation(conversationId, unchangedTurn)) throw checkNotNull(generationFailure)
-                val backup = botProfile?.backupModelId?.let { settings.findModelById(it) }
-                    ?.takeIf {
-                        it.id != model.id && it.id !in routeAttempts && it.id != DEFAULT_AUTO_MODEL_ID &&
-                            it.findProvider(settings.providers)?.enabled == true
-                    }
+                val backup = startupBackup ?: if (quotaLimit != null && startupProfile != null) {
+                    settings.nextBotChatBackup(startupProfile, startupPrimary, routeAttempts + model.id)
+                } else null
                 if (backup != null) {
-                    getOrCreateSession(conversationId).processingStatus.value = context.getString(
-                        R.string.bot_quota_backup_continuing, backup.displayName.ifBlank { backup.modelId },
+                    val notice = context.getString(
+                        R.string.bot_fallback_switched, model.fallbackLabel(), backup.fallbackLabel(),
                     )
+                    getOrCreateSession(conversationId).botModelSwitchNotice.value = notice
                     handleMessageComplete(
                         conversationId,
                         allowContextRetry = false,
                         overrideModelId = backup.id,
                         routeAttempts = routeAttempts + model.id,
+                        botStartupPrimary = startupPrimary,
                         botQuotaRecovery = true,
                         allowAutomaticQuotaRetry = allowAutomaticQuotaRetry,
                     )
                     return
                 }
+                checkNotNull(quotaLimit)
                 val session = getOrCreateSession(conversationId)
                 session.messageQueue.pause()
                 session.processingStatus.value = null
@@ -3611,6 +3671,7 @@ class ChatService(
         // The autoModelRouting setting gates the whole path, including cooldown.
         if (
             settings.autoModelRouting &&
+            startupProfile == null &&
             quotaLimit == null &&
             !(botRoutine && generationFailure?.let(com.clma.app.data.botmode.routine.RoutineChecks::quotaFailure) == true) &&
             messageRange == null &&
@@ -4168,6 +4229,75 @@ class ChatService(
         }
 
         applyTitle(fallback)
+    }
+
+    internal suspend fun renameBotTopicByContent(botId: Uuid, id: Uuid): Boolean {
+        val conversation = conversationRepo.getConversationById(id) ?: return false
+        if (conversation.assistantId != botId || !isBotVisibleTopic(conversation) ||
+            sessions[id]?.isGenerating == true
+        ) return false
+        val prompt = botTitlePrompt(conversation.currentMessages) ?: return false
+        val title = generateBotChatText(conversation, prompt, UsagePurpose.TITLE, 30_000)
+            ?.lineSequence()?.firstOrNull()?.trim(' ', '"', '\'')?.take(80)
+            ?.takeIf { it.isNotBlank() } ?: return false
+        if (sessions[id]?.isGenerating == true) return false
+        val latest = conversationRepo.getConversationById(id) ?: return false
+        if (latest.assistantId != botId || !isBotVisibleTopic(latest) ||
+            latest.title != conversation.title || latest.currentMessages != conversation.currentMessages ||
+            settingsStore.settingsFlow.value.assistants.none { it.id == botId && it.isBot }
+        ) return false
+        renameConversation(id, title)
+        return true
+    }
+
+    internal suspend fun suggestBotReply(conversation: Conversation): String? {
+        if (sessions[conversation.id]?.isGenerating == true) return null
+        val messages = conversation.currentMessages
+        val reply = messages.lastOrNull()?.takeIf { message ->
+            message.role == MessageRole.ASSISTANT &&
+                message.parts.none { it is UIMessagePart.Tool && it.isPending }
+        }?.botChatText()?.takeIf { it.isNotBlank() } ?: return null
+        val ask = messages.questionBefore(messages.lastIndex)?.botChatText()
+            ?.takeIf { it.isNotBlank() } ?: return null
+        return generateBotChatText(conversation, botReplyPrompt(ask, reply), UsagePurpose.SUGGESTION, 20_000)
+            ?.takeIf { it.length <= 160 && it.lines().size == 1 && !it.equals("NONE", ignoreCase = true) }
+    }
+
+    private suspend fun generateBotChatText(
+        conversation: Conversation,
+        prompt: String,
+        purpose: UsagePurpose,
+        timeoutMs: Long,
+    ): String? = withContext(Dispatchers.IO) {
+        val settings = settingsStore.settingsFlow.value
+        val assistant = settings.assistants.firstOrNull { it.id == conversation.assistantId && it.isBot }
+            ?: return@withContext null
+        val selected = listOfNotNull(conversation.chatModelId, assistant.chatModelId, settings.compressModelId)
+        val candidates = settings.botChatLocalModels()
+        val (provider, model) = selected.firstNotNullOfOrNull { id -> candidates.find { it.second.id == id } }
+            ?: candidates.firstOrNull() ?: return@withContext null
+        try {
+            withTimeoutOrNull(timeoutMs) {
+                withContext(UsageCallContext(purpose, conversation.id.toString(), assistant.id.toString())) {
+                    providerManager.getProviderByType(provider).generateText(
+                        providerSetting = provider,
+                        messages = listOf(UIMessage.user(prompt)),
+                        params = TextGenerationParams(
+                            model = model,
+                            maxTokens = 64,
+                            enableThinking = false,
+                            textToolCallParsing = false,
+                            releaseLocalModelAfterRequest = true,
+                        ),
+                    ).message.botChatText().takeIf { it.isNotBlank() }
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "On-device Bot text generation failed", e)
+            null
+        }
     }
 
     // ---- 生成建议 ----
