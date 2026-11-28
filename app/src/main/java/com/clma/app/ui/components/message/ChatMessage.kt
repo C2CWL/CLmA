@@ -105,6 +105,7 @@ import com.clma.app.data.model.AssistantAffectScope
 import com.clma.app.data.model.AssistantBackgroundMode
 import com.clma.app.data.model.MessageNode
 import com.clma.app.data.usage.TurnFooter
+import com.clma.app.data.model.isBot
 import com.clma.app.data.model.replaceRegexes
 import com.clma.app.ui.components.richtext.MarkdownBlock
 import com.clma.app.ui.components.richtext.ProvideWorkspaceImageResolver
@@ -366,6 +367,7 @@ fun ChatMessage(
                                     photoShown = photoShown,
                                     hazeState = hazeState,
                                     chip = true,
+                                    traceBotId = assistant?.takeIf { it.isBot }?.id?.toString(),
                                 )
                             }
                         }
@@ -390,6 +392,7 @@ fun ChatMessage(
                     photoShown = photoShown,
                     hazeState = hazeState,
                     chip = modern,
+                    traceBotId = assistant?.takeIf { it.isBot }?.id?.toString(),
                 )
             }
         }
@@ -884,6 +887,16 @@ private fun MessagePartsBlock(
                 }
             }
         }
+    }
+
+    if (assistant?.isBot == true) {
+        parts.filterIsInstance<UIMessagePart.Tool>()
+            .filter { it.toolName == com.clma.app.data.ai.tools.local.BOT_VOICE_NOTE_TOOL }
+            .forEach { tool ->
+                tool.output.filterIsInstance<UIMessagePart.Document>().forEach { note ->
+                    androidx.compose.runtime.key(note.url) { BotVoiceNote(note.url) }
+                }
+            }
     }
 
     // Annotations (always rendered at the end)

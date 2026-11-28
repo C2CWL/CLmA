@@ -80,7 +80,17 @@ class LocalSnapshotManager(
         }
     }
 
-    suspend fun restore(snapshot: LocalSnapshot) {
+    suspend fun restore(snapshot: LocalSnapshot) = restore(snapshot, snapshot.items.map { BackupItem.valueOf(it) })
+
+    internal suspend fun restoreDatabase(snapshot: LocalSnapshot) =
+        restore(snapshot, listOf(BackupItem.DATABASE), restoreSettings = false)
+
+    private suspend fun restore(
+        snapshot: LocalSnapshot,
+        items: List<BackupItem>,
+        restoreSettings: Boolean = true,
+    ) {
+        require(items.all { it.name in snapshot.items })
         val archive = withContext(Dispatchers.IO) {
             mutex.withLock {
                 require(store.list().contains(snapshot)) { "Local snapshot is no longer available" }
@@ -98,11 +108,10 @@ class LocalSnapshotManager(
             }
         }
         try {
-            val items = snapshot.items.map { BackupItem.valueOf(it) }
             val password = if (BackupItem.SECRETS in items) withContext(Dispatchers.IO) {
                 mutex.withLock { localPassword() }
             } else ""
-            backupManager.stageRestore(archive, items, password)
+            backupManager.stageRestore(archive, items, password, restoreSettings)
         } finally {
             withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { archive.delete() }
         }
