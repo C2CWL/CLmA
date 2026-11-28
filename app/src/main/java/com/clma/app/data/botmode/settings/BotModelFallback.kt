@@ -7,6 +7,9 @@ import com.clma.ai.provider.Modality
 import com.clma.ai.provider.Model
 import com.clma.ai.provider.ModelAbility
 import com.clma.ai.provider.ModelType
+import com.clma.ai.util.HttpException
+import com.clma.ai.util.HttpFailureMetadata
+import kotlin.coroutines.cancellation.CancellationException
 import com.clma.app.data.datastore.DEFAULT_AUTO_MODEL_ID
 import com.clma.app.data.datastore.Settings
 import com.clma.app.data.datastore.findModelById
@@ -34,5 +37,26 @@ internal fun Model.canReplaceForBotChat(primary: Model): Boolean =
 
 internal fun Model.canGenerateBotImages(): Boolean =
     type == ModelType.IMAGE || Modality.IMAGE in outputModalities
+
+internal fun BotProfile.chatBackupIds(): List<Uuid> =
+    (listOfNotNull(backupModelId) + additionalBackupModelIds).distinct()
+
+internal fun Settings.nextBotChatBackup(profile: BotProfile, primary: Model, tried: Set<Uuid>): Model? =
+    profile.chatBackupIds().asSequence()
+        .filter { it != primary.id && it !in tried }
+        .mapNotNull(::availableBotChatModel)
+        .firstOrNull { it.canReplaceForBotChat(primary) }
+
+internal fun Throwable.isBotStartupRefusal(image: Boolean = false): Boolean {
+    if (this is CancellationException) return false
+    val failures = generateSequence(this) { it.cause }.take(16).toList()
+    if (failures.any { it is CancellationException }) return false
+    val metadata = failures.flatMap { it.suppressed.filterIsInstance<HttpFailureMetadata>() }
+    if (metadata.any { it.outputStarted }) return false
+    val status = metadata.firstOrNull()?.status
+        ?: failures.filterIsInstance<HttpException>().firstNotNullOfOrNull { it.statusCode }
+    return status == 401 || status == 402 || status == 429 ||
+        (if (image) status == 403 else status == 404)
+}
 
 internal fun Model.fallbackLabel(): String = displayName.ifBlank { modelId }

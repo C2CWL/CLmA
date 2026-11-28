@@ -5,6 +5,7 @@ import android.util.Log
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -22,7 +23,14 @@ import com.clma.ai.provider.ProviderManager
 import com.clma.ai.ui.ImageAspectRatio
 import com.clma.ai.ui.ImageGenerationItem
 import com.clma.ai.ui.UIMessagePart
+import com.clma.app.data.botmode.settings.canGenerateBotImages
+import com.clma.app.data.botmode.settings.isBotStartupRefusal
+import com.clma.app.data.botmode.settings.isEnabledModel
+import com.clma.app.data.datastore.Settings
 import com.clma.app.data.datastore.SettingsStore
+import com.clma.app.data.datastore.findModelById
+import com.clma.ai.provider.Model
+import kotlin.uuid.Uuid
 import com.clma.app.data.datastore.findProvider
 import com.clma.app.data.db.entity.GenMediaEntity
 import com.clma.app.data.files.FilesManager
@@ -61,6 +69,7 @@ fun generateImageTool(
     filesManager: FilesManager,
     genMediaRepository: GenMediaRepository,
     modelCanSeeImages: Boolean,
+    imageBackupId: suspend (Settings) -> Uuid? = { null },
 ): Tool = Tool(
     name = TOOL_GENERATE_IMAGE,
     description = "Generate an image from a text prompt using the app's configured image model. " +
@@ -83,6 +92,7 @@ fun generateImageTool(
             count = clampImageCount(args["count"]?.jsonPrimitive?.intOrNull),
             requestedModel = args["model"]?.jsonPrimitive?.contentOrNull,
             sourcePaths = null,
+            imageBackupId = imageBackupId,
             settingsStore = settingsStore,
             providerManager = providerManager,
             filesManager = filesManager,
@@ -223,6 +233,7 @@ private suspend fun runImageTool(
     filesManager: FilesManager,
     genMediaRepository: GenMediaRepository,
     modelCanSeeImages: Boolean,
+    imageBackupId: suspend (Settings) -> Uuid? = { null },
 ): List<UIMessagePart> {
     val settings = settingsStore.settingsFlow.first()
     val models = settings.providers.flatMap { it.models }
@@ -233,7 +244,16 @@ private suspend fun runImageTool(
         configuredId = settings.imageGenerationModelId.toString(),
         requested = requestedModel,
     )
-    if (index < 0) {
+    val primary = models.getOrNull(index)
+    val backup = if (sourcePaths == null &&
+        (requestedModel.isNullOrBlank() || primary?.id == settings.imageGenerationModelId)
+    ) {
+        settings.findModelById(imageBackupId(settings))?.takeIf {
+            it.id != primary?.id && it.canGenerateBotImages() && settings.isEnabledModel(it)
+        }
+    } else null
+    val model = primary?.takeIf { backup == null || settings.isEnabledModel(it) } ?: backup
+    if (model == null) {
         return listOf(
             UIMessagePart.Text(
                 buildImageGenErrorEnvelope(
@@ -243,9 +263,8 @@ private suspend fun runImageTool(
             )
         )
     }
-    val model = models[index]
-    val provider = model.findProvider(settings.providers)
-        ?: return listOf(
+    if (model.findProvider(settings.providers) == null) {
+        return listOf(
             UIMessagePart.Text(
                 buildImageGenErrorEnvelope(
                     "provider_not_found",
@@ -253,45 +272,60 @@ private suspend fun runImageTool(
                 )
             )
         )
-
-    val providerImpl = providerManager.getProviderByType(provider)
-    val items: Flow<ImageGenerationItem> = if (sourcePaths == null) {
-        providerImpl.generateImage(
-            providerSetting = provider,
-            params = ImageGenerationParams(
-                model = model,
-                prompt = prompt,
-                numOfImages = count,
-                aspectRatio = aspectRatio,
-                customHeaders = model.customHeaders,
-                customBody = model.customBodies,
-            ),
-        )
-    } else {
-        providerImpl.editImage(
-            providerSetting = provider,
-            params = ImageEditParams(
-                model = model,
-                prompt = prompt,
-                images = sourcePaths,
-                numOfImages = count,
-                aspectRatio = aspectRatio,
-                customHeaders = model.customHeaders,
-                customBody = model.customBodies,
-            ),
-        )
     }
 
-    val saved = try {
-        saveGeneratedImages(
-            items = items,
-            modelName = model.displayName,
+    var outputStarted = false
+    suspend fun generateAndSave(selected: Model): List<GeneratedImageInfo> {
+        val provider = checkNotNull(selected.findProvider(settings.providers))
+        val providerImpl = providerManager.getProviderByType(provider)
+        val items = if (sourcePaths == null) {
+            providerImpl.generateImage(
+                providerSetting = provider,
+                params = ImageGenerationParams(
+                    model = selected,
+                    prompt = prompt,
+                    numOfImages = count,
+                    aspectRatio = aspectRatio,
+                    customHeaders = selected.customHeaders,
+                    customBody = selected.customBodies,
+                ),
+            )
+        } else {
+            providerImpl.editImage(
+                providerSetting = provider,
+                params = ImageEditParams(
+                    model = selected,
+                    prompt = prompt,
+                    images = sourcePaths,
+                    numOfImages = count,
+                    aspectRatio = aspectRatio,
+                    customHeaders = selected.customHeaders,
+                    customBody = selected.customBodies,
+                ),
+            )
+        }
+        return saveGeneratedImages(
+            items = items.onEach { outputStarted = true },
+            modelName = selected.displayName,
             prompt = prompt,
             type = if (sourcePaths == null) GenMediaEntity.TYPE_IMAGE_GENERATION else GenMediaEntity.TYPE_IMAGE_EDIT,
             sourcePaths = sourcePaths?.joinToString("\n"),
             filesManager = filesManager,
             genMediaRepository = genMediaRepository,
         )
+    }
+
+    var usedModel = model
+    val saved = try {
+        try {
+            generateAndSave(model)
+        } catch (e: Exception) {
+            if (backup == null || model.id == backup.id || outputStarted || !e.isBotStartupRefusal(image = true)) {
+                throw e
+            }
+            usedModel = backup
+            generateAndSave(backup)
+        }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -311,7 +345,7 @@ private suspend fun runImageTool(
 
     return buildList {
         saved.forEach { info -> add(UIMessagePart.Image(url = "file://${info.path}")) }
-        add(UIMessagePart.Text(buildImageGenEnvelope(toolName, prompt, model.displayName, saved, modelCanSeeImages)))
+        add(UIMessagePart.Text(buildImageGenEnvelope(toolName, prompt, usedModel.displayName, saved, modelCanSeeImages)))
     }
 }
 

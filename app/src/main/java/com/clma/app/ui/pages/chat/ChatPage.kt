@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.WindowInsets
 import com.clma.app.data.botmode.isBotAssistantId
 import com.clma.app.ui.pages.chat.botmode.BotQuotaCard
+import com.clma.app.data.botmode.settings.availableBotChatModel
+import com.clma.app.data.botmode.settings.fallbackLabel
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -568,6 +570,15 @@ internal fun ChatPageContent(
                     } else false
                     ChatInput(
                         statusContent = {
+                            if (botChat && conversation.chatModelId != null &&
+                                setting.availableBotChatModel(conversation.chatModelId) == null
+                            ) {
+                                val fallback = setting.resolveChatModel(conversation.chatModelId, conversation.assistantId)
+                                Text(
+                                    if (fallback == null) stringResource(R.string.bot_fallback_no_default)
+                                    else stringResource(R.string.bot_fallback_using_default, fallback.fallbackLabel()),
+                                )
+                            }
                             if (botPaused) Text(stringResource(R.string.bot_quota_paused_message))
                             visibleQuotaWait?.let { wait ->
                                 BotQuotaCard(

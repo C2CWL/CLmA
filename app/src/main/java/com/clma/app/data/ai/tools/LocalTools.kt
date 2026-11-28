@@ -350,6 +350,7 @@ private val STANDARD_ERROR_KEYS = setOf("error", "detail", "reason", "recovery",
 private const val EVAL_JS_TIMEOUT_MS = 5_000L
 
 class LocalTools(
+    private val botProfileStore: com.clma.app.data.botmode.settings.BotProfileStore,
     private val context: Context,
     private val usageRecordDao: com.clma.app.data.usage.UsageRecordDao,
     private val agentRunRepository: com.clma.app.data.agentrun.AgentRunRepository,
@@ -1230,6 +1231,11 @@ class LocalTools(
             tools.add(
                 generateImageTool(
                     settingsStore = settingsStore,
+                    imageBackupId = { settings ->
+                        invocationContext.callerAssistantId
+                            ?.takeIf { id -> settings.assistants.any { it.isBot && it.id.toString() == id } }
+                            ?.let { botProfileStore.profile(it).imageBackupModelId }
+                    },
                     providerManager = providerManager,
                     filesManager = filesManager,
                     genMediaRepository = genMediaRepository,
