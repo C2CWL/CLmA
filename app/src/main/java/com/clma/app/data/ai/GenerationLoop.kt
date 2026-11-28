@@ -92,6 +92,7 @@ import java.io.File
 import java.io.IOException
 import kotlin.time.Clock
 import kotlin.uuid.Uuid
+import com.clma.app.data.botmode.doctor.BotTurnTrace
 import com.clma.app.data.usage.UsageCallContext
 import com.clma.app.data.usage.UsageRunContexts
 import com.clma.app.data.usage.UsagePurpose
@@ -958,6 +959,9 @@ class GenerationLoop(
             if (newParts == msg.parts) msg else msg.copy(parts = newParts)
         }
 
+        val trace = conversationId?.takeIf { assistant.isBot }?.let {
+            BotTurnTrace(context, assistant.id.toString(), it.toString())
+        }
         val diagnosticRun = GenerationDiagnostics.nextRun()
         val turnEvents = TurnEventLog()
         val outputProjection = conversationId?.let(::toolOutputProjection) ?: MicroCompaction()
@@ -1176,6 +1180,7 @@ class GenerationLoop(
                         continuationFromPartial = continuationFromPartial && stepIndex == 0,
                         turnEvents = turnEvents,
                         outputProjection = outputProjection,
+                        trace = trace,
                     )
                     val beforeRequest = messages
                     steered = try {
@@ -1842,6 +1847,8 @@ class GenerationLoop(
                             ) {
                                 val running = kotlinx.coroutines.CompletableDeferred<List<UIMessagePart>>()
                                 val worker = launch {
+                                    val started = trace?.takeIf { remainingMs > 0 }?.start()
+                                    var interrupted = true
                                     try {
                                         val output = if (remainingMs <= 0L) {
                                             Log.w(TAG, "generateText: ${toolDef.name} skipped — wall-clock budget already exceeded")
@@ -1881,9 +1888,12 @@ class GenerationLoop(
                                                 })))
                                             }
                                         }
+                                        interrupted = false
                                         running.complete(output)
                                     } catch (failure: Throwable) {
                                         running.completeExceptionally(failure)
+                                    } finally {
+                                        if (started != null) trace?.finish(toolDef.name, false, started, interrupted)
                                     }
                                 }
                                 try {
@@ -2059,6 +2069,7 @@ class GenerationLoop(
             videoBridge?.close()
             turnEvents.append(TurnEvent.Finished(answerFinished))
             GenerationDiagnostics.turnSummary(diagnosticRun, answerFinished, turnEvents.summary())
+            trace?.save()
         }
 
     }
@@ -2170,6 +2181,7 @@ class GenerationLoop(
         injectedNotices: List<String> = emptyList(),
         turnEvents: TurnEventLog,
         outputProjection: MicroCompaction,
+        trace: BotTurnTrace?,
         // 每个 stream chunk 到达时检查是否有待处理的用户插话（见 generateText 的同名参数）。
         hasPendingSteer: () -> Boolean = { false },
     ): Boolean {
@@ -2424,7 +2436,7 @@ class GenerationLoop(
                                             assistantId = assistant.id.toString(),
                                             runId = usageAttribution?.runId,
                                             parentRunId = usageAttribution?.parentRunId,
-                                        )
+                                        ) + (trace ?: kotlin.coroutines.EmptyCoroutineContext)
                                     ) {
                                         providerImpl.streamText(
                                             providerSetting = provider,
@@ -2627,7 +2639,7 @@ class GenerationLoop(
                             assistantId = assistant.id.toString(),
                             runId = usageAttribution?.runId,
                             parentRunId = usageAttribution?.parentRunId,
-                        )
+                        ) + (trace ?: kotlin.coroutines.EmptyCoroutineContext)
                     ) { providerImpl.generateText(
                         providerSetting = provider,
                         messages = requestMessages,

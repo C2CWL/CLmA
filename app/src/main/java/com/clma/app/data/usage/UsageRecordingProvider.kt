@@ -1,7 +1,10 @@
 package com.clma.app.data.usage
 
 import android.util.Log
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import com.clma.app.data.botmode.doctor.BotTurnTrace
 import com.clma.ai.core.TokenUsage
 import com.clma.ai.provider.Provider
 import com.clma.ai.provider.ProviderSetting
@@ -35,7 +38,15 @@ internal class UsageRecordingProvider<T : ProviderSetting>(
         params: TextGenerationParams,
     ): TextGenerationResult {
         val startedAt = System.currentTimeMillis()
-        val result = delegate.generateText(providerSetting, messages, params)
+        val trace = currentCoroutineContext()[BotTurnTrace]
+        val traceStart = trace?.start()
+        val result = try {
+            delegate.generateText(providerSetting, messages, params)
+        } catch (failure: Throwable) {
+            if (traceStart != null) trace?.finishModel(params, traceStart, startedAt, null, true)
+            throw failure
+        }
+        if (traceStart != null) trace?.finishModel(params, traceStart, startedAt, result.usage, false)
         recordCall(
             usage = result.usage,
             context = currentUsageCallContext() ?: UsageCallContext(),
@@ -67,7 +78,28 @@ internal class UsageRecordingProvider<T : ProviderSetting>(
     ): Flow<StreamChunk> {
         val startedAt = System.currentTimeMillis()
         val context = currentUsageCallContext() ?: UsageCallContext()
-        return delegate.streamText(providerSetting, messages, params).recordUsageOnce(
+        val trace = currentCoroutineContext()[BotTurnTrace]
+        val traceStart = trace?.start()
+        val source = try {
+            delegate.streamText(providerSetting, messages, params)
+        } catch (failure: Throwable) {
+            if (traceStart != null) trace?.finishModel(params, traceStart, startedAt, null, true)
+            throw failure
+        }
+        val measured = if (trace != null && traceStart != null) flow {
+            var usage: TokenUsage? = null
+            var interrupted = true
+            try {
+                source.collect { chunk ->
+                    if (chunk is StreamChunk.Usage) usage = chunk.usage
+                    emit(chunk)
+                }
+                interrupted = false
+            } finally {
+                trace.finishModel(params, traceStart, startedAt, usage, interrupted)
+            }
+        } else source
+        return measured.recordUsageOnce(
             select = { chunk -> (chunk as? StreamChunk.Usage)?.usage },
             record = { usage ->
                 recordCall(
@@ -79,6 +111,26 @@ internal class UsageRecordingProvider<T : ProviderSetting>(
                     streaming = true,
                 )
             },
+        )
+    }
+
+    private fun BotTurnTrace.finishModel(
+        params: TextGenerationParams,
+        start: Long,
+        at: Long,
+        usage: TokenUsage?,
+        interrupted: Boolean,
+    ) {
+        val reported = usage?.cost?.takeIf { it.isFinite() }
+        val estimated = if (reported == null && usage != null) {
+            val rates = UsagePriceResolver.ratesAt(
+                params.model.pricing, at, params.model.pricePromptPerToken, params.model.priceCompletionPerToken,
+            )?.rates
+            UsagePriceResolver.costMicros(usage, rates)?.div(1_000_000.0)
+        } else null
+        finish(
+            params.model.modelId, true, start, interrupted,
+            usage?.promptTokens, usage?.completionTokens, reported ?: estimated, estimated != null,
         )
     }
 
