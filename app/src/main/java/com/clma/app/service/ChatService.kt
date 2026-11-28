@@ -6,10 +6,15 @@ import com.clma.app.data.botmode.settings.BotTeamMember
 import com.clma.app.data.botmode.settings.canGrantForBot
 import com.clma.app.data.botmode.settings.LiveBotConversation
 import com.clma.app.data.botmode.settings.botAutoVerdict
+import com.clma.app.data.botmode.BotBriefStore
+import com.clma.app.data.botmode.botGoalPrompt
 import com.clma.app.data.botmode.settings.botProfilePrompt
 import com.clma.app.data.botmode.settings.notificationSettings
 import com.clma.app.data.botmode.settings.requiresBotToolConsent
 import com.clma.app.data.repository.memoryScopeId
+import com.clma.app.data.botmode.board.BotBoard
+import com.clma.app.data.botmode.board.BotBoardStore
+import com.clma.app.data.botmode.board.BotBoardTools
 import com.clma.app.data.botmode.BotPeerRuntime
 import com.clma.app.data.botmode.memory.BotMemoryStore
 import com.clma.app.data.botmode.memory.BotMemoryTools
@@ -18,6 +23,7 @@ import com.clma.app.data.botmode.memory.recordCompletedTurn
 import com.clma.app.data.botmode.BotPeerTools
 import com.clma.app.data.botmode.BotPeerToolPolicy
 import com.clma.app.data.botmode.PeerHost
+import com.clma.app.data.botmode.PeerOrigin
 import com.clma.app.data.botmode.PeerSnapshot
 import com.clma.app.data.botmode.PeerStore
 import com.clma.app.data.botmode.PeerTask
@@ -33,6 +39,12 @@ import android.content.Context
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.net.toUri
+import com.clma.app.data.ai.tools.HeadlessConversations
+import com.clma.app.data.botmode.botQuotaLimit
+import com.clma.app.data.botmode.reachedUntil
+import com.clma.app.data.usage.UsageRecordDao
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -87,6 +99,7 @@ import com.clma.ai.ui.canResumeToolExecution
 import com.clma.ai.ui.finishPendingTools
 import com.clma.ai.ui.finishReasoning
 import com.clma.ai.ui.isEmptyInputMessage
+import com.clma.ai.ui.isEmptyUIMessage
 import com.clma.ai.ui.limitContext
 import com.clma.common.android.Logging
 import com.clma.app.AppScope
@@ -595,12 +608,143 @@ class ChatService(
     private val folderRepository: FolderRepository,
     private val botModeSettingsStore: BotModeSettingsStore,
     private val botProfileStore: BotProfileStore,
+    private val usageRecordDao: UsageRecordDao,
 ) {
     // workspace 系统提示注入 (依赖 workspaceRepository, 故在类内构造)
     private val workspaceReminderTransformer = WorkspaceReminderTransformer(workspaceRepository)
 
     // 统一会话管理
     private val sessions = ConcurrentHashMap<Uuid, ConversationSession>()
+    private val quotaWaits = BotQuotaWaitStore(context)
+    private val botPauseMutex = Mutex()
+
+    internal fun observeBotQuotaWait(conversationId: Uuid) = quotaWaits.observe(conversationId)
+
+    internal fun observeBotPaused(botId: Uuid): Flow<Boolean> =
+        combine(botModeSettingsStore.settings, botProfileStore.profiles) { settings, profiles ->
+            settings.allBotsPaused || profiles[botId.toString()]?.paused == true
+        }.distinctUntilChanged()
+
+    internal suspend fun cancelBotQuotaWait(conversationId: Uuid, waitId: String) {
+        quotaWaits.cancel(conversationId, waitId)
+    }
+
+    internal suspend fun resumeBotQuotaWait(
+        conversationId: Uuid,
+        waitId: String,
+        automatic: Boolean,
+    ): Boolean {
+        val wait = quotaWaits.get(conversationId)?.takeIf { it.id == waitId } ?: return true
+        if (conversationId in deletedConversationIds) {
+            quotaWaits.remove(conversationId, waitId)
+            return true
+        }
+        if (automatic && System.currentTimeMillis() < (wait.retryAt ?: return true)) return false
+        val saved = conversationRepo.getConversationById(conversationId)
+            ?: sessions[conversationId]?.state?.value?.takeIf { !automatic && it.isTemporary }
+        val settings = withTimeoutOrNull(5_000) { settingsStore.settingsFlow.first { !it.init } }
+            ?: return false
+        val bot = settings.assistants.find { it.isBot && it.id.toString() == wait.botId }
+        if (saved == null || bot == null || !wait.matches(saved)) {
+            quotaWaits.remove(conversationId, waitId)
+            return true
+        }
+        if (isBotPaused(bot.id)) {
+            if (automatic) {
+                quotaWaits.remove(conversationId, waitId)
+            } else {
+                cancelBotQuotaWait(conversationId, waitId)
+            }
+            return true
+        }
+        val session = getOrCreateSession(conversationId)
+        ensureHydrated(conversationId)
+        val job = synchronized(session) {
+            if (session.getJob() != null) return !automatic
+            if (!wait.matches(session.state.value)) return@synchronized null
+            val generation = launchGenerationJob(conversationId) {
+                try {
+                    // The atomic claim is shared by the UI and the worker. Claim before inference
+                    // so a process death during replay can never execute the same tools twice.
+                    val claimed = quotaWaits.remove(conversationId, waitId) ?: return@launchGenerationJob
+                    if (!automatic) quotaWaits.cancelWork(claimed)
+                    if (!claimed.matches(session.state.value)) return@launchGenerationJob
+                    session.messageQueue.resume()
+                    handleMessageComplete(
+                        conversationId,
+                        botQuotaRecovery = true,
+                        allowAutomaticQuotaRetry = !automatic,
+                    )
+                    _generationDoneFlow.emit(conversationId)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    session.messageQueue.pause()
+                    addError(e, conversationId, title = context.getString(R.string.error_title_generation))
+                }
+            }
+            auxJobs.cancelAll(conversationId)
+            session.setJob(generation)
+            generation
+        }
+        if (job == null) {
+            quotaWaits.remove(conversationId, waitId)
+        } else if (automatic) {
+            try {
+                job.join()
+            } finally {
+                if (!job.isCompleted) job.cancel()
+            }
+        }
+        return true
+    }
+
+    internal suspend fun setBotPaused(botId: Uuid, paused: Boolean) = botPauseMutex.withLock {
+        if (settingsStore.settingsFlow.first().assistants.none { it.id == botId && it.isBot }) return@withLock
+        botProfileStore.update(botId.toString()) { it.copy(paused = paused) }
+        if (paused) stopPausedBots(setOf(botId))
+    }
+
+    internal suspend fun setAllBotsPaused(paused: Boolean) = botPauseMutex.withLock {
+        botModeSettingsStore.update { it.copy(allBotsPaused = paused) }
+        if (paused) {
+            val bots = settingsStore.settingsFlow.first().assistants.filter { it.isBot }.map { it.id }.toSet()
+            stopPausedBots(bots, all = true)
+        }
+    }
+
+    private suspend fun stopPausedBots(botIds: Set<Uuid>, all: Boolean = false) {
+        BotRoutineStops.stop(botIds)
+        coroutineScope {
+            sessions.values.filter { it.state.value.assistantId in botIds }.map { session ->
+                auxJobs.cancelAll(session.id)
+                async { stopGeneration(session.id, cancelQuotaWait = false) }
+            }.awaitAll()
+        }
+        val affected = if (all) null else botIds.map { it.toString() }.toSet()
+        quotaWaits.cancelForBots(affected)
+    }
+
+    internal suspend fun isBotPaused(botId: Uuid): Boolean =
+        botModeSettingsStore.settings.first().allBotsPaused || botProfileStore.profile(botId.toString()).paused
+
+    internal suspend fun botAvailabilityError(botId: Uuid, unattended: Boolean): String? {
+        val profile = botProfileStore.profile(botId.toString())
+        if (profile.paused || botModeSettingsStore.settings.first().allBotsPaused) {
+            return context.getString(R.string.bot_quota_paused_message)
+        }
+        val reset = profile.usageCaps.reachedUntil(unattended) { since ->
+            usageRecordDao.botUsageSince(botId.toString(), since)
+        } ?: return null
+        return context.getString(
+            R.string.bot_quota_cap_reached,
+            java.time.format.DateTimeFormatter.ofPattern("MM-dd HH:mm")
+                .withZone(java.time.ZoneId.systemDefault()).format(reset),
+        )
+    }
+
+    private fun botPausedError() = IllegalStateException(context.getString(R.string.bot_quota_paused_message))
+
     // Per-peer-turn fallback only; never persist it as a target conversation override.
     private val peerFallbackModels = ConcurrentHashMap<Uuid, Uuid>()
     private val _sessionsVersion = MutableStateFlow(0L)
@@ -1123,7 +1267,11 @@ class ChatService(
 
     // ---- 初始化对话 ----
 
-    suspend fun initializeConversation(conversationId: Uuid, isTemporary: Boolean = false) {
+    suspend fun initializeConversation(
+        conversationId: Uuid,
+        isTemporary: Boolean = false,
+        selectAssistant: Boolean = true,
+    ) {
         val session = getOrCreateSession(conversationId) // 确保 session 存在
         val conversation = conversationRepo.getConversationById(conversationId)
         if (conversation != null) {
@@ -1150,7 +1298,7 @@ class ChatService(
                 // Keep the live content but still follow the stored assistant binding.
                 updateConversationState(conversationId) { it.copy(assistantId = conversation.assistantId) }
             }
-            if (settingsStore.settingsFlow.value.isInActiveLibrary(conversation.assistantId)) {
+            if (selectAssistant && settingsStore.settingsFlow.value.isInActiveLibrary(conversation.assistantId)) {
                 settingsStore.updateAssistant(conversation.assistantId)
             }
         } else {
@@ -1175,25 +1323,26 @@ class ChatService(
         }
     }
 
-    /**
-     * Bot-mode channels: delivers [text] to one bot, in its latest top-level conversation (the
-     * same one its chat page opens), or in a new conversation bound to that bot when it has
-     * none. Only Bot-library assistants are reachable; returns null for anything else. The
-     * send itself is the ordinary [sendMessage] path (queue, approvals, compaction unchanged).
-     */
-    suspend fun sendToBotConversation(assistantId: Uuid, text: String): Uuid? {
+    /** Resolve the member's dedicated channel topic without switching the active assistant. */
+    suspend fun openBotChannelTopic(assistantId: Uuid, topicId: Uuid, title: String): Uuid? =
+        mutexFor(topicId).withLock {
+            val settings = settingsStore.settingsFlow.value
+            val bot = settings.assistants.find { it.id == assistantId && it.isBot } ?: return@withLock null
+            val existing = conversationRepo.getConversationById(topicId)
+            if (existing != null && existing.assistantId != bot.id) return@withLock null
+            if (existing == null) {
+                val conversation = Conversation(id = topicId, assistantId = bot.id, title = title, messageNodes = emptyList())
+                    .updateCurrentMessages(bot.presetMessages)
+                conversationRepo.insertConversation(conversation)
+            }
+            initializeConversation(topicId, selectAssistant = false)
+            topicId
+        }
+
+    /** Channel sends use the normal chat queue and Bot approval policy. */
+    suspend fun sendToBotConversation(assistantId: Uuid, text: String, topicId: Uuid, title: String): Uuid? {
         if (text.isBlank()) return null
-        val settings = settingsStore.settingsFlow.value
-        val bot = settings.assistants.find { it.id == assistantId && it.isBot } ?: return null
-        val latest = com.clma.app.data.botmode.latestTopLevelConversation(
-            conversationRepo.getConversationsOfAssistant(bot.id).first()
-        )
-        val conversationId = latest?.id ?: Conversation.ofId(
-            id = Uuid.random(),
-            assistantId = bot.id,
-            newConversation = true,
-        ).updateCurrentMessages(bot.presetMessages).also { conversationRepo.insertConversation(it) }.id
-        initializeConversation(conversationId)
+        val conversationId = openBotChannelTopic(assistantId, topicId, title) ?: return null
         sendMessage(conversationId, listOf(UIMessagePart.Text(text)))
         return conversationId
     }
@@ -1442,6 +1591,10 @@ class ChatService(
                     settings = settings,
                     conversationAssistantId = currentConversation.assistantId,
                 ).assistant
+                if (assistant.isBot) {
+                    botAvailabilityError(assistant.id, unattended = false)?.let { throw IllegalStateException(it) }
+                    quotaWaits.cancel(conversationId)
+                }
                 val processedContent = preprocessUserInputParts(content, assistant)
 
                 // 添加消息到列表
@@ -1452,7 +1605,10 @@ class ChatService(
                         parts = processedContent,
                     ).toMessageNode(),
                 )
-                saveConversation(conversationId, withUser)
+                val savedUser = saveConversation(conversationId, withUser)
+                if (!savedUser && assistant.isBot) {
+                    throw IllegalStateException(context.getString(R.string.error_title_send_message))
+                }
                 session.submittingMessage = null
 
                 // Phase 16 — fast-path router. If the assistant has it enabled and the user's
@@ -1467,8 +1623,12 @@ class ChatService(
                 // 开始补全 — only if router didn't handle the turn
                 if (answer && !routedHandled) {
                     handleMessageComplete(
-                        conversationId, overrideModelId = queued.botModelOverride,
+                        conversationId,
+                        overrideModelId = queued.botModelOverride,
                         botRoutine = queued.botRoutine,
+                        botQuotaRecovery = assistant.isBot && queued.botMessageId == null && queued.reply == null &&
+                            !HeadlessConversations.isHeadless(conversationId) &&
+                            !BotPeerToolPolicy.isPeer(conversationId),
                     )
                 }
 
@@ -1677,6 +1837,14 @@ class ChatService(
                     Log.w(TAG, "regenerateAtMessage: node for message ${message.id} not in conversation; skipping")
                     return@launch
                 }
+                val bot = settingsStore.settingsFlow.value.assistants.any {
+                    it.isBot && it.id == conversation.assistantId
+                }
+                if (bot && (message.role == MessageRole.USER || regenerateAssistantMsg)) {
+                    botAvailabilityError(conversation.assistantId, unattended = false)
+                        ?.let { throw IllegalStateException(it) }
+                    quotaWaits.cancel(conversationId)
+                }
                 if (message.role == MessageRole.USER) {
                     // 如果是用户消息，则截止到当前消息
                     val newConversation = conversation.copy(
@@ -1689,7 +1857,11 @@ class ChatService(
                         reason = "regenerate from user message",
                     )
                     saveConversation(conversationId, newConversation)
-                    handleMessageComplete(conversationId)
+                    handleMessageComplete(
+                        conversationId,
+                        botQuotaRecovery = bot && !HeadlessConversations.isHeadless(conversationId) &&
+                            !BotPeerToolPolicy.isPeer(conversationId),
+                    )
                 } else {
                     if (regenerateAssistantMsg) {
                         clearCompactionIfPrefixChanged(
@@ -1786,6 +1958,10 @@ class ChatService(
                         // Restore persisted approval cards before mutating the conversation.
                         ensureHydrated(conversationId)
                         val conversation = session.state.value
+                        if (approved && settingsStore.settingsFlow.value.assistants.any {
+                                it.id == conversation.assistantId && it.isBot
+                            } && isBotPaused(conversation.assistantId)
+                        ) throw botPausedError()
                         // Ignore double taps and stale approvals for completed or inactive tools.
                         if (conversation.currentMessages.none { message ->
                                 message.getTools().any { it.toolCallId == toolCallId && it.isPending }
@@ -2010,6 +2186,9 @@ class ChatService(
 
                 ensureHydrated(conversationId)
                 val conversation = liveSession.state.value
+                if (settingsStore.settingsFlow.value.assistants.any { it.id == conversation.assistantId && it.isBot } &&
+                    isBotPaused(conversation.assistantId)
+                ) return RerunToolResult.Failure(context.getString(R.string.bot_quota_paused_message))
                 val toolPart = findToolCallPart(conversation, toolCallId)
                     ?: return RerunToolResult.Failure("tool call not found")
                 if (com.clma.app.connectors.ConnectorWriteApproval.requiresApproval(toolPart.toolName)) {
@@ -2027,6 +2206,9 @@ class ChatService(
 
                 val settings = settingsStore.settingsFlow.first()
                 val assistant = AssistantResolver.forConversation(settings, conversation.assistantId).assistant
+                if (assistant.isBot && BotBoardTools.isWrite(toolPart.toolName)) {
+                    return RerunToolResult.Failure("board_write_requires_new_call")
+                }
                 val model = resolveGenerationModel(settings, conversation)
                     ?: return RerunToolResult.Failure("no chat model selected")
 
@@ -2190,6 +2372,8 @@ class ChatService(
                 val id = Uuid.parse(thread.conversationId)
                 val conversation = conversationRepo.getConversationById(id) ?: error("peer_conversation_missing")
                 require(conversation.assistantId.toString() == task.botId) { "peer_target_changed" }
+                botAvailabilityError(conversation.assistantId, unattended = task.origin == PeerOrigin.OUTSIDE)
+                    ?.let { throw IllegalStateException(it) }
                 updateConversation(id, conversation)
                 val requesterId = Uuid.parse(task.requester)
                 val requester = sessions[requesterId]?.state?.value
@@ -2281,6 +2465,26 @@ class ChatService(
                 }
             },
         ) + checkBack
+    }
+
+    private val botBoardStore by lazy { BotBoardStore(context) }
+
+    private fun botBoardToolsFor(assistant: Assistant, conversationId: Uuid): List<com.clma.ai.core.Tool> {
+        if (!assistant.isBot || com.clma.app.data.ai.tools.HeadlessConversations.isHeadless(conversationId)) {
+            return emptyList()
+        }
+        val actor = assistant.id.toString()
+        return BotBoardTools.build(botBoardStore, actor) {
+            val profiles = botProfileStore.profiles.first()
+            require(sessions[conversationId]?.state?.value?.assistantId == assistant.id &&
+                !com.clma.app.data.ai.tools.HeadlessConversations.isHeadless(conversationId)) {
+                "This conversation cannot access the team board."
+            }
+            val roster = settingsStore.settingsFlow.value.assistants.filter { it.isBot }
+                .associate { it.id.toString() to it.name }
+            val coordinators = roster.keys.filter { profiles[it]?.chiefOfStaff == true }.toSet()
+            BotBoard(roster.keys, profiles.mapValues { it.value.reportsTo }, coordinators) to roster
+        }
     }
 
     private val botMemoryMigration = Mutex()
@@ -2423,7 +2627,8 @@ class ChatService(
         val allowed = ChatModeTools.filterTools(fixedTools)
         val botTools = botMainToolsFor(surfaceAssistant, settings, conversationId) +
             botPeerToolsFor(surfaceAssistant, conversationId) +
-            botMemoryToolsFor(surfaceAssistant, conversationId)
+            botMemoryToolsFor(surfaceAssistant, conversationId) +
+            botBoardToolsFor(surfaceAssistant, conversationId)
         return ChatToolSurface(
             fixed = com.clma.app.subagent.SubAgentSurface.apply(
                 conversationId = conversationId,
@@ -2568,6 +2773,7 @@ class ChatService(
             addAll(botMainToolsFor(surfaceAssistant, settings, conversationId))
             addAll(botPeerToolsFor(surfaceAssistant, conversationId))
             addAll(botMemoryToolsFor(surfaceAssistant, conversationId))
+            addAll(botBoardToolsFor(surfaceAssistant, conversationId))
             // Fidelity Trio: spilled output reader & current conversation search (SQLite FTS5)
             add(com.clma.app.data.ai.tools.createToolOutputReadTool(context))
             add(
@@ -2740,6 +2946,8 @@ class ChatService(
         // (routed) model continues from the partial assistant text left by the
         // failed generation, instead of starting over.
         continuationFromPartial: Boolean = false,
+        botQuotaRecovery: Boolean = false,
+        allowAutomaticQuotaRetry: Boolean = true,
         botRoutine: Boolean = false,
     ) {
         com.clma.common.android.Logging.log(TAG, "handleMessageComplete triggered for conversation: $conversationId")
@@ -2757,6 +2965,13 @@ class ChatService(
             settings = storedSettings,
             conversationAssistantId = initialConversation.assistantId,
         ).assistant
+        val botProfile = if (assistant.isBot) botProfileStore.profile(assistant.id.toString()) else null
+        if (botProfile != null && (botProfile.paused || botModeSettingsStore.settings.first().allBotsPaused)) {
+            throw botPausedError()
+        }
+        val quotaAnchor = initialConversation.currentMessages.lastOrNull()
+            ?.takeIf { botQuotaRecovery && assistant.isBot && messageRange == null && it.role == MessageRole.USER }
+        val turnProducedOutput = AtomicBoolean(false)
         // Bot cost-saving defaults (automatic + precision compaction). Request-scoped only: this
         // copy is never written back. Classic assistants get storedSettings unchanged.
         val settings = BotCostPolicy.effectiveSettings(storedSettings, assistant)
@@ -2936,6 +3151,15 @@ class ChatService(
                 }
             }
 
+            val goalAddendum = if (botId != null && !conversation.isTemporary) {
+                try {
+                    BotBriefStore(context).goal(settings, assistant.id, conversationId)?.let(::botGoalPrompt)
+                } catch (e: java.io.IOException) {
+                    Log.w(TAG, "Could not read Bot conversation goal", e)
+                    null
+                }
+            } else null
+
             val botMemory = if (assistant.isBot && assistant.enableMemory && !conversation.isTemporary &&
                 surfaceAssistant.id == assistant.id && !BotPeerToolPolicy.isPeer(conversationId)
             ) {
@@ -2972,7 +3196,7 @@ class ChatService(
                 // having to plumb a parameter all the way through sendMessage. Returns null
                 // for in-app conversations that didn't register one.
                 systemAddendum = buildEffectiveSystemAddendum(conversationId, surfaceAssistant).let { base ->
-                    listOfNotNull(base, profileAddendum, botMemoryPrompt)
+                    listOfNotNull(base, profileAddendum, goalAddendum, botMemoryPrompt)
                         .takeIf { it.isNotEmpty() }?.joinToString("\n\n")
                 },
                 enforceBotApproval = botId != null,
@@ -2994,6 +3218,10 @@ class ChatService(
                             mcpRequireApproval = snapshot.mcpRequireApproval,
                         )
                     }
+                },
+                onTurnOutput = { if (quotaAnchor != null) turnProducedOutput.set(true) },
+                isDeferredFailure = if (quotaAnchor == null) null else { failure ->
+                    failure.botQuotaLimit(System.currentTimeMillis()) != null
                 },
                 onAfterToolExecution = { generatedMessages ->
                     if (messageRange != null || !settings.enableAutoCompaction) {
@@ -3234,6 +3462,48 @@ class ChatService(
         }
 
         val generationFailure = generationResult.exceptionOrNull()
+        val quotaLimit = generationFailure?.takeIf { quotaAnchor != null }
+            ?.botQuotaLimit(System.currentTimeMillis())
+        if (quotaLimit != null && !quotaLimit.outputStarted && !turnProducedOutput.get()) {
+            currentCoroutineContext().ensureActive()
+            val conversation = getConversationFlow(conversationId).value
+            val originalNodes = initialConversation.messageNodes
+            val extraNodes = conversation.messageNodes.drop(originalNodes.size)
+            if (conversation.assistantId == assistant.id &&
+                conversation.currentMessages.take(originalNodes.size) == initialConversation.currentMessages &&
+                extraNodes.all { node ->
+                    node.messages.size == 1 && node.role == MessageRole.ASSISTANT &&
+                        node.currentMessage.parts.isEmptyUIMessage()
+                }
+            ) {
+                val unchangedTurn = conversation.copy(messageNodes = conversation.messageNodes.take(originalNodes.size))
+                if (!saveConversation(conversationId, unchangedTurn)) throw checkNotNull(generationFailure)
+                val backup = botProfile?.backupModelId?.let { settings.findModelById(it) }
+                    ?.takeIf {
+                        it.id != model.id && it.id !in routeAttempts && it.id != DEFAULT_AUTO_MODEL_ID &&
+                            it.findProvider(settings.providers)?.enabled == true
+                    }
+                if (backup != null) {
+                    getOrCreateSession(conversationId).processingStatus.value = context.getString(
+                        R.string.bot_quota_backup_continuing, backup.displayName.ifBlank { backup.modelId },
+                    )
+                    handleMessageComplete(
+                        conversationId,
+                        allowContextRetry = false,
+                        overrideModelId = backup.id,
+                        routeAttempts = routeAttempts + model.id,
+                        botQuotaRecovery = true,
+                        allowAutomaticQuotaRetry = allowAutomaticQuotaRetry,
+                    )
+                    return
+                }
+                val session = getOrCreateSession(conversationId)
+                session.messageQueue.pause()
+                session.processingStatus.value = null
+                quotaWaits.park(unchangedTurn, quotaLimit, allowAutomaticQuotaRetry)
+                return
+            }
+        }
         // A failed request emits no message chunk, so check here as well.
         surfaceDocumentTruncations(conversationId)
         // Screen-automation experience memory: whatever the agent just did to an app is written
@@ -3249,6 +3519,7 @@ class ChatService(
                 lastMessage.getTools().any { it.isExecuted }
         if (
             allowContextRetry &&
+            quotaLimit == null &&
             messageRange == null &&
             settings.enableAutoCompaction &&
             generationFailure != null &&
@@ -3292,6 +3563,8 @@ class ChatService(
                     conversationId = conversationId,
                     messageRange = null,
                     allowContextRetry = false,
+                    botQuotaRecovery = botQuotaRecovery,
+                    allowAutomaticQuotaRetry = allowAutomaticQuotaRetry,
                     overrideModelId = overrideModelId.takeIf { botRoutine },
                     botRoutine = botRoutine,
                 )
@@ -3311,6 +3584,7 @@ class ChatService(
         // The autoModelRouting setting gates the whole path, including cooldown.
         if (
             settings.autoModelRouting &&
+            quotaLimit == null &&
             !(botRoutine && generationFailure?.let(com.clma.app.data.botmode.routine.RoutineChecks::quotaFailure) == true) &&
             messageRange == null &&
             generationFailure != null &&
@@ -5338,6 +5612,12 @@ class ChatService(
         ids.forEach { id ->
             persistenceMutexFor(id).withLock {
                 val conversation = conversationRepo.getConversationById(id) ?: return@withLock
+                if (settingsStore.settingsFlow.value.assistants.any { it.id == conversation.assistantId && it.isBot }) {
+                    runCatching { quotaWaits.cancel(id) }.onFailure {
+                        if (it is CancellationException) throw it
+                        Log.w(TAG, "Could not clear quota wait for deleted conversation", it)
+                    }
+                }
                 conversationRepo.deleteConversation(conversation)
             }
         }
@@ -5821,7 +6101,9 @@ class ChatService(
     }
 
     // 停止当前会话生成任务（不清理会话缓存）
-    suspend fun stopGeneration(conversationId: Uuid) {
+    suspend fun stopGeneration(conversationId: Uuid) = stopGeneration(conversationId, cancelQuotaWait = true)
+
+    private suspend fun stopGeneration(conversationId: Uuid, cancelQuotaWait: Boolean) {
         val diagnosticStart = SystemClock.elapsedRealtime()
         // 用户主动停止：未消费的插话一并丢弃，避免下一轮突然冒出来。
         ConversationSteers.clear(conversationId)
@@ -5836,6 +6118,10 @@ class ChatService(
             session.cancelJobs()
         }
         jobs.forEach { it.join() }
+        if (cancelQuotaWait && settingsStore.settingsFlow.value.assistants.any {
+                it.id == session.state.value.assistantId && it.isBot
+            }
+        ) quotaWaits.cancel(conversationId)
 
         val convMutex = mutexFor(conversationId)
         convMutex.withLock {
