@@ -226,6 +226,7 @@ object BrowserController {
      * `withTimeoutOrNull` cancellation can't leave the entry RUNNING forever.
      */
     fun beginAction(kind: BrowserAiActionKind, detail: String? = null): Long {
+        if (BrowserSessions.selected()?.identity != null) return 0L
         val trimmedDetail = detail?.trim()?.takeIf { it.isNotEmpty() }
         synchronized(actionLock) {
             val id = ++nextActionId
@@ -593,6 +594,7 @@ object BrowserController {
      * fallback if no implementation is registered (e.g. from a JVM unit test).
      */
     suspend fun streamScreenshotIfHeadless(actionLabel: String) {
+        if (BrowserSessions.selected()?.identity != null) return
         // Scoped tabs must never stream the global binding into a different conversation.
         if (BrowserSessions.selected() != null) return
         val m = mode
