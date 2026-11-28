@@ -9,6 +9,9 @@ import io.ktor.client.HttpClient
 import io.modelcontextprotocol.kotlin.sdk.client.Client
 import io.modelcontextprotocol.kotlin.sdk.client.StreamableHttpClientTransport
 import io.modelcontextprotocol.kotlin.sdk.types.Implementation
+import io.modelcontextprotocol.kotlin.sdk.types.ListToolsRequest
+import io.modelcontextprotocol.kotlin.sdk.types.PaginatedRequestParams
+import io.modelcontextprotocol.kotlin.sdk.types.Tool
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -73,7 +76,17 @@ internal class ConversationMcp(private val http: HttpClient) {
         try {
             val tools = withTimeout(25_000) {
                 client.connect(StreamableHttpClientTransport(url = url.toString(), client = http))
-                mergeTools(emptyList(), client.listTools().tools)
+                val cursors = mutableSetOf<String>()
+                val entries = mutableListOf<Tool>()
+                var page = client.listTools()
+                entries.addAll(page.tools)
+                while (true) {
+                    val cursor = page.nextCursor ?: break
+                    check(cursors.add(cursor)) { "MCP server repeated a tools cursor" }
+                    page = client.listTools(ListToolsRequest(PaginatedRequestParams(cursor = cursor)))
+                    entries.addAll(page.tools)
+                }
+                mergeTools(emptyList(), entries.distinctBy { it.name })
             }
             var previous: Mount? = null
             mounts.compute(conversation) { _, existing ->
