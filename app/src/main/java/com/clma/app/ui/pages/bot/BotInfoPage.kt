@@ -345,6 +345,8 @@ fun BotInfoPage(botId: String, conversationId: String?, routineId: String? = nul
                 }
             }
 
+            BotThreadLimitSetting(bot.botThreadLimit) { vm.setThreadLimit(it) }
+
             com.clma.app.ui.pages.bot.settings.BotAvailabilitySettings(bot.id, settings.providers)
 
             com.clma.app.ui.pages.bot.settings.BotProfileSettings(
@@ -352,6 +354,7 @@ fun BotInfoPage(botId: String, conversationId: String?, routineId: String? = nul
                 bots = settings.assistants.filter { it.isBot },
             )
 
+            com.clma.app.ui.pages.bot.settings.BotLocalSettings(bot.id.toString())
             com.clma.app.ui.pages.bot.settings.BotMascotSetting(bot.botMascot, vm::setMascot)
 
             // App connections
