@@ -286,6 +286,34 @@ class VoiceSessionControllerTest {
         } finally { rig.close() }
     }
 
+    @Test fun `bot prompts use exclusive playback and skip the classic queue`() = runBlocking<Unit> {
+        val rig = Rig()
+        try {
+            rig.voice.start(
+                createAsr = { FakeAsr().also { rig.asrs.add(it) } },
+                speak = {
+                    assertTrue(rig.asrs.all { microphone -> microphone.disposed })
+                    rig.spoken.add(it)
+                    rig.playback.await()
+                },
+                stopSpeaking = {},
+                botTurn = { text, speak, announceProgress ->
+                    assertFalse(announceProgress())
+                    speak("Question about $text")
+                },
+            )
+            val first = rig.recorder()
+            rig.voice.toggleProgress()
+            first.end("request")
+            awaitCondition { rig.spoken.size == 1 }
+            assertEquals(listOf("Question about request"), rig.spoken)
+            assertEquals(1, rig.asrs.size)
+            assertTrue(rig.queue.state.value.messages.isEmpty())
+            rig.playback.complete(Unit)
+            rig.recorder(first)
+        } finally { rig.close() }
+    }
+
     companion object {
         private suspend fun awaitCondition(predicate: () -> Boolean) {
             withTimeout(3000) { while (!predicate()) delay(1) }
