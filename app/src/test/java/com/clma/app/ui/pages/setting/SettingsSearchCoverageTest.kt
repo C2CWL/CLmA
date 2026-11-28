@@ -154,6 +154,7 @@ class SettingsSearchCoverageTest {
         "SettingFonts" to listOf("ui/pages/setting/SettingFontsPage.kt"),
         "SettingChatLayout" to listOf("ui/pages/setting/SettingChatLayoutPage.kt"),
         "SettingBotMode" to listOf("ui/pages/setting/SettingBotModePage.kt"),
+        "BotFeedback" to listOf("ui/pages/bot/settings/BotFeedbackPage.kt"),
         "BotSettings" to listOf(
             "ui/pages/bot/settings/BotSettingsPage.kt",
             "ui/pages/chat/botmode/BotModeExtrasSection.kt",
@@ -229,6 +230,7 @@ class SettingsSearchCoverageTest {
         "setting_page_config",
         "setting_provider_page_test_connection",
         "setting_page_web_server_error",
+        "virtual_display_display_info", // Runtime dimensions for an active display.
     )
 
     @Test
