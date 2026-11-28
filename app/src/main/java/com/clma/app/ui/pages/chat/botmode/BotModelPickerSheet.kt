@@ -39,6 +39,7 @@ fun BotModelPickerButton(
     providers: List<ProviderSetting>,
     onSelect: (Model) -> Unit,
     modifier: Modifier = Modifier,
+    modelType: ModelType = ModelType.CHAT,
     /** Custom opener (e.g. the small model line in the Bot chat bar); defaults to a text button. */
     trigger: (@Composable (label: String, open: () -> Unit) -> Unit)? = null,
 ) {
@@ -50,7 +51,7 @@ fun BotModelPickerButton(
     val state = rememberModelListState(
         modelId = modelId,
         providers = visibleProviders,
-        type = ModelType.CHAT,
+        type = modelType,
     )
     val label = modelLabel?.takeIf { it.isNotBlank() } ?: stringResource(R.string.bot_mode_pick_model)
     if (trigger != null) {

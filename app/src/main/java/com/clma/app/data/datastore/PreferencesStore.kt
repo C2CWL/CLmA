@@ -1,5 +1,7 @@
 package com.clma.app.data.datastore
 
+import com.clma.app.data.botmode.settings.resolveBotChatModel
+
 import android.content.Context
 import android.util.Log
 import androidx.datastore.core.CorruptionException
@@ -64,6 +66,7 @@ import com.clma.app.data.datastore.migration.PreferenceStoreV10Migration
 import com.clma.app.data.datastore.migration.PreferenceStoreV11Migration
 import com.clma.app.data.datastore.migration.PreferenceStoreV12Migration
 import com.clma.app.data.model.Assistant
+import com.clma.app.data.model.isBot
 import com.clma.app.data.model.Avatar
 import com.clma.app.data.model.InjectionPosition
 import com.clma.app.data.model.Lorebook
@@ -1346,6 +1349,7 @@ const val DEFAULT_CLEAN_LAYOUT_OPACITY = 0.4f
 data class BotUnreadEntry(
     val conversationId: Uuid,
     val assistantId: Uuid,
+    val firstReplyId: Uuid? = null,
 )
 
 @Serializable
@@ -1564,6 +1568,7 @@ fun Settings.resolveChatModel(conversationChatModelId: Uuid?, assistantId: Uuid?
     val assistant = assistantId
         ?.let { AssistantResolver.forConversation(this, it).assistant }
         ?: getCurrentAssistant()
+    if (assistant.isBot) return resolveBotChatModel(this, assistant, conversationChatModelId)
     return listOfNotNull(conversationChatModelId, assistant.chatModelId, chatModelId)
         .firstNotNullOfOrNull { providers.findModelById(it) }
 }
