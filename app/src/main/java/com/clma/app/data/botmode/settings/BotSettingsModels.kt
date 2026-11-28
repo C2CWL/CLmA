@@ -1,6 +1,6 @@
-// Adapted from the upstream project (see third_party/openmausbot/NOTICE), shared/bot-profile.ts, shared/approval-mode.ts, shared/bot-owner.ts, server/activity.ts, server/store.ts,
+// Adapted from the Bot mode upstream project, shared/bot-profile.ts, shared/approval-mode.ts, shared/bot-owner.ts, server/activity.ts, server/store.ts,
 // Copyright 2026 Milind Soni and upstream contributors, Apache License 2.0
-// (third_party/openmausbot/LICENSE). Modified: ported to Kotlin and changed for CLmA.
+// (see the license and attribution in third_party/). Modified: ported to Kotlin and changed for CLmA.
 package com.clma.app.data.botmode.settings
 
 import com.clma.app.data.botmode.BotUsageCaps
@@ -22,6 +22,12 @@ data class BotModeSettings(
     val notifyRoutineResults: Boolean = true,
     val notifyApprovals: Boolean = true,
     val showRoutineReliability: Boolean = true,
+    val notifyQuestions: Boolean? = null,
+    val notifyFailures: Boolean = true,
+    val feedbackVibration: Boolean = false,
+    val feedbackStrength: Int = 50,
+    val feedbackSound: Boolean = false,
+    val feedbackVolume: Int = 50,
     val customThemes: List<com.clma.app.ui.theme.CustomTheme> = emptyList(),
     val activeThemeId: String? = null,
     val aboutMe: String = "",

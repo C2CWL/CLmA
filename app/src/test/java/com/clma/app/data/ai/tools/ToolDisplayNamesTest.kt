@@ -1,5 +1,6 @@
 package com.clma.app.data.ai.tools
 
+import com.clma.app.data.botmode.BOT_WIDGET_TOOL
 import com.clma.app.data.botmode.memory.BotMemoryTools
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -50,10 +51,12 @@ class ToolDisplayNamesTest {
         val names = listOf(
             "browser_open", "browser_eval_js", "browser_done", "request_secret",
             "generate_image", "edit_image", "generate_video",
-            "send_voice_note",
+            "send_voice_note", BOT_WIDGET_TOOL,
             "subagent_create", "subagent_update", "subagent_delete",
             "board_list", "board_get", "board_add", "board_claim",
             "board_update", "board_comment", "board_assign",
+            "wait_until", "list_waits", "cancel_wait",
+            "propose_bot_skill", "list_bot_skills", "read_bot_skill",
         ) + BotMemoryTools.NAMES
         assertEquals(emptyList<String>(), names.filter { ToolDisplayNames.resFor(it) == null })
     }

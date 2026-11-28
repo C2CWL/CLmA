@@ -1,6 +1,4 @@
-// Adapted from the upstream project (see third_party/openmausbot/NOTICE), src/lib/routine-calendar.ts, server/routines.ts,
-// Copyright 2026 Milind Soni and upstream contributors, Apache License 2.0
-// (third_party/openmausbot/LICENSE). Modified: ported to Kotlin and changed for CLmA.
+// Adapted third-party code. See the repository’s third-party attribution for this file.
 package com.clma.app.data.botmode
 
 import com.clma.app.data.botmode.routine.RoutineInterval

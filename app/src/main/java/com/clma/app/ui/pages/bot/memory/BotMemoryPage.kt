@@ -1,6 +1,6 @@
-// Adapted from the upstream project (see third_party/openmausbot/NOTICE), src/components/bot-settings/MemorySection.tsx, src/locales/en.json, src/locales/zh.json,
+// Adapted from the Bot mode upstream project, src/components/bot-settings/MemorySection.tsx, src/locales/en.json, src/locales/zh.json,
 // Copyright 2026 Milind Soni and upstream contributors, Apache License 2.0
-// (third_party/openmausbot/LICENSE). Modified: ported to Kotlin and changed for CLmA.
+// (see the license and attribution in third_party/). Modified: ported to Kotlin and changed for CLmA.
 package com.clma.app.ui.pages.bot.memory
 
 import androidx.compose.foundation.layout.Arrangement

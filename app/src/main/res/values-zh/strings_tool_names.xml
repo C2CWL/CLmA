@@ -596,10 +596,22 @@
   <string name="tool_display_desc_board_comment">为团队任务添加评论</string>
   <string name="tool_display_name_board_assign">分配看板任务</string>
   <string name="tool_display_desc_board_assign">将团队任务分配给你负责协调的 Bot</string>
-  <string name="tool_display_name_show_widget">显示卡片</string>
-  <string name="tool_display_desc_show_widget">在 Bot 对话中显示按钮、日期选择、表格或图表。</string>
+    <string name="tool_display_name_wait_until">等待直到</string>
+    <string name="tool_display_desc_wait_until">等待网页变更或工作区文件就绪。</string>
+    <string name="tool_display_name_list_waits">查看等待事项</string>
+    <string name="tool_display_desc_list_waits">查看本会话中正在等待的事项。</string>
+    <string name="tool_display_name_cancel_wait">取消等待</string>
+    <string name="tool_display_desc_cancel_wait">取消本会话中尚未结束的等待。</string>
+    <string name="tool_display_name_propose_bot_skill">建议可复用步骤</string>
+    <string name="tool_display_desc_propose_bot_skill">提交保存或修改技能的建议，等待审查。</string>
+    <string name="tool_display_name_list_bot_skills">查看已保存的技能</string>
+    <string name="tool_display_desc_list_bot_skills">查看此 Bot 技能库中已批准的技能。</string>
+    <string name="tool_display_name_read_bot_skill">读取已保存的技能</string>
+    <string name="tool_display_desc_read_bot_skill">读取此 Bot 技能库中已批准的技能。</string>
   <string name="tool_display_name_read_app_logs">读取应用日志</string>
   <string name="tool_display_desc_read_app_logs">按关键词筛选、分页读取脱敏应用日志</string>
     <string name="tool_display_name_send_voice_note">发送语音消息</string>
     <string name="tool_display_desc_send_voice_note">为回复附上可播放的语音消息。</string>
+  <string name="tool_display_name_show_widget">显示卡片</string>
+  <string name="tool_display_desc_show_widget">在 Bot 对话中显示按钮、日期选择、表格或图表。</string>
 </resources>

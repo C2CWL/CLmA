@@ -1,5 +1,5 @@
-// Adapted from the upstream project (see third_party/openmausbot/NOTICE), server/reactions.ts, server/routes/reactions.ts, packages/phone-protocol/src/reactions.ts
-// Copyright 2026 Milind Soni and upstream contributors, Apache License 2.0 (third_party/openmausbot/LICENSE). Modified: ported to Kotlin and changed for CLmA.
+// Adapted from OpenMausBot (https://github.com/milind-soni/OpenMausBot), server/reactions.ts, server/routes/reactions.ts, packages/phone-protocol/src/reactions.ts
+// Copyright 2026 Milind Soni and OpenMausBot contributors, Apache License 2.0 (third_party/openmausbot/LICENSE). Modified: ported to Kotlin and changed for CLmA.
 package com.clma.app.data.botmode
 
 import com.clma.ai.core.MessageRole
