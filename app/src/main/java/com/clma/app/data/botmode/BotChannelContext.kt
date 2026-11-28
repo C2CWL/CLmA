@@ -55,7 +55,10 @@ internal suspend fun Settings.botWorkingContextPrompt(
         channel.botMembers(this).filter { it.id != botId }.flatMap { member ->
             val chat = load(channelConversationId(channel.id, topic, member.id))
                 ?.takeIf { it.assistantId == member.id }
-            chat?.currentMessages.orEmpty()
+            val messages = chat?.currentMessages.orEmpty()
+            val firstUser = messages.indexOfFirst { it.role == MessageRole.USER }
+            if (firstUser < 0) return@flatMap emptyList()
+            messages.subList(firstUser + 1, messages.size)
                 .asReversed()
                 .asSequence()
                 .filter { it.role == MessageRole.ASSISTANT }
@@ -83,7 +86,7 @@ internal suspend fun Settings.botWorkingContextPrompt(
             }
         }
         if (folder != null && includeFolderTool) {
-            appendLine("Working folder: ${JsonPrimitive(folder.name)}. Use bot_working_folder with paths relative to this folder.")
+            appendLine("Working folder: ${JsonPrimitive(folder.name)}. Use $BOT_WORKING_FOLDER_TOOL with paths relative to this folder.")
         }
     }.takeIf { it.isNotBlank() }
 }
