@@ -371,6 +371,7 @@ fun BotChatPage(botId: Uuid, conversationId: Uuid, text: String? = null, files: 
             topBar = topBar,
             onOpenConversation = openConversation,
             archived = archived,
+            mascot = bot.botMascot,
             pinnedMessageIds = pinnedIds,
             onTogglePin = if (ownedBotChat) {
                 { id ->
