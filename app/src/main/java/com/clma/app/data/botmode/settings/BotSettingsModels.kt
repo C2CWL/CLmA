@@ -21,6 +21,7 @@ data class BotModeSettings(
     val notifyReplies: Boolean = true,
     val notifyRoutineResults: Boolean = true,
     val notifyApprovals: Boolean = true,
+    val notifyFollowUps: Boolean = true,
     val showRoutineReliability: Boolean = true,
     val aboutMe: String = "",
     val everyBotRules: String = "",

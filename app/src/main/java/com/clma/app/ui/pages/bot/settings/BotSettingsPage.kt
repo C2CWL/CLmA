@@ -107,6 +107,9 @@ fun BotSettingsPage(vm: SettingVM = koinViewModel()) {
                 BotSwitchRow(R.string.bot_settings_routine_results, settings.notifyRoutineResults) { enabled ->
                     update { it.copy(notifyRoutineResults = enabled) }
                 }
+                BotSwitchRow(R.string.bot_inbox_follow_up_reminder, settings.notifyFollowUps) { enabled ->
+                    update { it.copy(notifyFollowUps = enabled) }
+                }
                 BotSwitchRow(R.string.bot_settings_approval_alerts, settings.notifyApprovals) { enabled ->
                     update { it.copy(notifyApprovals = enabled) }
                 }
