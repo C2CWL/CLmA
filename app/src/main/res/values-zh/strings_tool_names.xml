@@ -610,4 +610,6 @@
     <string name="tool_display_desc_x_post">按链接或编号读取帖子</string>
     <string name="tool_display_name_x_profile">查看 X 账号资料</string>
     <string name="tool_display_desc_x_profile">查询公开的 X 账号资料</string>
+  <string name="tool_display_name_read_app_logs">读取应用日志</string>
+  <string name="tool_display_desc_read_app_logs">按关键词筛选、分页读取脱敏应用日志</string>
 </resources>

@@ -19,7 +19,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Switch
+import top.yukonga.miuix.kmp.basic.Switch
 import androidx.compose.material3.Text
 import me.rerere.hugeicons.stroke.ArrowRight01
 import me.rerere.hugeicons.HugeIcons

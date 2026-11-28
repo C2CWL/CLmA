@@ -610,4 +610,6 @@
     <string name="tool_display_desc_x_post">Look up a post by link or ID</string>
     <string name="tool_display_name_x_profile">View X profile</string>
     <string name="tool_display_desc_x_profile">Look up a public X profile</string>
+  <string name="tool_display_name_read_app_logs">Read app logs</string>
+  <string name="tool_display_desc_read_app_logs">Filter and page through redacted application logs</string>
 </resources>
