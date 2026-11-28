@@ -1,6 +1,6 @@
-// Adapted from OpenMausBot (https://github.com/milind-soni/OpenMausBot), server/auto-approve.ts, server/always-allow.ts, packages/phone-protocol/src/outbound.ts,
-// Copyright 2026 Milind Soni and OpenMausBot contributors, Apache License 2.0
-// (third_party/openmausbot/LICENSE). Modified: ported to Kotlin and changed for CLmA.
+// Adapted from the Bot mode upstream project, server/auto-approve.ts, server/always-allow.ts, packages/phone-protocol/src/outbound.ts,
+// Copyright 2026 Milind Soni and upstream contributors, Apache License 2.0
+// (see the license and attribution in third_party/). Modified: ported to Kotlin and changed for CLmA.
 package com.clma.app.data.botmode.settings
 
 const val BOT_ALWAYS_ALLOW_MAX = 200
