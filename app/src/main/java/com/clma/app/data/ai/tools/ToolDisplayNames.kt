@@ -62,6 +62,7 @@ object ToolDisplayNames {
         "board_update" to Res(R.string.tool_display_name_board_update, R.string.tool_display_desc_board_update),
         "board_comment" to Res(R.string.tool_display_name_board_comment, R.string.tool_display_desc_board_comment),
         "board_assign" to Res(R.string.tool_display_name_board_assign, R.string.tool_display_desc_board_assign),
+        "propose_profile_change" to Res(R.string.tool_display_name_propose_profile_change, R.string.tool_display_desc_propose_profile_change),
         "memory_update" to Res(R.string.tool_display_name_memory_update, R.string.tool_display_desc_memory_update),
         "memory_read_topic" to Res(R.string.tool_display_name_memory_read_topic, R.string.tool_display_desc_memory_read_topic),
         "memory_list_topics" to Res(R.string.tool_display_name_memory_list_topics, R.string.tool_display_desc_memory_list_topics),
