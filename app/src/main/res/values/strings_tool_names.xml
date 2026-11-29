@@ -610,6 +610,8 @@
   <string name="tool_display_desc_rename_thread">Change the title of one of this Bot’s conversations.</string>
   <string name="tool_display_name_thread_notes_update">Update conversation notes</string>
   <string name="tool_display_desc_thread_notes_update">Save or forget a fact in this conversation’s private notes.</string>
+  <string name="tool_display_name_propose_profile_change">Propose profile change</string>
+  <string name="tool_display_desc_propose_profile_change">Submit a change to the Bot profile for the owner to review.</string>
   <string name="tool_display_name_bot_follow_up">Schedule a follow-up</string>
   <string name="tool_display_desc_bot_follow_up">Set a local reminder to check for an outstanding reply.</string>
     <string name="tool_display_name_bot_batch">Parallel Processing</string>
@@ -618,10 +620,10 @@
     <string name="tool_display_desc_bot_app_settings">Propose a supported display setting change for confirmation.</string>
   <string name="tool_display_name_data_show">Show conversation data</string>
   <string name="tool_display_desc_data_show">Creates a table or chart in the conversation</string>
-    <string name="tool_display_name_bot_email_list">List inbox mail</string>
-    <string name="tool_display_desc_bot_email_list">List recent inbox messages</string>
+    <string name="tool_display_name_bot_email_list">List mail</string>
+    <string name="tool_display_desc_bot_email_list">List messages by folder and page</string>
     <string name="tool_display_name_bot_email_read">Read email</string>
-    <string name="tool_display_desc_bot_email_read">Read the text of an inbox message</string>
+    <string name="tool_display_desc_bot_email_read">Read email text and list attachments</string>
     <string name="tool_display_name_bot_email_send">Send email</string>
     <string name="tool_display_desc_bot_email_send">Send one email after approval</string>
     <string name="tool_display_name_x_search">Search X posts</string>

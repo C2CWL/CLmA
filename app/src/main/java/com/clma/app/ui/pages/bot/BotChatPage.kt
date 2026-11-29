@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -52,6 +53,8 @@ import com.clma.app.data.botmode.botChatLocalModels
 import com.clma.app.data.botmode.botTaskChipSummary
 import com.clma.app.data.botmode.latestReplyBoundary
 import com.clma.app.data.botmode.questionBefore
+import com.clma.app.data.botmode.BotBriefStore
+import com.clma.app.data.botmode.goalChannel
 import com.clma.app.data.model.isBot
 import com.clma.app.ui.hooks.rememberSharedPreferenceString
 import com.clma.app.ui.pages.chat.displayIndexForNode
@@ -123,6 +126,9 @@ fun BotChatPage(botId: Uuid, conversationId: Uuid, text: String? = null, files: 
     val bot = setting.assistants.find { it.id == conversation.assistantId }
         ?: setting.assistants.find { it.id == botId }
         ?: setting.getCurrentAssistant()
+    val context = LocalContext.current
+    val goals by remember(context) { BotBriefStore(context).conversationGoals() }
+        .collectAsStateWithLifecycle(initialValue = emptyMap())
     var showInbox by remember(bot.id) { mutableStateOf(false) }
     if (showInbox && bot.isBot) BotInboxDialog(bot.id.toString()) { showInbox = false }
     val botName = bot.name.ifBlank { stringResource(R.string.assistant_page_default_assistant) }
@@ -337,6 +343,15 @@ fun BotChatPage(botId: Uuid, conversationId: Uuid, text: String? = null, files: 
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                }
+                if (bot.isBot && !conversation.isTemporary && setting.goalChannel(bot.id, conversationId) == null) {
+                    BotGoalRunCard(
+                        key = "chat:$conversationId",
+                        goal = goals[conversationId]?.text.orEmpty(),
+                        start = { it.startConversationGoal(bot.id, conversationId) },
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        canStart = !active,
+                    )
                 }
                 if (ownedBotChat && showUnreadContext && contextNode != null) {
                     BotUnreadContextCard(

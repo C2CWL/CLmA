@@ -67,6 +67,7 @@ object ToolDisplayNames {
         "post_to_thread" to Res(R.string.tool_display_name_post_to_thread, R.string.tool_display_desc_post_to_thread),
         "rename_thread" to Res(R.string.tool_display_name_rename_thread, R.string.tool_display_desc_rename_thread),
         "thread_notes_update" to Res(R.string.tool_display_name_thread_notes_update, R.string.tool_display_desc_thread_notes_update),
+        "propose_profile_change" to Res(R.string.tool_display_name_propose_profile_change, R.string.tool_display_desc_propose_profile_change),
         "memory_update" to Res(R.string.tool_display_name_memory_update, R.string.tool_display_desc_memory_update),
         "memory_read_topic" to Res(R.string.tool_display_name_memory_read_topic, R.string.tool_display_desc_memory_read_topic),
         "memory_list_topics" to Res(R.string.tool_display_name_memory_list_topics, R.string.tool_display_desc_memory_list_topics),

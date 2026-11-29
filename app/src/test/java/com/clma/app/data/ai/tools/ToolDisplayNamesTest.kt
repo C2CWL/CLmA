@@ -59,6 +59,7 @@ class ToolDisplayNamesTest {
             "board_update", "board_comment", "board_assign",
             "list_threads", "open_thread", "post_to_thread", "rename_thread", "thread_notes_update",
             "bot_follow_up",
+            "propose_profile_change",
             "bot_batch", "bot_app_settings",
             BotConnectionTools.MAIL_LIST, BotConnectionTools.MAIL_READ, BotConnectionTools.MAIL_SEND,
             "wait_until", "list_waits", "cancel_wait",
