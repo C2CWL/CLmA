@@ -12,12 +12,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -36,10 +31,15 @@ import com.clma.app.data.botmode.BotRoutineFormError
 import com.clma.app.data.botmode.BotRoutineKind
 import com.clma.app.data.botmode.botRoutineClock
 import com.clma.app.data.botmode.validate
+import com.clma.app.ui.pages.bot.BotButton
+import com.clma.app.ui.pages.bot.BotDialog
+import com.clma.app.ui.pages.bot.BotFilterButton
+import com.clma.app.ui.pages.bot.BotTextField
 import java.time.DayOfWeek
 import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.uuid.Uuid
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
 
 import com.clma.app.data.botmode.routine.RoutineInterval
 import com.clma.app.data.botmode.routine.RoutineOptions
@@ -142,27 +142,27 @@ internal fun BotRoutineEditorDialog(
     val urlBad = scheduled && options.changedUrl.isNotBlank() && options.changedUrl.trim().toHttpUrlOrNull() == null
     val canSave = error == null && !clockBad && !intervalBad && !onceBad && !urlBad && !triggerBad
 
-    AlertDialog(
+    BotDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(if (isNew) R.string.bot_routine_new_title else R.string.bot_routine_edit_title)) },
+        title = stringResource(if (isNew) R.string.bot_routine_new_title else R.string.bot_routine_edit_title),
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                OutlinedTextField(
+                BotTextField(
                     value = form.name,
                     onValueChange = { form = form.copy(name = it.take(BotRoutineForm.NAME_MAX)) },
-                    label = { Text(stringResource(R.string.bot_routine_field_name)) },
+                    label = stringResource(R.string.bot_routine_field_name),
                     singleLine = true,
                     isError = showErrors > 0 && error == BotRoutineFormError.NAME,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                BotTextField(
                     value = form.prompt,
                     onValueChange = { form = form.copy(prompt = it.take(BotRoutineForm.PROMPT_MAX)) },
-                    label = { Text(stringResource(R.string.bot_routine_field_prompt)) },
-                    placeholder = { Text(stringResource(R.string.bot_routine_field_prompt_hint)) },
+                    label = stringResource(R.string.bot_routine_field_prompt),
+                    placeholder = stringResource(R.string.bot_routine_field_prompt_hint),
                     minLines = 3,
                     maxLines = 8,
                     isError = showErrors > 0 && error == BotRoutineFormError.PROMPT,
@@ -170,13 +170,13 @@ internal fun BotRoutineEditorDialog(
                 )
                 BotRoutineTriggerFields(trigger, sourceBots) { form = form.copy(trigger = it) }
                 if (showErrors > 0 && triggerBad) {
-                    Text(stringResource(R.string.bot_trigger_invalid_source), color = MaterialTheme.colorScheme.error)
+                    MiuixText(stringResource(R.string.bot_trigger_invalid_source), color = MaterialTheme.colorScheme.error)
                 }
                 if (scheduled) {
-                    Text(stringResource(R.string.bot_routine_field_when), style = MaterialTheme.typography.labelLarge)
+                    MiuixText(stringResource(R.string.bot_routine_field_when), style = MaterialTheme.typography.labelLarge)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         BotRoutineKind.entries.forEach { kind ->
-                            FilterChip(
+                            BotFilterButton(
                                 selected = form.kind == kind,
                                 onClick = {
                                     if (form.kind != kind && kind == BotRoutineKind.EVERY_HOURS && (interval == null || interval !in 1..23)) {
@@ -184,24 +184,24 @@ internal fun BotRoutineEditorDialog(
                                     }
                                     form = form.copy(kind = kind)
                                 },
-                                label = { Text(stringResource(kindLabel(kind))) },
+                                label = { MiuixText(stringResource(kindLabel(kind))) },
                             )
                         }
                     }
                     if (form.kind == BotRoutineKind.WEEKLY) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             DayOfWeek.values().forEach { day ->
-                                FilterChip(
+                                BotFilterButton(
                                     selected = day in form.days,
                                     onClick = {
                                         form = form.copy(days = if (day in form.days) form.days - day else form.days + day)
                                     },
-                                    label = { Text(day.getDisplayName(TextStyle.SHORT, locale)) },
+                                    label = { MiuixText(day.getDisplayName(TextStyle.SHORT, locale)) },
                                 )
                             }
                         }
                         if (error == BotRoutineFormError.DAYS) {
-                            Text(
+                            MiuixText(
                                 stringResource(R.string.bot_routine_error_days),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.error,
@@ -209,12 +209,12 @@ internal fun BotRoutineEditorDialog(
                         }
                     }
                     if (usesClock) {
-                        OutlinedTextField(
+                        BotTextField(
                             value = clockText,
                             onValueChange = { clockText = it.take(5) },
-                            label = { Text(stringResource(R.string.bot_routine_field_time)) },
+                            label = stringResource(R.string.bot_routine_field_time),
                             supportingText = {
-                                Text(
+                                MiuixText(
                                     stringResource(
                                         if (form.kind == BotRoutineKind.ONCE && onceDate.isBlank()) R.string.bot_routine_field_time_once_hint
                                         else R.string.bot_routine_field_time_hint,
@@ -230,19 +230,15 @@ internal fun BotRoutineEditorDialog(
                         RoutineField(onceDate, { onceDate = it }, R.string.routine2_once_date, showErrors > 0 && onceBad)
                     }
                     if (usesInterval) {
-                        OutlinedTextField(
+                        BotTextField(
                             value = intervalText,
                             onValueChange = { intervalText = it.filter(Char::isDigit).take(4) },
-                            label = {
-                                Text(
-                                    stringResource(
-                                        if (form.kind == BotRoutineKind.EVERY_HOURS) R.string.bot_routine_field_hours
-                                        else R.string.bot_routine_field_minutes,
-                                    ),
-                                )
-                            },
+                            label = stringResource(
+                                if (form.kind == BotRoutineKind.EVERY_HOURS) R.string.bot_routine_field_hours
+                                else R.string.bot_routine_field_minutes,
+                            ),
                             supportingText = {
-                                Text(
+                                MiuixText(
                                     stringResource(
                                         if (form.kind == BotRoutineKind.EVERY_HOURS) R.string.bot_routine_field_hours_hint
                                         else R.string.routine2_minutes_hint,
@@ -254,15 +250,15 @@ internal fun BotRoutineEditorDialog(
                             isError = error == BotRoutineFormError.INTERVAL,
                             modifier = Modifier.width(200.dp),
                         )
-                        Text(stringResource(R.string.routine2_interval_days), style = MaterialTheme.typography.labelLarge)
+                        MiuixText(stringResource(R.string.routine2_interval_days), style = MaterialTheme.typography.labelLarge)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             DayOfWeek.entries.forEach { day ->
-                                FilterChip(
+                                BotFilterButton(
                                     selected = day.value in intervalDays,
                                     onClick = {
                                         intervalDays = if (day.value in intervalDays) intervalDays - day.value else intervalDays + day.value
                                     },
-                                    label = { Text(day.getDisplayName(TextStyle.SHORT, locale)) },
+                                    label = { MiuixText(day.getDisplayName(TextStyle.SHORT, locale)) },
                                 )
                             }
                         }
@@ -270,15 +266,15 @@ internal fun BotRoutineEditorDialog(
                         RoutineField(windowEnd, { windowEnd = it }, R.string.routine2_window_end, showErrors > 0 && intervalBad)
                         RoutineField(endDate, { endDate = it }, R.string.routine2_end_date, showErrors > 0 && intervalBad)
                         if (showErrors > 0 && intervalBad) {
-                            Text(stringResource(R.string.routine2_interval_error), color = MaterialTheme.colorScheme.error)
+                            MiuixText(stringResource(R.string.routine2_interval_error), color = MaterialTheme.colorScheme.error)
                         }
                     }
                     if (form.kind == BotRoutineKind.CUSTOM) {
-                        OutlinedTextField(
+                        BotTextField(
                             value = form.cron,
                             onValueChange = { form = form.copy(cron = it.take(120)) },
-                            label = { Text(stringResource(R.string.bot_routine_field_cron)) },
-                            supportingText = { Text(stringResource(R.string.bot_routine_field_cron_hint)) },
+                            label = stringResource(R.string.bot_routine_field_cron),
+                            supportingText = { MiuixText(stringResource(R.string.bot_routine_field_cron_hint)) },
                             singleLine = true,
                             isError = form.cron.isNotBlank() && error == BotRoutineFormError.CRON,
                             modifier = Modifier.fillMaxWidth(),
@@ -287,27 +283,27 @@ internal fun BotRoutineEditorDialog(
                     RoutineField(options.condition, { options = options.copy(condition = it.take(1000)) }, R.string.routine2_only_if)
                     RoutineField(options.changedUrl, { options = options.copy(changedUrl = it.take(2000)) }, R.string.routine2_changed_url,
                         showErrors > 0 && urlBad)
-                    Text(stringResource(R.string.routine2_overlap), style = MaterialTheme.typography.labelLarge)
+                    MiuixText(stringResource(R.string.routine2_overlap), style = MaterialTheme.typography.labelLarge)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         RoutineOverlap.entries.forEach { overlap ->
-                            FilterChip(
+                            BotFilterButton(
                                 selected = options.overlap == overlap,
                                 onClick = { options = options.copy(overlap = overlap) },
-                                label = { Text(stringResource(if (overlap == RoutineOverlap.SKIP) R.string.routine2_skip else R.string.routine2_queue)) },
+                                label = { MiuixText(stringResource(if (overlap == RoutineOverlap.SKIP) R.string.routine2_skip else R.string.routine2_queue)) },
                             )
                         }
                     }
-                    Text(stringResource(R.string.routine2_destination), style = MaterialTheme.typography.labelLarge)
+                    MiuixText(stringResource(R.string.routine2_destination), style = MaterialTheme.typography.labelLarge)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(false, true).forEach { same ->
-                            FilterChip(
+                            BotFilterButton(
                                 selected = options.sameConversation == same,
                                 onClick = { options = options.copy(sameConversation = same) },
-                                label = { Text(stringResource(if (same) R.string.routine2_same_topic else R.string.routine2_new_topic)) },
+                                label = { MiuixText(stringResource(if (same) R.string.routine2_same_topic else R.string.routine2_new_topic)) },
                             )
                         }
                     }
-                    Text(
+                    MiuixText(
                         stringResource(R.string.routine2_schedule_note),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -317,7 +313,7 @@ internal fun BotRoutineEditorDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = {
+            BotButton(onClick = {
                 if (canSave) {
                     val intervalSpec = if (usesInterval) {
                         RoutineInterval(requireNotNull(intervalMinutes), 0, intervalDays, requireNotNull(start), requireNotNull(end))
@@ -330,9 +326,9 @@ internal fun BotRoutineEditorDialog(
                         onceAtMs = once.takeIf { scheduled && form.kind == BotRoutineKind.ONCE },
                     ))
                 } else showErrors++
-            }) { Text(stringResource(R.string.bot_mode_channels_save)) }
+            }) { MiuixText(stringResource(R.string.bot_mode_channels_save)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.bot_home_cancel)) } },
+        dismissButton = { BotButton(onClick = onDismiss) { MiuixText(stringResource(R.string.bot_home_cancel)) } },
     )
 }
 
@@ -348,10 +344,10 @@ private fun kindLabel(kind: BotRoutineKind): Int = when (kind) {
 
 @Composable
 private fun RoutineField(value: String, onChange: (String) -> Unit, label: Int, invalid: Boolean = false) {
-    OutlinedTextField(
+    BotTextField(
         value = value,
         onValueChange = onChange,
-        label = { Text(stringResource(label)) },
+        label = stringResource(label),
         singleLine = true,
         isError = invalid,
         modifier = Modifier.fillMaxWidth(),

@@ -4,11 +4,7 @@
 package com.clma.app.ui.pages.bot.settings
 
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,7 +15,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import com.clma.app.R
 import com.clma.app.data.botmode.actions.BotSkillReview
 import com.clma.app.data.botmode.settings.BotModeSettings
+import com.clma.app.ui.pages.bot.BotButton
 import com.clma.app.ui.pages.bot.BotCollapsibleGroup
+import com.clma.app.ui.pages.bot.BotDialog
+import com.clma.app.ui.pages.bot.BotTextField
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
 
 @Composable
 internal fun BotSkillReviewSettings(
@@ -34,36 +34,36 @@ internal fun BotSkillReviewSettings(
         BotSwitchRow(R.string.bot_skill_review_title, settings.autoSkillReview) { enabled ->
             onUpdate { it.copy(autoSkillReview = enabled) }
         }
-        Text(stringResource(R.string.bot_skill_review_detail), style = MaterialTheme.typography.bodySmall)
-        TextButton(onClick = { editCount = count.toString() }) {
-            Text(stringResource(R.string.bot_skill_review_steps_value, count))
+        MiuixText(stringResource(R.string.bot_skill_review_detail), style = MaterialTheme.typography.bodySmall)
+        BotButton(onClick = { editCount = count.toString() }) {
+            MiuixText(stringResource(R.string.bot_skill_review_steps_value, count))
         }
     }
 
     editCount?.let { text ->
         val parsed = text.toIntOrNull()?.takeIf { it in counts }
-        AlertDialog(
+        BotDialog(
             onDismissRequest = { editCount = null },
-            title = { Text(stringResource(R.string.bot_skill_review_steps)) },
+            title = stringResource(R.string.bot_skill_review_steps),
             text = {
-                OutlinedTextField(
+                BotTextField(
                     value = text,
                     onValueChange = { if (it.length <= 3) editCount = it },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     supportingText = {
-                        Text(stringResource(R.string.bot_skill_review_range, counts.first, counts.last))
+                        MiuixText(stringResource(R.string.bot_skill_review_range, counts.first, counts.last))
                     },
                 )
             },
             confirmButton = {
-                TextButton(enabled = parsed != null, onClick = {
+                BotButton(enabled = parsed != null, onClick = {
                     parsed?.let { steps -> onUpdate { it.copy(autoSkillReviewSteps = steps) } }
                     editCount = null
-                }) { Text(stringResource(R.string.bot_settings_save)) }
+                }) { MiuixText(stringResource(R.string.bot_settings_save)) }
             },
             dismissButton = {
-                TextButton(onClick = { editCount = null }) { Text(stringResource(R.string.bot_home_cancel)) }
+                BotButton(onClick = { editCount = null }) { MiuixText(stringResource(R.string.bot_home_cancel)) }
             },
         )
     }

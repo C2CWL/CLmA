@@ -17,12 +17,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -167,68 +163,66 @@ fun BotChannelEditDialog(
     val validTimeout = timeout.toIntOrNull()?.takeIf { it in CHANNEL_TIMEOUT_MINUTES }
     val botIds = remember(bots) { bots.map { it.id }.toSet() }
     var members by remember { mutableStateOf(initial?.memberAssistantIds.orEmpty().filter { it in botIds }.toSet()) }
-    AlertDialog(
+    BotDialog(
         onDismissRequest = onDismiss,
-        title = {
-            Text(stringResource(if (initial == null) R.string.bot_channel_new else R.string.bot_channel_edit))
-        },
+        title = stringResource(if (initial == null) R.string.bot_channel_new else R.string.bot_channel_edit),
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                OutlinedTextField(
+                BotTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text(stringResource(R.string.bot_mode_channels_name_hint)) },
+                    label = stringResource(R.string.bot_mode_channels_name_hint),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                BotTextField(
                     value = desc,
                     onValueChange = { desc = it },
-                    label = { Text(stringResource(R.string.bot_mode_channels_desc_hint)) },
+                    label = stringResource(R.string.bot_mode_channels_desc_hint),
                     minLines = 2,
                     maxLines = 5,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                BotTextField(
                     value = goal,
                     onValueChange = { goal = it.take(com.clma.app.data.botmode.BOT_GOAL_MAX_LENGTH) },
-                    label = { Text(stringResource(R.string.bot_goal_channel)) },
+                    label = stringResource(R.string.bot_goal_channel),
                     minLines = 2,
                     maxLines = 5,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                BotTextField(
                     value = instructions,
                     onValueChange = { instructions = it.take(8_000) },
-                    label = { Text(stringResource(R.string.bot_channel_instructions)) },
+                    label = stringResource(R.string.bot_channel_instructions),
                     minLines = 2,
                     maxLines = 5,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 BotWorkingFolderControls(folder) { folder = it }
-                Text(stringResource(R.string.bot_mode_channels_pick_members), style = MaterialTheme.typography.labelLarge)
+                MiuixText(stringResource(R.string.bot_mode_channels_pick_members), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     bots.forEach { bot ->
                         val selected = bot.id in members
-                        FilterChip(
+                        BotFilterButton(
                             selected = selected,
                             onClick = { members = if (selected) members - bot.id else members + bot.id },
                             leadingIcon = { AssistantAvatar(assistant = bot, modifier = Modifier.size(20.dp)) },
-                            label = { Text(bot.name.ifBlank { stringResource(R.string.assistant_page_default_assistant) }) },
+                            label = { MiuixText(bot.name.ifBlank { stringResource(R.string.assistant_page_default_assistant) }) },
                         )
                     }
                 }
-                Text(stringResource(R.string.bot_queue_responder), style = MaterialTheme.typography.labelLarge)
+                MiuixText(stringResource(R.string.bot_queue_responder), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ChannelResponder.entries.forEach { mode ->
-                        FilterChip(
+                        BotFilterButton(
                             selected = responder == mode,
                             onClick = { responder = mode },
                             label = {
-                                Text(stringResource(when (mode) {
+                                MiuixText(stringResource(when (mode) {
                                     ChannelResponder.EVERYONE -> R.string.bot_queue_everyone
                                     ChannelResponder.LEAD -> R.string.bot_queue_lead
                                     ChannelResponder.AUTO -> R.string.bot_queue_auto
@@ -242,22 +236,22 @@ fun BotChannelEditDialog(
                         bots.map { it.id }.filter { it in members },
                         leadId?.let { Uuid.parse(it) },
                     )
-                    Text(stringResource(R.string.bot_queue_lead), style = MaterialTheme.typography.labelLarge)
+                    MiuixText(stringResource(R.string.bot_queue_lead), style = MaterialTheme.typography.labelLarge)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         bots.filter { it.id in members }.forEach { bot ->
-                            FilterChip(
+                            BotFilterButton(
                                 selected = selected == bot.id,
                                 onClick = { leadId = bot.id.toString() },
-                                label = { Text(bot.name) },
+                                label = { MiuixText(bot.name) },
                             )
                         }
                     }
                 }
-                OutlinedTextField(
+                BotTextField(
                     value = timeout,
                     onValueChange = { timeout = it },
-                    label = { Text(stringResource(R.string.bot_queue_timeout)) },
-                    supportingText = { if (validTimeout == null) Text(stringResource(R.string.bot_queue_timeout_range)) },
+                    label = stringResource(R.string.bot_queue_timeout),
+                    supportingText = { if (validTimeout == null) MiuixText(stringResource(R.string.bot_queue_timeout_range)) },
                     isError = validTimeout == null,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
@@ -266,7 +260,7 @@ fun BotChannelEditDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            BotButton(
                 enabled = name.isNotBlank() && validTimeout != null,
                 onClick = {
                     // Keep the bot order of the library for a stable avatar row.
@@ -290,8 +284,8 @@ fun BotChannelEditDialog(
                         )
                     )
                 },
-            ) { Text(stringResource(R.string.bot_mode_channels_save)) }
+            ) { MiuixText(stringResource(R.string.bot_mode_channels_save)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.bot_home_cancel)) } },
+        dismissButton = { BotButton(onClick = onDismiss) { MiuixText(stringResource(R.string.bot_home_cancel)) } },
     )
 }

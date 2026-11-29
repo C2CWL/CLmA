@@ -4,11 +4,6 @@ import android.app.TimePickerDialog
 import android.text.format.DateFormat
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,6 +28,9 @@ import org.koin.compose.koinInject
 import java.time.LocalTime
 import java.util.Calendar
 import kotlin.uuid.Uuid
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 internal fun BotBriefSettings(settings: Settings, botId: Uuid, conversationId: Uuid?) {
@@ -56,11 +54,11 @@ internal fun DailyBriefSchedule(store: BotBriefStore) {
     val scope = rememberCoroutineScope()
     val time by store.scheduledTime.collectAsStateWithLifecycle(initialValue = null)
     val selected = time
-    ListItem(
-        headlineContent = { Text(stringResource(R.string.bot_brief_title)) },
-        supportingContent = { Text(stringResource(R.string.bot_brief_schedule_help)) },
-        trailingContent = {
-            TextButton(onClick = {
+    BasicComponent(
+        title = stringResource(R.string.bot_brief_title),
+        summary = stringResource(R.string.bot_brief_schedule_help),
+        endActions = {
+            BotButton(onClick = {
                 val start = selected ?: LocalTime.of(8, 0)
                 TimePickerDialog(context, { _, hour, minute ->
                     scope.launch { store.setScheduledTime(LocalTime.of(hour, minute)) }
@@ -73,16 +71,16 @@ internal fun DailyBriefSchedule(store: BotBriefStore) {
                     }
                     DateFormat.getTimeFormat(context).format(calendar.time)
                 }
-                Text(formatted ?: stringResource(R.string.bot_brief_set_time))
+                MiuixText(formatted ?: stringResource(R.string.bot_brief_set_time))
             }
         },
     )
     if (selected != null) {
-        TextButton(
+        BotButton(
             onClick = { scope.launch { store.setScheduledTime(null) } },
             modifier = Modifier.padding(horizontal = 12.dp),
         ) {
-            Text(stringResource(R.string.bot_brief_turn_off))
+            MiuixText(stringResource(R.string.bot_brief_turn_off))
         }
     }
 }
@@ -95,26 +93,30 @@ private fun ConversationGoalEditor(store: BotBriefStore, id: Uuid) {
     val current = loaded[id]?.text.orEmpty()
     var editing by rememberSaveable(id.toString()) { mutableStateOf(false) }
     var draft by rememberSaveable(id.toString()) { mutableStateOf("") }
-    ListItem(
-        headlineContent = { Text(stringResource(R.string.bot_goal_conversation)) },
-        supportingContent = {
-            Text(current.ifBlank { stringResource(R.string.bot_goal_help) }, maxLines = 3)
-        },
-        trailingContent = {
-            TextButton(onClick = {
+    BasicComponent(
+        endActions = {
+            BotButton(onClick = {
                 draft = current
                 editing = true
             }) {
-                Text(stringResource(R.string.bot_goal_edit))
+                MiuixText(stringResource(R.string.bot_goal_edit))
             }
         },
-    )
+    ) {
+        MiuixText(stringResource(R.string.bot_goal_conversation))
+        MiuixText(
+            current.ifBlank { stringResource(R.string.bot_goal_help) },
+            maxLines = 3,
+            style = MiuixTheme.textStyles.footnote1,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        )
+    }
     if (editing) {
-        AlertDialog(
+        BotDialog(
             onDismissRequest = { editing = false },
-            title = { Text(stringResource(R.string.bot_goal_conversation)) },
+            title = stringResource(R.string.bot_goal_conversation),
             text = {
-                OutlinedTextField(
+                BotTextField(
                     value = draft,
                     onValueChange = { draft = it.take(BOT_GOAL_MAX_LENGTH) },
                     minLines = 2,
@@ -123,16 +125,16 @@ private fun ConversationGoalEditor(store: BotBriefStore, id: Uuid) {
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                BotButton(onClick = {
                     val value = draft
                     scope.launch {
                         store.setConversationGoal(id, value)
                         editing = false
                     }
-                }) { Text(stringResource(R.string.bot_mode_channels_save)) }
+                }) { MiuixText(stringResource(R.string.bot_mode_channels_save)) }
             },
             dismissButton = {
-                TextButton(onClick = { editing = false }) { Text(stringResource(R.string.bot_home_cancel)) }
+                BotButton(onClick = { editing = false }) { MiuixText(stringResource(R.string.bot_home_cancel)) }
             },
         )
     }

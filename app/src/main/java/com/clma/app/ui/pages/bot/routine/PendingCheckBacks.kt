@@ -6,17 +6,17 @@ package com.clma.app.ui.pages.bot.routine
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.clma.app.R
 import com.clma.app.data.botmode.routine.CheckBack
+import com.clma.app.ui.pages.bot.BotButton
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.uuid.Uuid
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
 
 @Composable
 internal fun PendingCheckBacks(
@@ -27,16 +27,16 @@ internal fun PendingCheckBacks(
 ) {
     if (pending.isEmpty()) return
     val format = DateTimeFormatter.ofPattern("MM-dd HH:mm").withZone(zone)
-    Text(stringResource(R.string.routine2_check_back_title), style = MaterialTheme.typography.titleSmall)
+    MiuixText(stringResource(R.string.routine2_check_back_title), style = MaterialTheme.typography.titleSmall)
     pending.sortedBy { it.atMs }.forEach { item ->
         Row {
             Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.routine2_check_back_pending, format.format(Instant.ofEpochMilli(item.atMs)), item.note))
-                TextButton(onClick = { onOpen(Uuid.parse(item.conversationId)) }) {
-                    Text(stringResource(R.string.routine2_open_result))
+                MiuixText(stringResource(R.string.routine2_check_back_pending, format.format(Instant.ofEpochMilli(item.atMs)), item.note))
+                BotButton(onClick = { onOpen(Uuid.parse(item.conversationId)) }) {
+                    MiuixText(stringResource(R.string.routine2_open_result))
                 }
             }
-            TextButton(onClick = { onCancel(item) }) { Text(stringResource(R.string.bot_home_cancel)) }
+            BotButton(onClick = { onCancel(item) }) { MiuixText(stringResource(R.string.bot_home_cancel)) }
         }
     }
 }

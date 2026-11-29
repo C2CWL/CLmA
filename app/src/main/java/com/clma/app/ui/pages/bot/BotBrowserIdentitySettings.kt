@@ -9,7 +9,7 @@ import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.*
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -21,6 +21,8 @@ import androidx.compose.ui.window.DialogProperties
 import com.clma.app.R
 import com.clma.app.browser.BotBrowserIdentities
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import top.yukonga.miuix.kmp.basic.Surface as MiuixSurface
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
 
 @Composable
 internal fun BotBrowserIdentitySettings(botId: String) {
@@ -32,35 +34,35 @@ internal fun BotBrowserIdentitySettings(botId: String) {
     var identities by remember(botId) { mutableStateOf(store.identities()) }
     var name by remember(botId) { mutableStateOf("") }
 
-    TextButton(onClick = { open = true }) { Text(stringResource(R.string.bot_browser_identities)) }
+    BotButton(onClick = { open = true }) { MiuixText(stringResource(R.string.bot_browser_identities)) }
     if (!open) return
     if (login) {
         BotIdentityBrowser(store, selected) { login = false }
         return
     }
     val supported = remember { BotBrowserIdentities.supported() }
-    AlertDialog(
+    BotDialog(
         onDismissRequest = { open = false },
-        title = { Text(stringResource(R.string.bot_browser_identities)) },
+        title = stringResource(R.string.bot_browser_identities),
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 if (!supported) {
-                    Text(stringResource(R.string.bot_browser_unsupported))
+                    MiuixText(stringResource(R.string.bot_browser_unsupported))
                 } else {
                     identities.forEach { (id, label) ->
-                        TextButton(onClick = {
+                        BotButton(onClick = {
                             store.select(id)
                             selected = id
                         }) {
                             val title = label ?: stringResource(R.string.bot_browser_own)
-                            Text(if (selected == id) stringResource(R.string.bot_browser_selected, title) else title)
+                            MiuixText(if (selected == id) stringResource(R.string.bot_browser_selected, title) else title)
                         }
                     }
-                    OutlinedTextField(
+                    BotTextField(
                         value = name, onValueChange = { name = it.take(60) },
-                        label = { Text(stringResource(R.string.bot_browser_name)) }, singleLine = true,
+                        label = stringResource(R.string.bot_browser_name), singleLine = true,
                     )
-                    TextButton(
+                    BotButton(
                         enabled = name.isNotBlank() && identities.size < 21,
                         onClick = {
                             store.create(name)
@@ -68,18 +70,18 @@ internal fun BotBrowserIdentitySettings(botId: String) {
                             selected = store.selected()
                             name = ""
                         },
-                    ) { Text(stringResource(R.string.bot_browser_create)) }
-                    Text(stringResource(R.string.bot_browser_sites), style = MaterialTheme.typography.titleSmall)
+                    ) { MiuixText(stringResource(R.string.bot_browser_create)) }
+                    MiuixText(stringResource(R.string.bot_browser_sites), style = MaterialTheme.typography.titleSmall)
                     val sites = store.sites(selected)
-                    if (sites.isEmpty()) Text(stringResource(R.string.bot_browser_no_sites))
-                    sites.forEach { Text(it) }
+                    if (sites.isEmpty()) MiuixText(stringResource(R.string.bot_browser_no_sites))
+                    sites.forEach { MiuixText(it) }
                 }
             }
         },
         confirmButton = {
-            if (supported) TextButton(onClick = { login = true }) { Text(stringResource(R.string.bot_browser_open)) }
+            if (supported) BotButton(onClick = { login = true }) { MiuixText(stringResource(R.string.bot_browser_open)) }
         },
-        dismissButton = { TextButton(onClick = { open = false }) { Text(stringResource(R.string.cancel)) } },
+        dismissButton = { BotButton(onClick = { open = false }) { MiuixText(stringResource(R.string.cancel)) } },
     )
 }
 
@@ -94,26 +96,26 @@ private fun BotIdentityBrowser(store: BotBrowserIdentities, profile: String, clo
             ?.takeIf { it.isHttps && it.username.isEmpty() && it.password.isEmpty() }
     }
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize()) {
+        MiuixSurface(Modifier.fillMaxSize()) {
             Column(Modifier.padding(12.dp)) {
-                OutlinedTextField(
+                BotTextField(
                     value = address, onValueChange = { address = it },
-                    label = { Text(stringResource(R.string.bot_browser_url)) }, singleLine = true,
+                    label = stringResource(R.string.bot_browser_url), singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(enabled = destination != null, onClick = {
+                    BotButton(enabled = destination != null, onClick = {
                         recorded = null
                         currentPage = null
                         destination?.let { view?.loadUrl(it.toString()) }
-                    }) { Text(stringResource(R.string.bot_browser_open)) }
-                    TextButton(enabled = currentPage != null, onClick = {
+                    }) { MiuixText(stringResource(R.string.bot_browser_open)) }
+                    BotButton(enabled = currentPage != null, onClick = {
                         recorded = currentPage?.let { store.rememberSite(profile, it) } ?: false
-                    }) { Text(stringResource(R.string.bot_browser_record_site)) }
-                    TextButton(onClick = close) { Text(stringResource(R.string.cancel)) }
+                    }) { MiuixText(stringResource(R.string.bot_browser_record_site)) }
+                    BotButton(onClick = close) { MiuixText(stringResource(R.string.cancel)) }
                 }
                 recorded?.let {
-                    Text(stringResource(if (it) R.string.bot_browser_site_saved else R.string.bot_browser_no_cookie))
+                    MiuixText(stringResource(if (it) R.string.bot_browser_site_saved else R.string.bot_browser_no_cookie))
                 }
                 AndroidView(
                     modifier = Modifier.fillMaxWidth().weight(1f),

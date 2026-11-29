@@ -8,12 +8,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +28,9 @@ import com.clma.app.data.botmode.BotBriefSources
 import com.clma.app.data.botmode.BotBriefStore
 import com.clma.app.service.hasBriefCalendarPermission
 import com.clma.app.ui.pages.bot.settings.rememberBotSettingsSaver
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.Switch as MiuixSwitch
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
 
 @Composable
 internal fun BotBriefSourceSettings(store: BotBriefStore) {
@@ -83,14 +80,11 @@ internal fun BotBriefSourceSettings(store: BotBriefStore) {
 @Composable
 private fun BriefSourceSwitch(title: Int, description: Int?, checked: Boolean, onChange: (Boolean) -> Unit) {
     val label = stringResource(title)
-    val supporting: (@Composable () -> Unit)? = if (description == null) null else {
-        { Text(stringResource(description)) }
-    }
-    ListItem(
-        headlineContent = { Text(label) },
-        supportingContent = supporting,
-        trailingContent = {
-            Switch(
+    BasicComponent(
+        title = label,
+        summary = description?.let { stringResource(it) },
+        endActions = {
+            MiuixSwitch(
                 checked = checked,
                 onCheckedChange = onChange,
                 modifier = Modifier.semantics { contentDescription = label },
@@ -104,37 +98,37 @@ private fun BriefMailRuleEditor(sources: BotBriefSources, onSave: (Boolean, Stri
     var editing by rememberSaveable { mutableStateOf(false) }
     var unread by rememberSaveable { mutableStateOf(true) }
     var keywords by rememberSaveable { mutableStateOf("") }
-    TextButton(onClick = {
+    BotButton(onClick = {
         unread = sources.unread
         keywords = sources.mailKeywords
         editing = true
-    }) { Text(stringResource(R.string.bot_brief_mail_rules)) }
+    }) { MiuixText(stringResource(R.string.bot_brief_mail_rules)) }
 
     if (editing) {
-        AlertDialog(
+        BotDialog(
             onDismissRequest = { editing = false },
-            title = { Text(stringResource(R.string.bot_brief_mail_rules)) },
+            title = stringResource(R.string.bot_brief_mail_rules),
             text = {
                 Column {
-                    Text(stringResource(R.string.bot_brief_mail_rules_help))
+                    MiuixText(stringResource(R.string.bot_brief_mail_rules_help))
                     BriefSourceSwitch(R.string.bot_brief_mail_unread, null, unread) { unread = it }
-                    OutlinedTextField(
+                    BotTextField(
                         value = keywords,
                         onValueChange = { keywords = it.take(BRIEF_MAIL_KEYWORDS_LIMIT) },
-                        label = { Text(stringResource(R.string.bot_brief_mail_keywords)) },
+                        label = stringResource(R.string.bot_brief_mail_keywords),
                         modifier = Modifier.fillMaxWidth(),
                         maxLines = 4,
                     )
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                BotButton(onClick = {
                     onSave(unread, keywords)
                     editing = false
-                }) { Text(stringResource(R.string.bot_mode_channels_save)) }
+                }) { MiuixText(stringResource(R.string.bot_mode_channels_save)) }
             },
             dismissButton = {
-                TextButton(onClick = { editing = false }) { Text(stringResource(R.string.bot_home_cancel)) }
+                BotButton(onClick = { editing = false }) { MiuixText(stringResource(R.string.bot_home_cancel)) }
             },
         )
     }

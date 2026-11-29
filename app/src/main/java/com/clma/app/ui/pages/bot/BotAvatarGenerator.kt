@@ -11,11 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,12 +46,13 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
 
 @Composable
 internal fun BotAvatarGenerator(bot: Assistant, name: String, onAdopt: suspend (Bitmap) -> Boolean) {
     if (!bot.isBot) return
     var open by rememberSaveable(bot.id.toString()) { mutableStateOf(false) }
-    TextButton(onClick = { open = true }) { Text(stringResource(R.string.bot_avatar_generate)) }
+    BotButton(onClick = { open = true }) { MiuixText(stringResource(R.string.bot_avatar_generate)) }
     if (open) BotAvatarDialog(bot, name, onAdopt, onClose = { open = false })
 }
 
@@ -80,16 +77,16 @@ private fun BotAvatarDialog(bot: Assistant, name: String, onAdopt: suspend (Bitm
     var error by remember { mutableStateOf<Int?>(null) }
     val busy = generating || saving
 
-    AlertDialog(
+    BotDialog(
         onDismissRequest = { if (!saving) onClose() },
-        title = { Text(stringResource(R.string.bot_avatar_title)) },
+        title = stringResource(R.string.bot_avatar_title),
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(if (imageModel == null) R.string.bot_avatar_no_provider else R.string.bot_avatar_provider_hint))
-                OutlinedTextField(
+                MiuixText(stringResource(if (imageModel == null) R.string.bot_avatar_no_provider else R.string.bot_avatar_provider_hint))
+                BotTextField(
                     value = direction,
                     onValueChange = { if (it.length <= 1_000) direction = it },
-                    label = { Text(stringResource(R.string.bot_avatar_direction)) },
+                    label = stringResource(R.string.bot_avatar_direction),
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !busy,
                     maxLines = 3,
@@ -102,8 +99,8 @@ private fun BotAvatarDialog(bot: Assistant, name: String, onAdopt: suspend (Bitm
                         contentScale = ContentScale.Crop,
                     )
                 }
-                TextButton(enabled = !busy && imageModel != null, onClick = {
-                    if (imageModel == null) return@TextButton
+                BotButton(enabled = !busy && imageModel != null, onClick = {
+                    if (imageModel == null) return@BotButton
                     val artDirection = direction.trim()
                     generating = true
                     error = null
@@ -153,14 +150,14 @@ private fun BotAvatarDialog(bot: Assistant, name: String, onAdopt: suspend (Bitm
                         }
                     }
                 }) {
-                    Text(stringResource(if (generating) R.string.bot_avatar_generating else R.string.bot_avatar_generate))
+                    MiuixText(stringResource(if (generating) R.string.bot_avatar_generating else R.string.bot_avatar_generate))
                 }
-                error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+                error?.let { MiuixText(stringResource(it), color = MaterialTheme.colorScheme.error) }
             }
         },
         confirmButton = {
-            TextButton(enabled = !busy && preview != null, onClick = {
-                val image = preview ?: return@TextButton
+            BotButton(enabled = !busy && preview != null, onClick = {
+                val image = preview ?: return@BotButton
                 saving = true
                 error = null
                 scope.launch {
@@ -174,10 +171,10 @@ private fun BotAvatarDialog(bot: Assistant, name: String, onAdopt: suspend (Bitm
                         saving = false
                     }
                 }
-            }) { Text(stringResource(R.string.bot_avatar_use)) }
+            }) { MiuixText(stringResource(R.string.bot_avatar_use)) }
         },
         dismissButton = {
-            TextButton(enabled = !saving, onClick = onClose) { Text(stringResource(R.string.bot_home_cancel)) }
+            BotButton(enabled = !saving, onClick = onClose) { MiuixText(stringResource(R.string.bot_home_cancel)) }
         },
     )
 }

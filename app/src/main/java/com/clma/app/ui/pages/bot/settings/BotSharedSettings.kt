@@ -5,10 +5,6 @@ package com.clma.app.ui.pages.bot.settings
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,7 +15,11 @@ import androidx.compose.ui.res.stringResource
 import com.clma.app.R
 import com.clma.app.data.botmode.settings.BOT_SOUL_MAX_LENGTH
 import com.clma.app.data.botmode.settings.BotModeSettings
+import com.clma.app.ui.pages.bot.BotButton
 import com.clma.app.ui.pages.bot.BotCollapsibleGroup
+import com.clma.app.ui.pages.bot.BotDialog
+import com.clma.app.ui.pages.bot.BotTextField
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
 
 @Composable
 internal fun BotSharedSettings(
@@ -41,24 +41,24 @@ internal fun BotSharedSettings(
 private fun BotSharedField(title: Int, description: Int, value: String, ready: Boolean, onSave: (String) -> Unit) {
     var editing by rememberSaveable { mutableStateOf(false) }
     var draft by rememberSaveable { mutableStateOf("") }
-    TextButton(
+    BotButton(
         onClick = {
             draft = value
             editing = true
         },
         enabled = ready,
-    ) { Text(stringResource(title)) }
+    ) { MiuixText(stringResource(title)) }
     if (editing) {
-        AlertDialog(
+        BotDialog(
             onDismissRequest = { editing = false },
-            title = { Text(stringResource(title)) },
+            title = stringResource(title),
             text = {
                 Column {
-                    Text(stringResource(description))
-                    OutlinedTextField(
+                    MiuixText(stringResource(description))
+                    BotTextField(
                         value = draft,
                         onValueChange = { if (it.length <= BOT_SOUL_MAX_LENGTH) draft = it },
-                        label = { Text(stringResource(title)) },
+                        label = stringResource(title),
                         modifier = Modifier.fillMaxWidth(),
                         minLines = 4,
                         maxLines = 9,
@@ -66,13 +66,13 @@ private fun BotSharedField(title: Int, description: Int, value: String, ready: B
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                BotButton(onClick = {
                     onSave(draft.trim())
                     editing = false
-                }) { Text(stringResource(R.string.bot_config_save)) }
+                }) { MiuixText(stringResource(R.string.bot_config_save)) }
             },
             dismissButton = {
-                TextButton(onClick = { editing = false }) { Text(stringResource(R.string.bot_home_cancel)) }
+                BotButton(onClick = { editing = false }) { MiuixText(stringResource(R.string.bot_home_cancel)) }
             },
         )
     }

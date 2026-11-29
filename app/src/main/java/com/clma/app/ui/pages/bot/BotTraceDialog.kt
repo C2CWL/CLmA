@@ -9,10 +9,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AlertDialog as MaterialAlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -37,6 +36,8 @@ import java.text.DateFormat
 import java.text.NumberFormat
 import java.util.Currency
 import java.util.Date
+import top.yukonga.miuix.kmp.basic.CircularProgressIndicator as MiuixCircularProgressIndicator
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
 
 @Composable
 internal fun BotTraceDialog(
@@ -57,35 +58,59 @@ internal fun BotTraceDialog(
         selected = if (messageId == null) null else matches.singleOrNull()
     }
     val run = selected
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(if (run == null) R.string.bot_doctor_runs else R.string.bot_doctor_trace)) },
-        text = {
-            val entries = runs
-            when {
-                run != null -> TraceWaterfall(run)
-                entries == null -> CircularProgressIndicator()
-                entries.isEmpty() -> Text(stringResource(R.string.bot_doctor_runs_empty))
-                else -> LazyColumn(Modifier.heightIn(max = 440.dp)) {
-                    items(entries) { entry ->
-                        val date = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.MEDIUM)
-                            .format(Date(entry.startedAt))
-                        TextButton(onClick = { selected = entry }) {
-                            Text(stringResource(R.string.bot_doctor_run_summary, date, entry.spans.size))
-                        }
+    val title = stringResource(if (run == null) R.string.bot_doctor_runs else R.string.bot_doctor_trace)
+    val fromChat = messageId != null
+    val text: @Composable () -> Unit = {
+        val entries = runs
+        when {
+            run != null -> TraceWaterfall(run)
+            entries == null -> if (fromChat) CircularProgressIndicator() else MiuixCircularProgressIndicator()
+            entries.isEmpty() -> Text(stringResource(R.string.bot_doctor_runs_empty))
+            else -> LazyColumn(Modifier.heightIn(max = 440.dp)) {
+                items(entries) { entry ->
+                    val date = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.MEDIUM)
+                        .format(Date(entry.startedAt))
+                    TraceAction(fromChat, stringResource(R.string.bot_doctor_run_summary, date, entry.spans.size)) {
+                        selected = entry
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.bot_doctor_close)) }
-        },
-        dismissButton = {
-            if (run != null && (messageId == null || (runs?.size ?: 0) > 1)) {
-                TextButton(onClick = { selected = null }) { Text(stringResource(R.string.bot_doctor_runs)) }
-            }
-        },
-    )
+        }
+    }
+    val close: @Composable () -> Unit = {
+        TraceAction(fromChat, stringResource(R.string.bot_doctor_close), onDismiss)
+    }
+    val back: @Composable () -> Unit = {
+        if (run != null && (!fromChat || (runs?.size ?: 0) > 1)) {
+            TraceAction(fromChat, stringResource(R.string.bot_doctor_runs)) { selected = null }
+        }
+    }
+    if (fromChat) {
+        MaterialAlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text(title) },
+            text = text,
+            confirmButton = close,
+            dismissButton = back,
+        )
+    } else {
+        BotDialog(
+            onDismissRequest = onDismiss,
+            title = title,
+            text = text,
+            confirmButton = close,
+            dismissButton = back,
+        )
+    }
+}
+
+@Composable
+private fun TraceAction(fromChat: Boolean, label: String, onClick: () -> Unit) {
+    if (fromChat) {
+        TextButton(onClick = onClick) { Text(label) }
+    } else {
+        BotButton(onClick = onClick) { MiuixText(label) }
+    }
 }
 
 @Composable

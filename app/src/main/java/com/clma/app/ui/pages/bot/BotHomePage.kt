@@ -9,16 +9,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import com.clma.app.data.botmode.botsHiddenForManage
 import com.clma.app.ui.pages.assistant.AssistantVM
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,6 +51,7 @@ import com.clma.app.ui.components.miuix.MiuixBottomBarItem
 import com.clma.app.ui.components.miuix.MiuixPageScaffold
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import kotlin.uuid.Uuid
 
 private enum class BotHomeTab { BOTS, CHANNELS, AUTOMATIONS, BOARD, APPS }
@@ -132,7 +128,7 @@ fun BotHomePage(vm: BotHomeVM = koinViewModel()) {
                 selectedIndex = tab.ordinal,
                 onItemClick = { index ->
                     val destination = BotHomeTab.entries.getOrNull(index)
-                    if (destination == null) nav.navigate(Screen.BotSettings) else tab = destination
+                    if (destination == null) nav.navigate(Screen.Setting) else tab = destination
                 },
             )
         },
@@ -254,20 +250,20 @@ fun BotHomePage(vm: BotHomeVM = koinViewModel()) {
 
     deleting?.let { item ->
         val name = item.bot.name.ifBlank { stringResource(R.string.assistant_page_default_assistant) }
-        AlertDialog(
+        BotDialog(
             onDismissRequest = { deleting = null },
-            title = { Text(stringResource(R.string.bot_home_delete_title)) },
-            text = { Text(stringResource(R.string.bot_home_delete_confirm, name)) },
+            title = stringResource(R.string.bot_home_delete_title),
+            text = { MiuixText(stringResource(R.string.bot_home_delete_confirm, name)) },
             confirmButton = {
-                TextButton(onClick = {
+                BotButton(onClick = {
                     deleting = null
                     assistantVm.removeAssistant(item.bot)
                 }) {
-                    Text(stringResource(R.string.bot_home_menu_delete), color = MaterialTheme.colorScheme.error)
+                    MiuixText(stringResource(R.string.bot_home_menu_delete), color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.bot_home_cancel)) }
+                BotButton(onClick = { deleting = null }) { MiuixText(stringResource(R.string.bot_home_cancel)) }
             },
         )
     }
@@ -293,9 +289,9 @@ private fun NewBotDialog(
     }
     val available = skillNames.filter(installedSkills.orEmpty()::contains)
     val unavailable = installedSkills?.let { skillNames - it }.orEmpty()
-    AlertDialog(
+    BotDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.bot_new_title)) },
+        title = stringResource(R.string.bot_new_title),
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -309,36 +305,36 @@ private fun NewBotDialog(
                 }
                 if (available.isNotEmpty()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = enableSkills, onCheckedChange = { enableSkills = it })
-                        Text(stringResource(R.string.bot_presets_enable_skills, available.joinToString(", ")))
+                        BotCheckbox(checked = enableSkills, onCheckedChange = { enableSkills = it })
+                        MiuixText(stringResource(R.string.bot_presets_enable_skills, available.joinToString(", ")))
                     }
                 }
                 if (unavailable.isNotEmpty()) {
-                    Text(
+                    MiuixText(
                         stringResource(R.string.bot_presets_missing_skills, unavailable.joinToString(", ")),
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
-                OutlinedTextField(
+                BotTextField(
                     value = name,
                     onValueChange = { if (it.length <= BOT_ROLE_NAME_LIMIT) name = it },
-                    label = { Text(stringResource(R.string.bot_new_name)) },
+                    label = stringResource(R.string.bot_new_name),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                BotTextField(
                     value = prompt,
                     onValueChange = { if (it.length <= BOT_ROLE_PROMPT_LIMIT) prompt = it },
-                    label = { Text(stringResource(R.string.bot_new_prompt)) },
+                    label = stringResource(R.string.bot_new_prompt),
                     minLines = 3,
                     maxLines = 6,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = makeMain, onCheckedChange = { makeMain = it })
-                    Text(stringResource(R.string.bot_new_set_main), style = MaterialTheme.typography.bodyMedium)
+                    BotCheckbox(checked = makeMain, onCheckedChange = { makeMain = it })
+                    MiuixText(stringResource(R.string.bot_new_set_main), style = MaterialTheme.typography.bodyMedium)
                 }
-                Text(
+                MiuixText(
                     stringResource(R.string.bot_new_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -346,15 +342,15 @@ private fun NewBotDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            BotButton(
                 onClick = { onCreate(name, prompt, makeMain, if (enableSkills) available.toSet() else emptySet()) },
                 enabled = name.isNotBlank() && !importing && (skillNames.isEmpty() || installedSkills != null),
             ) {
-                Text(stringResource(R.string.bot_new_create))
+                MiuixText(stringResource(R.string.bot_new_create))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.bot_home_cancel)) }
+            BotButton(onClick = onDismiss) { MiuixText(stringResource(R.string.bot_home_cancel)) }
         },
     )
 }

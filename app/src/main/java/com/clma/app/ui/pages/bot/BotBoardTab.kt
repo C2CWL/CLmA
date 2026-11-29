@@ -14,14 +14,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -56,6 +51,7 @@ import com.clma.app.data.model.isBot
 import com.clma.app.ui.components.miuix.miuixListGroup
 import com.clma.app.ui.context.LocalNavController
 import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.HorizontalDivider as MiuixHorizontalDivider
 import top.yukonga.miuix.kmp.basic.TabRow as MiuixTabRow
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -284,26 +280,26 @@ private fun NewTaskDialog(
     var description by rememberSaveable { mutableStateOf("") }
     var autoDispatch by rememberSaveable { mutableStateOf(false) }
     var dependencies by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
-    AlertDialog(
+    BotDialog(
         onDismissRequest = { if (!saving) onDismiss() },
-        title = { Text(stringResource(R.string.bot_board_new)) },
+        title = stringResource(R.string.bot_board_new),
         text = {
             Column(
                 Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                OutlinedTextField(
+                BotTextField(
                     value = title,
                     onValueChange = { title = it.take(BotBoard.MAX_TITLE) },
-                    label = { Text(stringResource(R.string.bot_board_title)) },
+                    label = stringResource(R.string.bot_board_title),
                     enabled = !saving,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                BotTextField(
                     value = description,
                     onValueChange = { description = it.take(BotBoard.MAX_TEXT) },
-                    label = { Text(stringResource(R.string.bot_board_description)) },
+                    label = stringResource(R.string.bot_board_description),
                     enabled = !saving,
                     maxLines = 5,
                     modifier = Modifier.fillMaxWidth(),
@@ -316,15 +312,12 @@ private fun NewTaskDialog(
             }
         },
         confirmButton = {
-            TextButton(
-                enabled = title.isNotBlank() && !saving,
-                onClick = { onCreate(title, description, dependencies.toSet(), autoDispatch) },
-            ) {
-                Text(stringResource(R.string.bot_board_add))
+            BotButton(enabled = title.isNotBlank() && !saving, onClick = { onCreate(title, description, dependencies.toSet(), autoDispatch) }) {
+                MiuixText(stringResource(R.string.bot_board_add))
             }
         },
         dismissButton = {
-            TextButton(enabled = !saving, onClick = onDismiss) { Text(stringResource(R.string.bot_board_cancel)) }
+            BotButton(enabled = !saving, onClick = onDismiss) { MiuixText(stringResource(R.string.bot_board_cancel)) }
         },
     )
 }
@@ -356,17 +349,17 @@ private fun TaskDialog(
         it == task.status || it == BoardStatus.TODO || it == BoardStatus.FAILED ||
             blocked.isEmpty() && (hasOwner || it == BoardStatus.DONE)
     }
-    AlertDialog(
+    BotDialog(
         onDismissRequest = { if (!saving) onDismiss() },
-        title = { Text(task.title, maxLines = 3, overflow = TextOverflow.Ellipsis) },
+        title = task.title,
         text = {
             Column(
                 Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(stringResource(R.string.bot_board_created_by, authorName(task.createdByBotId, roster)),
+                MiuixText(stringResource(R.string.bot_board_created_by, authorName(task.createdByBotId, roster)),
                     style = MaterialTheme.typography.bodySmall)
-                if (task.description.isNotEmpty()) Text(task.description)
+                if (task.description.isNotEmpty()) MiuixText(task.description)
                 BoardPicker(
                     label = stringResource(R.string.bot_board_status, stringResource(task.status.label)),
                     options = statuses.map { it to stringResource(it.label) },
@@ -400,26 +393,26 @@ private fun TaskDialog(
                     TextButton(onClick = onRetry) { Text(stringResource(R.string.bot_board_retry_later)) }
                 }
                 for (entry in task.comments) {
-                    HorizontalDivider()
-                    Text(authorName(entry.botId, roster), style = MaterialTheme.typography.labelMedium)
-                    Text(entry.text)
+                    MiuixHorizontalDivider()
+                    MiuixText(authorName(entry.botId, roster), style = MaterialTheme.typography.labelMedium)
+                    MiuixText(entry.text)
                 }
-                OutlinedTextField(
+                BotTextField(
                     value = comment,
                     onValueChange = { comment = it.take(BotBoard.MAX_TEXT) },
-                    label = { Text(stringResource(R.string.bot_board_comment)) },
+                    label = stringResource(R.string.bot_board_comment),
                     enabled = !saving,
                     maxLines = 4,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                TextButton(enabled = comment.isNotBlank() && !saving, onClick = {
+                BotButton(enabled = comment.isNotBlank() && !saving, onClick = {
                     onComment(comment) { comment = "" }
-                }) { Text(stringResource(R.string.bot_board_add_comment)) }
+                }) { MiuixText(stringResource(R.string.bot_board_add_comment)) }
                 if (saveFailed) BoardSaveError()
             }
         },
         confirmButton = {
-            TextButton(enabled = !saving, onClick = onDismiss) { Text(stringResource(R.string.bot_board_close)) }
+            BotButton(enabled = !saving, onClick = onDismiss) { MiuixText(stringResource(R.string.bot_board_close)) }
         },
     )
 }
@@ -460,10 +453,10 @@ private fun BoardAutoDispatch(checked: Boolean, enabled: Boolean, onChange: (Boo
 private fun <T> BoardPicker(label: String, options: List<Pair<T, String>>, enabled: Boolean, onSelect: (T) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        TextButton(enabled = enabled, onClick = { expanded = true }) { Text(label) }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        BotButton(enabled = enabled, onClick = { expanded = true }) { MiuixText(label) }
+        BotMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             for ((value, name) in options) {
-                DropdownMenuItem(text = { Text(name) }, onClick = {
+                BotMenuItem(text = { MiuixText(name) }, onClick = {
                     expanded = false
                     onSelect(value)
                 })
@@ -474,7 +467,7 @@ private fun <T> BoardPicker(label: String, options: List<Pair<T, String>>, enabl
 
 @Composable
 private fun BoardSaveError() {
-    Text(stringResource(R.string.bot_board_save_failed), color = MaterialTheme.colorScheme.error)
+    MiuixText(stringResource(R.string.bot_board_save_failed), color = MaterialTheme.colorScheme.error)
 }
 
 @Composable

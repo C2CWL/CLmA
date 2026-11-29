@@ -8,9 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -18,6 +15,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.clma.app.R
 import com.clma.app.data.model.BotMascotChoice
+import com.clma.app.ui.pages.bot.BotButton
 import com.clma.app.ui.pages.bot.BotMascot
 import com.clma.app.ui.pages.bot.BotMascotState
 import com.clma.app.data.db.entity.ScheduledJobRunEntity
@@ -25,6 +23,8 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.uuid.Uuid
+import top.yukonga.miuix.kmp.basic.Surface as MiuixSurface
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
 
 @Composable
 internal fun RoutineRunHistory(
@@ -34,8 +34,8 @@ internal fun RoutineRunHistory(
     onOpenConversation: (Uuid) -> Unit,
 ) {
     val formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(zone)
-    Text(stringResource(R.string.routine2_history), style = MaterialTheme.typography.titleSmall)
-    if (runs.isEmpty()) Text(stringResource(R.string.routine2_history_empty), style = MaterialTheme.typography.bodySmall)
+    MiuixText(stringResource(R.string.routine2_history), style = MaterialTheme.typography.titleSmall)
+    if (runs.isEmpty()) MiuixText(stringResource(R.string.routine2_history_empty), style = MaterialTheme.typography.bodySmall)
     runs.forEach { run ->
         val label = when {
             run.finishedAtMs == null -> R.string.routine2_running
@@ -63,11 +63,11 @@ internal fun RoutineRunHistory(
                     else -> null
                 }
                 mascotState?.let { BotMascot(it, mascot) }
-                Surface(shape = MaterialTheme.shapes.small, color = color) {
-                    Text(stringResource(label), Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                MiuixSurface(shape = MaterialTheme.shapes.small, color = color) {
+                    MiuixText(stringResource(label), Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                         style = MaterialTheme.typography.labelSmall)
                 }
-                Text(formatter.format(Instant.ofEpochMilli(run.scheduledAtMs)), style = MaterialTheme.typography.bodySmall)
+                MiuixText(formatter.format(Instant.ofEpochMilli(run.scheduledAtMs)), style = MaterialTheme.typography.bodySmall)
             }
             val detail = when (run.errorMessage) {
                 "overlap" -> stringResource(R.string.routine2_overlap_reason)
@@ -82,9 +82,9 @@ internal fun RoutineRunHistory(
                     }
                 } else run.errorMessage
             }
-            if (!detail.isNullOrBlank()) Text(detail, style = MaterialTheme.typography.bodySmall)
+            if (!detail.isNullOrBlank()) MiuixText(detail, style = MaterialTheme.typography.bodySmall)
             run.conversationId?.let { runCatching { Uuid.parse(it) }.getOrNull() }?.let { id ->
-                TextButton(onClick = { onOpenConversation(id) }) { Text(stringResource(R.string.routine2_open_result)) }
+                BotButton(onClick = { onOpenConversation(id) }) { MiuixText(stringResource(R.string.routine2_open_result)) }
             }
         }
     }

@@ -8,13 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,6 +57,10 @@ import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.uuid.Uuid
 import org.koin.compose.koinInject
+import top.yukonga.miuix.kmp.basic.Button as MiuixButton
+import top.yukonga.miuix.kmp.basic.Surface as MiuixSurface
+import top.yukonga.miuix.kmp.basic.Switch as MiuixSwitch
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
 
 // ------------------------------------------------------------------ labels
 
@@ -172,7 +170,7 @@ internal fun BotRoutinesGroup(
         title = stringResource(R.string.bot_routine_group_title),
         summary = stringResource(R.string.bot_routine_group_summary, routines.size, enabledCount),
     ) {
-        Text(
+        MiuixText(
             stringResource(R.string.bot_routine_group_desc),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -181,7 +179,7 @@ internal fun BotRoutinesGroup(
             ScheduledTaskReliabilityCard()
         }
         parkedRuns.filterNot { it.resuming }.forEach { run ->
-            Surface(
+            MiuixSurface(
                 shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.secondaryContainer,
                 modifier = Modifier.fillMaxWidth(),
@@ -189,12 +187,12 @@ internal fun BotRoutinesGroup(
             ) {
                 Column(Modifier.padding(12.dp)) {
                     BotMascot(BotMascotState.WAITING, mascot)
-                    Text(
+                    MiuixText(
                         stringResource(R.string.bot_routine_waiting_title, run.jobName),
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                     )
-                    Text(
+                    MiuixText(
                         stringResource(R.string.bot_routine_waiting_desc),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -221,7 +219,7 @@ internal fun BotRoutinesGroup(
         )
         if (routines.isEmpty()) {
             BotMascot(BotMascotState.IDLE, mascot)
-            Text(
+            MiuixText(
                 stringResource(R.string.bot_routine_empty),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -249,8 +247,8 @@ internal fun BotRoutinesGroup(
                 onDelete = { confirmDelete = job },
             )
         }
-        FilledTonalButton(onClick = { creating = true }, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.bot_routine_add))
+        MiuixButton(onClick = { creating = true }, modifier = Modifier.fillMaxWidth()) {
+            MiuixText(stringResource(R.string.bot_routine_add))
         }
     }
 
@@ -304,16 +302,16 @@ internal fun BotRoutinesGroup(
         )
     }
     confirmDelete?.let { job ->
-        AlertDialog(
+        BotDialog(
             onDismissRequest = { confirmDelete = null },
-            title = { Text(stringResource(R.string.bot_routine_delete_title)) },
-            text = { Text(stringResource(R.string.bot_routine_delete_confirm, job.name)) },
+            title = stringResource(R.string.bot_routine_delete_title),
+            text = { MiuixText(stringResource(R.string.bot_routine_delete_confirm, job.name)) },
             confirmButton = {
-                TextButton(onClick = { confirmDelete = null; onDelete(job.id) }) {
-                    Text(stringResource(R.string.bot_home_menu_delete), color = MaterialTheme.colorScheme.error)
+                BotButton(onClick = { confirmDelete = null; onDelete(job.id) }) {
+                    MiuixText(stringResource(R.string.bot_home_menu_delete), color = MaterialTheme.colorScheme.error)
                 }
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text(stringResource(R.string.bot_home_cancel)) } },
+            dismissButton = { BotButton(onClick = { confirmDelete = null }) { MiuixText(stringResource(R.string.bot_home_cancel)) } },
         )
     }
 }
@@ -338,7 +336,7 @@ private fun BotRoutineRow(
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
         permissionGranted = trigger == null || BotRoutineEvents.hasPermission(context, trigger.kind)
     }
-    Surface(
+    MiuixSurface(
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier.fillMaxWidth(),
@@ -346,8 +344,8 @@ private fun BotRoutineRow(
         Column(Modifier.padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(job.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(
+                    MiuixText(job.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    MiuixText(
                         botRoutineTimingText(job, intervalMinutes) + nextRunSuffix(job, zone),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -355,22 +353,22 @@ private fun BotRoutineRow(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Switch(checked = job.enabled, onCheckedChange = onToggle)
+                MiuixSwitch(checked = job.enabled, onCheckedChange = onToggle)
             }
             if (job.enabled && trigger != null && !permissionGranted) {
                 val withPermission = rememberBotRoutinePermission()
-                TextButton(onClick = { withPermission(trigger) { permissionGranted = true } }) {
-                    Text(stringResource(R.string.bot_trigger_permission_required))
+                BotButton(onClick = { withPermission(trigger) { permissionGranted = true } }) {
+                    MiuixText(stringResource(R.string.bot_trigger_permission_required))
                 }
             }
             if (trigger?.kind == BotRoutineEventKind.WEBHOOK) BotRoutineWebhookCopy(job.id, trigger)
             Row(horizontalArrangement = Arrangement.spacedBy(0.dp)) {
-                TextButton(onClick = onRunNow, enabled = job.enabled) { Text(stringResource(R.string.bot_routine_run_now)) }
+                BotButton(onClick = onRunNow, enabled = job.enabled) { MiuixText(stringResource(R.string.bot_routine_run_now)) }
                 if (editable) {
-                    TextButton(onClick = onEdit) { Text(stringResource(R.string.bot_routine_edit)) }
+                    BotButton(onClick = onEdit) { MiuixText(stringResource(R.string.bot_routine_edit)) }
                 }
-                TextButton(onClick = onDelete) {
-                    Text(stringResource(R.string.bot_home_menu_delete), color = MaterialTheme.colorScheme.error)
+                BotButton(onClick = onDelete) {
+                    MiuixText(stringResource(R.string.bot_home_menu_delete), color = MaterialTheme.colorScheme.error)
                 }
             }
         }

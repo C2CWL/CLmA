@@ -8,24 +8,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,6 +27,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.clma.app.AppScope
@@ -51,9 +44,14 @@ import com.clma.app.data.botmode.settings.BotModeSettings
 import com.clma.app.data.botmode.settings.BotModeSettingsStore
 import com.clma.app.data.botmode.settings.BotOutboundPolicy
 import com.clma.app.data.botmode.settings.BotProfileStore
+import com.clma.app.ui.components.miuix.MiuixPageScaffold
 import com.clma.app.ui.context.LocalNavController
 import com.clma.app.ui.pages.bot.BotBriefSourceSettings
+import com.clma.app.ui.pages.bot.BotButton
 import com.clma.app.ui.pages.bot.BotCollapsibleGroup
+import com.clma.app.ui.pages.bot.BotDialog
+import com.clma.app.ui.pages.bot.BotMenu
+import com.clma.app.ui.pages.bot.BotMenuItem
 import com.clma.app.ui.pages.bot.DailyBriefSchedule
 import com.clma.app.ui.pages.chat.botmode.BotModeExtrasSection
 import com.clma.app.ui.pages.setting.SettingVM
@@ -63,8 +61,17 @@ import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.ArrowLeft01
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
+import com.composables.icons.lucide.ChevronDown
+import com.composables.icons.lucide.ChevronRight
+import com.composables.icons.lucide.Lucide
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.Card as MiuixCard
+import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
+import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
+import top.yukonga.miuix.kmp.basic.Switch as MiuixSwitch
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BotSettingsPage(vm: SettingVM = koinViewModel()) {
     val nav = LocalNavController.current
@@ -75,16 +82,12 @@ fun BotSettingsPage(vm: SettingVM = koinViewModel()) {
     val save = rememberBotSettingsSaver()
     fun update(transform: (BotModeSettings) -> BotModeSettings) = save { store.update(transform) }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.bot_settings_title)) },
-                navigationIcon = {
-                    IconButton(onClick = { nav.popBackStack() }) {
-                        Icon(HugeIcons.ArrowLeft01, contentDescription = stringResource(R.string.back))
-                    }
-                },
-            )
+    MiuixPageScaffold(
+        title = stringResource(R.string.bot_settings_title),
+        navigationIcon = {
+            MiuixIconButton(onClick = { nav.popBackStack() }) {
+                MiuixIcon(HugeIcons.ArrowLeft01, contentDescription = stringResource(R.string.back))
+            }
         },
     ) { padding ->
         Column(
@@ -106,11 +109,12 @@ fun BotSettingsPage(vm: SettingVM = koinViewModel()) {
                     BotOutboundPolicy.entries.map { it to outboundLabel(it) },
                 ) { outbound -> update { it.copy(outbound = outbound) } }
             }
-            TextButton(
-                onClick = { nav.navigate(Screen.BotFeedback) },
-                modifier = Modifier.padding(horizontal = 12.dp),
-            ) {
-                Text(stringResource(R.string.bot_feedback_title))
+            MiuixCard(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                BasicComponent(
+                    title = stringResource(R.string.bot_feedback_title),
+                    onClick = { nav.navigate(Screen.BotFeedback) },
+                    endActions = { MiuixIcon(Lucide.ChevronRight, contentDescription = null) },
+                )
             }
             BotCollapsibleGroup(key = "routines", title = stringResource(R.string.bot_settings_routines)) {
                 BotSwitchRow(R.string.bot_settings_reliability, settings.showRoutineReliability) { enabled ->
@@ -140,18 +144,18 @@ fun BotSettingsPage(vm: SettingVM = koinViewModel()) {
                 initiallyExpanded = false,
             ) {
                 val hidden = appSettings.botsHiddenForManage()
-                if (hidden.isEmpty()) Text(stringResource(R.string.bot_mode_hidden_empty))
+                if (hidden.isEmpty()) MiuixText(stringResource(R.string.bot_mode_hidden_empty))
                 hidden.forEach { bot ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(
+                        MiuixText(
                             bot.name.ifBlank { stringResource(R.string.assistant_page_default_assistant) },
                             Modifier.weight(1f),
                         )
-                        TextButton(onClick = {
+                        BotButton(onClick = {
                             vm.updateSettings { current ->
                                 current.copy(displaySetting = current.displaySetting.withBotHidden(bot.id, false))
                             }
-                        }) { Text(stringResource(R.string.bot_mode_hidden_unhide)) }
+                        }) { MiuixText(stringResource(R.string.bot_mode_hidden_unhide)) }
                     }
                 }
             }
@@ -188,7 +192,7 @@ internal fun BotActivityLabel(activity: BotActivity) {
         BotActivity.WAITING -> MaterialTheme.colorScheme.tertiary
         BotActivity.IDLE -> MaterialTheme.colorScheme.onSurfaceVariant
     }
-    Text(stringResource(label), style = MaterialTheme.typography.labelMedium, color = color)
+    MiuixText(stringResource(label), style = MaterialTheme.typography.labelMedium, color = color)
 }
 
 @Composable
@@ -218,10 +222,10 @@ internal fun <T> BotChoiceRow(
     var pending by remember { mutableStateOf<Pair<T, Int>?>(null) }
     Box {
         BotValueRow(title, value) { expanded = true }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        BotMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             options.forEach { (option, label) ->
-                DropdownMenuItem(
-                    text = { Text(label) },
+                BotMenuItem(
+                    text = { MiuixText(label) },
                     onClick = {
                         expanded = false
                         val message = confirmation(option)
@@ -232,18 +236,18 @@ internal fun <T> BotChoiceRow(
         }
     }
     pending?.let { (option, message) ->
-        AlertDialog(
+        BotDialog(
             onDismissRequest = { pending = null },
-            title = { Text(stringResource(R.string.bot_settings_full)) },
-            text = { Text(stringResource(message)) },
+            title = stringResource(R.string.bot_settings_full),
+            text = { MiuixText(stringResource(message)) },
             confirmButton = {
-                TextButton(onClick = {
+                BotButton(onClick = {
                     pending = null
                     onSelect(option)
-                }) { Text(stringResource(R.string.bot_settings_full)) }
+                }) { MiuixText(stringResource(R.string.bot_settings_full)) }
             },
             dismissButton = {
-                TextButton(onClick = { pending = null }) { Text(stringResource(R.string.bot_home_cancel)) }
+                BotButton(onClick = { pending = null }) { MiuixText(stringResource(R.string.bot_home_cancel)) }
             },
         )
     }
@@ -251,20 +255,29 @@ internal fun <T> BotChoiceRow(
 
 @Composable
 internal fun BotSwitchRow(title: Int, value: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(title), Modifier.weight(1f).padding(end = 12.dp))
-        Switch(checked = value, onCheckedChange = onChange)
-    }
+    val label = stringResource(title)
+    BasicComponent(
+        title = label,
+        insideMargin = PaddingValues(vertical = 6.dp),
+        endActions = {
+            MiuixSwitch(
+                checked = value,
+                onCheckedChange = onChange,
+                modifier = Modifier.semantics { contentDescription = label },
+            )
+        },
+    )
 }
 
 @Composable
 private fun BotValueRow(title: String, value: String, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(title, Modifier.weight(1f))
-        Text(value, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-    }
+    BasicComponent(
+        title = title,
+        onClick = onClick,
+        insideMargin = PaddingValues(vertical = 6.dp),
+        endActions = {
+            MiuixText(value, style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.primary)
+            MiuixIcon(Lucide.ChevronDown, contentDescription = null, modifier = Modifier.size(16.dp))
+        },
+    )
 }

@@ -27,6 +27,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
 
 @Composable
 internal fun BotInboxDialog(botId: String, close: () -> Unit) = key(botId) {
@@ -174,46 +175,42 @@ internal fun BotInboxDialog(botId: String, close: () -> Unit) = key(botId) {
     LaunchedEffect(folder, selected, showStaged) { scroll.scrollToItem(0) }
     val enabled = !busy && pendingSave == null
 
-    AlertDialog(
+    BotDialog(
         onDismissRequest = { if (enabled) close() },
-        title = {
-            Text(
-                selected?.let { entry ->
-                    entry.subject.ifBlank { stringResource(R.string.bot_connections_no_subject) }
-                } ?: stringResource(R.string.bot_mail_title),
-            )
-        },
+        title = selected?.let { entry ->
+            entry.subject.ifBlank { stringResource(R.string.bot_connections_no_subject) }
+        } ?: stringResource(R.string.bot_mail_title),
         text = {
             LazyColumn(state = scroll, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-                error?.let { id -> item { Text(stringResource(id), color = MaterialTheme.colorScheme.error) } }
+                error?.let { id -> item { MiuixText(stringResource(id), color = MaterialTheme.colorScheme.error) } }
                 when {
                     account == null && !busy && error == null -> item {
-                        Text(stringResource(R.string.bot_connections_configure_mail))
+                        MiuixText(stringResource(R.string.bot_connections_configure_mail))
                     }
                     selected != null -> {
-                        item { Text(selected?.from.orEmpty(), style = MaterialTheme.typography.labelMedium) }
+                        item { MiuixText(selected?.from.orEmpty(), style = MaterialTheme.typography.labelMedium) }
                         body?.let { content ->
                             item {
                                 SelectionContainer {
-                                    Text(content.text.ifBlank { stringResource(R.string.bot_connections_no_body) })
+                                    MiuixText(content.text.ifBlank { stringResource(R.string.bot_connections_no_body) })
                                 }
                             }
-                            if (content.attachments.isNotEmpty()) item { Text(stringResource(R.string.bot_mail_attachments)) }
+                            if (content.attachments.isNotEmpty()) item { MiuixText(stringResource(R.string.bot_mail_attachments)) }
                             items(content.attachments.size) { index ->
                                 val attachment = content.attachments[index]
                                 Column {
-                                    Text(attachment.name, style = MaterialTheme.typography.bodyMedium)
-                                    if (attachment.size >= 0) Text(
+                                    MiuixText(attachment.name, style = MaterialTheme.typography.bodyMedium)
+                                    if (attachment.size >= 0) MiuixText(
                                         stringResource(R.string.bot_mail_reported_size, attachment.size),
                                         style = MaterialTheme.typography.labelSmall,
                                     )
                                     Row {
-                                        TextButton(enabled = enabled, onClick = { download(index, attachment, false) }) {
-                                            Text(stringResource(R.string.bot_mail_open))
+                                        BotButton(enabled = enabled, onClick = { download(index, attachment, false) }) {
+                                            MiuixText(stringResource(R.string.bot_mail_open))
                                         }
-                                        TextButton(enabled = enabled, onClick = { download(index, attachment, true) }) {
-                                            Text(stringResource(R.string.bot_connections_save))
+                                        BotButton(enabled = enabled, onClick = { download(index, attachment, true) }) {
+                                            MiuixText(stringResource(R.string.bot_connections_save))
                                         }
                                     }
                                 }
@@ -221,44 +218,44 @@ internal fun BotInboxDialog(botId: String, close: () -> Unit) = key(botId) {
                         }
                     }
                     showStaged -> {
-                        item { Text(stringResource(R.string.bot_mail_stage_hint)) }
+                        item { MiuixText(stringResource(R.string.bot_mail_stage_hint)) }
                         items(staged, key = { it.id }) { file ->
                             Column {
-                                Text(file.name)
-                                TextButton(enabled = enabled, onClick = {
+                                MiuixText(file.name)
+                                BotButton(enabled = enabled, onClick = {
                                     run {
                                         val mailFiles = files(currentAccount())
                                         mailFiles.remove(file.reference)
                                         staged = mailFiles.list()
                                     }
-                                }) { Text(stringResource(R.string.bot_mail_remove)) }
+                                }) { MiuixText(stringResource(R.string.bot_mail_remove)) }
                             }
                         }
                         item {
-                            TextButton(enabled = enabled && staged.size < BotMailbox.OUTGOING_ATTACHMENTS, onClick = {
+                            BotButton(enabled = enabled && staged.size < BotMailbox.OUTGOING_ATTACHMENTS, onClick = {
                                 pickAttachment.launch(arrayOf("*/*"))
-                            }) { Text(stringResource(R.string.bot_mail_add_attachment)) }
+                            }) { MiuixText(stringResource(R.string.bot_mail_add_attachment)) }
                         }
                     }
                     account != null -> {
                         item {
                             Box {
-                                OutlinedButton(enabled = enabled, onClick = { menuOpen = true }) { Text(folderLabel(folder)) }
-                                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                BotButton(enabled = enabled, onClick = { menuOpen = true }) { MiuixText(folderLabel(folder)) }
+                                BotMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                                     for (target in folders) {
-                                        DropdownMenuItem(text = { Text(folderLabel(target)) }, onClick = {
+                                        BotMenuItem(text = { MiuixText(folderLabel(target)) }, onClick = {
                                             menuOpen = false
                                             if (target != folder) run { load(target) }
                                         })
                                     }
                                 }
                             }
-                            TextButton(enabled = enabled, onClick = { showStaged = true }) {
-                                Text(stringResource(R.string.bot_mail_outgoing_attachments))
+                            BotButton(enabled = enabled, onClick = { showStaged = true }) {
+                                MiuixText(stringResource(R.string.bot_mail_outgoing_attachments))
                             }
                         }
                         if (entries.isEmpty() && !busy && error == null) item {
-                            Text(stringResource(R.string.bot_mail_empty_folder))
+                            MiuixText(stringResource(R.string.bot_mail_empty_folder))
                         }
                         items(entries, key = { it.uid }) { entry ->
                             OutlinedCard(enabled = enabled, onClick = {
@@ -268,31 +265,31 @@ internal fun BotInboxDialog(botId: String, close: () -> Unit) = key(botId) {
                                 }
                             }, modifier = Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(10.dp)) {
-                                    Text(entry.subject.ifBlank { stringResource(R.string.bot_connections_no_subject) })
-                                    Text(entry.from, style = MaterialTheme.typography.labelMedium)
-                                    Text(entry.date, style = MaterialTheme.typography.labelSmall)
+                                    MiuixText(entry.subject.ifBlank { stringResource(R.string.bot_connections_no_subject) })
+                                    MiuixText(entry.from, style = MaterialTheme.typography.labelMedium)
+                                    MiuixText(entry.date, style = MaterialTheme.typography.labelSmall)
                                 }
                             }
                         }
                         if (page?.next != null) item {
-                            TextButton(enabled = enabled, onClick = { run { load(folder, older = true) } }) {
-                                Text(stringResource(R.string.bot_mail_older))
+                            BotButton(enabled = enabled, onClick = { run { load(folder, older = true) } }) {
+                                MiuixText(stringResource(R.string.bot_mail_older))
                             }
                         }
                     }
                 }
             }
         },
-        confirmButton = { TextButton(enabled = enabled, onClick = close) { Text(stringResource(R.string.cancel)) } },
+        confirmButton = { BotButton(enabled = enabled, onClick = close) { MiuixText(stringResource(R.string.cancel)) } },
         dismissButton = {
-            if (selected != null || showStaged) TextButton(enabled = enabled, onClick = {
+            if (selected != null || showStaged) BotButton(enabled = enabled, onClick = {
                 selected = null
                 body = null
                 showStaged = false
                 error = null
-            }) { Text(stringResource(R.string.back)) }
-            else TextButton(enabled = enabled, onClick = { run { refresh() } }) {
-                Text(stringResource(R.string.bot_connections_refresh))
+            }) { MiuixText(stringResource(R.string.back)) }
+            else BotButton(enabled = enabled, onClick = { run { refresh() } }) {
+                MiuixText(stringResource(R.string.bot_connections_refresh))
             }
         },
     )

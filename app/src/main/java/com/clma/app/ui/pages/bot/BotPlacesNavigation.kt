@@ -17,17 +17,13 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,6 +45,7 @@ import com.clma.app.data.datastore.Settings
 import com.composables.icons.lucide.EllipsisVertical
 import com.composables.icons.lucide.Lucide
 import kotlin.uuid.Uuid
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
 
 @Composable
 internal fun BotPlacesNavigation(
@@ -132,44 +129,44 @@ internal fun BotPlaceEditor(
     val channels = settings.displaySetting.botChannels
 
     if (confirmRemove && initial != null) {
-        AlertDialog(
+        BotDialog(
             onDismissRequest = { confirmRemove = false },
-            title = { Text(stringResource(R.string.bot_places_remove)) },
-            text = { Text(stringResource(R.string.bot_places_remove_confirm, initial.name)) },
+            title = stringResource(R.string.bot_places_remove),
+            text = { MiuixText(stringResource(R.string.bot_places_remove_confirm, initial.name)) },
             confirmButton = {
-                TextButton(onClick = { onRemove(initial.id) }) {
-                    Text(stringResource(R.string.bot_places_remove), color = MaterialTheme.colorScheme.error)
+                BotButton(onClick = { onRemove(initial.id) }) {
+                    MiuixText(stringResource(R.string.bot_places_remove), color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { confirmRemove = false }) { Text(stringResource(R.string.bot_home_cancel)) }
+                BotButton(onClick = { confirmRemove = false }) { MiuixText(stringResource(R.string.bot_home_cancel)) }
             },
         )
         return
     }
 
-    AlertDialog(
+    BotDialog(
         onDismissRequest = { if (!pending) onDismiss() },
-        title = { Text(stringResource(if (initial == null) R.string.bot_places_add else R.string.bot_places_edit)) },
+        title = stringResource(if (initial == null) R.string.bot_places_add else R.string.bot_places_edit),
         text = {
             LazyColumn(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 440.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 item {
-                    OutlinedTextField(
+                    BotTextField(
                         value = name,
                         onValueChange = {
                             name = it
                             saveFailed = false
                         },
-                        label = { Text(stringResource(R.string.bot_places_name)) },
+                        label = stringResource(R.string.bot_places_name),
                         singleLine = true,
                         enabled = !pending,
                         isError = duplicate || (name.isNotEmpty() && !valid),
                         supportingText = when {
-                            duplicate -> ({ Text(stringResource(R.string.bot_places_duplicate)) })
-                            name.isNotEmpty() && !valid -> ({ Text(stringResource(R.string.bot_places_name_rule)) })
+                            duplicate -> ({ MiuixText(stringResource(R.string.bot_places_duplicate)) })
+                            name.isNotEmpty() && !valid -> ({ MiuixText(stringResource(R.string.bot_places_name_rule)) })
                             else -> null
                         },
                         modifier = Modifier.fillMaxWidth(),
@@ -180,33 +177,33 @@ internal fun BotPlaceEditor(
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(listOf(R.string.bot_places_work, R.string.bot_places_personal, R.string.bot_places_project)) { label ->
                                 val suggestion = stringResource(label)
-                                FilterChip(
+                                BotFilterButton(
                                     selected = name == suggestion,
                                     enabled = !pending,
                                     onClick = { name = suggestion },
-                                    label = { Text(suggestion) },
+                                    label = { MiuixText(suggestion) },
                                 )
                             }
                         }
                     }
                 }
                 item {
-                    Text(stringResource(R.string.bot_places_color), style = MaterialTheme.typography.titleSmall)
+                    MiuixText(stringResource(R.string.bot_places_color), style = MaterialTheme.typography.titleSmall)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(BotPlaceColor.entries) { option ->
-                            FilterChip(
+                            BotFilterButton(
                                 selected = option == color,
                                 enabled = !pending,
                                 onClick = { color = option },
                                 leadingIcon = { PlaceColorDot(option) },
-                                label = { Text(stringResource(option.label())) },
+                                label = { MiuixText(stringResource(option.label())) },
                             )
                         }
                     }
                 }
                 if (bots.isNotEmpty()) {
                     item {
-                        Text(stringResource(R.string.bot_home_tab_bots), style = MaterialTheme.typography.titleSmall)
+                        MiuixText(stringResource(R.string.bot_home_tab_bots), style = MaterialTheme.typography.titleSmall)
                     }
                     items(bots, key = { "bot-${it.id}" }) { bot ->
                         PlaceMemberRow(
@@ -220,7 +217,7 @@ internal fun BotPlaceEditor(
                 }
                 if (channels.isNotEmpty()) {
                     item {
-                        Text(stringResource(R.string.bot_home_tab_channels), style = MaterialTheme.typography.titleSmall)
+                        MiuixText(stringResource(R.string.bot_home_tab_channels), style = MaterialTheme.typography.titleSmall)
                     }
                     items(channels, key = { "channel-${it.id}" }) { channel ->
                         PlaceMemberRow(
@@ -233,19 +230,19 @@ internal fun BotPlaceEditor(
                     }
                 }
                 if (saveFailed) {
-                    item { Text(stringResource(R.string.bot_places_save_failed), color = MaterialTheme.colorScheme.error) }
+                    item { MiuixText(stringResource(R.string.bot_places_save_failed), color = MaterialTheme.colorScheme.error) }
                 }
                 if (initial != null) {
                     item {
-                        TextButton(onClick = { confirmRemove = true }, enabled = !pending) {
-                            Text(stringResource(R.string.bot_places_remove), color = MaterialTheme.colorScheme.error)
+                        BotButton(onClick = { confirmRemove = true }, enabled = !pending) {
+                            MiuixText(stringResource(R.string.bot_places_remove), color = MaterialTheme.colorScheme.error)
                         }
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton(
+            BotButton(
                 enabled = valid && !duplicate && !pending,
                 onClick = {
                     pending = true
@@ -254,10 +251,10 @@ internal fun BotPlaceEditor(
                         saveFailed = !saved
                     }
                 },
-            ) { Text(stringResource(if (initial == null) R.string.bot_places_create else R.string.bot_places_save)) }
+            ) { MiuixText(stringResource(if (initial == null) R.string.bot_places_create else R.string.bot_places_save)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !pending) { Text(stringResource(R.string.bot_home_cancel)) }
+            BotButton(onClick = onDismiss, enabled = !pending) { MiuixText(stringResource(R.string.bot_home_cancel)) }
         },
     )
 }
@@ -277,11 +274,11 @@ private fun PlaceMemberRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Checkbox(checked, onCheckedChange = null, enabled = enabled)
+        BotCheckbox(checked, onCheckedChange = null, enabled = enabled)
         Column {
-            Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            MiuixText(name, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (!checked && otherPlace != null) {
-                Text(otherPlace, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                MiuixText(otherPlace, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }

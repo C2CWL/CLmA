@@ -6,7 +6,12 @@ package com.clma.app.ui.pages.bot
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.*
+import androidx.compose.material3.AlertDialog as MaterialAlertDialog
+import androidx.compose.material3.LinearProgressIndicator as MaterialLinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.Text as MaterialText
+import androidx.compose.material3.TextButton as MaterialTextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -21,13 +26,15 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import top.yukonga.miuix.kmp.basic.LinearProgressIndicator as MiuixLinearProgressIndicator
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
 
 @Composable
 internal fun BotConnectionSettings(botId: String) {
     var dialog by remember(botId) { mutableStateOf(0) }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TextButton(onClick = { dialog = 1 }) { Text(stringResource(R.string.bot_connections_mail)) }
-        TextButton(onClick = { dialog = 2 }) { Text(stringResource(R.string.bot_connections_x)) }
+        BotButton(onClick = { dialog = 1 }) { MiuixText(stringResource(R.string.bot_connections_mail)) }
+        BotButton(onClick = { dialog = 2 }) { MiuixText(stringResource(R.string.bot_connections_x)) }
     }
     when (dialog) {
         1 -> BotConnectionEditor(botId, mail = true) { dialog = 0 }
@@ -120,22 +127,22 @@ private fun BotConnectionEditor(botId: String, mail: Boolean, close: () -> Unit)
         }
     }
 
-    AlertDialog(
+    BotDialog(
         onDismissRequest = { if (!busy) close() },
-        title = { Text(stringResource(if (mail) R.string.bot_connections_mail else R.string.bot_connections_x)) },
+        title = stringResource(if (mail) R.string.bot_connections_mail else R.string.bot_connections_x),
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (connected) Text(stringResource(R.string.bot_connections_connected))
-                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                if (failed) Text(stringResource(R.string.bot_connections_failed), color = MaterialTheme.colorScheme.error)
+                if (connected) MiuixText(stringResource(R.string.bot_connections_connected))
+                if (busy) MiuixLinearProgressIndicator(Modifier.fillMaxWidth())
+                if (failed) MiuixText(stringResource(R.string.bot_connections_failed), color = MaterialTheme.colorScheme.error)
                 if (mail) {
                     ConnectionField(address, { address = it }, R.string.bot_connections_address, busy)
                     ConnectionField(username, { username = it }, R.string.bot_connections_username, busy)
                 }
-                OutlinedTextField(
+                BotTextField(
                     value = secret,
                     onValueChange = { secret = it },
-                    label = { Text(stringResource(if (mail) R.string.bot_connections_password else R.string.bot_connections_x_token)) },
+                    label = stringResource(if (mail) R.string.bot_connections_password else R.string.bot_connections_x_token),
                     enabled = !busy,
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
@@ -151,25 +158,25 @@ private fun BotConnectionEditor(botId: String, mail: Boolean, close: () -> Unit)
             }
         },
         confirmButton = {
-            TextButton(enabled = !busy && secret.isNotBlank(), onClick = { update(false) }) {
-                Text(stringResource(R.string.bot_connections_save))
+            BotButton(enabled = !busy && secret.isNotBlank(), onClick = { update(false) }) {
+                MiuixText(stringResource(R.string.bot_connections_save))
             }
         },
         dismissButton = {
             if (connected) {
-                TextButton(enabled = !busy, onClick = { update(true) }) {
-                    Text(stringResource(R.string.bot_connections_disconnect))
+                BotButton(enabled = !busy, onClick = { update(true) }) {
+                    MiuixText(stringResource(R.string.bot_connections_disconnect))
                 }
             }
-            TextButton(enabled = !busy, onClick = close) { Text(stringResource(R.string.cancel)) }
+            BotButton(enabled = !busy, onClick = close) { MiuixText(stringResource(R.string.cancel)) }
         },
     )
 }
 
 @Composable
 private fun ConnectionField(value: String, change: (String) -> Unit, label: Int, busy: Boolean) {
-    OutlinedTextField(
-        value, change, label = { Text(stringResource(label)) },
+    BotTextField(
+        value, change, label = stringResource(label),
         enabled = !busy, singleLine = true,
     )
 }
@@ -177,7 +184,7 @@ private fun ConnectionField(value: String, change: (String) -> Unit, label: Int,
 @Composable
 private fun StartTlsOption(checked: Boolean, busy: Boolean, change: (Boolean) -> Unit) {
     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-        Checkbox(checked, change, enabled = !busy)
-        Text(stringResource(if (checked) R.string.bot_connections_starttls else R.string.bot_connections_tls))
+        BotCheckbox(checked, change, enabled = !busy)
+        MiuixText(stringResource(if (checked) R.string.bot_connections_starttls else R.string.bot_connections_tls))
     }
 }

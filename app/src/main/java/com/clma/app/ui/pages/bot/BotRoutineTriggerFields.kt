@@ -13,11 +13,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +30,7 @@ import com.clma.app.data.botmode.BotRoutineTrigger
 import com.clma.app.data.model.Assistant
 import com.clma.app.service.BotRoutineEvents
 import com.clma.app.service.BotRoutineWebhook
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
 
 internal fun botRoutineTriggerLabel(kind: BotRoutineEventKind): Int = when (kind) {
     NOTIFICATION -> R.string.bot_trigger_notification
@@ -55,50 +52,50 @@ internal fun BotRoutineTriggerFields(
     sourceBots: List<Assistant>,
     onChange: (BotRoutineTrigger?) -> Unit,
 ) {
-    Text(stringResource(R.string.bot_trigger_type), style = MaterialTheme.typography.labelLarge)
+    MiuixText(stringResource(R.string.bot_trigger_type), style = MaterialTheme.typography.labelLarge)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        FilterChip(
+        BotFilterButton(
             selected = trigger == null,
             onClick = { onChange(null) },
-            label = { Text(stringResource(R.string.bot_trigger_schedule)) },
+            label = { MiuixText(stringResource(R.string.bot_trigger_schedule)) },
         )
         BotRoutineEventKind.entries.forEach { kind ->
-            FilterChip(
+            BotFilterButton(
                 selected = trigger?.kind == kind,
                 onClick = { if (trigger?.kind != kind) onChange(BotRoutineTrigger(kind)) },
-                label = { Text(stringResource(botRoutineTriggerLabel(kind))) },
+                label = { MiuixText(stringResource(botRoutineTriggerLabel(kind))) },
             )
         }
     }
     when (trigger?.kind) {
-        NOTIFICATION, EMAIL -> OutlinedTextField(
+        NOTIFICATION, EMAIL -> BotTextField(
             value = trigger.source,
             onValueChange = { onChange(trigger.copy(source = it.trim().take(200))) },
-            label = { Text(stringResource(R.string.bot_trigger_package)) },
-            supportingText = { Text(stringResource(R.string.bot_trigger_package_hint)) },
+            label = stringResource(R.string.bot_trigger_package),
+            supportingText = { MiuixText(stringResource(R.string.bot_trigger_package_hint)) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
         BOT_FINISHED -> {
-            Text(stringResource(R.string.bot_trigger_source_bot), style = MaterialTheme.typography.labelLarge)
-            if (sourceBots.isEmpty()) Text(stringResource(R.string.bot_trigger_no_source_bot))
+            MiuixText(stringResource(R.string.bot_trigger_source_bot), style = MaterialTheme.typography.labelLarge)
+            if (sourceBots.isEmpty()) MiuixText(stringResource(R.string.bot_trigger_no_source_bot))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 sourceBots.forEach { bot ->
-                    FilterChip(
+                    BotFilterButton(
                         selected = trigger.source == bot.id.toString(),
                         onClick = { onChange(trigger.copy(source = bot.id.toString())) },
-                        label = { Text(bot.name) },
+                        label = { MiuixText(bot.name) },
                     )
                 }
             }
         }
-        WEBHOOK -> Text(stringResource(R.string.bot_trigger_webhook_hint))
+        WEBHOOK -> MiuixText(stringResource(R.string.bot_trigger_webhook_hint))
         POWER_CONNECTED, POWER_DISCONNECTED, NETWORK_AVAILABLE, NETWORK_LOST ->
-            Text(stringResource(R.string.bot_trigger_process_hint))
+            MiuixText(stringResource(R.string.bot_trigger_process_hint))
         else -> Unit
     }
     if (trigger?.kind in listOf(NOTIFICATION, EMAIL, SMS, WEBHOOK, BOT_FINISHED)) {
-        Text(stringResource(R.string.bot_trigger_context_hint), style = MaterialTheme.typography.bodySmall)
+        MiuixText(stringResource(R.string.bot_trigger_context_hint), style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -134,13 +131,13 @@ internal fun rememberBotRoutinePermission(): (BotRoutineTrigger?, () -> Unit) ->
 @Composable
 internal fun BotRoutineWebhookCopy(id: String, trigger: BotRoutineTrigger) {
     val context = LocalContext.current
-    TextButton(onClick = {
+    BotButton(onClick = {
         val clip = ClipData.newPlainText("Webhook", BotRoutineWebhook.url(id, trigger))
         clip.description.extras = PersistableBundle().apply {
             putBoolean("android.content.extra.IS_SENSITIVE", true)
         }
         context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(clip)
     }) {
-        Text(stringResource(R.string.bot_trigger_copy_webhook))
+        MiuixText(stringResource(R.string.bot_trigger_copy_webhook))
     }
 }

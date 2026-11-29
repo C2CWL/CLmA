@@ -15,9 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.DropdownMenu
@@ -39,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.clma.app.R
@@ -294,10 +293,12 @@ internal fun BotAutomationCalendar(settings: Settings, modifier: Modifier = Modi
         val picker = rememberDatePickerState(
             initialSelectedDateMillis = date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
         )
-        DatePickerDialog(
+        BotDialog(
             onDismissRequest = { choosingDate = false },
+            insideMargin = DpSize(0.dp, 16.dp),
+            text = { DatePicker(picker) },
             confirmButton = {
-                TextButton(
+                BotButton(
                     enabled = picker.selectedDateMillis != null,
                     onClick = {
                         picker.selectedDateMillis?.let {
@@ -305,41 +306,41 @@ internal fun BotAutomationCalendar(settings: Settings, modifier: Modifier = Modi
                         }
                         choosingDate = false
                     },
-                ) { Text(stringResource(android.R.string.ok)) }
+                ) { MiuixText(stringResource(android.R.string.ok)) }
             },
             dismissButton = {
-                TextButton(onClick = { choosingDate = false }) { Text(stringResource(android.R.string.cancel)) }
+                BotButton(onClick = { choosingDate = false }) { MiuixText(stringResource(android.R.string.cancel)) }
             },
-        ) { DatePicker(picker) }
+        )
     }
 
     detailsId?.let(jobs::get)?.let { job ->
         val owner = owners[job.assistantId] ?: return@let
         val info: BotInfoVM = koinViewModel(key = "bot-calendar-${owner.id}", parameters = { parametersOf(owner.id.toString()) })
-        AlertDialog(
+        BotDialog(
             onDismissRequest = { detailsId = null },
-            title = { Text(job.name) },
+            title = job.name,
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(botName(owner))
+                    MiuixText(botName(owner))
                     if (job.scheduleType == "cron" || job.scheduleType == "once") {
-                        Text(botRoutineScheduleText(parseBotRoutineSchedule(job)))
+                        MiuixText(botRoutineScheduleText(parseBotRoutineSchedule(job)))
                     }
-                    TextButton(onClick = { info.setRoutineEnabled(job.id, !job.enabled) }) {
-                        Text(stringResource(if (job.enabled) R.string.bot_calendar_pause else R.string.bot_calendar_resume))
+                    BotButton(onClick = { info.setRoutineEnabled(job.id, !job.enabled) }) {
+                        MiuixText(stringResource(if (job.enabled) R.string.bot_calendar_pause else R.string.bot_calendar_resume))
                     }
                 }
             },
             confirmButton = {
                 if (job.mode == "llm") {
-                    TextButton(onClick = {
+                    BotButton(onClick = {
                         detailsId = null
                         nav.navigate(Screen.BotInfo(job.assistantId, routineId = job.id))
-                    }) { Text(stringResource(R.string.bot_routine_edit)) }
+                    }) { MiuixText(stringResource(R.string.bot_routine_edit)) }
                 }
             },
             dismissButton = {
-                TextButton(onClick = { detailsId = null }) { Text(stringResource(R.string.bot_calendar_close)) }
+                BotButton(onClick = { detailsId = null }) { MiuixText(stringResource(R.string.bot_calendar_close)) }
             },
         )
     }
