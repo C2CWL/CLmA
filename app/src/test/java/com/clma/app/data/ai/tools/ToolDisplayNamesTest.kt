@@ -57,6 +57,7 @@ class ToolDisplayNamesTest {
             "subagent_create", "subagent_update", "subagent_delete",
             "board_list", "board_get", "board_add", "board_claim",
             "board_update", "board_comment", "board_assign",
+            "bot_batch", "bot_app_settings",
             BotConnectionTools.MAIL_LIST, BotConnectionTools.MAIL_READ, BotConnectionTools.MAIL_SEND,
             "wait_until", "list_waits", "cancel_wait",
             "propose_bot_skill", "list_bot_skills", "read_bot_skill",

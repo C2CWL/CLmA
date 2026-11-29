@@ -87,7 +87,6 @@ import kotlinx.coroutines.launch
 import com.clma.ai.ui.UIMessage
 import com.clma.app.R
 import com.clma.app.data.model.BotMascotChoice
-import com.clma.app.data.model.isBot
 import com.clma.app.ui.components.ui.GenerationPhase
 import com.clma.app.ui.pages.bot.BotMascot
 import com.clma.app.ui.pages.bot.BotMascotState
@@ -98,6 +97,7 @@ import com.clma.app.data.ai.AssistantResolver
 import com.clma.app.data.model.AssistantBackgroundMode
 import com.clma.app.data.model.Conversation
 import com.clma.app.data.model.MessageNode
+import com.clma.app.data.model.isBot
 import com.clma.app.service.ChatError
 import com.clma.app.ui.components.message.ChatMessage
 import com.clma.app.ui.components.message.ToolInteractionDialogHost
@@ -157,6 +157,7 @@ fun ChatList(
         onToolApproval,
         onToolAnswer,
         botModeEnabled = settings.displaySetting.botModeEnabled,
+        isBotConversation = settings.assistants.any { it.id == conversation.assistantId && it.isBot },
     ) {
         AnimatedContent(
             targetState = previewMode,

@@ -25,6 +25,9 @@ import com.clma.app.data.botmode.actions.BotSkills
 import com.clma.app.data.botmode.actions.BotWaits
 import com.clma.app.data.botmode.board.BotBoard
 import com.clma.app.data.botmode.board.BotBoardStore
+import com.clma.app.data.botmode.BotAppSettingsTool
+import com.clma.app.data.botmode.BotBatchTool
+import com.clma.app.data.botmode.BotConfirmedChatTools
 import com.clma.app.data.botmode.connections.BotConnectionTools
 import com.clma.app.data.botmode.board.BotBoardTools
 import com.clma.app.data.botmode.BotTurnFollowup
@@ -2145,6 +2148,7 @@ class ChatService(
         // cancellable mutation block: a rapid second tap would otherwise cancel the first job
         // and silently drop the in-memory grant while the user believes they granted it.
         if (approved && toolName != null && scope == ApprovalScope.ChatScope &&
+            !BotConfirmedChatTools.contains(toolName) &&
             !com.clma.app.connectors.ConnectorWriteApproval.requiresApproval(toolName)
         ) {
             appScope.launch(NonCancellable) {
@@ -2202,6 +2206,10 @@ class ChatService(
                         val pendingCall = conversation.currentMessages.asSequence()
                             .flatMap { it.getTools().asSequence() }
                             .first { it.toolCallId == toolCallId && it.isPending }
+                        if (BotConfirmedChatTools.contains(pendingCall.toolName) &&
+                            (!isConfirmedBotChat(conversationId, conversation.assistantId) ||
+                                answer != null || scope != ApprovalScope.Once)
+                        ) return@withLock
                         if (expectedVoiceBotId != null &&
                             (pendingCall != expectedVoiceTool ||
                                 pendingCall.toolName == ToolApprovalPolicy.REQUEST_SECRET_TOOL_NAME)
@@ -2437,6 +2445,9 @@ class ChatService(
 
                 val settings = settingsStore.settingsFlow.first()
                 val assistant = AssistantResolver.forConversation(settings, conversation.assistantId).assistant
+                if (BotConfirmedChatTools.contains(toolPart.toolName)) {
+                    return RerunToolResult.Failure(context.getString(R.string.bot_confirmed_approval_required))
+                }
                 if (assistant.isBot && BotBoardTools.isWrite(toolPart.toolName)) {
                     return RerunToolResult.Failure("board_write_requires_new_call")
                 }
@@ -2778,6 +2789,65 @@ class ChatService(
         ) + checkBack
     }
 
+    private fun isConfirmedBotChat(conversationId: Uuid, assistantId: Uuid): Boolean =
+        sessions[conversationId]?.state?.value?.assistantId == assistantId &&
+            settingsStore.settingsFlow.value.assistants.any { it.id == assistantId && it.isBot } &&
+            !com.clma.app.data.ai.tools.HeadlessConversations.isHeadless(conversationId) &&
+            !com.clma.app.data.ai.tools.HeadlessConversations.canParkForApproval(conversationId) &&
+            !BotPeerToolPolicy.isPeer(conversationId)
+
+    private fun confirmedBotToolsFor(assistant: Assistant, conversationId: Uuid, model: Model): List<com.clma.ai.core.Tool> {
+        val eligible = { isConfirmedBotChat(conversationId, assistant.id) }
+        if (!assistant.isBot || !eligible()) return emptyList()
+        return listOf(
+            BotAppSettingsTool.build(settingsStore, assistant.id, conversationId, eligible),
+            BotBatchTool.build(eligible) { system, input ->
+                check(eligible())
+                botAvailabilityError(assistant.id, unattended = false)?.let { error(it) }
+                val provider = requireNotNull(model.findProvider(settingsStore.settingsFlow.value.providers))
+                check(provider.enabled)
+                withContext(UsageCallContext(
+                    purpose = UsagePurpose.TOOL_LOOP,
+                    conversationId = conversationId.toString(),
+                    assistantId = assistant.id.toString(),
+                )) {
+                    providerManager.getProviderByType(provider).generateText(
+                        providerSetting = provider,
+                        messages = listOf(UIMessage.system(system), UIMessage.user(input)),
+                        params = TextGenerationParams(
+                            model = model.copy(tools = emptySet()),
+                            maxTokens = 600,
+                            textToolCallParsing = false,
+                        ),
+                    ).message.toText()
+                }
+            },
+        ).map { tool ->
+            tool.copy(execute = { input ->
+                val callId = kotlin.coroutines.coroutineContext[com.clma.app.data.ai.tools.ToolCallId]?.value
+                check(callId != null && eligible() &&
+                    getConversationFlow(conversationId).value.currentMessages.any { message ->
+                        message.getTools().any {
+                            it.toolCallId == callId && it.toolName == tool.name &&
+                                it.approvalState is ToolApprovalState.Approved && it.inputAsJson() == input
+                        }
+                    }) { "A fresh confirmation is required." }
+                tool.execute(input)
+            })
+        }
+    }
+
+    internal suspend fun undoBotSetting(conversationId: Uuid, toolCallId: String) {
+        val conversation = getConversationFlow(conversationId).value
+        check(isConfirmedBotChat(conversationId, conversation.assistantId))
+        val tool = conversation.currentMessages.asSequence().flatMap { it.getTools().asSequence() }
+            .single { it.toolCallId == toolCallId && it.toolName == BotAppSettingsTool.NAME && it.isExecuted }
+        val change = requireNotNull(BotAppSettingsTool.parse(tool.inputAsJson()))
+        val applied = requireNotNull(BotConfirmedChatTools.result<BotAppSettingsTool.Applied>(tool))
+        check(applied.changed)
+        BotAppSettingsTool.undo(settingsStore, conversation.assistantId, conversationId, change, applied.token)
+    }
+
     private suspend fun botConnectionToolsFor(assistant: Assistant, conversationId: Uuid): List<com.clma.ai.core.Tool> {
         fun canAccess() = sessions[conversationId]?.state?.value?.assistantId == assistant.id &&
             settingsStore.settingsFlow.value.assistants.any { it.id == assistant.id && it.isBot } &&
@@ -3020,6 +3090,7 @@ class ChatService(
             botPeerToolsFor(surfaceAssistant, conversationId) +
             botMemoryToolsFor(surfaceAssistant, conversationId) +
             botBoardToolsFor(surfaceAssistant, conversationId) +
+            confirmedBotToolsFor(surfaceAssistant, conversationId, model) +
             botWidgetToolsFor(surfaceAssistant, conversationId) +
             botConnectionToolsFor(surfaceAssistant, conversationId) +
             listOfNotNull(voiceNoteFor(surfaceAssistant, settings, localContext))
@@ -3175,6 +3246,7 @@ class ChatService(
             addAll(botMemoryToolsFor(surfaceAssistant, conversationId))
             BotDataCard.toolFor(surfaceAssistant)?.let { add(it) }
             addAll(botBoardToolsFor(surfaceAssistant, conversationId))
+            addAll(confirmedBotToolsFor(surfaceAssistant, conversationId, model))
             addAll(botConnectionToolsFor(surfaceAssistant, conversationId))
             addAll(botActionToolsFor(surfaceAssistant, conversationId))
             addAll(botWidgetToolsFor(surfaceAssistant, conversationId))
@@ -3848,7 +3920,7 @@ class ChatService(
                             assistant.isBot &&
                                 (it in BotMemoryTools.NAMES || it in BotConnectionTools.names ||
                                     it == BotDataCard.TOOL_NAME || it == BOT_VOICE_NOTE_TOOL ||
-                                    it == BOT_WIDGET_TOOL)
+                                    it == BOT_WIDGET_TOOL || BotConfirmedChatTools.contains(it))
                         }
                 },
                 // A catalogued-but-not-activated call is answered with the real schema instead of

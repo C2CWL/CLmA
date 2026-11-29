@@ -937,13 +937,19 @@ class SettingsStore(
      * The revision stamped here is taken from memory, not from [settings]. A restore or a
      * caller holding an older copy must still land above any snapshot already emitted.
      */
-    private suspend fun updateInternal(settings: Settings) {
+    private suspend fun updateInternal(settings: Settings, botSettingWrite: Boolean = false) {
         if (settings.init) {
             Log.w(TAG, "Cannot update dummy settings")
             return
         }
         val previous = settingsFlow.value
+        val display = if (botSettingWrite) settings.displaySetting else {
+            com.clma.app.data.botmode.BotAppSettingsTool.dropStaleReceipts(
+                previous.displaySetting, settings.displaySetting,
+            )
+        }
         val stamped = settings.copy(
+            displaySetting = display,
             settingsRevision = previous.settingsRevision + 1,
         )
         if (!previous.init && compactionTrace(previous) != compactionTrace(stamped)) {
@@ -964,12 +970,16 @@ class SettingsStore(
      *  class of bug with worse stakes. */
     private val transformLock = kotlinx.coroutines.sync.Mutex()
 
-    suspend fun update(fn: (Settings) -> Settings) {
+    suspend fun update(fn: (Settings) -> Settings) = updateTransform(false, fn)
+
+    internal suspend fun updateFromBotSettingCard(fn: (Settings) -> Settings) = updateTransform(true, fn)
+
+    private suspend fun updateTransform(botSettingWrite: Boolean, fn: (Settings) -> Settings) {
         if (awaitLoadedSettings() == null) return
         transformLock.withLock {
             val current = settingsFlow.value
             if (current.init) return@withLock
-            updateInternal(fn(current))
+            updateInternal(fn(current), botSettingWrite)
         }
     }
 
@@ -1416,6 +1426,7 @@ data class DisplaySetting(
     val drawerStyle: DrawerStyle = DrawerStyle.CARD,
     val showModelIcon: Boolean = true,
     val showModelName: Boolean = true,
+    val botSettingReceipts: Map<String, com.clma.app.data.botmode.BotSettingReceipt> = emptyMap(),
     val showDateTimeInMessage: Boolean = false,
     /**
      * When [showDateTimeInMessage] is on: prefer `finishedAt` (completion / interrupt time)

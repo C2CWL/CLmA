@@ -1,6 +1,5 @@
 package com.clma.app.ui.components.message
 
-import com.clma.app.data.model.isBot
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
