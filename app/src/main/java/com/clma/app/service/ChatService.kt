@@ -1,5 +1,9 @@
 package com.clma.app.service
 
+import com.clma.app.data.botmode.data.BotDataCard
+import com.clma.app.data.botmode.settings.allowsBotTool
+import com.clma.app.data.botmode.settings.filterBotBuiltIns
+import com.clma.app.data.botmode.settings.filterBotTools
 import com.clma.app.data.botmode.settings.BotModeSettingsStore
 import com.clma.app.data.botmode.settings.BotProfileStore
 import com.clma.app.data.botmode.settings.availableBotChatModel
@@ -24,6 +28,7 @@ import com.clma.app.data.botmode.board.BotBoardStore
 import com.clma.app.data.botmode.BotAppSettingsTool
 import com.clma.app.data.botmode.BotBatchTool
 import com.clma.app.data.botmode.BotConfirmedChatTools
+import com.clma.app.data.botmode.connections.BotConnectionTools
 import com.clma.app.data.botmode.board.BotBoardTools
 import com.clma.app.data.botmode.BotTurnFollowup
 import com.clma.app.data.botmode.BotPeerRuntime
@@ -34,6 +39,12 @@ import com.clma.app.data.botmode.memory.BotTurnRecall
 import com.clma.app.data.botmode.memory.buildPrompt
 import com.clma.app.data.botmode.memory.recordCompletedTurn
 import com.clma.app.data.botmode.BotPeerTools
+import com.clma.app.data.botmode.BOT_WIDGET_TOOL
+import com.clma.app.data.botmode.botChatWidget
+import com.clma.app.data.botmode.botReactionEmoji
+import com.clma.app.data.botmode.botReactionFeedback
+import com.clma.app.data.botmode.createBotWidgetTool
+import com.clma.app.data.botmode.widgetReplyId
 import com.clma.app.data.botmode.BotPeerToolPolicy
 import com.clma.app.data.botmode.PeerHost
 import com.clma.app.data.botmode.PeerOrigin
@@ -156,6 +167,7 @@ import com.clma.app.data.ai.compaction.tomc.TomcSummaryLedger
 import com.clma.app.data.ai.compaction.tomc.TomcTurn
 import com.clma.app.data.ai.compaction.tomc.TomcAgentCompiler
 import com.clma.app.data.datastore.getSelectedTTSProvider
+import com.clma.app.data.ai.tools.local.BOT_VOICE_NOTE_TOOL
 import com.clma.app.data.ai.tools.local.botVoiceNoteTool
 import com.clma.app.data.ai.tools.ToolApprovalPolicy
 import com.clma.app.data.ai.tools.ToolInvocationContext
@@ -1574,6 +1586,77 @@ class ChatService(
         return answer.message.toText().trim().equals("YES", ignoreCase = true)
     }
 
+    fun toggleBotReaction(conversationId: Uuid, messageId: Uuid, emoji: String) {
+        if (emoji !in botReactionEmoji) return
+        appScope.launch {
+            val session = getOrCreateSession(conversationId)
+            try {
+                persistenceMutexFor(conversationId).withLock {
+                    val updated = synchronized(session) {
+                        val current = session.state.value
+                        if (!isBotChat(current) || session.getJob() != null ||
+                            conversationId in deletedConversationIds || conversationId in messageDeleteBarriers
+                        ) return@synchronized null
+                        val messages = current.currentMessages
+                        val index = messages.indexOfFirst {
+                            it.id == messageId && it.role == MessageRole.ASSISTANT && !it.isSynthetic
+                        }
+                        if (index < 0) return@synchronized null
+                        val message = messages[index]
+                        val nextMessages = messages.toMutableList()
+                        nextMessages[index] = message.copy(botReaction = emoji.takeUnless { it == message.botReaction })
+                        current.updateCurrentMessages(nextMessages).also {
+                            updateConversation(conversationId, it, checkFiles = false)
+                        }
+                    } ?: return@withLock
+                    if (!updated.isTemporary) persistConversationSnapshot(conversationId, updated, updateSearchIndex = false)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                addError(e, conversationId)
+            }
+        }
+    }
+
+    fun submitBotWidget(
+        conversationId: Uuid,
+        messageId: Uuid,
+        toolCallId: String,
+        buttonId: String?,
+        date: String?,
+    ): Boolean {
+        val session = getOrCreateSession(conversationId)
+        return synchronized(session) {
+            val conversation = session.state.value
+            if (!isBotChat(conversation) || session.getJob() != null ||
+                session.messageQueue.state.value.messages.isNotEmpty() ||
+                conversationId in deletedConversationIds || conversationId in messageDeleteBarriers
+            ) return@synchronized false
+            val messages = conversation.currentMessages
+            if (messages.any { message -> message.getTools().any { it.isPending } }) return@synchronized false
+            val message = messages.firstOrNull { it.id == messageId && it.role == MessageRole.ASSISTANT && !it.isSynthetic }
+            val widget = message?.getTools()?.firstOrNull { it.toolCallId == toolCallId }?.botChatWidget()
+                ?: return@synchronized false
+            val selection = widget.selection(buttonId, date) ?: return@synchronized false
+            val replyId = widgetReplyId(conversationId, messageId, toolCallId)
+            if (messages.any { it.id == replyId }) return@synchronized false
+            val text = context.getString(R.string.bot_widget_response, widget.title, selection)
+            sendQueuedMessage(session, QueuedMessage(parts = listOf(UIMessagePart.Text(text)), botMessageId = replyId))
+            true
+        }
+    }
+
+    private fun isBotChat(conversation: Conversation): Boolean =
+        settingsStore.settingsFlow.value.assistants.any { it.id == conversation.assistantId && it.isBot }
+
+    private fun botWidgetToolsFor(assistant: Assistant, conversationId: Uuid): List<Tool> {
+        val conversation = getConversationFlow(conversationId).value
+        return if (assistant.isBot && assistant.id == conversation.assistantId && !conversation.isDelegatedConversation &&
+            !com.clma.app.data.ai.tools.HeadlessConversations.isHeadless(conversationId)
+        ) listOf(createBotWidgetTool()) else emptyList()
+    }
+
     fun sendMessage(conversationId: Uuid, content: List<UIMessagePart>, answer: Boolean = true) {
         if (content.isEmptyInputMessage()) return
         FunctionalDiagnostics.event("message.enqueue")
@@ -2765,6 +2848,14 @@ class ChatService(
         BotAppSettingsTool.undo(settingsStore, conversation.assistantId, conversationId, change, applied.token)
     }
 
+    private suspend fun botConnectionToolsFor(assistant: Assistant, conversationId: Uuid): List<com.clma.ai.core.Tool> {
+        fun canAccess() = sessions[conversationId]?.state?.value?.assistantId == assistant.id &&
+            settingsStore.settingsFlow.value.assistants.any { it.id == assistant.id && it.isBot } &&
+            !com.clma.app.data.ai.tools.HeadlessConversations.isHeadless(conversationId)
+        return if (assistant.isBot && canAccess()) BotConnectionTools.build(context, assistant, ::canAccess)
+        else emptyList()
+    }
+
     internal suspend fun hasBotActionConversation(bot: Uuid, chat: Uuid): Boolean {
         val settings = settingsStore.settingsFlow.first { !it.init }
         if (chat in deletedConversationIds || HeadlessConversations.isHeadless(chat) ||
@@ -2994,17 +3085,20 @@ class ChatService(
         // The Bot-mode main assistant's bot-management tools are added after it on purpose:
         // they exist only for the current main bot (see BotMainTools), in either chat mode.
         val allowed = ChatModeTools.filterTools(fixedTools)
-        val botTools = botMainToolsFor(surfaceAssistant, settings, conversationId) +
+        val botTools = listOfNotNull(BotDataCard.toolFor(surfaceAssistant)) +
+            botMainToolsFor(surfaceAssistant, settings, conversationId) +
             botPeerToolsFor(surfaceAssistant, conversationId) +
             botMemoryToolsFor(surfaceAssistant, conversationId) +
             botBoardToolsFor(surfaceAssistant, conversationId) +
             confirmedBotToolsFor(surfaceAssistant, conversationId, model) +
+            botWidgetToolsFor(surfaceAssistant, conversationId) +
+            botConnectionToolsFor(surfaceAssistant, conversationId) +
             listOfNotNull(voiceNoteFor(surfaceAssistant, settings, localContext))
         return ChatToolSurface(
             fixed = com.clma.app.subagent.SubAgentSurface.apply(
                 conversationId = conversationId,
                 tools = allowed,
-            ).let { ChatModeTools.filterTools(it) } + botTools,
+            ).let { surfaceAssistant.filterBotTools(ChatModeTools.filterTools(it) + botTools) },
         )
     }
 
@@ -3064,7 +3158,9 @@ class ChatService(
             val readTools = (ToolSurfaceResolver.resolve(localTools, surfaceAssistant, localContext) +
                 if (includeSearchTools) createSearchTools(settings) else emptySet())
                 .filter { BotPeerToolPolicy.allows(it.name) }
-            return ChatToolSurface(fixed = readTools + botPeerToolsFor(surfaceAssistant, conversationId))
+            return ChatToolSurface(
+                fixed = surfaceAssistant.filterBotTools(readTools + botPeerToolsFor(surfaceAssistant, conversationId)),
+            )
         }
         // 聊天模式：只保留 ChatModeTools 白名单里的工具（搜索 / 热记忆 / 时间 /
         // ask_user / TTS / 剪贴板 / 图视频生成 / 会话检索 / 压缩 / token 用量），且仍受各自原有
@@ -3148,9 +3244,12 @@ class ChatService(
             addAll(botMainToolsFor(surfaceAssistant, settings, conversationId))
             addAll(botPeerToolsFor(surfaceAssistant, conversationId))
             addAll(botMemoryToolsFor(surfaceAssistant, conversationId))
+            BotDataCard.toolFor(surfaceAssistant)?.let { add(it) }
             addAll(botBoardToolsFor(surfaceAssistant, conversationId))
             addAll(confirmedBotToolsFor(surfaceAssistant, conversationId, model))
+            addAll(botConnectionToolsFor(surfaceAssistant, conversationId))
             addAll(botActionToolsFor(surfaceAssistant, conversationId))
+            addAll(botWidgetToolsFor(surfaceAssistant, conversationId))
             // Fidelity Trio: spilled output reader & current conversation search (SQLite FTS5)
             add(com.clma.app.data.ai.tools.createToolOutputReadTool(context))
             add(
@@ -3202,10 +3301,32 @@ class ChatService(
             }
         }
 
-        val allMcpTools = if (mcpScope == null) {
-            mcpManager.getAllAvailableTools()
-        } else {
-            mcpManager.getAllAvailableTools(mcpScope)
+        val allMcpTools = when {
+            !surfaceAssistant.allowsBotTool("mcp__") -> emptyList()
+            surfaceAssistant.isBot -> mcpManager.getAllAvailableTools(surfaceAssistant)
+            mcpScope != null -> mcpManager.getAllAvailableTools(mcpScope)
+            else -> mcpManager.getAllAvailableTools()
+        }
+
+        // Upstream name validation: a server name that isn't pure English+digits would produce an
+        // invalid `mcp__<name>__tool` surface, so surface it as an error rather than emit a tool
+        // the model can't address.
+        val invalidMcpNames = allMcpTools
+            .map { it.second }
+            .distinct()
+            .filter { name -> name.isEmpty() || !name.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' } }
+        if (invalidMcpNames.isNotEmpty() && abortOnInvalidMcpNames && (allowCatalog || surfaceAssistant.isBot)) {
+            sessions[conversationId]?.messageQueue?.pause()
+            addError(
+                error = IllegalStateException(
+                    context.getString(
+                        R.string.error_mcp_invalid_server_name,
+                        invalidMcpNames.joinToString(", "),
+                    )
+                ),
+                conversationId = conversationId,
+            )
+            return null
         }
 
         if (!allowCatalog) {
@@ -3219,35 +3340,15 @@ class ChatService(
             return ChatToolSurface(
                 fixed = com.clma.app.subagent.SubAgentSurface.apply(
                     conversationId = conversationId,
-                    tools = fixedTools + mcpTools,
+                    tools = surfaceAssistant.filterBotTools(fixedTools + mcpTools),
                 ),
             )
-        }
-
-        // Upstream name validation: a server name that isn't pure English+digits would produce an
-        // invalid `mcp__<name>__tool` surface, so surface it as an error rather than emit a tool
-        // the model can't address.
-        val invalidMcpNames = allMcpTools
-            .map { it.second }
-            .distinct()
-            .filter { name -> name.isEmpty() || !name.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' } }
-        if (invalidMcpNames.isNotEmpty() && abortOnInvalidMcpNames) {
-            addError(
-                error = IllegalStateException(
-                    context.getString(
-                        R.string.error_mcp_invalid_server_name,
-                        invalidMcpNames.joinToString(", "),
-                    )
-                ),
-                conversationId = conversationId,
-            )
-            return null
         }
 
         val catalogEntries = buildList {
                 localToolsFull.forEach { tool ->
                     val group = groupOfTool[tool.name] ?: return@forEach
-                    if (group in CORE_LOCAL_TOOL_GROUPS) return@forEach
+                    if (group in CORE_LOCAL_TOOL_GROUPS || !surfaceAssistant.allowsBotTool(tool.name)) return@forEach
                     add(
                         ToolCatalogEntry(
                             name = tool.name,
@@ -3299,7 +3400,7 @@ class ChatService(
         }
         return ChatToolSurface(
             fixed = com.clma.app.subagent.SubAgentSurface
-                .apply(conversationId = conversationId, tools = fixedTools),
+                .apply(conversationId = conversationId, tools = surfaceAssistant.filterBotTools(fixedTools)),
             catalog = catalog,
             activation = activation,
             rankedNames = ranked,
@@ -3468,9 +3569,15 @@ class ChatService(
             // nearly every assistant has something to advertise, and an unguarded warning would
             // fire on every single turn.
             if (!automatedPeer && !model.abilities.contains(ModelAbility.TOOL)) {
-                val advertisesTools = useExternalWebSearch ||
-                    mcpManager.getAllAvailableTools().isNotEmpty() ||
-                    assistant.localTools.isNotEmpty()
+                val advertisesTools = if (assistant.isBot) {
+                    (useExternalWebSearch && assistant.allowsBotTool("search_web")) ||
+                        (assistant.allowsBotTool("mcp__") && mcpManager.getAllAvailableTools(assistant).isNotEmpty()) ||
+                        assistant.localTools.isNotEmpty() ||
+                        assistant.allowsBotTool(BotDataCard.TOOL_NAME)
+                } else {
+                    useExternalWebSearch || mcpManager.getAllAvailableTools().isNotEmpty() ||
+                        assistant.localTools.isNotEmpty()
+                }
                 if (advertisesTools && toolUnavailableWarned.add(conversationId)) {
                     addError(
                         IllegalStateException(context.getString(R.string.tools_warning)),
@@ -3484,7 +3591,7 @@ class ChatService(
             checkInvalidMessages(conversationId)
             val conversation = getConversationFlow(conversationId).value
 
-            try {
+            if (!assistant.isBot) try {
                 chatToolFactory.validateMcpServerNames()
             } catch (error: InvalidMcpServerNamesException) {
                 sessions[conversationId]?.messageQueue?.pause()
@@ -3574,13 +3681,13 @@ class ChatService(
             ) ?: return
 
             // 聊天模式保留 provider 内置 Search / UrlContext / ImageGeneration，去掉其它内置工具。
-            val generationModel = if (automatedPeer) {
-                model.copy(tools = emptySet())
-            } else if (conversation.agentModeEnabled) {
-                model
-            } else {
-                model.copy(tools = ChatModeTools.filterBuiltIns(model.tools))
-            }
+            val generationModel = assistant.filterBotBuiltIns(
+                when {
+                    automatedPeer -> model.copy(tools = emptySet())
+                    conversation.agentModeEnabled -> model
+                    else -> model.copy(tools = ChatModeTools.filterBuiltIns(model.tools))
+                },
+            )
 
             val botId = assistant.id.toString().takeIf { assistant.isBot }
             val botProfiles = if (botId == null) emptyMap() else botProfileStore.profiles.first()
@@ -3643,6 +3750,13 @@ class ChatService(
             } else null
 
             if (reviewAnchor != null) botReviewAnchors.update { it + (conversationId to reviewAnchor) }
+
+            val reactionFeedback = if (assistant.isBot && surfaceAssistant.id == assistant.id &&
+                !BotPeerToolPolicy.isPeer(conversationId)
+            ) {
+                botReactionFeedback(messagesForGeneration)
+            } else null
+
             generationLoop.generateText(
                 settings = settings,
                 model = generationModel,
@@ -3659,7 +3773,7 @@ class ChatService(
                 // having to plumb a parameter all the way through sendMessage. Returns null
                 // for in-app conversations that didn't register one.
                 systemAddendum = buildEffectiveSystemAddendum(conversationId, surfaceAssistant).let { base ->
-                    listOfNotNull(base, sharedBotContext, profileAddendum, goalAddendum, botMemoryPrompt)
+                    listOfNotNull(base, sharedBotContext, profileAddendum, goalAddendum, botMemoryPrompt, reactionFeedback)
                         .takeIf { it.isNotEmpty() }?.joinToString("\n\n")
                 },
                 enforceBotApproval = botId != null,
@@ -3802,7 +3916,12 @@ class ChatService(
                     null
                 } else {
                     ChatModeTools.ALLOWED_TOOL_NAMES + toolSurface.tools()
-                        .map { it.name }.filter { assistant.isBot && it in BotMemoryTools.NAMES }
+                        .map { it.name }.filter {
+                            assistant.isBot &&
+                                (it in BotMemoryTools.NAMES || it in BotConnectionTools.names ||
+                                    it == BotDataCard.TOOL_NAME || it == BOT_VOICE_NOTE_TOOL ||
+                                    it == BOT_WIDGET_TOOL || BotConfirmedChatTools.contains(it))
+                        }
                 },
                 // A catalogued-but-not-activated call is answered with the real schema instead of
                 // a bare tool_not_found (see GenerationLoop).

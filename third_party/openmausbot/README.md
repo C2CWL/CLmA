@@ -107,3 +107,24 @@ records the attribution. The original file headers are collected below.
 <!-- Adapted from OpenMausBot (https://github.com/milind-soni/OpenMausBot), src/locales/zh.json.
      Copyright 2026 Milind Soni and OpenMausBot contributors, Apache License 2.0 (third_party/openmausbot/LICENSE). Modified: ported to Kotlin and changed for CLmA. -->
 ```
+
+### `app/src/main/java/com/clma/app/data/botmode/BotReactions.kt`
+
+```text
+// Adapted from OpenMausBot (https://github.com/milind-soni/OpenMausBot), server/reactions.ts, server/routes/reactions.ts, packages/phone-protocol/src/reactions.ts
+// Copyright 2026 Milind Soni and OpenMausBot contributors, Apache License 2.0 (third_party/openmausbot/LICENSE). Modified: ported to Kotlin and changed for CLmA.
+```
+
+### `app/src/main/java/com/clma/app/data/botmode/BotChatWidget.kt`
+
+```text
+// Adapted from the upstream project (see third_party/openmausbot/NOTICE), server/chat-widgets.ts, server/drivers/agents-widget-tools.ts, shared/widget.ts
+// Copyright 2026 Milind Soni and upstream contributors, Apache License 2.0 (third_party/openmausbot/LICENSE). Modified: ported to Kotlin and changed for CLmA.
+```
+
+### `app/src/main/java/com/clma/app/ui/pages/chat/BotChatMessageContent.kt`
+
+```text
+// Adapted from the upstream project (see third_party/openmausbot/NOTICE), src/components/Reactions.tsx, src/components/widget/WidgetMessage.tsx, src/components/widget/WidgetControls.tsx
+// Copyright 2026 Milind Soni and upstream contributors, Apache License 2.0 (third_party/openmausbot/LICENSE). Modified: ported to Kotlin and changed for CLmA.
+```

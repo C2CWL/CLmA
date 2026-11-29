@@ -195,6 +195,8 @@ data class Assistant(
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     val botCostSaving: Boolean? = null,
     @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val botToolGroupsOff: Set<String> = emptySet(),
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
     val botThreadLimit: Int = DEFAULT_BOT_THREADS,
     val botMascot: BotMascotChoice = BotMascotChoice.CAT,
 )
