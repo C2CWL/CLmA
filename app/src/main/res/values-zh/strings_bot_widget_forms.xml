@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bot_widget_form_clear">清除%1$s</string>
+    <string name="bot_widget_form_invalid">请检查%1$s。</string>
+    <string name="bot_widget_form_required">请填写%1$s。</string>
+    <string name="bot_widget_form_required_label">%1$s *</string>
+    <string name="bot_widget_form_submit">提交答案</string>
+    <string name="bot_widget_link_confirm">在浏览器中打开 %1$s？</string>
+    <string name="bot_widget_link_failed">无法在浏览器中打开这个页面。</string>
+    <string name="bot_widget_link_open">打开</string>
+</resources>
