@@ -2,8 +2,10 @@
 // Copyright 2026 Milind Soni and upstream contributors, Apache License 2.0 (see the license and attribution in third_party/). Modified: ported to Kotlin and changed for CLmA.
 package com.clma.app.service
 
+import android.app.NotificationManager
 import android.content.Context
 import android.util.Log
+import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
@@ -12,6 +14,7 @@ import androidx.work.WorkerParameters
 import com.clma.ai.core.MessageRole
 import com.clma.ai.ui.UIMessage
 import com.clma.app.R
+import com.clma.app.data.botmode.BotBriefSources
 import com.clma.app.data.botmode.BotBriefStore
 import com.clma.app.data.botmode.BotGoal
 import com.clma.app.data.botmode.botAssistants
@@ -19,6 +22,8 @@ import com.clma.app.data.botmode.botBriefWindow
 import com.clma.app.data.botmode.briefCoordinatorId
 import com.clma.app.data.botmode.briefExcerpt
 import com.clma.app.data.botmode.channelConversationId
+import com.clma.app.data.botmode.connections.BotConnectionStore
+import com.clma.app.data.botmode.connections.BotMailbox
 import com.clma.app.data.botmode.dailyBriefTopicId
 import com.clma.app.data.botmode.goalProgress
 import com.clma.app.data.botmode.isDailyBriefTopic
@@ -33,12 +38,16 @@ import com.clma.app.data.model.Conversation
 import com.clma.app.data.repository.ConversationRepository
 import com.clma.app.data.repository.ScheduledJobRepository
 import com.clma.app.data.repository.ScheduledJobRunRepository
+import com.clma.app.utils.sendNotification
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import kotlinx.datetime.toJavaLocalDateTime
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -53,6 +62,7 @@ class BotDailyBriefWorker(context: Context, params: WorkerParameters) :
     private val profiles: BotProfileStore by inject()
     private val notifications: BotModeSettingsStore by inject()
     private val store = BotBriefStore(context)
+    private val calendar = BotBriefCalendar(context)
 
     override suspend fun doWork(): Result = try {
         deliver()
@@ -69,16 +79,23 @@ class BotDailyBriefWorker(context: Context, params: WorkerParameters) :
         val now = Instant.now()
         val zone = ZoneId.systemDefault()
         val window = botBriefWindow(now, schedule.time, zone)
-        if (window.due < schedule.changedAt || store.deliveredOn(window.day)) return
+        val sources = store.sources.first()
+        val briefDue = window.due >= schedule.changedAt && !store.deliveredOn(window.day)
+        if (!briefDue && !(sources.calendar && sources.reminders)) return
 
         val settings = settingsStore.settingsFlowRaw.first()
         val coordinator = settings.briefCoordinatorId(profiles.profiles.first()) ?: return
+        if (sources.calendar && sources.reminders) remind(settings, now)
+        if (!briefDue) return
         val briefId = dailyBriefTopicId(window.day)
         val existing = conversations.getConversationById(briefId)
         val title = "${text(R.string.bot_brief_title)} · ${window.day}"
         if (existing == null) {
-            val brief = buildBrief(settings, window.since, window.due, now, zone)
-            if (store.schedule.first() != schedule) return
+            val baseBrief = buildBrief(settings, window.since, window.due, now, zone)
+            val extra = sourceSections(sources, coordinator, window.day, zone)
+            val brief = listOf(baseBrief, extra.text).filter(String::isNotEmpty).joinToString("\n\n")
+            if (store.schedule.first() != schedule || store.sources.first() != sources) return
+            if (extra.containsCalendarData && !applicationContext.hasBriefCalendarPermission()) return
             val current = settingsStore.settingsFlowRaw.first()
             if (current.briefCoordinatorId(profiles.profiles.first()) != coordinator) return
             conversations.insertConversation(
@@ -103,6 +120,91 @@ class BotDailyBriefWorker(context: Context, params: WorkerParameters) :
             }
         }
         store.markDelivered(window.day)
+    }
+
+    private data class SourceSections(val text: String, val containsCalendarData: Boolean)
+
+    private suspend fun sourceSections(
+        sources: BotBriefSources,
+        coordinator: Uuid,
+        day: LocalDate,
+        zone: ZoneId,
+    ): SourceSections {
+        val agenda = if (sources.calendar && applicationContext.hasBriefCalendarPermission()) {
+            readSource { calendar.agenda(day, zone) }
+        } else null
+        val sections = buildList {
+            if (sources.calendar) {
+                val rows = agenda?.ifEmpty { listOf(text(R.string.bot_brief_calendar_empty)) }
+                    ?: listOf(text(R.string.bot_brief_calendar_unavailable))
+                add(section(R.string.bot_brief_calendar, rows))
+            }
+            if (sources.mail) add(section(R.string.bot_brief_mail, mailRows(coordinator, sources)))
+        }
+        return SourceSections(sections.joinToString("\n\n"), !agenda.isNullOrEmpty())
+    }
+
+    private suspend fun mailRows(coordinator: Uuid, sources: BotBriefSources): List<String> {
+        return readSource {
+            val mailStore = BotConnectionStore(applicationContext, coordinator.toString())
+            val account = withContext(Dispatchers.IO) { mailStore.mail() }
+                ?: return@readSource listOf(text(R.string.bot_brief_mail_disconnected))
+            val rules = BotBriefMailRules(sources.unread, sources.mailKeywords)
+            val entries = BotMailbox.inbox(account, includeFlags = true).entries
+            if (withContext(Dispatchers.IO) { mailStore.mail() } != account) {
+                return@readSource listOf(text(R.string.bot_brief_mail_unavailable))
+            }
+            entries.filter { rules.matches(it.from, it.subject, it.unread, it.flagged) }
+                .map {
+                    text(
+                        R.string.bot_brief_mail_line,
+                        briefExcerpt(it.from, 100).ifBlank { text(R.string.bot_brief_mail_no_sender) },
+                        briefExcerpt(it.subject).ifBlank { text(R.string.bot_brief_mail_no_subject) },
+                    )
+                }.ifEmpty { listOf(text(R.string.bot_brief_mail_empty)) }
+        } ?: listOf(text(R.string.bot_brief_mail_unavailable))
+    }
+
+    private suspend fun remind(settings: Settings, now: Instant) {
+        val context = applicationContext
+        if (!settings.displaySetting.enableNotificationOnMessageGeneration ||
+            !context.hasBriefCalendarPermission() || !notifications.notificationSettings().notifyRoutineResults
+        ) return
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        if (!manager.areNotificationsEnabled() ||
+            manager.getNotificationChannel(BOT_ROUTINE_NOTIFICATION_CHANNEL_ID)?.importance == NotificationManager.IMPORTANCE_NONE
+        ) return
+        val events = readSource { calendar.upcoming(now) } ?: return
+        val seen = store.remindedSince(now)
+        val posted = seen.toMutableSet()
+        for (event in events) {
+            val remaining = event.start.toEpochMilli() - System.currentTimeMillis()
+            if (event.reminderKey in posted || remaining <= 0) continue
+            val current = store.sources.first()
+            if (!current.calendar || !current.reminders || !context.hasBriefCalendarPermission()) break
+            val minutes = ((remaining + 59_999) / 60_000).toInt()
+            val sent = readSource {
+                context.sendNotification(BOT_ROUTINE_NOTIFICATION_CHANNEL_ID, "brief:${event.reminderKey}".hashCode()) {
+                    title = text(R.string.bot_brief_calendar_reminders)
+                    val eventTitle = event.title.replace(Regex("\\s+"), " ").trim().take(180)
+                    content = text(R.string.bot_brief_calendar_reminder_line, minutes, eventTitle)
+                    category = NotificationCompat.CATEGORY_REMINDER
+                    autoCancel = true
+                    onlyAlertOnce = true
+                    silent = true
+                }
+            }
+            if (sent == true) posted += event.reminderKey
+        }
+        if (posted != seen) store.saveReminders(posted)
+    }
+
+    private suspend fun <T> readSource(read: suspend () -> T): T? = try {
+        read()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
     }
 
     private suspend fun buildBrief(

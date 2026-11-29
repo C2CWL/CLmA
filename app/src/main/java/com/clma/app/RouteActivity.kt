@@ -69,6 +69,7 @@ import com.clma.app.data.datastore.SettingsStore
 import com.clma.app.data.datastore.Settings
 import com.clma.app.data.repository.ConversationRepository
 import com.clma.app.data.model.Assistant
+import com.clma.app.data.model.isBot
 import com.clma.app.data.datastore.DEFAULT_CODEX_PROVIDER_ID
 import com.clma.app.data.datastore.DEFAULT_GEMINI_OAUTH_PROVIDER_ID
 import com.clma.app.data.db.DatabaseMigrationTracker
@@ -660,6 +661,14 @@ class RouteActivity : FragmentActivity() {
                                 BotHomePage()
                             }
 
+                            entry<Screen.BotInbox> {
+                                if (botModeEnabled && !settings.init) {
+                                    com.clma.app.ui.pages.bot.BotInboxPage(
+                                        settings.assistants.filter { it.isBot }.associate { it.id to it.name },
+                                    )
+                                }
+                            }
+
                             entry<Screen.BotChat> { key ->
                                 val permitted by produceState(false, key, settings.init, settings.activeLibraryScope()) {
                                     value = false
@@ -1055,6 +1064,9 @@ sealed interface Screen : NavKey {
     /** Bot mode root: bot list / channels / settings tabs. Classic mode never shows it. */
     @Serializable
     data object BotHome : Screen
+
+    @Serializable
+    data object BotInbox : Screen
 
     @Serializable
     data object BotFeedback : Screen

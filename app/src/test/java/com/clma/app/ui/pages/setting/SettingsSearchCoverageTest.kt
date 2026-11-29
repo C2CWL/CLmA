@@ -30,6 +30,7 @@ class SettingsSearchCoverageTest {
         "GettingStarted" to "first-run onboarding, opened from chat",
         "Home" to "standalone home page opened from the drawer, not a settings page",
         "BotHome" to "Bot mode home (bot list / channels), not a settings page",
+        "BotInbox" to "Bot mode inbox, opened from Bot home",
         "BotChat" to "one bot's conversation in Bot mode",
         "BotInfo" to "one bot's info page in Bot mode, opened from its chat or the bot list",
         "BotChannel" to "one Bot-mode channel, opened from the Channels tab",
