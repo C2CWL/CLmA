@@ -640,6 +640,12 @@
     <string name="tool_display_desc_send_voice_note">Attach a playable voice message to the reply.</string>
   <string name="tool_display_name_show_widget">Show widget</string>
   <string name="tool_display_desc_show_widget">Show buttons, a date picker, a table, or a chart in the Bot chat.</string>
+  <string name="tool_display_name_send_bot_message">Send a Bot message</string>
+  <string name="tool_display_desc_send_bot_message">Send a message to a Bot conversation.</string>
+  <string name="tool_display_name_get_bot_run">Read a Bot run</string>
+  <string name="tool_display_desc_get_bot_run">Read a Bot run’s status and reply.</string>
+  <string name="tool_display_name_list_bot_conversations">List Bot conversations</string>
+  <string name="tool_display_desc_list_bot_conversations">List a Bot’s recent conversations.</string>
     <string name="tool_display_name_report_bot_skill_step">Report skill step</string>
     <string name="tool_display_desc_report_bot_skill_step">Report progress for a step in a saved skill run.</string>
 </resources>
