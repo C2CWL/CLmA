@@ -1,6 +1,6 @@
-// Adapted from the Bot mode upstream project, docs/team-board.md, src/lib/room-work.ts,
-// Copyright 2026 Milind Soni and upstream contributors, Apache License 2.0
-// (see the license and attribution in third_party/). Modified: ported to Kotlin and changed for CLmA.
+// Adapted from the Bot mode upstream project, docs/team-board.md, src/lib/room-work.ts, server/routes/board.ts,
+// Copyright 2026 Milind Soni and upstream contributors, Apache License 2.0 (see the license and attribution in third_party/).
+// Modified: ported to Kotlin and changed for CLmA.
 package com.clma.app.ui.pages.bot
 
 import androidx.compose.foundation.layout.Arrangement
@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -38,26 +39,46 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.clma.app.R
+import com.clma.app.Screen
+import com.clma.app.data.botmode.board.BOARD_MAX_ATTEMPTS
 import com.clma.app.data.botmode.board.BoardStatus
 import com.clma.app.data.botmode.board.BoardTask
 import com.clma.app.data.botmode.board.BotBoard
 import com.clma.app.data.botmode.board.BotBoardStore
+import com.clma.app.data.botmode.board.BotBoardWorker
+import com.clma.app.data.botmode.board.blockedBy
+import com.clma.app.data.botmode.board.defer
 import com.clma.app.data.botmode.board.findBoardTask
-import com.clma.app.data.model.Assistant
+import com.clma.app.data.botmode.board.needsDispatch
+import com.clma.app.data.botmode.botMembers
+import com.clma.app.data.datastore.Settings
+import com.clma.app.data.model.isBot
 import com.clma.app.ui.components.miuix.miuixListGroup
+import com.clma.app.ui.context.LocalNavController
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.TabRow as MiuixTabRow
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.io.IOException
+import java.text.DateFormat
+import java.util.Date
 
 @Composable
-internal fun BotBoardTab(bots: List<Assistant>, modifier: Modifier = Modifier) {
+internal fun BotBoardTab(
+    settings: Settings,
+    modifier: Modifier = Modifier,
+    channelId: String? = null,
+) {
     val context = LocalContext.current.applicationContext
     val store = remember(context) { BotBoardStore(context) }
     val defaultBotName = stringResource(R.string.assistant_page_default_assistant)
+    val nav = LocalNavController.current
+    val channels = settings.displaySetting.botChannels.associateBy { it.id.toString() }
+    val allBots = settings.assistants.filter { it.isBot }
+    val bots = if (channelId == null) allBots else channels[channelId]?.botMembers(settings).orEmpty()
     val roster = bots.associate { it.id.toString() to it.name.ifBlank { defaultBotName } }
     val board = BotBoard(roster.keys)
     val scope = rememberCoroutineScope()
@@ -84,6 +105,9 @@ internal fun BotBoardTab(bots: List<Assistant>, modifier: Modifier = Modifier) {
         scope.launch {
             try {
                 store.mutate(transform)
+                if (store.tasks.first().any { it.needsDispatch() }) {
+                    BotBoardWorker.schedule(context)
+                }
                 onSuccess()
             } catch (_: IOException) {
                 saveFailed = true
@@ -117,7 +141,9 @@ internal fun BotBoardTab(bots: List<Assistant>, modifier: Modifier = Modifier) {
             }
         }
 
-        val visible = tasks.orEmpty().filter { filter == null || it.status == filter }
+        val visible = tasks.orEmpty().filter {
+            (channelId == null || it.channelId == channelId) && (filter == null || it.status == filter)
+        }
         when {
             loadFailed -> item {
                 TextButton(
@@ -140,6 +166,11 @@ internal fun BotBoardTab(bots: List<Assistant>, modifier: Modifier = Modifier) {
             }
             else -> {
                 miuixListGroup(visible, key = { it.id }) { task ->
+                    val label = when {
+                        task.awaitingApproval -> R.string.bot_board_awaiting_approval
+                        task.blockedBy(tasks.orEmpty()).isNotEmpty() -> R.string.bot_board_blocked
+                        else -> task.status.label
+                    }
                     BasicComponent(
                         onClick = {
                             saveFailed = false
@@ -155,12 +186,20 @@ internal fun BotBoardTab(bots: List<Assistant>, modifier: Modifier = Modifier) {
                         MiuixText(
                             stringResource(
                                 R.string.bot_board_row,
-                                stringResource(task.status.label),
+                                stringResource(label),
                                 ownerName(task.ownerBotId, roster),
                             ),
                             style = MiuixTheme.textStyles.body2,
                             color = MiuixTheme.colorScheme.onSurfaceSecondary,
                         )
+                        if (channelId == null && task.channelId != null) {
+                            MiuixText(
+                                channels[task.channelId]?.name?.takeIf { it.isNotBlank() }
+                                    ?: stringResource(R.string.bot_board_channel),
+                                style = MiuixTheme.textStyles.body2,
+                                color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                            )
+                        }
                     }
                 }
             }
@@ -171,9 +210,10 @@ internal fun BotBoardTab(bots: List<Assistant>, modifier: Modifier = Modifier) {
         NewTaskDialog(
             saving = saving,
             saveFailed = saveFailed,
+            candidates = tasks.orEmpty().filter { it.channelId == channelId },
             onDismiss = { creating = false },
-            onCreate = { title, description ->
-                save({ board.create(it, null, title, description) }) {
+            onCreate = { title, description, dependencies, autoDispatch ->
+                save({ board.create(it, null, title, description, channelId, dependencies, autoDispatch) }) {
                     creating = false
                     filter = null
                 }
@@ -182,20 +222,51 @@ internal fun BotBoardTab(bots: List<Assistant>, modifier: Modifier = Modifier) {
     }
 
     tasks?.firstOrNull { it.id == selectedId }?.let { task ->
+        val taskRoster = if (task.channelId == null) roster
+            else channels[task.channelId]?.botMembers(settings).orEmpty()
+                .associate { it.id.toString() to it.name.ifBlank { defaultBotName } }
+        val taskBoard = BotBoard(taskRoster.keys)
         TaskDialog(
             task = task,
-            roster = roster,
+            allTasks = tasks.orEmpty(),
+            roster = taskRoster,
             saving = saving,
             saveFailed = saveFailed,
             onDismiss = { selectedId = null },
             onAssign = { target ->
-                save({ board.assign(it.findBoardTask(task.id), null, target) })
+                save({ taskBoard.assign(it.findBoardTask(task.id), null, target) })
             },
             onMove = { status ->
-                save({ board.update(it, it.findBoardTask(task.id), null, status, null, null) })
+                save({ taskBoard.update(it, it.findBoardTask(task.id), null, status, null, null) })
+            },
+            onDependency = { id, add ->
+                save({ list ->
+                    val current = list.findBoardTask(task.id)
+                    val ids = if (add) current.dependencies + id else current.dependencies - id
+                    taskBoard.update(list, current, null, null, null, null, dependencies = ids)
+                })
+            },
+            onAutoDispatch = { enabled ->
+                save({ list ->
+                    val current = list.findBoardTask(task.id)
+                    require(!current.running && !current.awaitingApproval)
+                    current.copy(autoDispatch = enabled, retryAt = current.retryAt.takeIf { enabled })
+                })
+            },
+            onRetry = {
+                save({ list -> list.findBoardTask(task.id).defer(list, System.currentTimeMillis()) })
+            },
+            runAvailable = task.runConversationId != null && allBots.any { it.id.toString() == task.runBotId },
+            onOpenRun = {
+                val owner = task.runBotId
+                val topic = task.runConversationId
+                if (owner != null && topic != null) {
+                    selectedId = null
+                    nav.navigate(Screen.BotChat(owner, topic))
+                }
             },
             onComment = { text, onSuccess ->
-                save({ board.comment(it.findBoardTask(task.id), null, text) }, onSuccess)
+                save({ taskBoard.comment(it.findBoardTask(task.id), null, text) }, onSuccess)
             },
         )
     }
@@ -206,10 +277,13 @@ private fun NewTaskDialog(
     saving: Boolean,
     saveFailed: Boolean,
     onDismiss: () -> Unit,
-    onCreate: (String, String) -> Unit,
+    candidates: List<BoardTask>,
+    onCreate: (String, String, Set<String>, Boolean) -> Unit,
 ) {
     var title by rememberSaveable { mutableStateOf("") }
     var description by rememberSaveable { mutableStateOf("") }
+    var autoDispatch by rememberSaveable { mutableStateOf(false) }
+    var dependencies by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     AlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
         title = { Text(stringResource(R.string.bot_board_new)) },
@@ -234,11 +308,18 @@ private fun NewTaskDialog(
                     maxLines = 5,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                BoardDependencies(candidates, dependencies.toSet(), !saving) { id, add ->
+                    dependencies = ArrayList(if (add) dependencies + id else dependencies - id)
+                }
+                BoardAutoDispatch(autoDispatch, !saving) { autoDispatch = it }
                 if (saveFailed) BoardSaveError()
             }
         },
         confirmButton = {
-            TextButton(enabled = title.isNotBlank() && !saving, onClick = { onCreate(title, description) }) {
+            TextButton(
+                enabled = title.isNotBlank() && !saving,
+                onClick = { onCreate(title, description, dependencies.toSet(), autoDispatch) },
+            ) {
                 Text(stringResource(R.string.bot_board_add))
             }
         },
@@ -251,6 +332,7 @@ private fun NewTaskDialog(
 @Composable
 private fun TaskDialog(
     task: BoardTask,
+    allTasks: List<BoardTask>,
     roster: Map<String, String>,
     saving: Boolean,
     saveFailed: Boolean,
@@ -258,11 +340,21 @@ private fun TaskDialog(
     onAssign: (String?) -> Unit,
     onMove: (BoardStatus) -> Unit,
     onComment: (String, () -> Unit) -> Unit,
+    onDependency: (String, Boolean) -> Unit,
+    onAutoDispatch: (Boolean) -> Unit,
+    onRetry: () -> Unit,
+    runAvailable: Boolean,
+    onOpenRun: () -> Unit,
 ) {
     var comment by rememberSaveable(task.id) { mutableStateOf("") }
     val hasOwner = task.ownerBotId in roster
+    val blocked = task.blockedBy(allTasks)
+    val canEdit = !saving && !task.running && !task.awaitingApproval
+    val canRetry = canEdit && task.retryAt == null && task.attempts < BOARD_MAX_ATTEMPTS &&
+        (task.status == BoardStatus.FAILED || task.status == BoardStatus.TODO && blocked.isNotEmpty())
     val statuses = BoardStatus.entries.filter {
-        hasOwner || it == task.status || it == BoardStatus.TODO || it == BoardStatus.DONE
+        it == task.status || it == BoardStatus.TODO || it == BoardStatus.FAILED ||
+            blocked.isEmpty() && (hasOwner || it == BoardStatus.DONE)
     }
     AlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
@@ -278,15 +370,35 @@ private fun TaskDialog(
                 BoardPicker(
                     label = stringResource(R.string.bot_board_status, stringResource(task.status.label)),
                     options = statuses.map { it to stringResource(it.label) },
-                    enabled = !saving,
+                    enabled = canEdit,
                     onSelect = { if (it != task.status) onMove(it) },
                 )
                 BoardPicker(
                     label = stringResource(R.string.bot_board_owner, ownerName(task.ownerBotId, roster)),
                     options = listOf(null to stringResource(R.string.bot_board_unassigned)) + roster.toList(),
-                    enabled = !saving && task.status != BoardStatus.DONE,
+                    enabled = canEdit && task.status != BoardStatus.DONE,
                     onSelect = { if (it != task.ownerBotId) onAssign(it) },
                 )
+                if (blocked.isNotEmpty()) Text(stringResource(R.string.bot_board_blocked))
+                BoardDependencies(
+                    allTasks.filter { it.channelId == task.channelId && it.id != task.id },
+                    task.dependencies, canEdit, onDependency,
+                )
+                BoardAutoDispatch(task.autoDispatch, canEdit && task.status != BoardStatus.DONE, onAutoDispatch)
+                if (task.retryAt != null) {
+                    Text(stringResource(R.string.bot_board_retry_at,
+                        DateFormat.getDateTimeInstance().format(Date(task.retryAt))))
+                }
+                if (task.attempts > 0) {
+                    Text(stringResource(R.string.bot_board_attempts, task.attempts, BOARD_MAX_ATTEMPTS))
+                }
+                if (task.awaitingApproval) Text(stringResource(R.string.bot_board_awaiting_approval))
+                if (runAvailable) {
+                    TextButton(onClick = onOpenRun) { Text(stringResource(R.string.bot_board_open_run)) }
+                }
+                if (canRetry) {
+                    TextButton(onClick = onRetry) { Text(stringResource(R.string.bot_board_retry_later)) }
+                }
                 for (entry in task.comments) {
                     HorizontalDivider()
                     Text(authorName(entry.botId, roster), style = MaterialTheme.typography.labelMedium)
@@ -310,6 +422,38 @@ private fun TaskDialog(
             TextButton(enabled = !saving, onClick = onDismiss) { Text(stringResource(R.string.bot_board_close)) }
         },
     )
+}
+
+@Composable
+private fun BoardDependencies(
+    candidates: List<BoardTask>,
+    selected: Set<String>,
+    enabled: Boolean,
+    onChange: (String, Boolean) -> Unit,
+) {
+    for (dependency in candidates.filter { it.id in selected }) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(dependency.title, modifier = Modifier.weight(1f))
+            TextButton(enabled = enabled, onClick = { onChange(dependency.id, false) }) {
+                Text(stringResource(R.string.bot_board_remove_dependency))
+            }
+        }
+    }
+    val available = candidates.filter { it.id !in selected }
+    if (available.isNotEmpty()) BoardPicker(
+        label = stringResource(R.string.bot_board_add_dependency),
+        options = available.map { it.id to it.title },
+        enabled = enabled && selected.size < 20,
+        onSelect = { onChange(it, true) },
+    )
+}
+
+@Composable
+private fun BoardAutoDispatch(checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked = checked, enabled = enabled, onCheckedChange = onChange)
+        Text(stringResource(R.string.bot_board_auto_dispatch))
+    }
 }
 
 @Composable
@@ -348,5 +492,6 @@ private val BoardStatus.label: Int
         BoardStatus.TODO -> R.string.bot_board_todo
         BoardStatus.IN_PROGRESS -> R.string.bot_board_in_progress
         BoardStatus.REVIEW -> R.string.bot_board_review
+        BoardStatus.FAILED -> R.string.bot_board_failed
         BoardStatus.DONE -> R.string.bot_board_done
     }

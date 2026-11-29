@@ -178,7 +178,7 @@ fun BotHomePage(vm: BotHomeVM = koinViewModel()) {
                 )
 
                 BotHomeTab.BOARD -> BotBoardTab(
-                    bots = settings.botAssistants(),
+                    settings = settings,
                     modifier = Modifier.weight(1f),
                 )
 
