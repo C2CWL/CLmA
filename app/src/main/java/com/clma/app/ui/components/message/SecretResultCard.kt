@@ -1,19 +1,11 @@
 package com.clma.app.ui.components.message
 
-import android.content.ClipData
-import android.content.ClipDescription
-import android.content.ClipboardManager
-import android.content.Context
-import android.os.Handler
-import android.os.Looper
-import android.os.PersistableBundle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -45,7 +37,6 @@ import com.clma.app.R
 import com.clma.app.data.secrets.AgentSecretsStore
 import com.clma.app.ui.components.richtext.MarkdownBlock
 import com.clma.app.ui.components.ui.DialogPrimaryButton
-import com.clma.app.ui.components.ui.DialogSecondaryButton
 import com.clma.app.ui.context.LocalToaster
 import com.clma.app.ui.pages.setting.authenticateForSecrets
 import com.clma.app.ui.pages.setting.canAuthenticateForSecrets
@@ -75,7 +66,6 @@ internal fun SecretResultCard(tool: UIMessagePart.Tool) {
     val authUnavailable = stringResource(R.string.setting_secrets_page_auth_unavailable)
     val authFailed = stringResource(R.string.setting_secrets_page_auth_failed)
     val unavailable = stringResource(R.string.setting_secrets_page_value_unavailable)
-    val copied = stringResource(R.string.setting_secrets_page_copied)
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -88,23 +78,7 @@ internal fun SecretResultCard(tool: UIMessagePart.Tool) {
         }
     }
 
-    fun copyValue(value: String) {
-        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        val clip = ClipData.newPlainText("CLmA secret", value)
-        clip.description.extras = PersistableBundle().apply {
-            putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
-        }
-        clipboard.setPrimaryClip(clip)
-        toaster.show(copied, ToastType.Normal)
-        // Survives card disposal; never erase unrelated clipboard content.
-        Handler(Looper.getMainLooper()).postDelayed({
-            if (clipboard.primaryClip?.getItemAt(0)?.text?.toString() == value) {
-                clipboard.clearPrimaryClip()
-            }
-        }, 60_000L)
-    }
-
-    fun access(copy: Boolean) {
+    fun access() {
         if (busy) return
         val activity = context.findFragmentActivity()
         if (activity == null || !activity.canAuthenticateForSecrets()) {
@@ -122,8 +96,6 @@ internal fun SecretResultCard(tool: UIMessagePart.Tool) {
                 val value = store.get(name)
                 if (value == null) {
                     toaster.show(unavailable, ToastType.Error)
-                } else if (copy) {
-                    copyValue(value)
                 } else {
                     revealed = value
                 }
@@ -140,8 +112,8 @@ internal fun SecretResultCard(tool: UIMessagePart.Tool) {
         tonalElevation = 1.dp,
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth().padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -176,11 +148,8 @@ internal fun SecretResultCard(tool: UIMessagePart.Tool) {
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             ) {
-                DialogSecondaryButton(onClick = { access(false) }, enabled = !busy) {
+                DialogPrimaryButton(onClick = { access() }, enabled = !busy) {
                     Text(stringResource(R.string.setting_secrets_page_reveal))
-                }
-                DialogPrimaryButton(onClick = { access(true) }, enabled = !busy) {
-                    Text(stringResource(R.string.setting_secrets_page_copy))
                 }
             }
         }
@@ -188,16 +157,21 @@ internal fun SecretResultCard(tool: UIMessagePart.Tool) {
     revealed?.let { value ->
         Dialog(
             onDismissRequest = { revealed = null },
-            properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
+            properties = DialogProperties(
+                securePolicy = SecureFlagPolicy.SecureOn,
+                usePlatformDefaultWidth = false,
+            ),
         ) {
             Surface(
-                modifier = Modifier.widthIn(max = 680.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 shape = RoundedCornerShape(28.dp),
                 color = MiuixTheme.colorScheme.surfaceContainerHigh,
                 shadowElevation = 8.dp,
             ) {
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(20.dp),
+                    modifier = Modifier.fillMaxWidth()
+                        .heightIn(min = 360.dp, max = 720.dp)
+                        .padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -233,9 +207,6 @@ internal fun SecretResultCard(tool: UIMessagePart.Tool) {
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                     ) {
-                        DialogSecondaryButton(onClick = { copyValue(value) }) {
-                            Text(stringResource(R.string.setting_secrets_page_copy))
-                        }
                         DialogPrimaryButton(onClick = { revealed = null }) {
                             Text(stringResource(R.string.setting_secrets_page_hide))
                         }

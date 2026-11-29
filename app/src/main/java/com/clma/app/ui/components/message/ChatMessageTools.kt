@@ -612,10 +612,10 @@ private fun AskUserToolCard(
         tonalElevation = 1.dp,
     ) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(18.dp),
         ) {
             // Top-aligned, not centred: a single question is this title, and centring
             // parks the question-mark icon beside the second line. No line cap either -
@@ -960,10 +960,10 @@ private fun RequestSecretToolCard(
         tonalElevation = 1.dp,
     ) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(18.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1557,15 +1557,16 @@ fun ToolInteractionDialogHost(
                 securePolicy = if (active.toolName == ToolApprovalPolicy.REQUEST_SECRET_TOOL_NAME) {
                     SecureFlagPolicy.SecureOn
                 } else SecureFlagPolicy.Inherit,
+                usePlatformDefaultWidth = false,
             ),
         ) {
             Surface(
-                modifier = Modifier.widthIn(max = 680.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 shape = RoundedCornerShape(28.dp),
                 color = MiuixTheme.colorScheme.surfaceContainerHigh,
                 shadowElevation = 8.dp,
             ) {
-                Column(Modifier.fillMaxWidth().heightIn(max = 560.dp)
+                Column(Modifier.fillMaxWidth().heightIn(min = 360.dp, max = 720.dp)
                     .verticalScroll(rememberScrollState()).padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
