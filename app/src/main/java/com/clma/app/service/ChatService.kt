@@ -534,15 +534,14 @@ internal fun replaceToolCallPart(
 }
 
 /**
- * Result for a non-advancing automatic-compaction boundary (see
- * [ChatService.createAutomaticCompaction]): keep the existing compaction as a no-op rather
- * than aborting the turn, unless there is none to fall back to. Pure so the no-op-vs-throw
- * split is unit-testable without constructing a [ChatService].
+ * A non-advancing automatic-compaction boundary is a no-op: keep the existing view and continue
+ * the turn. Short conversations held back by the recent-message floor must not abort generation.
  */
-internal fun automaticCompactionNoOpResult(existingCompaction: ConversationCompaction?): ConversationCompaction =
-    existingCompaction
-        ?: throw IllegalStateException("No new messages available for automatic compaction")
-
+internal fun automaticCompactionBoundaryIsNoOp(
+    rawTailStartIndex: Int,
+    currentTailStartIndex: Int,
+    messageCount: Int,
+): Boolean = rawTailStartIndex <= currentTailStartIndex || rawTailStartIndex !in 1..messageCount
 /**
  * Keeps recent context raw when a compaction boundary is chosen: at least the latest
  * [keepRecentMessages] messages and the latest two user turns (and everything after them).
@@ -5783,10 +5782,6 @@ class ChatService(
         keepTrailingUserMessage: Boolean = false,
         allowCompactingRecentTurns: Boolean = false,
     ): ConversationCompaction? {
-        if (conversation.messageNodes.size < 2) {
-            throw IllegalStateException(context.getString(R.string.chat_page_compress_not_enough_messages))
-        }
-
         val toolTailStartIndex = ContextCompactionPlanner.automaticTailStartIndex(
             messages = conversation.currentMessages,
             rawTailStartIndex = currentView.rawTailStartIndex,
@@ -5804,29 +5799,21 @@ class ChatService(
             ?.let { minOf(plannedTailStartIndex, it) }
             ?: plannedTailStartIndex
 
-        // A subsequent compaction may legitimately consume the final raw tail message,
-        // leaving the persisted summary as the only request-context prefix. The summary
-        // entity uses a null tailStartNodeId to represent this boundary at messageNodes.size.
-        if (rawTailStartIndex !in 1..conversation.messageNodes.size) {
-            throw IllegalStateException(context.getString(R.string.chat_page_compress_not_enough_messages))
-        }
-        // The boundary can fail to advance even after the skip-guard one level up in
-        // handleAutomaticCompaction (e.g. a provider-reported boundary racing a tool result
-        // that has not been appended yet). That is a no-op, not a failure: keep the existing
-        // compaction unchanged instead of aborting the whole turn with an exception that
-        // propagates out of onAfterToolExecution. automaticCompactionNoOpResult still throws
-        // when there is no existing compaction to fall back to -- unreachable in practice (it
-        // would require rawTailStartIndex == 0 in a conversation that already passed the
-        // messageNodes.size < 2 guard above), but the return type demands a decision. Return
-        // null rather than that existing compaction: the caller cannot otherwise tell this
-        // no-op apart from a freshly created compaction (see the kdoc above).
-        if (rawTailStartIndex <= currentView.rawTailStartIndex) {
+        // A non-advancing boundary is a no-op, including short conversations held back by the
+        // recent-message floor. Do not abort the turn; callers treat null as "no new compaction".
+        if (
+            automaticCompactionBoundaryIsNoOp(
+                rawTailStartIndex = rawTailStartIndex,
+                currentTailStartIndex = currentView.rawTailStartIndex,
+                messageCount = conversation.messageNodes.size,
+            )
+        ) {
             Log.i(
                 TAG,
                 "Automatic compaction no-op for ${conversation.id}: rawTailStartIndex=$rawTailStartIndex " +
-                    "did not advance past currentView.rawTailStartIndex=${currentView.rawTailStartIndex}",
+                    "currentView.rawTailStartIndex=${currentView.rawTailStartIndex} " +
+                    "messageNodes=${conversation.messageNodes.size}",
             )
-            automaticCompactionNoOpResult(currentView.compaction)
             return null
         }
 
