@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bot_confirmed_cancel">Cancel</string>
+    <string name="bot_confirmed_cancelled">Cancelled</string>
+    <string name="bot_confirmed_waiting">Waiting for confirmation</string>
+    <string name="bot_confirmed_invalid">This proposal is invalid.</string>
+    <string name="bot_confirmed_failed">The operation did not complete.</string>
+    <string name="bot_confirmed_running">Running</string>
+    <string name="bot_confirmed_approval_required">Ask the Bot for a new proposal to confirm this action again.</string>
+</resources>
