@@ -106,6 +106,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -1643,6 +1644,7 @@ class ChatService(
         toolCallId: String,
         buttonId: String?,
         date: String?,
+        formValues: JsonObject? = null,
     ): Boolean {
         val session = getOrCreateSession(conversationId)
         return synchronized(session) {
@@ -1656,11 +1658,19 @@ class ChatService(
             val message = messages.firstOrNull { it.id == messageId && it.role == MessageRole.ASSISTANT && !it.isSynthetic }
             val widget = message?.getTools()?.firstOrNull { it.toolCallId == toolCallId }?.botChatWidget()
                 ?: return@synchronized false
-            val selection = widget.selection(buttonId, date) ?: return@synchronized false
+            val selection = widget.selection(buttonId, date, formValues) ?: return@synchronized false
             val replyId = widgetReplyId(conversationId, messageId, toolCallId)
             if (messages.any { it.id == replyId }) return@synchronized false
-            val text = context.getString(R.string.bot_widget_response, widget.title, selection)
-            sendQueuedMessage(session, QueuedMessage(parts = listOf(UIMessagePart.Text(text)), botMessageId = replyId))
+            val text = if (formValues != null) {
+                selection
+            } else {
+                context.getString(R.string.bot_widget_response, widget.title, selection)
+            }
+            sendQueuedMessage(
+                session,
+                QueuedMessage(parts = listOf(UIMessagePart.Text(text)), botMessageId = replyId),
+                preserveInput = formValues != null,
+            )
             true
         }
     }
@@ -1785,7 +1795,11 @@ class ChatService(
         }
     }
 
-    private fun sendQueuedMessage(session: ConversationSession, queued: QueuedMessage): Job {
+    private fun sendQueuedMessage(
+        session: ConversationSession,
+        queued: QueuedMessage,
+        preserveInput: Boolean = false,
+    ): Job {
         val conversationId = session.id
         val content = queued.parts
         val answer = queued.answer
@@ -1827,7 +1841,7 @@ class ChatService(
                     botAvailabilityError(assistant.id, unattended = false)?.let { throw IllegalStateException(it) }
                     quotaWaits.cancel(conversationId)
                 }
-                val processedContent = if (botNotice) content else preprocessUserInputParts(content, assistant)
+                val processedContent = if (botNotice || preserveInput) content else preprocessUserInputParts(content, assistant)
 
                 // 添加消息到列表
                 val withUser = currentConversation.copy(
