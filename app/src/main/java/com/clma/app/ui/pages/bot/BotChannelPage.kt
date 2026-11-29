@@ -308,14 +308,15 @@ fun BotChannelPage(channelId: String) {
                     )
                 }
             }
-            if (ch.goal.isNotBlank()) {
-                item(key = "goal") {
-                    Text(
-                        stringResource(R.string.bot_goal_display, ch.goal),
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                    )
-                }
+            item(key = "goal") {
+                BotGoalRunCard(
+                    key = "channel:${ch.id}",
+                    goal = ch.goal,
+                    start = { it.startChannelGoal(ch.id) },
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                    canStart = rows.isNotEmpty(),
+                    openTurn = { bot, topic -> nav.navigate(Screen.BotChat(bot.toString(), topic.toString())) },
+                )
             }
             item(key = "hint") {
                 Text(

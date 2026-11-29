@@ -1,0 +1,19 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<resources>
+  <string name="bot_goal_run_approval">等待工具批准</string>
+  <string name="bot_goal_run_blocked">受阻</string>
+  <string name="bot_goal_run_close">关闭</string>
+  <string name="bot_goal_run_completed">已完成</string>
+  <string name="bot_goal_run_details">详情</string>
+  <string name="bot_goal_run_input">需要你的输入</string>
+  <string name="bot_goal_run_interrupted">目标已中断</string>
+  <string name="bot_goal_run_limit">已达回合上限</string>
+  <string name="bot_goal_run_open">打开对话</string>
+  <string name="bot_goal_run_start">立即运行</string>
+  <string name="bot_goal_run_stop">停止</string>
+  <string name="bot_goal_run_stopped">已停止</string>
+  <string name="bot_goal_run_timeout">目标已超时</string>
+  <string name="bot_goal_run_turns">协调者：%1$s · 第 %2$d/%3$d 回合</string>
+  <string name="bot_goal_run_unavailable">Bot 不可用或对话正忙</string>
+  <string name="bot_goal_run_working">正在执行</string>
+</resources>
