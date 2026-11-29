@@ -33,6 +33,9 @@ private val roleChoices = listOf(
     R.string.bot_presets_assistant to R.string.bot_presets_assistant_prompt,
     R.string.bot_presets_research to R.string.bot_presets_research_prompt,
     R.string.bot_presets_writer to R.string.bot_presets_writer_prompt,
+    R.string.bot_presets_repo to R.string.bot_presets_repo_prompt,
+    R.string.bot_presets_ops to R.string.bot_presets_ops_prompt,
+    R.string.bot_presets_inbox to R.string.bot_presets_inbox_prompt,
 )
 
 @Composable
