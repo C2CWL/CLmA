@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bot_widget_form_clear">Clear %1$s</string>
+    <string name="bot_widget_form_invalid">Check the value for %1$s.</string>
+    <string name="bot_widget_form_required">Please fill in %1$s.</string>
+    <string name="bot_widget_form_required_label">%1$s *</string>
+    <string name="bot_widget_form_submit">Submit answers</string>
+    <string name="bot_widget_link_confirm">Open %1$s in your browser?</string>
+    <string name="bot_widget_link_failed">Could not open this page in your browser.</string>
+    <string name="bot_widget_link_open">Open</string>
+</resources>

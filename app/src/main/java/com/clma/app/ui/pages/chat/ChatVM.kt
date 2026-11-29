@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
+import kotlinx.serialization.json.JsonObject
 import com.clma.ai.core.MessageRole
 import com.clma.ai.core.ReasoningLevel
 import com.clma.ai.provider.Model
@@ -271,8 +272,13 @@ class ChatVM(
     fun toggleBotReaction(messageId: Uuid, emoji: String) =
         chatService.toggleBotReaction(_conversationId, messageId, emoji)
 
-    fun submitBotWidget(messageId: Uuid, toolCallId: String, buttonId: String?, date: String?) =
-        chatService.submitBotWidget(_conversationId, messageId, toolCallId, buttonId, date)
+    fun submitBotWidget(
+        messageId: Uuid,
+        toolCallId: String,
+        buttonId: String?,
+        date: String?,
+        formValues: JsonObject?,
+    ) = chatService.submitBotWidget(_conversationId, messageId, toolCallId, buttonId, date, formValues)
 
     fun dismissError(id: Uuid) = chatService.dismissError(id)
 
