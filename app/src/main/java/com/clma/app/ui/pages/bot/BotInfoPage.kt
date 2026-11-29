@@ -131,6 +131,10 @@ fun BotInfoPage(botId: String, conversationId: String?, routineId: String? = nul
             vm.openConversation(id) { conv -> nav.clearAndNavigate(Screen.BotChat(bot.id.toString(), conv.toString())) }
         }
 
+        var showThreads by remember { mutableStateOf(false) }
+        if (showThreads) {
+            BotThreadPicker(bot.id, conversationId?.let(Uuid::parse), openConversation, onDismiss = { showThreads = false })
+        }
         Column(
             modifier = Modifier
                 .padding(padding)
@@ -228,8 +232,8 @@ fun BotInfoPage(botId: String, conversationId: String?, routineId: String? = nul
                 title = stringResource(R.string.bot_settings_overview),
                 summary = stringResource(R.string.bot_info_conversations_count, conversations.size),
             ) {
-                MiuixButton(onClick = { openConversation(Uuid.random()) }, modifier = Modifier.fillMaxWidth()) {
-                    MiuixText(stringResource(R.string.bot_info_new_topic))
+                MiuixButton(onClick = { showThreads = true }, modifier = Modifier.fillMaxWidth()) {
+                    MiuixText(stringResource(R.string.bot_threads_title))
                 }
                 if (conversations.isEmpty()) {
                     MiuixText(
