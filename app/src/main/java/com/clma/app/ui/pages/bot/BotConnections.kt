@@ -17,8 +17,6 @@ import com.clma.app.R
 import com.clma.app.data.botmode.connections.BotConnectionStore
 import com.clma.app.data.botmode.connections.BotMailAccount
 import com.clma.app.data.botmode.connections.BotMailbox
-import com.clma.app.data.botmode.connections.MailEntry
-import com.clma.app.data.botmode.connections.MailPage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -182,72 +180,4 @@ private fun StartTlsOption(checked: Boolean, busy: Boolean, change: (Boolean) ->
         Checkbox(checked, change, enabled = !busy)
         Text(stringResource(if (checked) R.string.bot_connections_starttls else R.string.bot_connections_tls))
     }
-}
-
-@Composable
-internal fun BotInboxDialog(botId: String, close: () -> Unit) {
-    val context = LocalContext.current
-    var account by remember { mutableStateOf<BotMailAccount?>(null) }
-    var page by remember { mutableStateOf<MailPage?>(null) }
-    var selected by remember { mutableStateOf<MailEntry?>(null) }
-    var body by remember { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(true) }
-    var failed by remember { mutableStateOf(false) }
-    var refresh by remember { mutableIntStateOf(0) }
-
-    LaunchedEffect(botId, refresh, selected) {
-        busy = true
-        failed = false
-        body = null
-        try {
-            val current = withContext(Dispatchers.IO) { BotConnectionStore(context, botId).mail() }
-            val entry = selected
-            if (entry == null) {
-                account = current
-                page = current?.let { BotMailbox.inbox(it) }
-            } else {
-                require(current != null && current.id == account?.id)
-                body = BotMailbox.read(current, requireNotNull(page).validity, entry.uid)
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            failed = true
-        } finally {
-            busy = false
-        }
-    }
-
-    AlertDialog(
-        onDismissRequest = close,
-        title = { Text(selected?.subject ?: stringResource(R.string.bot_connections_inbox)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                when {
-                    busy -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                    failed -> Text(stringResource(R.string.bot_connections_failed))
-                    account == null -> Text(stringResource(R.string.bot_connections_configure_mail))
-                    selected != null -> {
-                        selected?.let { Text(it.from, style = MaterialTheme.typography.labelMedium) }
-                        Text(body.orEmpty().ifBlank { stringResource(R.string.bot_connections_no_body) })
-                    }
-                    page?.entries.isNullOrEmpty() -> Text(stringResource(R.string.bot_connections_no_mail))
-                    else -> page?.entries?.forEach { entry ->
-                        OutlinedCard(onClick = { selected = entry }, modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(10.dp)) {
-                                Text(entry.subject.ifBlank { stringResource(R.string.bot_connections_no_subject) })
-                                Text(entry.from, style = MaterialTheme.typography.labelMedium)
-                                Text(entry.date, style = MaterialTheme.typography.labelSmall)
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = close) { Text(stringResource(R.string.cancel)) } },
-        dismissButton = {
-            if (selected != null) TextButton(onClick = { selected = null }) { Text(stringResource(R.string.back)) }
-            else TextButton(enabled = !busy, onClick = { refresh++ }) { Text(stringResource(R.string.bot_connections_refresh)) }
-        },
-    )
 }
