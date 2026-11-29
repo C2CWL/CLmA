@@ -345,8 +345,8 @@ private fun HubLeafGroup(
                     Icon(
                         hubItemIcon(itemId),
                         contentDescription = null,
-                        tint = settingsIconTint(),
-                        modifier = Modifier.size(20.dp),
+                        tint = hubItemTint(itemId),
+                        modifier = Modifier.size(24.dp),
                     )
                 },
                 headlineContent = {
@@ -572,6 +572,29 @@ private fun hubItemSummary(id: SettingsHubItemId, settings: Settings, status: Hu
         SettingsHubItemId.DOCTOR,
         SettingsHubItemId.SHARE -> null
     }
+}
+
+/**
+ * One-off color map for hub leading icons. Grouping by family keeps the palette to eight hues;
+ * no per-page maintenance is needed because every hub row resolves through this single map.
+ */
+private fun hubItemTint(id: SettingsHubItemId): Color = when (id) {
+    SettingsHubItemId.PROVIDERS, SettingsHubItemId.MODELS, SettingsHubItemId.SEARCH,
+    SettingsHubItemId.SPEECH -> Color(0xFF4C9AFF)
+    SettingsHubItemId.BOT_MODE, SettingsHubItemId.ASSISTANT, SettingsHubItemId.PROMPTS,
+    SettingsHubItemId.WORKSPACES, SettingsHubItemId.SKILLS -> Color(0xFF34C759)
+    SettingsHubItemId.MCP, SettingsHubItemId.PLUGINS, SettingsHubItemId.SUB_AGENTS,
+    SettingsHubItemId.TOOL_APPROVALS, SettingsHubItemId.RUNTIME -> Color(0xFFBF5AF2)
+    SettingsHubItemId.NETWORK, SettingsHubItemId.TERMUX, SettingsHubItemId.SSH,
+    SettingsHubItemId.BROWSER, SettingsHubItemId.CONNECTORS, SettingsHubItemId.SECRETS -> Color(0xFF5AC8FA)
+    SettingsHubItemId.PERMISSIONS, SettingsHubItemId.ACCESSIBILITY, SettingsHubItemId.SHIZUKU,
+    SettingsHubItemId.NOTIF_ACCESS, SettingsHubItemId.FLOATING_BALL -> Color(0xFFFF9F0A)
+    SettingsHubItemId.WORKFLOWS, SettingsHubItemId.SCHEDULED, SettingsHubItemId.WEB -> Color(0xFF30D158)
+    SettingsHubItemId.VISUAL_STYLE, SettingsHubItemId.COLOR_MODE, SettingsHubItemId.FONTS,
+    SettingsHubItemId.CHAT_LAYOUT, SettingsHubItemId.MESSAGE_DISPLAY, SettingsHubItemId.INPUT -> Color(0xFFFF453A)
+    SettingsHubItemId.QUICK_MESSAGES, SettingsHubItemId.NOTIF_PREFS, SettingsHubItemId.BACKUP,
+    SettingsHubItemId.FILES, SettingsHubItemId.LOGS, SettingsHubItemId.DOCTOR,
+    SettingsHubItemId.ABOUT, SettingsHubItemId.SHARE -> Color(0xFF8E8E93)
 }
 
 private fun hubItemIcon(id: SettingsHubItemId): ImageVector = when (id) {

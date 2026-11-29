@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import top.yukonga.miuix.kmp.basic.TopAppBar as MiuixTopAppBar
+import top.yukonga.miuix.kmp.basic.SmallTopAppBar as MiuixTopAppBar
 import androidx.compose.material3.MaterialTheme
 import top.yukonga.miuix.kmp.basic.Scaffold as MiuixScaffold
 import androidx.compose.material3.Text
@@ -81,9 +81,9 @@ internal fun blendOver(foreground: Color, background: Color, alpha: Float): Colo
 }
 
 /**
- * The frame every simple settings sub-page shares: large collapsing title, back button and a
- * lazy column of card groups. Pages split out of the old 「界面偏好设置」/「主题」/「模型设置」 use
- * it so they look exactly like the pages they came from.
+ * The frame every simple settings sub-page shares: compact title bar, back button and a lazy
+ * column of deep-gray card groups. The old large collapsing title ate vertical space and made
+ * the rows look small; the compact bar keeps the title visible while the content gets the room.
  */
 @Composable
 internal fun SettingSubPageScaffold(
@@ -96,10 +96,8 @@ internal fun SettingSubPageScaffold(
         topBar = {
             MiuixTopAppBar(
                 title = title,
-                largeTitle = title,
                 color = pageColor,
                 titleColor = titleColor,
-                largeTitleColor = titleColor,
                 navigationIcon = { BackButton() },
             )
         },
@@ -107,8 +105,8 @@ internal fun SettingSubPageScaffold(
     ) { contentPadding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = contentPadding + PaddingValues(8.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            contentPadding = contentPadding + PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
             content = content,
         )
     }
