@@ -4,6 +4,7 @@
 package com.clma.app.data.botmode.connections
 
 import java.util.Properties
+import javax.mail.Flags
 import javax.mail.Folder
 import javax.mail.FetchProfile
 import javax.mail.Part
@@ -17,26 +18,38 @@ import javax.mail.internet.MimeUtility
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-internal data class MailEntry(val uid: Long, val subject: String, val from: String, val date: String)
+internal data class MailEntry(
+    val uid: Long,
+    val subject: String,
+    val from: String,
+    val date: String,
+    val unread: Boolean = false,
+    val flagged: Boolean = false,
+)
 internal data class MailPage(val validity: Long, val entries: List<MailEntry>)
 
 internal object BotMailbox {
-    suspend fun inbox(account: BotMailAccount): MailPage = withInbox(account) { folder, uids ->
-        val count = folder.messageCount
-        val messages = if (count == 0) emptyArray() else folder.getMessages((count - 19).coerceAtLeast(1), count)
-        folder.fetch(messages, FetchProfile().apply {
-            add(FetchProfile.Item.ENVELOPE)
-            add(UIDFolder.FetchProfileItem.UID)
-        })
-        MailPage(uids.uidValidity, messages.reversed().map {
-            MailEntry(
-                uids.getUID(it),
-                it.subject.orEmpty().take(300),
-                it.from.orEmpty().joinToString().take(500),
-                it.sentDate?.toInstant()?.toString().orEmpty(),
-            )
-        })
-    }
+    suspend fun inbox(account: BotMailAccount, includeFlags: Boolean = false): MailPage =
+        withInbox(account) { folder, uids ->
+            val count = folder.messageCount
+            val messages = if (count == 0) emptyArray() else folder.getMessages((count - 19).coerceAtLeast(1), count)
+            if (messages.isEmpty()) return@withInbox MailPage(uids.uidValidity, emptyList())
+            folder.fetch(messages, FetchProfile().apply {
+                add(FetchProfile.Item.ENVELOPE)
+                add(UIDFolder.FetchProfileItem.UID)
+                if (includeFlags) add(FetchProfile.Item.FLAGS)
+            })
+            MailPage(uids.uidValidity, messages.reversed().map {
+                MailEntry(
+                    uids.getUID(it),
+                    it.subject.orEmpty().take(300),
+                    it.from.orEmpty().joinToString().take(500),
+                    it.sentDate?.toInstant()?.toString().orEmpty(),
+                    unread = includeFlags && !it.isSet(Flags.Flag.SEEN),
+                    flagged = includeFlags && it.isSet(Flags.Flag.FLAGGED),
+                )
+            })
+        }
 
     suspend fun read(account: BotMailAccount, validity: Long, uid: Long): String =
         withInbox(account) { _, uids ->
