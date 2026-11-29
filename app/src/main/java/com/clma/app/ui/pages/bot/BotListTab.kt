@@ -17,15 +17,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -44,10 +41,14 @@ import androidx.compose.ui.unit.dp
 import com.clma.app.R
 import com.clma.app.data.botmode.BotTimeLabelKind
 import com.clma.app.data.botmode.botTimeLabel
+import com.clma.app.ui.components.miuix.MiuixInlineSearchBar
+import com.clma.app.ui.components.miuix.miuixListGroup
 import com.clma.app.ui.components.ui.AssistantAvatar
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Pin
-import com.composables.icons.lucide.Search
+import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.time.Instant
 import java.time.format.TextStyle
 import java.util.Locale
@@ -85,16 +86,11 @@ internal fun BotListTab(
     ) {
         item(key = "announcement") { announcement() }
         item(key = "search") {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = { Text(stringResource(R.string.bot_home_search_hint)) },
-                leadingIcon = { Icon(Lucide.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+            MiuixInlineSearchBar(
+                query = query,
+                onQueryChange = { query = it },
+                label = stringResource(R.string.bot_home_search_hint),
+                modifier = Modifier.padding(vertical = 8.dp),
             )
         }
         if (shown.isEmpty()) {
@@ -107,7 +103,10 @@ internal fun BotListTab(
                 )
             }
         }
-        items(shown, key = { it.bot.id.toString() }) { item ->
+        if (shown.isNotEmpty()) {
+            item(key = "bot-list-title") { SmallTitle(stringResource(R.string.bot_home_tab_bots)) }
+        }
+        miuixListGroup(shown, key = { it.bot.id.toString() }, dividerStart = 80.dp) { item ->
             BotListRow(
                 item = item,
                 now = now,
@@ -118,10 +117,6 @@ internal fun BotListTab(
                 onDetail = { onDetail(item) },
                 onSetMain = { onSetMain(item) },
                 onDelete = { onDelete(item) },
-            )
-            HorizontalDivider(
-                modifier = Modifier.padding(start = 80.dp, end = 16.dp),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
             )
         }
         if (hiddenCount > 0) {
@@ -173,9 +168,9 @@ private fun BotListRow(
             Spacer(Modifier.width(16.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
+                    MiuixText(
                         text = name,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MiuixTheme.textStyles.headline2,
                         fontWeight = if (row.unread > 0) FontWeight.Bold else FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -183,13 +178,13 @@ private fun BotListRow(
                     )
                     if (item.isMain) {
                         Spacer(Modifier.width(6.dp))
-                        Text(
+                        MiuixText(
                             text = stringResource(R.string.bot_home_main_badge),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            style = MiuixTheme.textStyles.footnote2,
+                            color = MiuixTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
-                                .background(MaterialTheme.colorScheme.primaryContainer)
+                                .background(MiuixTheme.colorScheme.primaryContainer)
                                 .padding(horizontal = 5.dp, vertical = 1.dp),
                         )
                     } else if (row.pinned) {
@@ -198,23 +193,23 @@ private fun BotListRow(
                             Lucide.Pin,
                             contentDescription = stringResource(R.string.bot_mode_pinned_badge),
                             modifier = Modifier.size(14.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = MiuixTheme.colorScheme.onSurfaceSecondary,
                         )
                     }
                     Spacer(Modifier.weight(1f))
-                    Text(
+                    MiuixText(
                         text = timeText,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = MiuixTheme.colorScheme.onSurfaceSecondary,
                         maxLines = 1,
                     )
                 }
                 Spacer(Modifier.height(4.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
+                    MiuixText(
                         text = row.preview.ifBlank { stringResource(R.string.bot_home_no_messages) },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.onSurfaceSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
@@ -232,10 +227,10 @@ private fun BotListRow(
                 }
                 row.routine?.let { summary ->
                     Spacer(Modifier.height(2.dp))
-                    Text(
+                    MiuixText(
                         text = botRoutineRowText(summary),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = MiuixTheme.colorScheme.primary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
