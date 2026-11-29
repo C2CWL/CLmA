@@ -239,6 +239,7 @@ class SettingsStore(
         val ENABLE_SUGGESTION = booleanPreferencesKey("enable_suggestion")
         val ERROR_CARD_AUTO_DISMISS = booleanPreferencesKey("error_card_auto_dismiss")
         val RECORD_REQUESTS = booleanPreferencesKey("record_requests")
+        val PROMPT_CACHE_DIAGNOSTICS = booleanPreferencesKey("prompt_cache_diagnostics")
         val IMAGE_GENERATION_MODEL = stringPreferencesKey("image_generation_model")
         val VIDEO_GENERATION_MODEL = stringPreferencesKey("video_generation_model")
         val TITLE_PROMPT = stringPreferencesKey("title_prompt")
@@ -387,6 +388,7 @@ class SettingsStore(
                 preferences[ENABLE_SUGGESTION] = settings.enableSuggestion
                 preferences[ERROR_CARD_AUTO_DISMISS] = settings.errorCardAutoDismiss
                 preferences[RECORD_REQUESTS] = settings.recordRequests
+                preferences[PROMPT_CACHE_DIAGNOSTICS] = settings.promptCacheDiagnostics
                 preferences[IMAGE_GENERATION_MODEL] = settings.imageGenerationModelId.toString()
                 preferences[VIDEO_GENERATION_MODEL] = settings.videoGenerationModelId.toString()
                 preferences[TITLE_PROMPT] = settings.titlePrompt
@@ -520,6 +522,7 @@ class SettingsStore(
                 errorCardAutoDismiss = preferences[ERROR_CARD_AUTO_DISMISS] == true,
                 // 缺失 key 视为开启: 新装和从未保存过该开关的老用户都默认记录请求
                 recordRequests = preferences[RECORD_REQUESTS] ?: true,
+                promptCacheDiagnostics = preferences[PROMPT_CACHE_DIAGNOSTICS] == true,
                 imageGenerationModelId = preferences[IMAGE_GENERATION_MODEL]?.let { runCatching { Uuid.parse(it) }.getOrNull() } ?: Uuid.random(),
                 videoGenerationModelId = preferences[VIDEO_GENERATION_MODEL]?.let { runCatching { Uuid.parse(it) }.getOrNull() } ?: Uuid.random(),
                 titlePrompt = preferences[TITLE_PROMPT] ?: DEFAULT_TITLE_PROMPT,
@@ -1279,6 +1282,12 @@ data class Settings(
      * survives a restart; ClmaApp pushes the value into [com.clma.common.android.Logging].
      */
     val recordRequests: Boolean = true,
+    /**
+     * Logs screen "提示词缓存诊断" switch. Off by default; the user choice is persisted
+     * here and pushed into [com.clma.ai.provider.providers.openai.PromptCacheDiagnostics]
+     * on startup so it survives a restart.
+     */
+    val promptCacheDiagnostics: Boolean = false,
     val backupReminderConfig: BackupReminderConfig = BackupReminderConfig(),
     val launchCount: Int = 0,
     /** Opt-in app-side context inspection; independent of HTTP request logging. */

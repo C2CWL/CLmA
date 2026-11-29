@@ -132,11 +132,18 @@ fun LogPage() {
             logs = logs,
             earlierLogs = earlierLogs,
             requestLoggingEnabled = settings.recordRequests,
+            promptCacheDiagnosticsEnabled = settings.promptCacheDiagnostics,
             onRequestLoggingChange = { enabled ->
                 // Apply right away; the persisted value is what survives a restart.
                 Logging.setRequestLoggingEnabled(enabled)
                 scope.launch {
                     settingsStore.update { it.copy(recordRequests = enabled) }
+                }
+            },
+            onPromptCacheDiagnosticsChange = { enabled ->
+                PromptCacheDiagnostics.setEnabled(enabled)
+                scope.launch {
+                    settingsStore.update { it.copy(promptCacheDiagnostics = enabled) }
                 }
             },
             modifier = Modifier
@@ -152,6 +159,8 @@ private fun UnifiedLogList(
     earlierLogs: List<String>,
     requestLoggingEnabled: Boolean,
     onRequestLoggingChange: (Boolean) -> Unit,
+    promptCacheDiagnosticsEnabled: Boolean,
+    onPromptCacheDiagnosticsChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var selectedLog by remember { mutableStateOf<LogEntry.RequestLog?>(null) }
@@ -186,15 +195,11 @@ private fun UnifiedLogList(
         }
 
         item {
-            var enabled by remember { mutableStateOf(PromptCacheDiagnostics.isEnabled()) }
             LoggingSwitchCard(
                 title = stringResource(R.string.log_page_prompt_cache_diagnostics),
                 description = stringResource(R.string.log_page_prompt_cache_diagnostics_desc),
-                enabled = enabled,
-                onEnabledChange = {
-                    PromptCacheDiagnostics.setEnabled(it)
-                    enabled = it
-                },
+                enabled = promptCacheDiagnosticsEnabled,
+                onEnabledChange = onPromptCacheDiagnosticsChange,
             )
         }
 

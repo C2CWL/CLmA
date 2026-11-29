@@ -20,7 +20,11 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.encodeToStream
 
-/** Session-local opt-in. No raw request content or identifiers go to the diagnostic log. */
+/**
+ * Opt-in for wire diagnostics. The choice is persisted by :app and restored on startup;
+ * the tracker itself is process-local, so request series never span restarts.
+ * No raw request content or identifiers go to the diagnostic log.
+ */
 object PromptCacheDiagnostics {
     private const val TAG = "PromptCachePrefix"
     @Volatile private var tracker: PromptCachePrefixTracker? = null

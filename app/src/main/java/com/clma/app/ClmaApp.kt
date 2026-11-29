@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import com.clma.common.android.LogLevel
 import com.clma.common.android.Logging
+import com.clma.ai.provider.providers.openai.PromptCacheDiagnostics
 import com.clma.common.android.appTempFolder
 import com.whl.quickjs.android.QuickJSLoader
 import com.clma.app.di.appModule
@@ -125,11 +126,11 @@ class ClmaApp : Application() {
         WorkManager.getInstance(this).cancelUniqueWork("telegram_bot_health")
         this.createNotificationChannel()
 
-        // Restore the Logs screen "record requests" switch from settings (and keep it in sync):
-        // Logging lives in :common and has no access to the DataStore, so the persisted value
-        // is pushed into it here. settingsFlowRaw (not settingsFlow) so the dummy pre-load
-        // snapshot is never applied.
-        restoreRequestLoggingSetting()
+        // Restore the Logs screen logging switches from settings (and keep them in sync):
+        // Logging and PromptCacheDiagnostics have no access to the DataStore, so the
+        // persisted values are pushed into them here. settingsFlowRaw (not settingsFlow)
+        // so the dummy pre-load snapshot is never applied.
+        restoreLoggingSettings()
 
         // Restore any headless conversation IDs that survived a process kill; must run
         // before any cron worker fires so mark/unmark are consistent.
@@ -259,13 +260,16 @@ class ClmaApp : Application() {
         )
     }
 
-    private fun restoreRequestLoggingSetting() {
+    private fun restoreLoggingSettings() {
         get<AppScope>().launch(Dispatchers.IO) {
             get<SettingsStore>().settingsFlowRaw
-                .map { it.recordRequests }
+                .map { it.recordRequests to it.promptCacheDiagnostics }
                 .distinctUntilChanged()
-                .catch { e -> Log.w(TAG, "Failed to restore request logging setting", e) }
-                .collect(Logging::setRequestLoggingEnabled)
+                .catch { e -> Log.w(TAG, "Failed to restore logging settings", e) }
+                .collect { (recordRequests, promptCacheDiagnostics) ->
+                    Logging.setRequestLoggingEnabled(recordRequests)
+                    PromptCacheDiagnostics.setEnabled(promptCacheDiagnostics)
+                }
         }
     }
 
