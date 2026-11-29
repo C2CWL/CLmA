@@ -114,9 +114,15 @@ private fun CardGroupListItem(item: CardGroupItem) {
         insideMargin = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
         onClick = item.onClick,
     ) {
-        item.overlineContent?.invoke()
-        item.headlineContent()
-        item.supportingContent?.invoke()
+        // Miuix BasicComponent provides its own LocalContentColor, which does not reach the
+        // Material3 Text lambdas passed in from settings pages. In dark theme those lambdas fell
+        // back to near-black and became unreadable on the card, so pin the Material3 content color
+        // explicitly for the whole slot content.
+        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+            item.overlineContent?.invoke()
+            item.headlineContent()
+            item.supportingContent?.invoke()
+        }
     }
 }
 
