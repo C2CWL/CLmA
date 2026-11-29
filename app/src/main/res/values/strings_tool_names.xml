@@ -38,6 +38,10 @@
   <string name="tool_display_desc_conversation_attachment">Lists current-conversation uploads with paths for bounded reading</string>
   <string name="tool_display_name_compact_context">Compact context</string>
   <string name="tool_display_desc_compact_context">Summarises earlier parts of this chat in place</string>
+  <string name="tool_display_name_update_progress">Update progress</string>
+  <string name="tool_display_desc_update_progress">Overwrite this conversation\'s short progress card</string>
+  <string name="tool_display_name_handoff_conversation">Hand off conversation</string>
+  <string name="tool_display_desc_handoff_conversation">Start a new conversation with a freshly written handoff</string>
   <string name="tool_display_name_check_token_usage">Token usage</string>
   <string name="tool_display_desc_check_token_usage">Shows this chat\'s token totals vs budget caps</string>
   <string name="tool_display_name_tool_search">Search tools</string>

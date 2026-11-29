@@ -3049,6 +3049,65 @@ class ChatService(
      * normal enable conditions. Always DIRECT (no progressive catalog / MCP / workspace /
      * cold memory / skills / tool_output_read).
      */
+    private suspend fun updateProgressFromTool(
+        conversationId: Uuid,
+        goal: String,
+        done: String,
+        inProgress: String,
+        next: String,
+        facts: String,
+    ): String = when (val result = com.clma.app.data.ai.tools.progressUpdate(
+        goal, done, inProgress, next, facts,
+    )) {
+        is com.clma.app.data.ai.tools.ProgressUpdate.Accepted -> {
+            conversationRepo.saveConversationProgress(conversationId, result.progress.text)
+            com.clma.app.data.ai.tools.progressResultJson(
+                ok = true,
+                chars = result.progress.text.length,
+                note = "",
+            )
+        }
+        is com.clma.app.data.ai.tools.ProgressUpdate.Rejected ->
+            com.clma.app.data.ai.tools.progressResultJson(
+                ok = false,
+                chars = result.length,
+                note = when (result.reason) {
+                    com.clma.app.data.ai.tools.ProgressRejection.EMPTY -> "empty progress card"
+                    com.clma.app.data.ai.tools.ProgressRejection.TOO_LONG ->
+                        "progress card exceeds ${com.clma.app.data.ai.tools.ConversationProgress.MAX_CHARS} characters"
+                },
+            )
+    }
+
+    private suspend fun handoffConversationFromTool(
+        conversationId: Uuid,
+        assistantId: Uuid,
+        title: String?,
+        body: String,
+    ): String = when (val request = com.clma.app.data.ai.tools.handoffRequest(title, body)) {
+        is com.clma.app.data.ai.tools.HandoffRequest.Accepted -> {
+            val newId = Uuid.random()
+            val conversation = com.clma.app.data.model.Conversation.ofId(
+                id = newId,
+                assistantId = assistantId,
+                messages = listOf(
+                    com.clma.ai.ui.UIMessage.user(request.body).toMessageNode(),
+                ),
+            ).copy(title = request.title, parentConversationId = conversationId)
+            conversationRepo.insertConversation(conversation)
+            com.clma.app.data.ai.tools.handoffResultJson(
+                ok = true, conversationId = newId.toString(), note = "",
+            )
+        }
+        com.clma.app.data.ai.tools.HandoffRequest.RejectedEmpty ->
+            com.clma.app.data.ai.tools.handoffResultJson(false, "", "empty handoff body")
+        is com.clma.app.data.ai.tools.HandoffRequest.RejectedTooLong ->
+            com.clma.app.data.ai.tools.handoffResultJson(
+                false, "",
+                "handoff body exceeds ${com.clma.app.data.ai.tools.HandoffLimits.MAX_BODY_CHARS} characters",
+            )
+    }
+
     private suspend fun assembleChatModeToolSurface(
         surfaceAssistant: Assistant,
         conversationId: Uuid,
@@ -3119,6 +3178,20 @@ class ChatService(
                                     model = model,
                                     instructions = instructions,
                                 )
+                            },
+                        )
+                    )
+                )
+            }
+            if (settings.enableConversationProgress) {
+                addAll(
+                    ChatModeTools.filterTools(
+                        com.clma.app.data.ai.tools.buildProgressTools(
+                            onUpdateProgress = { goal, done, inProgress, next, facts ->
+                                updateProgressFromTool(conversationId, goal, done, inProgress, next, facts)
+                            },
+                            onHandoff = { title, body ->
+                                handoffConversationFromTool(conversationId, surfaceAssistant.id, title, body)
                             },
                         )
                     )
@@ -3339,6 +3412,18 @@ class ChatService(
                                 model = model,
                                 instructions = instructions,
                             )
+                        },
+                    )
+                )
+            }
+            if (settings.enableConversationProgress) {
+                addAll(
+                    com.clma.app.data.ai.tools.buildProgressTools(
+                        onUpdateProgress = { goal, done, inProgress, next, facts ->
+                            updateProgressFromTool(conversationId, goal, done, inProgress, next, facts)
+                        },
+                        onHandoff = { title, body ->
+                            handoffConversationFromTool(conversationId, conversation.assistantId, title, body)
                         },
                     )
                 )
@@ -3779,6 +3864,11 @@ class ChatService(
                 }
             }
 
+            val progressPrompt = if (settings.enableConversationProgress && !conversation.isTemporary) {
+                conversationRepo.getConversationProgress(conversation.id)
+                    ?.let { com.clma.app.data.ai.tools.conversationProgressPrompt(it) }
+                    .orEmpty()
+            } else ""
             val recallUser = messagesForGeneration.lastOrNull { it.role == MessageRole.USER && !it.isSynthetic }
             val botRecall = if (botMemory != null && recallUser != null &&
                 conversation.assistantId == assistant.id && conversation.parentConversationId == null &&
@@ -3820,6 +3910,7 @@ class ChatService(
                     listOfNotNull(base, sharedBotContext, profileAddendum, goalAddendum, botMemoryPrompt, reactionFeedback)
                         .takeIf { it.isNotEmpty() }?.joinToString("\n\n")
                 },
+                progressPrompt = progressPrompt,
                 enforceBotApproval = botId != null,
                 recordBotTrace = !conversation.isTemporary,
                 isToolAutoApproved = { toolName ->
