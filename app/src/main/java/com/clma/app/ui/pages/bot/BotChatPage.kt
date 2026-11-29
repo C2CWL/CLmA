@@ -298,9 +298,10 @@ fun BotChatPage(botId: Uuid, conversationId: Uuid, text: String? = null, files: 
                             bot = bot,
                             chat = conversation.id,
                             recipients = setting.assistants.filter { it.isBot && it.id != bot.id },
-                            canDistil = !active && tools.isNotEmpty() &&
+                            canRun = conversation.agentModeEnabled,
+                            canDistil = conversation.agentModeEnabled && !active && tools.isNotEmpty() &&
                                 tools.all { it.isExecuted && it.approvalState !is ToolApprovalState.Denied },
-                            onRun = { vm.handleMessageSend(listOf(UIMessagePart.Text(it))) },
+                            onRun = { vm.handleMessageSend(listOf(it)) },
                         )
                     }
                     if (ownedBotChat) {

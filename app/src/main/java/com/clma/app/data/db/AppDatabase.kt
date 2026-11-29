@@ -11,6 +11,7 @@ import com.clma.app.data.agentrun.AgentRunDao
 import com.clma.app.data.db.dao.ContextOperationLogDAO
 import com.clma.app.data.db.dao.ConversationDAO
 import com.clma.app.data.db.dao.ConversationCompactionDAO
+import com.clma.app.data.db.dao.ConversationProgressDAO
 import com.clma.app.data.db.dao.FavoriteDAO
 import com.clma.app.data.db.dao.FolderDAO
 import com.clma.app.data.db.dao.GenMediaDAO
@@ -25,6 +26,7 @@ import com.clma.app.data.db.dao.WorkspaceDAO
 import com.clma.app.data.db.entity.ContextOperationLogEntity
 import com.clma.app.data.db.entity.ConversationEntity
 import com.clma.app.data.db.entity.ConversationCompactionEntity
+import com.clma.app.data.db.entity.ConversationProgressEntity
 import com.clma.app.data.db.entity.FavoriteEntity
 import com.clma.app.data.db.entity.FolderEntity
 import com.clma.app.data.db.entity.GenMediaEntity
@@ -51,6 +53,7 @@ import com.clma.app.workflow.db.WorkflowRunEntity
     entities = [
         ConversationEntity::class,
         ConversationCompactionEntity::class,
+        ConversationProgressEntity::class,
         MemoryEntity::class,
         GenMediaEntity::class,
         MessageNodeEntity::class,
@@ -67,8 +70,10 @@ import com.clma.app.workflow.db.WorkflowRunEntity
         FolderEntity::class,
         ContextOperationLogEntity::class,
     ],
-    version = 36,
+    version = 37,
     autoMigrations = [
+        // v37: conversation_progress — explicit Migration_36_37 (AppDatabaseFactory), not
+        // AutoMigration: schema 36.json was never committed, so Room cannot generate 36->37.
         // v36: context_operation_log - explicit Migration_35_36 (AppDatabaseFactory), not
         // AutoMigration: schema 35.json was never committed, so Room cannot generate 35->36.
         // v32: parent_conversation_id — Migration_31_32 (AppDatabaseFactory), not AutoMigration:
@@ -131,6 +136,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun conversationDao(): ConversationDAO
 
     abstract fun conversationCompactionDao(): ConversationCompactionDAO
+
+    abstract fun conversationProgressDao(): ConversationProgressDAO
 
     abstract fun memoryDao(): MemoryDAO
 

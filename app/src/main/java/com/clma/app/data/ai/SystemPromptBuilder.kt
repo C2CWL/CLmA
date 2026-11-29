@@ -34,6 +34,7 @@ class SystemPromptBuilder {
         toolPrompts: List<String> = emptyList(),
         systemAddendum: String? = null,
         policyPrompt: String = "",
+        progressPrompt: String = "",
     ): Pair<String, String> {
         val stable = buildString {
             if (assistantPrompt.isNotBlank()) {
@@ -56,6 +57,7 @@ class SystemPromptBuilder {
             val hasReference =
                 memoryPrompt.isNotBlank() ||
                     !systemAddendum.isNullOrBlank() ||
+                    progressPrompt.isNotBlank() ||
                     policyPrompt.isNotBlank()
             if (hasReference) {
                 appendLine(REFERENCE_NOTICE)
@@ -64,6 +66,10 @@ class SystemPromptBuilder {
             if (!systemAddendum.isNullOrBlank()) {
                 if (isNotEmpty()) appendLine()
                 append(systemAddendum)
+            }
+            if (progressPrompt.isNotBlank()) {
+                if (isNotEmpty()) appendLine()
+                append(progressPrompt)
             }
             if (policyPrompt.isNotBlank()) {
                 if (isNotEmpty()) appendLine()
@@ -82,9 +88,10 @@ class SystemPromptBuilder {
         toolPrompts: List<String> = emptyList(),
         systemAddendum: String? = null,
         policyPrompt: String = "",
+        progressPrompt: String = "",
     ): String {
         val (stable, volatile) = buildSections(
-            assistantPrompt, memoryPrompt, toolPrompts, systemAddendum, policyPrompt
+            assistantPrompt, memoryPrompt, toolPrompts, systemAddendum, policyPrompt, progressPrompt
         )
         return listOf(stable, volatile).filter { it.isNotBlank() }.joinToString("\n")
     }
