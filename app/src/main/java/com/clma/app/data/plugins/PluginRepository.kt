@@ -15,6 +15,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.zip.ZipFile
 
 @Serializable
@@ -96,6 +98,8 @@ class PluginRepository(
 
     suspend fun install(source: Uri): PluginRegistryEntry = withContext(Dispatchers.IO) {
         val temp = File(root, "incoming-${System.currentTimeMillis()}.apk")
+        var installedApk: File? = null
+        var committed = false
         try {
             val input = context.contentResolver.openInputStream(source)
                 ?: error("Cannot open the selected plugin APK")
@@ -111,8 +115,27 @@ class PluginRepository(
                 root,
                 "${safeFilePart(manifest.id)}-${safeFilePart(manifest.version)}-${temp.length()}.apk",
             )
-            if (apk.exists() && !apk.delete()) error("Cannot replace the existing plugin file")
-            temp.copyTo(apk, overwrite = true)
+            // Android 14+ refuses to load a writable APK. Create the final file
+            // read-only before writing any bytes, and never leave a partial file
+            // behind if that fails.
+            temp.inputStream().use { input -> PluginApkFiles.writeReadOnly(apk, input) }
+            installedApk = apk
+
+            // A new version must not leave the previous APK lying around, and a
+            // stale optimized dex would make the loader pick up old code.
+            val previous = _state.value.plugins.filter { it.id == manifest.id }
+            previous.forEach { old ->
+                val oldFile = File(old.path)
+                if (oldFile.absolutePath != apk.absolutePath &&
+                    PluginApkFiles.isUnder(root, oldFile)
+                ) {
+                    oldFile.delete()
+                }
+            }
+            runCatching {
+                File(context.codeCacheDir, "native-plugins/${safeFilePart(manifest.id)}")
+                    .deleteRecursively()
+            }
 
             val entry = PluginRegistryEntry(
                 id = manifest.id,
@@ -127,9 +150,11 @@ class PluginRepository(
             )
             val next = _state.value.plugins.filterNot { it.id == manifest.id } + entry
             commit(next)
+            committed = true
             _state.value.plugins.first { it.id == manifest.id }
         } finally {
             if (temp.exists()) temp.delete()
+            if (!committed) installedApk?.delete()
         }
     }
 
@@ -155,19 +180,29 @@ class PluginRepository(
             registryFile.delete()
             return
         }
-        commit(registry.plugins.filter { File(it.path).exists() })
+        commit(registry.plugins.filter { entry ->
+            val file = File(entry.path)
+            file.isFile && PluginApkFiles.isUnder(root, file)
+        })
     }
 
     private fun refreshRuntime(entries: List<PluginRegistryEntry>): List<PluginRegistryEntry> {
         runtime.clear()
         return entries.map { entry ->
-            val insideRoot = runCatching {
-                File(entry.path).canonicalPath.startsWith(root.canonicalPath)
-            }.getOrDefault(false)
+            val file = File(entry.path)
+            val insideRoot = runCatching { PluginApkFiles.isUnder(root, file) }
+                .getOrDefault(false)
             when {
-                !insideRoot -> entry.copy(error = "Plugin file is outside the plugin directory")
+                !insideRoot || !file.isFile ->
+                    entry.copy(error = "Plugin file is missing or outside the plugin directory")
                 !entry.enabled -> entry.copy(error = null)
-                else -> runCatching { load(entry) }
+                else -> runCatching {
+                    // Plugins installed by older versions are still writable and
+                    // would fail to load; repair them here so existing users
+                    // recover without having to reinstall.
+                    PluginApkFiles.ensureReadOnly(file)
+                    load(entry)
+                }
                     .map { plugin ->
                         runtime[entry.id] = plugin
                         entry.copy(error = null)
@@ -200,7 +235,17 @@ class PluginRepository(
         _state.value = PluginState(refreshed)
         runCatching {
             root.mkdirs()
-            registryFile.writeText(json.encodeToString(PluginRegistry(refreshed)))
+            val temp = File(root, "registry-${System.currentTimeMillis()}.tmp")
+            try {
+                temp.writeText(json.encodeToString(PluginRegistry(refreshed)))
+                Files.move(
+                    temp.toPath(),
+                    registryFile.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING,
+                )
+            } finally {
+                temp.delete()
+            }
         }
     }
 
