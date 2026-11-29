@@ -982,6 +982,7 @@ private fun TextInputRow(
             derivedStateOf { !state.isEmpty() }
         }
         val receiveContentListener = rememberPasteLongTextAsFileListener(state)
+        RememberPasteLongTextAsFileFallback(state)
 
         LaunchedEffect(completionProviders, isFocused) {
             if (!isFocused || completionProviders.isEmpty()) {
@@ -1164,6 +1165,44 @@ private fun rememberPasteLongTextAsFileListener(state: ChatInputState): ReceiveC
     }
 }
 
+/**
+ * Fallback for IME clipboard-chip paste, which goes through commitText and bypasses
+ * [ReceiveContentListener]. A single inserted block over the configured threshold is
+ * almost certainly a paste; turn it into the same file attachment and remove the raw text.
+ */
+@Composable
+private fun RememberPasteLongTextAsFileFallback(state: ChatInputState) {
+    val settings = LocalSettings.current
+    val filesManager: FilesManager = koinInject()
+    val enabled = settings.displaySetting.pasteLongTextAsFile
+    val threshold = settings.displaySetting.pasteLongTextThreshold
+    var lastText by remember { mutableStateOf(state.textContent.text.toString()) }
+    LaunchedEffect(state, enabled, threshold) {
+        snapshotFlow { state.textContent.text.toString() }.collect { newText ->
+            val oldText = lastText
+            lastText = newText
+            if (!enabled) return@collect
+            val inserted = insertedTextIfSingleBlock(oldText, newText) ?: return@collect
+            val (start, text) = inserted
+            if (text.length <= threshold || text.isBlank()) return@collect
+            state.addFiles(listOf(filesManager.createChatTextFile(text)))
+            state.textContent.edit { replace(start, start + text.length, "") }
+        }
+    }
+}
+
+/** Returns the contiguous block inserted into [new] relative to [old], if any. */
+private fun insertedTextIfSingleBlock(old: String, new: String): Pair<Int, String>? {
+    if (new.length <= old.length) return null
+    var prefix = 0
+    while (prefix < old.length && prefix < new.length && old[prefix] == new[prefix]) prefix++
+    var suffix = 0
+    while (suffix < old.length - prefix && suffix < new.length - prefix &&
+        old[old.lastIndex - suffix] == new[new.lastIndex - suffix]
+    ) suffix++
+    return prefix to new.substring(prefix, new.length - suffix)
+}
+
 @Composable
 private fun CompletionPopup(
     completionList: ChatCompletionList,
@@ -1334,6 +1373,7 @@ private fun FullScreenEditor(
                         }
                     }
                     val receiveContentListener = rememberPasteLongTextAsFileListener(state)
+                    RememberPasteLongTextAsFileFallback(state)
                     val hint = rememberChatInputHint()
 
                     TextField(
