@@ -85,7 +85,7 @@ import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.ArrowDown01
 import me.rerere.hugeicons.stroke.ArrowUp01
 import me.rerere.hugeicons.stroke.Copy01
-import me.rerere.hugeicons.stroke.TextSelection
+import me.rerere.hugeicons.stroke.CheckmarkSquare02
 import me.rerere.hugeicons.stroke.Edit01
 import me.rerere.hugeicons.stroke.Delete01
 import me.rerere.hugeicons.stroke.File02
@@ -272,7 +272,7 @@ fun ChatMessage(
                                 ),
                                 AppMenuEntry(
                                     text = stringResource(R.string.select_and_copy),
-                                    icon = HugeIcons.TextSelection,
+                                    icon = HugeIcons.CheckmarkSquare02,
                                     onClick = { showSelectCopySheet = true },
                                 ),
                                 AppMenuEntry(
