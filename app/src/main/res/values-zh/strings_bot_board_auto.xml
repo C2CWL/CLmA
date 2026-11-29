@@ -1,6 +1,6 @@
 <?xml version='1.0' encoding='UTF-8'?>
-<!-- Adapted from OpenMausBot (https://github.com/milind-soni/OpenMausBot), src/locales/zh.json.
-     Copyright 2026 Milind Soni and OpenMausBot contributors, Apache License 2.0 (third_party/openmausbot/LICENSE).
+<!-- Adapted from the Bot mode upstream project, src/locales/zh.json.
+     Copyright 2026 Milind Soni and upstream contributors, Apache License 2.0 (see the license and attribution in third_party/).
      Modified: ported to Kotlin and changed for CLmA. -->
 <resources>
   <string name="bot_board_add_dependency">添加依赖任务</string>

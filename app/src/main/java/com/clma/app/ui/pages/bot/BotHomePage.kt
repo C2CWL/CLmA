@@ -4,27 +4,21 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import com.clma.app.data.botmode.botsHiddenForManage
 import com.clma.app.ui.pages.assistant.AssistantVM
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -33,7 +27,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.clma.app.R
@@ -51,12 +44,18 @@ import org.koin.compose.koinInject
 import com.composables.icons.lucide.Bot
 import com.composables.icons.lucide.LayoutGrid
 import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Mail
 import com.composables.icons.lucide.Plus
 import com.composables.icons.lucide.Users
 import com.composables.icons.lucide.Settings as LucideSettings
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Calendar03
 import org.koin.androidx.compose.koinViewModel
+import com.clma.app.ui.components.miuix.MiuixBottomBar
+import com.clma.app.ui.components.miuix.MiuixBottomBarItem
+import com.clma.app.ui.components.miuix.MiuixPageScaffold
+import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
+import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
 import kotlin.uuid.Uuid
 
 private enum class BotHomeTab { BOTS, CHANNELS, AUTOMATIONS, BOARD }
@@ -65,7 +64,6 @@ private enum class BotHomeTab { BOTS, CHANNELS, AUTOMATIONS, BOARD }
  * Bot mode root, separate from the classic chat page and drawer: a chat-app style bot list,
  * channels, automations, a team board, and a settings shortcut in a bottom bar. Classic mode never reaches this screen.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BotHomePage(vm: BotHomeVM = koinViewModel()) {
     val nav = LocalNavController.current
@@ -82,76 +80,62 @@ fun BotHomePage(vm: BotHomeVM = koinViewModel()) {
     var editorId by remember { mutableStateOf<Uuid?>(null) }
     var editingPlace by remember { mutableStateOf<BotPlace?>(null) }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = when (tab) {
-                            BotHomeTab.BOTS -> stringResource(R.string.bot_home_title)
-                            BotHomeTab.CHANNELS -> stringResource(R.string.bot_home_tab_channels)
-                            BotHomeTab.AUTOMATIONS -> stringResource(R.string.bot_calendar_title)
-                            BotHomeTab.BOARD -> stringResource(R.string.bot_board_heading)
-                        },
-                        fontWeight = FontWeight.Bold,
+    MiuixPageScaffold(
+        title = stringResource(
+            when (tab) {
+                BotHomeTab.BOTS -> R.string.bot_home_title
+                BotHomeTab.CHANNELS -> R.string.bot_home_tab_channels
+                BotHomeTab.AUTOMATIONS -> R.string.bot_calendar_title
+                BotHomeTab.BOARD -> R.string.bot_board_heading
+            },
+        ),
+        actions = {
+            MiuixIconButton(
+                onClick = { nav.navigate(Screen.BotInbox) },
+                minWidth = 48.dp,
+                minHeight = 48.dp,
+            ) {
+                MiuixIcon(Lucide.Mail, contentDescription = stringResource(R.string.bot_inbox_title))
+            }
+            MiuixIconButton(
+                onClick = { nav.navigate(Screen.BotSettings) },
+                minWidth = 48.dp,
+                minHeight = 48.dp,
+            ) {
+                MiuixIcon(Lucide.LucideSettings, contentDescription = stringResource(R.string.bot_settings_title))
+            }
+            if (tab == BotHomeTab.BOTS || tab == BotHomeTab.CHANNELS) {
+                val isBots = tab == BotHomeTab.BOTS
+                MiuixIconButton(
+                    onClick = { if (isBots) showNewBot = true else showNewChannel = true },
+                    minWidth = 48.dp,
+                    minHeight = 48.dp,
+                ) {
+                    MiuixIcon(
+                        Lucide.Plus,
+                        contentDescription = stringResource(if (isBots) R.string.bot_home_new_bot else R.string.bot_channel_new),
                     )
-                },
-                actions = {
-                    TextButton(onClick = { nav.navigate(Screen.BotInbox) }) {
-                        Text(stringResource(R.string.bot_inbox_title))
-                    }
-                    IconButton(onClick = { nav.navigate(Screen.BotSettings) }) {
-                        Icon(Lucide.LucideSettings, contentDescription = stringResource(R.string.bot_settings_title))
-                    }
-                    if (tab == BotHomeTab.BOTS) {
-                        IconButton(onClick = { showNewBot = true }) {
-                            Icon(Lucide.Plus, contentDescription = stringResource(R.string.bot_home_new_bot))
-                        }
-                    } else if (tab == BotHomeTab.CHANNELS) {
-                        IconButton(onClick = { showNewChannel = true }) {
-                            Icon(Lucide.Plus, contentDescription = stringResource(R.string.bot_channel_new))
-                        }
-                    }
+                }
+            }
+        },
+        bottomBar = {
+            MiuixBottomBar(
+                items = listOf(
+                    MiuixBottomBarItem(stringResource(R.string.bot_home_tab_bots), Lucide.Bot),
+                    MiuixBottomBarItem(stringResource(R.string.bot_home_tab_channels), Lucide.Users),
+                    MiuixBottomBarItem(stringResource(R.string.bot_calendar_title), HugeIcons.Calendar03),
+                    MiuixBottomBarItem(stringResource(R.string.bot_board_tab), Lucide.LayoutGrid),
+                    MiuixBottomBarItem(stringResource(R.string.bot_home_tab_settings), Lucide.LucideSettings),
+                ),
+                selectedIndex = tab.ordinal,
+                onItemClick = { index ->
+                    val destination = BotHomeTab.entries.getOrNull(index)
+                    if (destination == null) nav.navigate(Screen.BotSettings) else tab = destination
                 },
             )
         },
-        bottomBar = {
-            NavigationBar {
-                NavigationBarItem(
-                    selected = tab == BotHomeTab.BOTS,
-                    onClick = { tab = BotHomeTab.BOTS },
-                    icon = { Icon(Lucide.Bot, contentDescription = null) },
-                    label = { Text(stringResource(R.string.bot_home_tab_bots)) },
-                )
-                NavigationBarItem(
-                    selected = tab == BotHomeTab.CHANNELS,
-                    onClick = { tab = BotHomeTab.CHANNELS },
-                    icon = { Icon(Lucide.Users, contentDescription = null) },
-                    label = { Text(stringResource(R.string.bot_home_tab_channels)) },
-                )
-                NavigationBarItem(
-                    selected = tab == BotHomeTab.AUTOMATIONS,
-                    onClick = { tab = BotHomeTab.AUTOMATIONS },
-                    icon = { Icon(HugeIcons.Calendar03, contentDescription = null) },
-                    label = { Text(stringResource(R.string.bot_calendar_title)) },
-                )
-                NavigationBarItem(
-                    selected = tab == BotHomeTab.BOARD,
-                    onClick = { tab = BotHomeTab.BOARD },
-                    icon = { Icon(Lucide.LayoutGrid, contentDescription = null) },
-                    label = { Text(stringResource(R.string.bot_board_tab)) },
-                )
-                NavigationBarItem(
-                    // Settings is the existing settings hub, pushed on top; the tab never stays selected.
-                    selected = false,
-                    onClick = { nav.navigate(Screen.Setting) },
-                    icon = { Icon(Lucide.LucideSettings, contentDescription = null) },
-                    label = { Text(stringResource(R.string.bot_home_tab_settings)) },
-                )
-            }
-        },
     ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize()) {
+        Column(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize()) {
             if (tab == BotHomeTab.BOTS || tab == BotHomeTab.CHANNELS) {
                 BotPlacesNavigation(
                     places = places,
