@@ -27,6 +27,31 @@ class RoutineCodecTest {
         assertEquals(snapshot, RoutineCodec.decode(RoutineCodec.encode(snapshot)))
     }
 
+    @Test fun completionMovesPendingEntryToHistoryOnce() {
+        val item = CheckBack("check", "chat", "bot", 1_000, "Check progress")
+        val run = CheckBackRun(item, 2_000, CheckBackOutcome.REPLIED, "Done")
+        val pending = RoutineSnapshot(checkBacks = mapOf(item.id to item))
+        val finished = pending.finishCheckBack(run)
+
+        assertEquals(emptyMap<String, CheckBack>(), finished.checkBacks)
+        assertEquals(listOf(run), finished.checkBackRuns)
+        assertEquals(finished, finished.finishCheckBack(run))
+        assertEquals(finished, RoutineCodec.decode(RoutineCodec.encode(finished)))
+        assertEquals(RoutineSnapshot(), RoutineSnapshot().finishCheckBack(run))
+    }
+
+    @Test fun historyKeepsTheLatestHundredCompletions() {
+        val runs = (0L..100L).map { at ->
+            val item = CheckBack("check-$at", "chat", "bot", 0, "Check progress")
+            CheckBackRun(item, at, CheckBackOutcome.NO_REPLY)
+        }
+        val pending = RoutineSnapshot(checkBacks = runs.associate { it.checkBack.id to it.checkBack })
+        val finished = runs.asReversed().fold(pending) { snapshot, run -> snapshot.finishCheckBack(run) }
+
+        assertEquals((100L downTo 1L).toList(), finished.checkBackRuns.map { it.finishedAtMs })
+        assertEquals(emptyMap<String, CheckBack>(), finished.checkBacks)
+    }
+
     @Test fun missingAndUnknownFieldsAreCompatible() {
         assertEquals(RoutineSnapshot(), RoutineCodec.decode("{}"))
         assertEquals(
