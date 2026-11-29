@@ -70,8 +70,10 @@ import com.clma.app.workflow.db.WorkflowRunEntity
         FolderEntity::class,
         ContextOperationLogEntity::class,
     ],
-    version = 37,
+    version = 38,
     autoMigrations = [
+        // v38: conversation_progress — Migration_37_38 rebuilds the table with the foreign key
+        // omitted by v37's hand-written CREATE TABLE; Room's open validation rejects v37 tables.
         // v37: conversation_progress — explicit Migration_36_37 (AppDatabaseFactory), not
         // AutoMigration: schema 36.json was never committed, so Room cannot generate 36->37.
         // v36: context_operation_log - explicit Migration_35_36 (AppDatabaseFactory), not
