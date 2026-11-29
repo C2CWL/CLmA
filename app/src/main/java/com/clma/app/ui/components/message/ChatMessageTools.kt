@@ -1266,7 +1266,7 @@ private fun ApprovalButton(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ToolApprovalForm(
+internal fun ToolApprovalForm(
     tool: UIMessagePart.Tool,
     onToolApproval: (String, Boolean, String, com.clma.app.service.ChatService.ApprovalScope, String) -> Unit,
     /** Bot mode wording: "Just this once" / "Remember for this chat" (same scopes). */
@@ -1320,6 +1320,17 @@ private fun ToolApprovalForm(
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
+            }
+        }
+        if (tool.toolName == com.clma.app.data.botmode.inbox.BOT_FOLLOW_UP_TOOL) {
+            val args = tool.inputAsJson() as? kotlinx.serialization.json.JsonObject
+            Text(stringResource(
+                R.string.bot_inbox_waiting_detail,
+                args.getStringContent("person").orEmpty(),
+                args.getStringContent("subject").orEmpty(),
+            ))
+            args.getStringContent("remind_in_minutes")?.toIntOrNull()?.let { minutes ->
+                Text(stringResource(R.string.bot_inbox_check_minutes, minutes))
             }
         }
         // schedule_job is the one approval that AUTHORISES future autonomous

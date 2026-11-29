@@ -1,7 +1,9 @@
 package com.clma.app.data.botmode
 
 import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -23,6 +25,23 @@ private val scheduleKey = intPreferencesKey("minute_of_day")
 private val scheduleChangedKey = longPreferencesKey("schedule_changed_at")
 private val lastDayKey = stringPreferencesKey("last_delivery_day")
 
+private val calendarKey = booleanPreferencesKey("calendar_enabled")
+private val remindersKey = booleanPreferencesKey("calendar_reminders")
+private val remindedKey = stringSetPreferencesKey("calendar_reminded")
+private val mailKey = booleanPreferencesKey("mail_enabled")
+private val unreadKey = booleanPreferencesKey("mail_include_unread")
+private val mailKeywordsKey = stringPreferencesKey("mail_keywords")
+
+internal data class BotBriefSources(
+    val calendar: Boolean = false,
+    val reminders: Boolean = false,
+    val mail: Boolean = false,
+    val unread: Boolean = true,
+    val mailKeywords: String = "",
+)
+
+internal const val BRIEF_MAIL_KEYWORDS_LIMIT = 1_000
+
 internal data class BotBriefSchedule(val time: LocalTime, val changedAt: Instant)
 
 class BotBriefStore(context: Context) {
@@ -36,6 +55,44 @@ class BotBriefStore(context: Context) {
             )
         }
     }.distinctUntilChanged()
+
+    internal val sources = store.data.map {
+        BotBriefSources(
+            calendar = it[calendarKey] ?: false,
+            reminders = it[remindersKey] ?: false,
+            mail = it[mailKey] ?: false,
+            unread = it[unreadKey] ?: true,
+            mailKeywords = it[mailKeywordsKey].orEmpty(),
+        )
+    }.distinctUntilChanged()
+
+    internal suspend fun setCalendar(enabled: Boolean) {
+        store.edit { it[calendarKey] = enabled }
+    }
+
+    internal suspend fun setReminders(enabled: Boolean) {
+        store.edit { it[remindersKey] = enabled }
+    }
+
+    internal suspend fun setMail(enabled: Boolean) {
+        store.edit { it[mailKey] = enabled }
+    }
+
+    internal suspend fun setMailRules(unread: Boolean, keywords: String) {
+        store.edit {
+            it[unreadKey] = unread
+            it[mailKeywordsKey] = keywords.take(BRIEF_MAIL_KEYWORDS_LIMIT).trim()
+        }
+    }
+
+    internal suspend fun remindedSince(now: Instant): Set<String> =
+        store.data.first()[remindedKey].orEmpty().filterTo(mutableSetOf()) {
+            it.substringBefore(':').toLongOrNull()?.let { start -> start > now.toEpochMilli() } == true
+        }
+
+    internal suspend fun saveReminders(keys: Set<String>) {
+        store.edit { it[remindedKey] = keys }
+    }
 
     val scheduledTime: Flow<LocalTime?> = schedule.map { it?.time }.distinctUntilChanged()
 

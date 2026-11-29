@@ -8,26 +8,34 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.util.Properties
 import javax.activation.DataHandler
-import javax.mail.Message
-import javax.mail.internet.MimeBodyPart
-import javax.mail.util.ByteArrayDataSource
-import org.jsoup.Jsoup
-import org.jsoup.safety.Cleaner
-import org.jsoup.safety.Safelist
-import javax.mail.Folder
 import javax.mail.FetchProfile
+import javax.mail.Flags
+import javax.mail.Folder
+import javax.mail.Message
 import javax.mail.Part
 import javax.mail.Session
 import javax.mail.UIDFolder
 import javax.mail.internet.ContentType
 import javax.mail.internet.InternetAddress
+import javax.mail.internet.MimeBodyPart
 import javax.mail.internet.MimeMessage
 import javax.mail.internet.MimeMultipart
 import javax.mail.internet.MimeUtility
+import javax.mail.util.ByteArrayDataSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.jsoup.Jsoup
+import org.jsoup.safety.Cleaner
+import org.jsoup.safety.Safelist
 
-internal data class MailEntry(val uid: Long, val subject: String, val from: String, val date: String)
+internal data class MailEntry(
+    val uid: Long,
+    val subject: String,
+    val from: String,
+    val date: String,
+    val unread: Boolean = false,
+    val flagged: Boolean = false,
+)
 internal data class MailCursor(val validity: Long, val beforeUid: Long, val folder: String) {
     override fun toString() = "$validity:$beforeUid:$folder"
 
@@ -64,9 +72,15 @@ internal object BotMailbox {
         listOf(MailFolder(INBOX)) + folders.sortedWith(compareByDescending<MailFolder> { it.sent }.thenBy { it.name })
     }
 
-    suspend fun inbox(account: BotMailAccount): MailPage = page(account, INBOX)
+    suspend fun inbox(account: BotMailAccount, includeFlags: Boolean = false): MailPage =
+        page(account, INBOX, includeFlags = includeFlags)
 
-    suspend fun page(account: BotMailAccount, name: String, cursor: MailCursor? = null): MailPage =
+    suspend fun page(
+        account: BotMailAccount,
+        name: String,
+        cursor: MailCursor? = null,
+        includeFlags: Boolean = false,
+    ): MailPage =
         withFolder(account, name) { folder, uids ->
             val validity = uids.uidValidity
             val count = folder.messageCount
@@ -80,6 +94,7 @@ internal object BotMailbox {
             folder.fetch(messages, FetchProfile().apply {
                 add(FetchProfile.Item.ENVELOPE)
                 add(UIDFolder.FetchProfileItem.UID)
+                if (includeFlags) add(FetchProfile.Item.FLAGS)
             })
             val entries = messages.reversed().mapNotNull {
                 val uid = uids.getUID(it)
@@ -88,6 +103,8 @@ internal object BotMailbox {
                 MailEntry(
                     uid, it.subject.orEmpty().take(300), it.from.orEmpty().joinToString().take(500),
                     it.sentDate?.toInstant()?.toString().orEmpty(),
+                    unread = includeFlags && !it.isSet(Flags.Flag.SEEN),
+                    flagged = includeFlags && it.isSet(Flags.Flag.FLAGGED),
                 )
             }
             check(entries.isNotEmpty())
