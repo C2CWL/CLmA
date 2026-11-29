@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Adapted from OpenMausBot (https://github.com/milind-soni/OpenMausBot), src/locales/en.json,
+     Copyright 2026 Milind Soni and OpenMausBot contributors, Apache License 2.0
+     (third_party/openmausbot/LICENSE). Modified: ported to Kotlin and changed for CLmA. -->
+<resources>
+    <string name="bot_brief_calendar">Your day</string>
+    <string name="bot_brief_calendar_help">Include events from visible phone calendars in the daily brief.</string>
+    <string name="bot_brief_calendar_permission">Allow Calendar access in Android settings to include events.</string>
+    <string name="bot_brief_calendar_all_day">All day</string>
+    <string name="bot_brief_calendar_line">%1$s · %2$s</string>
+    <string name="bot_brief_calendar_empty">No events today.</string>
+    <string name="bot_brief_calendar_unavailable">Could not read the phone calendar. Check Calendar access.</string>
+    <string name="bot_brief_calendar_reminders">Meeting reminders</string>
+    <string name="bot_brief_calendar_reminders_help">With a daily brief schedule, send silent reminders for events starting within 20 minutes. Uses your Bot routine result notification setting.</string>
+    <string name="bot_brief_calendar_reminder_line">In %1$d min · %2$s</string>
+    <string name="bot_brief_mail">Important emails</string>
+    <string name="bot_brief_mail_help">Filter the 20 newest inbox emails from the Bot that delivers your brief.</string>
+    <string name="bot_brief_mail_rules">Edit email rules</string>
+    <string name="bot_brief_mail_rules_help">Starred emails always appear. Add sender or subject keywords separated by commas or new lines.</string>
+    <string name="bot_brief_mail_unread">Include unread emails</string>
+    <string name="bot_brief_mail_keywords">Sender or subject keywords</string>
+    <string name="bot_brief_mail_line">%1$s: %2$s</string>
+    <string name="bot_brief_mail_empty">No recent emails match your rules.</string>
+    <string name="bot_brief_mail_disconnected">Connect a mailbox in the brief Bot’s profile.</string>
+    <string name="bot_brief_mail_unavailable">Could not read the Bot mailbox. Check its connection.</string>
+    <string name="bot_brief_mail_no_sender">(No sender)</string>
+    <string name="bot_brief_mail_no_subject">(No subject)</string>
+</resources>

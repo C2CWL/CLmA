@@ -600,6 +600,8 @@
   <string name="tool_display_desc_board_comment">Adds a comment to a team task</string>
   <string name="tool_display_name_board_assign">Assign board task</string>
   <string name="tool_display_desc_board_assign">Assigns a team task to a Bot you coordinate</string>
+  <string name="tool_display_name_bot_follow_up">Schedule a follow-up</string>
+  <string name="tool_display_desc_bot_follow_up">Set a local reminder to check for an outstanding reply.</string>
     <string name="tool_display_name_bot_batch">Parallel Processing</string>
     <string name="tool_display_desc_bot_batch">Propose a batch plan and summarize the individual results.</string>
     <string name="tool_display_name_bot_app_settings">App Settings</string>

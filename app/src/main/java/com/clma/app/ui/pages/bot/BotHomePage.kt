@@ -44,6 +44,7 @@ import org.koin.compose.koinInject
 import com.composables.icons.lucide.Bot
 import com.composables.icons.lucide.LayoutGrid
 import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Mail
 import com.composables.icons.lucide.Plus
 import com.composables.icons.lucide.Users
 import com.composables.icons.lucide.Settings as LucideSettings
@@ -89,6 +90,13 @@ fun BotHomePage(vm: BotHomeVM = koinViewModel()) {
             },
         ),
         actions = {
+            MiuixIconButton(
+                onClick = { nav.navigate(Screen.BotInbox) },
+                minWidth = 48.dp,
+                minHeight = 48.dp,
+            ) {
+                MiuixIcon(Lucide.Mail, contentDescription = stringResource(R.string.bot_inbox_title))
+            }
             MiuixIconButton(
                 onClick = { nav.navigate(Screen.Setting) },
                 minWidth = 48.dp,
