@@ -615,6 +615,7 @@ internal fun ChatPageContent(
                             visibleQuotaWait?.let { wait ->
                                 BotQuotaCard(
                                     wait = wait,
+                                    mascot = assistant.botMascot,
                                     busy = loadingJob != null || botPaused,
                                     onCancel = { vm.cancelBotQuotaWait(wait.id) },
                                     onRetry = { vm.retryBotQuotaWait(wait.id) },
