@@ -18,14 +18,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -132,7 +130,6 @@ fun BotChatPage(botId: Uuid, conversationId: Uuid, text: String? = null, files: 
     if (showInbox && bot.isBot) BotInboxDialog(bot.id.toString()) { showInbox = false }
     val botName = bot.name.ifBlank { stringResource(R.string.assistant_page_default_assistant) }
 
-    val drawerState = rememberDrawerState(DrawerValue.Closed) // no drawer in Bot chat
     val hazeState = rememberHazeState()
     val chatListState = rememberLazyListState()
     val startVoiceMode = rememberVoiceModeStarter(vm, setting)
@@ -369,7 +366,6 @@ fun BotChatPage(botId: Uuid, conversationId: Uuid, text: String? = null, files: 
         setting = setting,
         bigScreen = false,
         conversation = conversation,
-        drawerState = drawerState,
         hazeState = hazeState,
         navController = nav,
         vm = vm,
