@@ -4446,9 +4446,10 @@ class ChatService(
                                             compaction = compaction,
                                         )
                                     }
+                                // Keep the live generation history untouched when no summary was written.
+                                compactedMessageView = compacted
+                                compacted.messages
                             }
-                            compactedMessageView = compacted
-                            compacted.messages
                         }
                     }
                 },
@@ -4789,8 +4790,9 @@ class ChatService(
             }.onFailure {
                 Log.w(TAG, "Context-limit retry compaction failed", it)
             }.getOrNull()
-            if (forcedView?.compaction != null) {
-                forcedView.newlyCreatedAutoCompaction?.let { compaction ->
+            val retryCompaction = forcedView?.newlyCreatedAutoCompaction
+            if (retryCompaction != null) {
+                retryCompaction.let { compaction ->
                     getConversationFlow(conversationId).value.currentMessages
                         .lastOrNull { it.role == MessageRole.ASSISTANT }
                         ?.let { sourceMessage ->
