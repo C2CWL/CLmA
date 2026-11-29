@@ -7,6 +7,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.clma.ai.core.MessageRole
 import com.clma.app.service.ChatService
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -25,6 +26,7 @@ internal data class BotSkill(
     val name: String,
     val steps: List<String>,
     val inputs: List<String>,
+    val files: Map<String, BotSkillFile> = emptyMap(),
 ) {
     fun runInstructions(values: Map<String, String>): String = buildString {
         appendLine(name)
@@ -89,6 +91,7 @@ internal class BotSkills(context: Context) {
                 "The destination already has a skill with this name."
             }
             check(recipient.saved.size < MAX_SAVED) { "The destination library is full." }
+            if (skill.files.isNotEmpty()) checkPackageSpace(recipient, skill)
             val copy = recipient.copy(saved = recipient.saved + skill.copy(id = Uuid.random().toString()))
             preferences[skillsKey] = Json.encodeToString(libraries + (key to copy))
         }
@@ -113,21 +116,7 @@ internal class BotSkills(context: Context) {
             val steps = args.actionText("steps", 8_000).nonBlankLines()
             val inputs = args.actionText("inputs", 400).nonBlankLines()
             val revision = args.actionText("revision", 36).ifEmpty { null }
-            require(name.isNotBlank() && name.none { it.isISOControl() } && steps.size in 1..20 &&
-                inputs.size <= 8 && inputs.distinctBy { it.lowercase() }.size == inputs.size &&
-                inputs.all { it.length <= 50 && it.none { char -> char.isISOControl() } }) {
-                "Invalid skill name, steps, or input fields."
-            }
-            val skill = BotSkill(Uuid.random().toString(), name, steps, inputs)
-            change(bot) { library ->
-                val existing = library.saved.find { it.name.equals(name, ignoreCase = true) }
-                check(existing?.id == revision) { "Use the current revision for edits." }
-                check(library.pending.size < 20) { "Review existing proposals before adding more." }
-                check(library.pending.none { it.skill.name.equals(name, ignoreCase = true) }) {
-                    "A proposal for this skill is already awaiting review."
-                }
-                library.copy(pending = library.pending + BotSkillProposal(skill, revision))
-            }
+            propose(bot, name, steps, inputs, revision)
             "Proposal awaiting approval in this Bot's saved steps: $name."
         },
         botActionTool("list_bot_skills", "List approved reusable skills and their revisions for this Bot.") {
@@ -138,20 +127,82 @@ internal class BotSkills(context: Context) {
         },
         botActionTool(
             "read_bot_skill",
-            "Read an approved skill for a user-requested task. For skills with inputs, ask the user for missing values.",
-            mapOf("revision" to "Revision from list_bot_skills"), listOf("revision"),
+            "Read an approved skill. For a package, omit path to read SKILL.md and list the files. " +
+                "For workflows with inputs, ask for missing values.",
+            mapOf("revision" to "Revision from list_bot_skills", "path" to "Optional relative package file path"),
+            listOf("revision"),
         ) { args ->
             check(service.hasBotActionConversation(bot, chat)) { "Bot conversation unavailable." }
             val revision = args.actionText("revision", 36)
-            Json.encodeToString(library(bot).saved.find { it.id == revision } ?: error("Skill unavailable."))
+            val skill = library(bot).saved.find { it.id == revision } ?: error("Skill unavailable.")
+            val path = args.actionText("path", 240)
+            if (skill.files.isEmpty() && path.isEmpty()) Json.encodeToString(skill)
+            else {
+                val file = skill.files[path.ifEmpty { "SKILL.md" }] ?: error("Package file unavailable.")
+                if (path.isEmpty()) {
+                    file.content + "\n\nPackage files: " + Json.encodeToString(skill.files.keys)
+                } else if (file.base64) {
+                    "Base64: " + file.content
+                } else file.content
+            }
+        },
+    ) + listOfNotNull(
+        BotSkillRuns.tool(bot, chat, service).takeIf {
+            val request = service.getConversationFlow(chat).value.currentMessages
+                .lastOrNull { it.role == MessageRole.USER }
+            BotSkillRuns.isRunRequest(request)
         },
     )
 
-    private suspend fun library(bot: Uuid) = observe(bot).first()
+    internal suspend fun propose(
+        bot: Uuid,
+        name: String,
+        steps: List<String>,
+        inputs: List<String>,
+        revision: String?,
+        files: Map<String, BotSkillFile> = emptyMap(),
+    ) {
+        require(name.isNotBlank() && name.length <= 80 && name.none { it.isISOControl() } &&
+            steps.size in 1..20 && steps.all { it.isNotBlank() && '\n' !in it && '\r' !in it } &&
+            steps.sumOf(String::length) <= 8_000 &&
+            inputs.size <= 8 && inputs.distinctBy { it.lowercase() }.size == inputs.size &&
+            inputs.all { it.isNotBlank() && it.length <= 50 && it.none { char -> char.isISOControl() } }) {
+            "Invalid skill name, steps, or input fields."
+        }
+        val skill = BotSkill(Uuid.random().toString(), name, steps, inputs, files)
+        change(bot) { library ->
+            val existing = library.saved.find { it.name.equals(name, ignoreCase = true) }
+            check(existing?.id == revision) { "Use the current revision for edits." }
+            check(existing == null || existing.files.isEmpty() || files.isNotEmpty()) {
+                "Imported skill packages can only be replaced by another package."
+            }
+            check(library.pending.size < 20) { "Review existing proposals before adding more." }
+            check(library.pending.none { it.skill.name.equals(name, ignoreCase = true) }) {
+                "A proposal for this skill is already awaiting review."
+            }
+            if (files.isNotEmpty()) checkPackageSpace(library, skill)
+            library.copy(pending = library.pending + BotSkillProposal(skill, revision))
+        }
+    }
+
+    private fun checkPackageSpace(library: BotSkillLibrary, skill: BotSkill) {
+        val stored = library.saved + library.pending.map { it.skill }
+        check((stored + skill).sumOf { entry -> entry.files.values.sumOf { it.content.length } } <= 2_000_000) {
+            "The Bot's skill package storage is full."
+        }
+    }
+
+    internal suspend fun importPackage(bot: Uuid, name: String, files: Map<String, BotSkillFile>) {
+        val existing = library(bot).saved.find { it.name.equals(name, ignoreCase = true) }
+        propose(bot, name, listOf(name), emptyList(), existing?.id, files)
+    }
+
+    internal suspend fun library(bot: Uuid) = observe(bot).first()
     private fun String.nonBlankLines() = lineSequence().map(String::trim).filter(String::isNotEmpty).toList()
 
     companion object {
         private const val MAX_SAVED = 60
         const val PROPOSE_TOOL = "propose_bot_skill"
+        val nonReplayableTools = setOf(PROPOSE_TOOL, BotSkillRuns.TOOL)
     }
 }

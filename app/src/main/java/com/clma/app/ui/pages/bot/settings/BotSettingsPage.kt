@@ -126,6 +126,7 @@ fun BotSettingsPage(vm: SettingVM = koinViewModel()) {
                     BotBriefSourceSettings(briefStore)
                 }
             }
+            BotSkillReviewSettings(settings, ::update)
             BotThemeSettings(settings, ::update)
             BotModeExtrasSection(
                 settings = appSettings,
