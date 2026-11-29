@@ -8,6 +8,9 @@ import com.clma.ai.provider.BuiltInTools
 import com.clma.ai.provider.Model
 import com.clma.ai.provider.ModelAbility
 import com.clma.app.data.ai.ContextCompactionPlanner
+import com.clma.app.data.botmode.apps.MOUNT_CHAT_MCP
+import com.clma.app.data.botmode.apps.READ_BOT_APP
+import com.clma.app.data.botmode.apps.SAVE_BOT_APP
 import com.clma.app.data.botmode.data.BotDataCard
 import com.clma.app.data.model.Assistant
 import com.clma.app.data.model.isBot
@@ -28,10 +31,11 @@ internal enum class BotToolGroup(val key: String) {
 
 private val WEB_TOOLS = setOf("search_web", "scrape_web", "web_fetch", "web_extract")
 private val IMAGE_TOOLS = setOf("generate_image", "edit_image", "show_image", "conversation_image")
+private val APP_TOOLS = setOf(SAVE_BOT_APP, READ_BOT_APP, MOUNT_CHAT_MCP)
 
 private fun groupOf(name: String): BotToolGroup? = when {
     name == BotDataCard.TOOL_NAME -> BotToolGroup.DATA
-    name.startsWith("mcp__") || name.startsWith("plugin__") -> BotToolGroup.APPS
+    name in APP_TOOLS || name.startsWith("mcp__") || name.startsWith("plugin__") -> BotToolGroup.APPS
     name.startsWith("workspace_") -> BotToolGroup.WORKSPACE
     name.startsWith("browser_") || name in WEB_TOOLS -> BotToolGroup.WEB
     name in IMAGE_TOOLS -> BotToolGroup.IMAGES

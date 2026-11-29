@@ -83,7 +83,7 @@ private fun loadCustomFontFamily(context: Context, relativePath: String): FontFa
     }.getOrNull()
 }
 
-private fun resolveFilesDirFile(context: Context, relativePath: String): File? {
+internal fun resolveFilesDirFile(context: Context, relativePath: String): File? {
     if (relativePath.isBlank()) return null
     val filesDir = runCatching { context.filesDir.canonicalFile }.getOrNull() ?: return null
     val file = runCatching { File(filesDir, relativePath).canonicalFile }.getOrNull() ?: return null

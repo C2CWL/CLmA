@@ -102,6 +102,12 @@ internal class McpSessionRegistry(
 
     fun getClient(configId: Uuid): Client? = sessions[configId]?.client
 
+    suspend fun getClientForApp(config: McpServerConfig): Client? = sessions[config.id]?.let { session ->
+        session.lifecycleMutex.withLock {
+            session.client?.takeIf { hasSameConnectionParameters(session.connectedConfig, config) }
+        }
+    }
+
     fun getStatus(configId: Uuid): Flow<McpStatus> = statusStore.get(configId)
 
     suspend fun reconcile(configs: List<McpServerConfig>) {
@@ -529,17 +535,21 @@ private fun McpServerConfig.resolvedHeaders(): List<Pair<String, String>> {
     }
 }
 
-private fun mergeTools(storedTools: List<McpTool>, serverTools: List<Tool>): List<McpTool> {
+internal fun mergeTools(storedTools: List<McpTool>, serverTools: List<Tool>): List<McpTool> {
     val toolsByName = storedTools.associateBy { it.name }
-    return serverTools.map { serverTool ->
-        toolsByName[serverTool.name]?.copy(
-            description = serverTool.description,
-            inputSchema = serverTool.inputSchema.toSchema(),
-        ) ?: McpTool(
-            name = serverTool.name,
-            description = serverTool.description,
-            enable = true,
-            inputSchema = serverTool.inputSchema.toSchema(),
+    return serverTools.map { tool ->
+        val metadata = tool.meta
+        val ui = metadata?.get("ui") as? kotlinx.serialization.json.JsonObject
+        val visibility = (ui?.get("visibility") as? kotlinx.serialization.json.JsonArray)
+            ?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
+        val uri = ((ui?.get("resourceUri") ?: metadata?.get("ui/resourceUri"))
+            as? kotlinx.serialization.json.JsonPrimitive)?.content
+        (toolsByName[tool.name] ?: McpTool(name = tool.name)).copy(
+            description = tool.description,
+            inputSchema = tool.inputSchema.toSchema(),
+            appResourceUri = uri?.takeIf { it.startsWith("ui://") && it.length <= 2048 },
+            appVisible = visibility == null || "app" in visibility,
+            modelVisible = visibility == null || "model" in visibility,
         )
     }
 }

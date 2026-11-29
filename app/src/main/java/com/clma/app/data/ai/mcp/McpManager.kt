@@ -68,6 +68,39 @@ class McpManager(
         install(SSE)
     }
 
+    internal val conversationMcp = com.clma.app.data.botmode.apps.ConversationMcp(
+        HttpClient(OkHttp) {
+            followRedirects = false
+            engine {
+                preconfigured = okHttpClient.newBuilder()
+                    .followRedirects(false)
+                    .followSslRedirects(false)
+                    .build()
+            }
+            install(SSE)
+            install(ContentNegotiation) { json() }
+        },
+    )
+
+    internal suspend fun clientForApp(serverId: Uuid, binding: String): Client? {
+        val config = settingsStore.settingsFlow.value.mcpServers.firstOrNull { it.id == serverId } ?: return null
+        if (!config.commonOptions.enable || config.appBinding() != binding) return null
+        return sessionRegistry.getClientForApp(config)
+    }
+
+    internal fun appBinding(serverId: Uuid): String? =
+        settingsStore.settingsFlow.value.mcpServers.firstOrNull { it.id == serverId }?.appBinding()
+
+    private fun McpServerConfig.appBinding(): String {
+        val connection = clone(commonOptions = commonOptions.copy(oauth = null)).connectionKey()
+        val oauth = commonOptions.oauth?.copy(accessToken = null, refreshToken = null, expiresAt = 0)
+        val identity = Json.encodeToString(connection.transportType) + Json.encodeToString(connection.serverUrl) +
+            Json.encodeToString(connection.clientName) + Json.encodeToString(connection.headers) +
+            Json.encodeToString(oauth) + (commonOptions.oauth?.isAuthorized == true)
+        return java.security.MessageDigest.getInstance("SHA-256").digest(identity.encodeToByteArray())
+            .joinToString("") { "%02x".format(it) }
+    }
+
     private val statusStore = McpStatusStore()
     private val oauthCallbackServer = OAuthLoopbackCallbackServer(
         port = MCP_OAUTH_CALLBACK_PORT,
@@ -139,14 +172,20 @@ class McpManager(
         } catch (e: McpClientUnavailableException) {
             return listOf(UIMessagePart.Text("Failed to execute MCP tool: ${e.message ?: e.javaClass.name}"))
         }
-        return result.content.map { content ->
+        return toMessageParts(result)
+    }
+
+    internal suspend fun toMessageParts(result: io.modelcontextprotocol.kotlin.sdk.types.CallToolResult): List<UIMessagePart> =
+        result.content.map { content ->
             when (content) {
                 is TextContent -> UIMessagePart.Text(content.text)
                 is ImageContent -> convertImageContentToFilePart(content)
                 else -> UIMessagePart.Text(JsonInstant.encodeToString(content))
             }
         }
-    }
+
+    internal suspend fun callForApp(serverId: Uuid, tool: String, args: JsonObject) =
+        sessionRegistry.callTool(serverId, tool, args)
 
     suspend fun addClient(config: McpServerConfig) = sessionRegistry.addClient(config)
 
