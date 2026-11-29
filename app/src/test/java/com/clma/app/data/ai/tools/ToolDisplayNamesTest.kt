@@ -1,8 +1,12 @@
 package com.clma.app.data.ai.tools
 
 import com.clma.app.data.botmode.BOT_WIDGET_TOOL
+import com.clma.app.data.botmode.apps.MOUNT_CHAT_MCP
+import com.clma.app.data.botmode.apps.READ_BOT_APP
+import com.clma.app.data.botmode.apps.SAVE_BOT_APP
 import com.clma.app.data.botmode.connections.BotConnectionTools
 import com.clma.app.data.botmode.connections.BotXResearch
+import com.clma.app.data.botmode.inbox.BOT_FOLLOW_UP_TOOL
 import com.clma.app.data.botmode.memory.BotMemoryTools
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -57,7 +61,7 @@ class ToolDisplayNamesTest {
             "subagent_create", "subagent_update", "subagent_delete",
             "board_list", "board_get", "board_add", "board_claim",
             "board_update", "board_comment", "board_assign",
-            "bot_app_save", "bot_app_read", "mcp_mount_conversation",
+            SAVE_BOT_APP, READ_BOT_APP, MOUNT_CHAT_MCP, BOT_FOLLOW_UP_TOOL,
             "bot_batch", "bot_app_settings",
             BotConnectionTools.MAIL_LIST, BotConnectionTools.MAIL_READ, BotConnectionTools.MAIL_SEND,
             "wait_until", "list_waits", "cancel_wait",

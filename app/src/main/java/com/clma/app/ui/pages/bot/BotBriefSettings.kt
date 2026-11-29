@@ -40,7 +40,10 @@ internal fun BotBriefSettings(settings: Settings, botId: Uuid, conversationId: U
     val store = remember(context) { BotBriefStore(context) }
     val profileStore: BotProfileStore = koinInject()
     val profiles by profileStore.profiles.collectAsStateWithLifecycle(initialValue = null)
-    if (profiles?.let(settings::briefCoordinatorId) == botId) DailyBriefSchedule(store)
+    if (profiles?.let(settings::briefCoordinatorId) == botId) {
+        DailyBriefSchedule(store)
+        BotBriefSourceSettings(store)
+    }
 
     if (conversationId != null && settings.goalChannel(botId, conversationId) == null) {
         ConversationGoalEditor(store, conversationId)
@@ -48,7 +51,7 @@ internal fun BotBriefSettings(settings: Settings, botId: Uuid, conversationId: U
 }
 
 @Composable
-private fun DailyBriefSchedule(store: BotBriefStore) {
+internal fun DailyBriefSchedule(store: BotBriefStore) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val time by store.scheduledTime.collectAsStateWithLifecycle(initialValue = null)

@@ -606,6 +606,8 @@
     <string name="tool_display_desc_bot_app_read">Read a saved app’s source and revision.</string>
     <string name="tool_display_name_mcp_mount_conversation">Connect temporary MCP server</string>
     <string name="tool_display_desc_mcp_mount_conversation">Connect an MCP tool source for this conversation.</string>
+  <string name="tool_display_name_bot_follow_up">Schedule a follow-up</string>
+  <string name="tool_display_desc_bot_follow_up">Set a local reminder to check for an outstanding reply.</string>
     <string name="tool_display_name_bot_batch">Parallel Processing</string>
     <string name="tool_display_desc_bot_batch">Propose a batch plan and summarize the individual results.</string>
     <string name="tool_display_name_bot_app_settings">App Settings</string>

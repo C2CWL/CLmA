@@ -113,6 +113,14 @@ class SettingsSearchIndexTest {
     }
 
     @Test
+    fun `daily brief sources open Bot settings`() {
+        val entries = settingsSearchIndex(developerMode = false)
+        listOf(R.string.bot_brief_calendar, R.string.bot_brief_calendar_reminders, R.string.bot_brief_mail).forEach { title ->
+            assertEquals(Screen.BotSettings, entries.single { it.titleRes == title }.route)
+        }
+    }
+
+    @Test
     fun `hub rows match the hub catalog`() {
         val hubRoutes = settingsSearchIndex(developerMode = false)
             .filter { it.parentTitleRes == null }

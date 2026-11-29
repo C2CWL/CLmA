@@ -45,6 +45,7 @@ object ToolDisplayNames {
         "bot_app_save" to Res(R.string.tool_display_name_bot_app_save, R.string.tool_display_desc_bot_app_save),
         "bot_app_read" to Res(R.string.tool_display_name_bot_app_read, R.string.tool_display_desc_bot_app_read),
         "mcp_mount_conversation" to Res(R.string.tool_display_name_mcp_mount_conversation, R.string.tool_display_desc_mcp_mount_conversation),
+        "bot_follow_up" to Res(R.string.tool_display_name_bot_follow_up, R.string.tool_display_desc_bot_follow_up),
         "bot_batch" to Res(R.string.tool_display_name_bot_batch, R.string.tool_display_desc_bot_batch),
         "bot_app_settings" to Res(R.string.tool_display_name_bot_app_settings, R.string.tool_display_desc_bot_app_settings),
         "bot_email_list" to Res(R.string.tool_display_name_bot_email_list, R.string.tool_display_desc_bot_email_list),
