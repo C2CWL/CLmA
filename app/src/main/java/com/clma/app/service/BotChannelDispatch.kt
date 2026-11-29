@@ -5,6 +5,7 @@ package com.clma.app.service
 import com.clma.app.data.botmode.botMembers
 import com.clma.app.data.botmode.channelConversationId
 import com.clma.app.data.botmode.channelMessageText
+import com.clma.app.data.botmode.hasTopic
 import com.clma.app.data.botmode.parseBotMentions
 import com.clma.app.data.botmode.queue.CHANNEL_TIMEOUT_MINUTES
 import com.clma.app.data.botmode.queue.ChannelQueue
@@ -34,6 +35,9 @@ internal class BotChannelDispatch(
     private suspend fun runRound(round: ChannelQueueEntry) {
         val settings = settingsStore.settingsFlow.value
         val channel = settings.displaySetting.botChannels.find { it.id == round.channelId } ?: return
+        if (!channel.hasTopic(round.topicId)) return
+        val topic = channel.topics.find { it.id == round.topicId }
+        val title = topic?.title ?: channel.name
         val bots = channel.botMembers(settings).distinctBy { it.id }
         val members = bots.map { it.id }
         val lead = channelLead(members, channel.leadAssistantId) ?: return
@@ -62,14 +66,16 @@ internal class BotChannelDispatch(
             },
         )
         queue.update(round, targets.associateWith { ChannelTurnStatus.WAITING })
-        val text = channelMessageText(channel, bots.map { it.name }, round.text)
+        val text = channelMessageText(channel, bots.map { it.name }, round.text, topic?.title)
         val timeoutMs = channel.turnTimeoutMinutes.coerceIn(CHANNEL_TIMEOUT_MINUTES) * 60_000L
         coroutineScope {
             targets.forEach { botId ->
                 launch {
                     val status = try {
                         withTimeoutOrNull(timeoutMs) {
-                            chat.runChannelMember(botId, text, channelConversationId(channel.id, botId), channel.name) {
+                            chat.runChannelMember(
+                                botId, text, channelConversationId(channel.id, round.topicId, botId), title,
+                            ) {
                                 queue.updateMember(round, botId, ChannelTurnStatus.RUNNING)
                             }
                         } ?: ChannelTurnStatus.TIMED_OUT

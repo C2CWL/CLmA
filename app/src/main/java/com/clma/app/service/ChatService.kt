@@ -31,6 +31,11 @@ import com.clma.app.data.botmode.settings.botSharedContextPrompt
 import com.clma.app.data.botmode.settings.notificationSettings
 import com.clma.app.data.botmode.settings.requiresBotToolConsent
 import com.clma.app.data.repository.memoryScopeId
+import com.clma.app.data.botmode.BOT_WORKING_FOLDER_TOOL
+import com.clma.app.data.botmode.botConversationFolderKey
+import com.clma.app.data.botmode.botWorkingContextPrompt
+import com.clma.app.data.botmode.botWorkingFolder
+import com.clma.app.data.botmode.createBotWorkingFolderTool
 import com.clma.app.data.botmode.actions.BotSkillReview
 import com.clma.app.data.botmode.actions.BotSkillRuns
 import com.clma.app.data.botmode.actions.BotSkills
@@ -2665,6 +2670,9 @@ class ChatService(
                 val settings = settingsStore.settingsFlow.first()
                 val assistant = AssistantResolver.forConversation(settings, conversation.assistantId).assistant
                 val toolName = toolPart.toolName
+                if (toolName == BOT_WORKING_FOLDER_TOOL) {
+                    return RerunToolResult.Failure("working_folder_read_requires_new_call")
+                }
                 if (assistant.isBot && toolPart.toolName in setOf(SAVE_BOT_APP, MOUNT_CHAT_MCP)) {
                     return RerunToolResult.Failure("app_write_requires_new_call")
                 }
@@ -3086,6 +3094,16 @@ class ChatService(
             check(isMcpAppAvailable(bot, conversationId, card))
             result
         }
+    }
+
+    private fun botWorkingFolderToolsFor(assistant: Assistant, conversationId: Uuid): List<Tool> {
+        if (!assistant.isBot) return emptyList()
+        val session = getConversationFlow(conversationId)
+        fun currentFolder() = settingsStore.settingsFlow.value.botWorkingFolder(assistant.id, conversationId)
+            .takeIf { session.value.assistantId == assistant.id && conversationId !in deletedConversationIds }
+
+        val folder = currentFolder() ?: return emptyList()
+        return listOf(createBotWorkingFolderTool(context, folder, ::currentFolder))
     }
 
     internal val botThreads by lazy {
@@ -3565,6 +3583,7 @@ class ChatService(
             botPeerToolsFor(surfaceAssistant, conversationId) +
             botMemoryToolsFor(surfaceAssistant, conversationId) +
             botBoardToolsFor(surfaceAssistant, conversationId) +
+            botWorkingFolderToolsFor(surfaceAssistant, conversationId) +
             botThreadToolsFor(surfaceAssistant, conversation) +
             botProfileProposalTools(surfaceAssistant, conversationId) +
             botFollowUpToolsFor(surfaceAssistant, conversationId) +
@@ -3733,6 +3752,7 @@ class ChatService(
                 addAll(localAppTools(botAppStore, bot, conversationId, eligible))
                 add(mcpManager.conversationMcp.tool(bot, conversationId, eligible))
             }
+            addAll(botWorkingFolderToolsFor(surfaceAssistant, conversationId))
             addAll(botThreadToolsFor(surfaceAssistant, conversation))
             addAll(botProfileProposalTools(surfaceAssistant, conversationId))
             addAll(botFollowUpToolsFor(surfaceAssistant, conversationId))
@@ -4209,6 +4229,14 @@ class ChatService(
             )
 
             val botId = assistant.id.toString().takeIf { assistant.isBot }
+            val workingContext = if (botId != null && !BotPeerToolPolicy.isPeer(conversationId)) {
+                settings.botWorkingContextPrompt(
+                    botId = assistant.id,
+                    conversationId = conversationId,
+                    includeFolderTool = toolSurface.tools().any { it.name == BOT_WORKING_FOLDER_TOOL },
+                    load = conversationRepo::getConversationById,
+                )
+            } else null
             val botProfiles = if (botId == null) emptyMap() else botProfileStore.profiles.first()
             val sharedBotContext = botId?.let { botSharedContextPrompt(botModeSettingsStore.settings.first()) }
             val profileAddendum = botId?.let { id ->
@@ -4319,7 +4347,7 @@ class ChatService(
                     }
                     listOfNotNull(
                         base, sharedBotContext, profileAddendum, goalAddendum,
-                        botMemoryPrompt, threadNotesPrompt, reactionFeedback, goalTurnAddendum,
+                        botMemoryPrompt, threadNotesPrompt, reactionFeedback, workingContext, goalTurnAddendum,
                     )
                         .takeIf { it.isNotEmpty() }?.joinToString("\n\n")
                 },
@@ -6956,6 +6984,14 @@ class ChatService(
                     }
                 }
                 conversationRepo.deleteConversation(conversation, preserveSharedFiles)
+                val folderKey = botConversationFolderKey(conversation.assistantId, id)
+                if (folderKey in settingsStore.settingsFlow.value.displaySetting.botConversationFolders) {
+                    settingsStore.update { current ->
+                        current.copy(displaySetting = current.displaySetting.copy(
+                            botConversationFolders = current.displaySetting.botConversationFolders - folderKey,
+                        ))
+                    }
+                }
             }
         }
     }

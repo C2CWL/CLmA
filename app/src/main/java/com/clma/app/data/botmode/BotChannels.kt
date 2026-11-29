@@ -60,8 +60,14 @@ fun channelTargets(text: String, members: List<Assistant>): List<Uuid> {
  * The message a member receives: the channel's name and note first, so the bot knows it was
  * addressed in a channel, then the user's text unchanged.
  */
-fun channelMessageText(channel: BotChannel, memberNames: List<String>, text: String): String = buildString {
+fun channelMessageText(
+    channel: BotChannel,
+    memberNames: List<String>,
+    text: String,
+    topicTitle: String? = null,
+): String = buildString {
     append("[Channel: ").append(channel.name.ifBlank { "Channel" }).append(']')
+    if (topicTitle != null) append(" [Topic: ").append(topicTitle).append(']')
     if (memberNames.isNotEmpty()) append(" Members: ").append(memberNames.joinToString(", "))
     append('\n')
     if (channel.description.isNotBlank()) append("Channel note: ").append(channel.description.trim()).append('\n')

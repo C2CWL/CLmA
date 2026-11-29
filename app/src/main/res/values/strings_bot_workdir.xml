@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bot_working_folder">Working folder</string>
+    <string name="bot_working_folder_selected">Working folder: %1$s</string>
+    <string name="bot_working_folder_choose">Choose working folder</string>
+    <string name="bot_working_folder_clear">Clear</string>
+    <string name="bot_working_folder_done">Done</string>
+    <string name="bot_working_folder_read_access">Bots can list folders and read text files in the selected folder, subject to their tool approval settings.</string>
+    <string name="bot_working_folder_error">Could not open the working folder.</string>
+    <string name="bot_channel_instructions">Channel instructions</string>
+    <string name="bot_channel_topic_main">Main conversation</string>
+    <string name="bot_channel_topic_selected">Topic: %1$s</string>
+    <string name="bot_channel_topic_new">New topic</string>
+    <string name="bot_channel_topic_title">Topic name</string>
+</resources>

@@ -21,6 +21,7 @@ import com.clma.app.data.botmode.botAssistants
 import com.clma.app.data.botmode.botBriefWindow
 import com.clma.app.data.botmode.briefCoordinatorId
 import com.clma.app.data.botmode.briefExcerpt
+import com.clma.app.data.botmode.botTopicContext
 import com.clma.app.data.botmode.channelConversationId
 import com.clma.app.data.botmode.connections.BotConnectionStore
 import com.clma.app.data.botmode.connections.BotMailbox
@@ -231,7 +232,13 @@ class BotDailyBriefWorker(context: Context, params: WorkerParameters) :
                 val conversation = conversations.getConversationById(summary.id)
                     ?.takeIf { it.assistantId == bot.id } ?: continue
                 val messages = conversation.currentMessages
-                val label = briefExcerpt(channelTopics[summary.id]?.name ?: conversation.title, 80)
+                val topicContext = settings.botTopicContext(bot.id, summary.id)
+                val label = briefExcerpt(
+                    if (topicContext != null && topicContext.topicId == topicContext.channel.id) {
+                        topicContext.channel.name
+                    } else conversation.title,
+                    80,
+                )
                     .ifBlank { text(R.string.bot_brief_untitled) }
                 val (questions, approvals) = PendingToolInteractions.pendingTools(messages)
                     .partition { BotToolNames.asksHuman(it.toolName) }
@@ -253,7 +260,7 @@ class BotDailyBriefWorker(context: Context, params: WorkerParameters) :
                 recent.lastOrNull()?.let { reply ->
                     highlights += reply.at to text(R.string.bot_brief_topic_line, label, briefExcerpt(reply.text))
                 }
-                val channel = channelTopics[summary.id]
+                val channel = topicContext?.channel
                 val goal = if (channel == null) savedGoals[summary.id] else channel.savedGoal()
                 goal?.let { goals += goalLine(name, label, it, replies) }
             }
