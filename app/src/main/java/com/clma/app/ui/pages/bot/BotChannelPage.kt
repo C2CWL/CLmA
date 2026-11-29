@@ -1,5 +1,6 @@
 package com.clma.app.ui.pages.bot
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -81,6 +82,7 @@ fun BotChannelPage(channelId: String) {
     val rows by vm.rows.collectAsStateWithLifecycle()
     val rounds by vm.rounds.collectAsStateWithLifecycle()
     var menuOpen by remember { mutableStateOf(false) }
+    var boardOpen by rememberSaveable(channelId) { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     val selectedTopic by vm.selectedTopic.collectAsStateWithLifecycle()
@@ -110,6 +112,22 @@ fun BotChannelPage(channelId: String) {
         return
     }
     val members = ch.botMembers(settings)
+    if (boardOpen) {
+        BackHandler { boardOpen = false }
+        Scaffold(topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.bot_board_channel)) },
+                navigationIcon = {
+                    IconButton(onClick = { boardOpen = false }) {
+                        Icon(HugeIcons.ArrowLeft01, contentDescription = stringResource(R.string.back))
+                    }
+                },
+            )
+        }) { padding ->
+            BotBoardTab(settings, Modifier.padding(padding), channelId = channelId)
+        }
+        return
+    }
     val mentions = parseBotMentions(draft, members)
     val lead = channelLead(members.map { it.id }, ch.leadAssistantId)
     val voice by vm.voiceSession.state.collectAsStateWithLifecycle()
@@ -156,6 +174,13 @@ fun BotChannelPage(channelId: String) {
                         Icon(Lucide.EllipsisVertical, contentDescription = stringResource(R.string.bot_channel_more))
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.bot_board_channel)) },
+                            onClick = {
+                                menuOpen = false
+                                boardOpen = true
+                            },
+                        )
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.bot_channel_edit)) },
                             onClick = { menuOpen = false; editing = true },
@@ -321,14 +346,15 @@ fun BotChannelPage(channelId: String) {
                     )
                 }
             }
-            if (ch.goal.isNotBlank()) {
-                item(key = "goal") {
-                    Text(
-                        stringResource(R.string.bot_goal_display, ch.goal),
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                    )
-                }
+            item(key = "goal") {
+                BotGoalRunCard(
+                    key = "channel:${ch.id}",
+                    goal = ch.goal,
+                    start = { it.startChannelGoal(ch.id) },
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                    canStart = rows.isNotEmpty(),
+                    openTurn = { bot, topic -> nav.navigate(Screen.BotChat(bot.toString(), topic.toString())) },
+                )
             }
             item(key = "hint") {
                 Text(

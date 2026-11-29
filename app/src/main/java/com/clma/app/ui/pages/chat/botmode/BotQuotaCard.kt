@@ -7,15 +7,20 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Card
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.clma.app.R
+import com.clma.app.data.model.BotMascotChoice
 import com.clma.app.service.BotQuotaWait
+import com.clma.app.ui.pages.bot.BotMascot
+import com.clma.app.ui.pages.bot.BotMascotState
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -23,6 +28,7 @@ import java.time.format.DateTimeFormatter
 @Composable
 internal fun BotQuotaCard(
     wait: BotQuotaWait,
+    mascot: BotMascotChoice,
     busy: Boolean,
     onCancel: () -> Unit,
     onRetry: () -> Unit,
@@ -40,7 +46,10 @@ internal fun BotQuotaCard(
     }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-            Text(status)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BotMascot(BotMascotState.BLOCKED, mascot, modifier = Modifier.padding(end = 8.dp).size(32.dp))
+                Text(status)
+            }
             Row {
                 TextButton(onClick = onCancel) { Text(stringResource(R.string.bot_quota_cancel_turn)) }
                 TextButton(onClick = onRetry, enabled = !busy) { Text(stringResource(R.string.bot_quota_retry_now)) }
