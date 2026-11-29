@@ -1,7 +1,6 @@
 package com.clma.app.ui.components.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -9,42 +8,34 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import com.clma.app.ui.motion.Motion
-import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.LargeFlexibleTopAppBar
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemColors
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEachIndexed
 import com.clma.app.ui.theme.CustomColors
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.Card as MiuixCard
+import top.yukonga.miuix.kmp.basic.HorizontalDivider as MiuixHorizontalDivider
 
 private val CardGroupCorner = 20.dp
-private val CardGroupItemSpacing = 0.dp
-private val CardGroupInnerCorner = 0.dp
 
 private data class CardGroupItem(
     val onClick: (() -> Unit)?,
@@ -114,54 +105,19 @@ private class CardGroupScopeImpl : CardGroupScope {
 }
 
 @Composable
-private fun CardGroupListItem(
-    item: CardGroupItem,
-    count: Int,
-    index: Int,
-) {
-    val isFirst = index == 0
-    val isLast = index == count - 1
-
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-
-    val topCorner by animateDpAsState(
-        targetValue = if (isPressed || count == 1 || isFirst) CardGroupCorner else CardGroupInnerCorner,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-    )
-    val bottomCorner by animateDpAsState(
-        targetValue = if (isPressed || count == 1 || isLast) CardGroupCorner else CardGroupInnerCorner,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-    )
-
-    ListItem(
-        headlineContent = item.headlineContent,
-        modifier = item.modifier
-            .fillMaxWidth()
-            .clip(
-                RoundedCornerShape(
-                    // Spatial springs can overshoot below zero when a pressed corner returns to flat.
-                    topStart = topCorner.coerceAtLeast(0.dp),
-                    topEnd = topCorner.coerceAtLeast(0.dp),
-                    bottomStart = bottomCorner.coerceAtLeast(0.dp),
-                    bottomEnd = bottomCorner.coerceAtLeast(0.dp),
-                )
-            )
-            .then(
-                if (item.onClick != null) {
-                    Modifier.clickable(
-                        interactionSource = interactionSource,
-                        indication = LocalIndication.current,
-                        onClick = item.onClick,
-                    )
-                } else Modifier
-            ),
-        overlineContent = item.overlineContent,
-        supportingContent = item.supportingContent,
-        leadingContent = item.leadingContent,
-        trailingContent = item.trailingContent,
-        colors = item.colors ?: CustomColors.listItemColors,
-    )
+private fun CardGroupListItem(item: CardGroupItem) {
+    val trailing = item.trailingContent
+    BasicComponent(
+        modifier = item.modifier.fillMaxWidth(),
+        startAction = item.leadingContent,
+        endActions = if (trailing != null) { { trailing() } } else null,
+        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+        onClick = item.onClick,
+    ) {
+        item.overlineContent?.invoke()
+        item.headlineContent()
+        item.supportingContent?.invoke()
+    }
 }
 
 @Composable
@@ -190,42 +146,38 @@ fun CardGroup(
                 }
             }
         }
-        // 圆角 / 分隔线只按「可见」项计算；隐藏项仍留在列表里，好让它带着收起动画离场。
-        val count = scope.items.count { it.visible }
-        var visibleIndex = 0
-        scope.items.fastForEachIndexed { index, item ->
-            val itemVisibleIndex = if (item.visible) visibleIndex++ else visibleIndex
-            val row: @Composable () -> Unit = {
-                Column {
-                    if (itemVisibleIndex > 0) {
-                        if (CardGroupItemSpacing > 0.dp) {
-                            Spacer(modifier = Modifier.height(CardGroupItemSpacing))
-                        } else {
-                            HorizontalDivider(
+        MiuixCard(
+            modifier = Modifier.fillMaxWidth(),
+            cornerRadius = CardGroupCorner,
+        ) {
+            // 圆角 / 分隔线只按「可见」项计算；隐藏项仍留在列表里，好让它带着收起动画离场。
+            val count = scope.items.count { it.visible }
+            var visibleIndex = 0
+            scope.items.fastForEachIndexed { index, item ->
+                val itemVisibleIndex = if (item.visible) visibleIndex++ else visibleIndex
+                val row: @Composable () -> Unit = {
+                    Column {
+                        if (itemVisibleIndex > 0) {
+                            MiuixHorizontalDivider(
                                 modifier = Modifier.padding(start = 44.dp),
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
                             )
                         }
+                        CardGroupListItem(item = item)
                     }
-                    CardGroupListItem(
-                        item = item,
-                        count = count.coerceAtLeast(1),
-                        index = itemVisibleIndex.coerceAtMost((count - 1).coerceAtLeast(0)),
-                    )
                 }
-            }
-            key(index) {
-                if (item.animatedVisible == null) {
-                    row()
-                } else {
-                    AnimatedVisibility(
-                        visible = item.animatedVisible,
-                        enter = expandVertically(Motion.enter(Motion.NORMAL), expandFrom = Alignment.Top) +
-                            fadeIn(Motion.enter(Motion.NORMAL)),
-                        exit = shrinkVertically(Motion.exit(Motion.NORMAL), shrinkTowards = Alignment.Top) +
-                            fadeOut(Motion.exit(Motion.FAST)),
-                    ) {
+                key(index) {
+                    if (item.animatedVisible == null) {
                         row()
+                    } else {
+                        AnimatedVisibility(
+                            visible = item.animatedVisible,
+                            enter = expandVertically(Motion.enter(Motion.NORMAL), expandFrom = Alignment.Top) +
+                                fadeIn(Motion.enter(Motion.NORMAL)),
+                            exit = shrinkVertically(Motion.exit(Motion.NORMAL), shrinkTowards = Alignment.Top) +
+                                fadeOut(Motion.exit(Motion.FAST)),
+                        ) {
+                            row()
+                        }
                     }
                 }
             }
