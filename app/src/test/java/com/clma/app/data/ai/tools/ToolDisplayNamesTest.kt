@@ -1,5 +1,6 @@
 package com.clma.app.data.ai.tools
 
+import com.clma.app.data.botmode.BOT_WIDGET_TOOL
 import com.clma.app.data.botmode.connections.BotConnectionTools
 import com.clma.app.data.botmode.connections.BotXResearch
 import com.clma.app.data.botmode.memory.BotMemoryTools
@@ -52,7 +53,7 @@ class ToolDisplayNamesTest {
         val names = listOf(
             "browser_open", "browser_eval_js", "browser_done", "request_secret",
             "generate_image", "edit_image", "generate_video", "data_show",
-            "send_voice_note",
+            "send_voice_note", BOT_WIDGET_TOOL,
             "subagent_create", "subagent_update", "subagent_delete",
             "board_list", "board_get", "board_add", "board_claim",
             "board_update", "board_comment", "board_assign",
