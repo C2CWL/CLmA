@@ -555,6 +555,16 @@ class ChatServiceTest {
         // The 32-message floor governs on long histories.
         val longMessages = List(40) { UIMessage.user("u$it") }
         assertEquals(8, compactionTailStartPreservingRecentTurns(longMessages.size, longMessages))
+        // An automatic tail that was already advanced to fit its token budget must not be
+        // clamped back to the raw-retention floors; that would immediately retrigger compaction.
+        assertEquals(
+            longMessages.size - 1,
+            compactionTailStartPreservingRecentTurns(
+                requestedTailStart = longMessages.size - 1,
+                messages = longMessages,
+                tokenBudgetEnforced = true,
+            ),
+        )
         assertEquals(
             messages.size,
             compactionTailStartPreservingRecentTurns(
