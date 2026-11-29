@@ -606,6 +606,8 @@
     <string name="tool_display_desc_bot_app_read">读取已保存应用的源代码和版本。</string>
     <string name="tool_display_name_mcp_mount_conversation">连接临时 MCP 服务器</string>
     <string name="tool_display_desc_mcp_mount_conversation">为当前会话连接 MCP 工具来源。</string>
+  <string name="tool_display_name_propose_profile_change">提出设定变更</string>
+  <string name="tool_display_desc_propose_profile_change">提交 Bot 设定变更，由用户审核。</string>
   <string name="tool_display_name_bot_follow_up">安排跟进提醒</string>
   <string name="tool_display_desc_bot_follow_up">设置本地提醒，回看尚未回复的事项。</string>
     <string name="tool_display_name_bot_batch">并行处理</string>
@@ -614,10 +616,10 @@
     <string name="tool_display_desc_bot_app_settings">提出受支持的显示设置变更，等待确认。</string>
   <string name="tool_display_name_data_show">显示对话数据</string>
   <string name="tool_display_desc_data_show">在对话中创建表格或图表</string>
-    <string name="tool_display_name_bot_email_list">列出收件箱邮件</string>
-    <string name="tool_display_desc_bot_email_list">列出最近收到的邮件</string>
+    <string name="tool_display_name_bot_email_list">列出邮件</string>
+    <string name="tool_display_desc_bot_email_list">按文件夹分页列出邮件</string>
     <string name="tool_display_name_bot_email_read">读取邮件</string>
-    <string name="tool_display_desc_bot_email_read">读取收件箱邮件正文</string>
+    <string name="tool_display_desc_bot_email_read">读取邮件正文并列出附件</string>
     <string name="tool_display_name_bot_email_send">发送邮件</string>
     <string name="tool_display_desc_bot_email_send">批准后发送一封邮件</string>
     <string name="tool_display_name_x_search">搜索 X 帖子</string>
@@ -654,4 +656,18 @@
   <string name="tool_display_desc_list_bot_conversations">列出 Bot 的最近对话。</string>
     <string name="tool_display_name_report_bot_skill_step">报告技能步骤状态</string>
     <string name="tool_display_desc_report_bot_skill_step">报告已保存技能运行中某个步骤的进度。</string>
+  <string name="tool_display_name_peer_bot_list">列出协作 Bot</string>
+  <string name="tool_display_desc_peer_bot_list">列出可用的协作 Bot 及其 ID。</string>
+  <string name="tool_display_name_ask_bot">询问 Bot</string>
+  <string name="tool_display_desc_ask_bot">向指定 Bot 提问并等待回复。</string>
+  <string name="tool_display_name_delegate_bot">委派给 Bot</string>
+  <string name="tool_display_desc_delegate_bot">将任务交给指定 Bot，并返回任务 ID。</string>
+  <string name="tool_display_name_start_thread">开启 Bot 会话</string>
+  <string name="tool_display_desc_start_thread">开启私有 Bot 会话并等待首次回复。</string>
+  <string name="tool_display_name_coordinate_bots">协调多个 Bot</string>
+  <string name="tool_display_desc_coordinate_bots">向最多四个 Bot 发送同一请求并返回各自的结果。</string>
+  <string name="tool_display_name_peer_task_get">查看委派任务</string>
+  <string name="tool_display_desc_peer_task_get">查看委派任务的状态和结果。</string>
+  <string name="tool_display_name_peer_task_cancel">取消委派任务</string>
+  <string name="tool_display_desc_peer_task_cancel">取消委派任务及其子任务。</string>
 </resources>

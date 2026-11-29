@@ -4,6 +4,7 @@ import com.clma.app.data.botmode.BOT_WIDGET_TOOL
 import com.clma.app.data.botmode.apps.MOUNT_CHAT_MCP
 import com.clma.app.data.botmode.apps.READ_BOT_APP
 import com.clma.app.data.botmode.apps.SAVE_BOT_APP
+import com.clma.app.data.botmode.BotPeerTools
 import com.clma.app.data.botmode.connections.BotConnectionTools
 import com.clma.app.data.botmode.connections.BotXResearch
 import com.clma.app.data.botmode.inbox.BOT_FOLLOW_UP_TOOL
@@ -62,11 +63,12 @@ class ToolDisplayNamesTest {
             "board_list", "board_get", "board_add", "board_claim",
             "board_update", "board_comment", "board_assign",
             SAVE_BOT_APP, READ_BOT_APP, MOUNT_CHAT_MCP, BOT_FOLLOW_UP_TOOL,
+            "propose_profile_change",
             "bot_batch", "bot_app_settings",
             BotConnectionTools.MAIL_LIST, BotConnectionTools.MAIL_READ, BotConnectionTools.MAIL_SEND,
             "wait_until", "list_waits", "cancel_wait",
             "propose_bot_skill", "list_bot_skills", "read_bot_skill", "report_bot_skill_step",
-        ) + BotMemoryTools.NAMES + BotXResearch.names
+        ) + BotMemoryTools.NAMES + BotXResearch.names + BotPeerTools.NAMES
         assertEquals(emptyList<String>(), names.filter { ToolDisplayNames.resFor(it) == null })
     }
 

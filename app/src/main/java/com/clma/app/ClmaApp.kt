@@ -134,6 +134,15 @@ class ClmaApp : Application() {
         // Restore any headless conversation IDs that survived a process kill; must run
         // before any cron worker fires so mark/unmark are consistent.
         HeadlessConversations.init(this)
+        get<AppScope>().launch(Dispatchers.IO) {
+            try {
+                com.clma.app.data.botmode.board.BotBoardWorker.observe(this@ClmaApp)
+            } catch (error: java.io.IOException) {
+                Log.w(TAG, "Could not observe local board", error)
+            } catch (error: kotlinx.serialization.SerializationException) {
+                Log.w(TAG, "Could not read local board", error)
+            }
+        }
         // Bot routine runs parked on an approval card (they outlive the worker that parked them).
         com.clma.app.data.botmode.BotRoutineApprovals.init(this)
         get<AppScope>().launch(Dispatchers.IO) {

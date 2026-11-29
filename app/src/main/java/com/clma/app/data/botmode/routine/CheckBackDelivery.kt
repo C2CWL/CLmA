@@ -18,6 +18,7 @@ import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.clma.ai.core.MessageRole
 import com.clma.app.R
 import com.clma.app.data.datastore.SettingsStore
 import com.clma.app.data.model.isBot
@@ -115,10 +116,16 @@ class CheckBackWorker(context: Context, params: WorkerParameters) : CoroutineWor
         val assistantId = Uuid.parse(item.assistantId)
         val conversation = conversations.getConversationById(conversationId)
         val assistants = settings.settingsFlow.first { !it.init }.assistants
-        if (conversation != null && conversation.assistantId == assistantId && !conversation.isTemporary &&
-            assistants.any { it.id == assistantId && it.isBot } &&
-            conversation.messageNodes.none { node -> node.messages.any { it.id == messageId } }
+        if (conversation == null || conversation.assistantId != assistantId || conversation.isTemporary ||
+            assistants.none { it.id == assistantId && it.isBot }
         ) {
+            CheckBackDelivery.cancel(applicationContext, store, id, item.conversationId)
+            return Result.success()
+        }
+
+        // A retry can recover the saved turn using the check-back ID without sending it again.
+        var timedOut = false
+        if (conversation.getMessageNodeByMessageId(messageId) == null) {
             val prompt = applicationContext.getString(R.string.routine2_check_back_turn, item.note) +
                 item.condition.takeIf { it.isNotBlank() }?.let {
                     "\n" + applicationContext.getString(R.string.routine2_check_back_gate, it)
@@ -127,15 +134,34 @@ class CheckBackWorker(context: Context, params: WorkerParameters) : CoroutineWor
             val generation = chat.startBotScheduledTurn(conversationId, assistantId, messageId, prompt)
                 ?: return Result.retry()
             try {
-                withTimeoutOrNull(8 * 60_000L) { generation.join() }
+                timedOut = withTimeoutOrNull(8 * 60_000L) { generation.join() } == null
             } finally {
                 if (generation.isActive) generation.cancel()
             }
-            if (conversations.getConversationById(conversationId)?.messageNodes
-                    ?.none { node -> node.messages.any { it.id == messageId } } == true
-            ) return Result.retry()
+            if (timedOut) generation.join()
         }
-        CheckBackDelivery.cancel(applicationContext, store, id, item.conversationId)
+        val saved = conversations.getConversationById(conversationId)
+        if (saved == null || saved.assistantId != assistantId) {
+            CheckBackDelivery.cancel(applicationContext, store, id, item.conversationId)
+            return Result.success()
+        }
+        val trigger = saved.getMessageNodeByMessageId(messageId) ?: return Result.retry()
+        val reply = saved.messageNodes.asSequence()
+            .dropWhile { it != trigger }
+            .drop(1)
+            .map { it.currentMessage }
+            .takeWhile { it.role != MessageRole.USER }
+            .filter { it.role == MessageRole.ASSISTANT }
+            .map { it.toText().trim() }
+            .lastOrNull { it.isNotEmpty() }
+            ?.let { if (it.length > 1_000) it.take(1_000) + "…" else it }
+        val outcome = when {
+            timedOut -> CheckBackOutcome.TIMED_OUT
+            reply != null -> CheckBackOutcome.REPLIED
+            else -> CheckBackOutcome.NO_REPLY
+        }
+        val run = CheckBackRun(item, System.currentTimeMillis(), outcome, reply)
+        store.update { it.finishCheckBack(run) }
         return Result.success()
     }
 }
