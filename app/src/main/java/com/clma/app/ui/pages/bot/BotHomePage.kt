@@ -97,6 +97,9 @@ fun BotHomePage(vm: BotHomeVM = koinViewModel()) {
                     )
                 },
                 actions = {
+                    TextButton(onClick = { nav.navigate(Screen.BotInbox) }) {
+                        Text(stringResource(R.string.bot_inbox_title))
+                    }
                     IconButton(onClick = { nav.navigate(Screen.BotSettings) }) {
                         Icon(Lucide.LucideSettings, contentDescription = stringResource(R.string.bot_settings_title))
                     }
