@@ -64,28 +64,31 @@ internal class BotSkillReview(
         val turn = messages.subList(anchor + 1, messages.size)
         val reply = turn.lastOrNull()?.takeIf {
             it.role == MessageRole.ASSISTANT && it.finishedAt != null && it.botChatText().isNotBlank()
-        }
-            ?: return
+        } ?: return
         val tools = turn.flatMap { it.getTools() }
-        if (tools.isEmpty() || tools.any { !it.isExecuted } || tools.any { it.toolName == BotSkills.PROPOSE_TOOL }) return
-        val steps = tools.filter { it.approvalState !is ToolApprovalState.Denied && it.toolName != BotSkillRuns.TOOL }
-            .distinctBy { it.toolCallId }.size
-        if (steps < MIN_STEPS) return
+        if (tools.any { !it.isExecuted || it.toolName == BotSkills.PROPOSE_TOOL }) return
+        val executed = tools.filter { it.approvalState !is ToolApprovalState.Denied && it.toolName != BotSkillRuns.TOOL }
+            .distinctBy { it.toolCallId }
+        if (executed.size < MIN_STEPS) return
         val threshold = try {
             enabledThreshold() ?: return
         } catch (_: IOException) {
             return
         }
-        if (steps < threshold) return
-        val trace = turn.takeLast(24).map { message ->
-            Trace(
-                message.role.name,
-                message.botChatText().take(500),
-                message.getTools().take(12).map { it.toolName.take(100) },
-            )
-        }
-        queue.trySend(Request(conversation.assistantId, conversation.id, conversation.chatModelId,
-            reply.id, steps, request.botChatText().take(1_000), trace))
+        if (executed.size < threshold) return
+        val narration = turn.takeLast(8).joinToString("\n") { it.botChatText().take(200) }
+        queue.trySend(
+            Request(
+                bot = conversation.assistantId,
+                chat = conversation.id,
+                model = conversation.chatModelId,
+                reply = reply.id,
+                steps = executed.size,
+                text = request.botChatText().take(700),
+                narration = narration,
+                tools = executed.map { it.toolName.take(64) }.distinct().take(24),
+            ),
+        )
     }
 
     private suspend fun enabledThreshold(): Int? = botSettings.settings.first().let { config ->
@@ -107,10 +110,11 @@ internal class BotSkillReview(
         val library = skills.library(request.bot)
         if (library.pending.size >= 20) return
         val existing = library.saved.filter { it.files.isEmpty() }
-        val references = existing.associate { it.name to it.steps.joinToString("\n").take(400) }
+        val references = existing.takeLast(8).associate { it.name to it.steps.joinToString("\n").take(160) }
         val prompt = buildString {
             appendLine("User request (JSON data): " + Json.encodeToString(request.text))
-            appendLine("Bot turn (JSON data): " + Json.encodeToString(request.trace))
+            appendLine("Bot narration (JSON data): " + Json.encodeToString(request.narration))
+            appendLine("Tools exercised (JSON data): " + Json.encodeToString(request.tools))
             appendLine("Approved skills (JSON data): " + Json.encodeToString(references))
         }
         val answer = withTimeoutOrNull(180_000) {
@@ -137,9 +141,6 @@ internal class BotSkillReview(
         skills.propose(request.bot, name, proposal.steps, proposal.inputs, previous?.id)
     }
 
-    @Serializable
-    private data class Trace(val role: String, val text: String, val tools: List<String>)
-
     private data class Request(
         val bot: Uuid,
         val chat: Uuid,
@@ -147,7 +148,8 @@ internal class BotSkillReview(
         val reply: Uuid,
         val steps: Int,
         val text: String,
-        val trace: List<Trace>,
+        val narration: String,
+        val tools: List<String>,
     )
 
     @Serializable
