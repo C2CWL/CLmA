@@ -73,7 +73,7 @@ private data class HomePrompt(
     val tint: @Composable () -> Color,
 )
 
-/** A calm, standalone starting page — inspired by DSH go's dark landing screen.
+/** A calm, standalone starting page.
  *  It never touches the existing chat layouts: cards and the composer simply open
  *  a fresh temporary chat with a prefill. */
 @Composable
