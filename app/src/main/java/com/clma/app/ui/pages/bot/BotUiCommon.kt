@@ -35,7 +35,6 @@ import java.util.Locale
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card as MiuixCard
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
-import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** "07:05" / "昨天" / "周六" / a date, the same labels as the bot list. */
@@ -79,6 +78,7 @@ fun BotCollapsibleGroup(
         cornerRadius = 20.dp,
     ) {
         BasicComponent(
+            title = title,
             summary = summary?.takeIf { !expanded && it.isNotBlank() },
             onClick = { expanded = !expanded },
             endActions = {
@@ -91,9 +91,7 @@ fun BotCollapsibleGroup(
                     tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
             },
-        ) {
-            MiuixText(title, style = MiuixTheme.textStyles.main)
-        }
+        )
         AnimatedVisibility(
             visible = expanded,
             enter = fadeIn() + expandVertically(),
