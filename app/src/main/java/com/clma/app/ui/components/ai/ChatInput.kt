@@ -1,6 +1,7 @@
 // Adapted from OpenMausBot (https://github.com/milind-soni/OpenMausBot), src/components/SuggestedReplyGhost.tsx, src/components/use-suggested-reply.ts
 // Copyright 2026 Milind Soni and OpenMausBot contributors, Apache License 2.0 (third_party/openmausbot/LICENSE).
 // Modified: ported to Kotlin and changed for CLmA.
+// Adapted third-party code. See the repository’s third-party attribution for this file.
 
 package com.clma.app.ui.components.ai
 
@@ -201,6 +202,7 @@ fun ChatInput(
     onStartVoiceMode: (() -> Unit)? = null,
     voiceState: VoiceSessionState = VoiceSessionState(),
     onStopVoiceMode: () -> Unit = {},
+    onToggleVoiceProgress: (() -> Unit)? = null,
     // Reports the text field's focus to the page, e.g. so opening the drawer only clears focus
     // when the field really holds it. Defaults to a no-op for callers that do not care.
     onInputFocusChanged: (Boolean) -> Unit = {},
@@ -455,6 +457,7 @@ fun ChatInput(
                             state = voiceState,
                             onStop = onStopVoiceMode,
                             onRetry = { onStartVoiceMode?.invoke() },
+                            onToggleProgress = onToggleVoiceProgress,
                         )
                         androidx.compose.material3.HorizontalDivider(
                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
