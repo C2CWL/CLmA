@@ -510,6 +510,22 @@ internal fun automaticCompactionNoOpResult(existingCompaction: ConversationCompa
         ?: throw IllegalStateException("No new messages available for automatic compaction")
 
 /**
+ * Keeps the latest two user turns (and everything after them) raw when a compaction boundary is
+ * chosen. Context compaction is a summary of older history, not a replacement for the messages
+ * the user is actively working with; letting a boundary pass those turns is what makes recent
+ * context appear to disappear. Overflow recovery can opt out via [allowCompactingRecentTurns].
+ */
+internal fun compactionTailStartPreservingRecentTurns(
+    requestedTailStart: Int,
+    messages: List<UIMessage>,
+    allowCompactingRecentTurns: Boolean = false,
+): Int = if (allowCompactingRecentTurns) {
+    requestedTailStart
+} else {
+    minOf(requestedTailStart, ContextCompactionPlanner.recentUserTurnsStartIndex(messages))
+}
+
+/**
  * Records [compaction] via [onCreated] only when it is non-null, then returns it unchanged.
  * [ChatService.createAutomaticCompaction] returns null for a no-op boundary rather than the
  * pre-existing compaction (see its kdoc), specifically so its callers can tell a no-op apart
@@ -5026,6 +5042,7 @@ class ChatService(
                             },
                             maxTailTokens = maxTailTokens,
                             keepTrailingUserMessage = preSend,
+                            allowCompactingRecentTurns = compactEntireContext,
                         ),
                     ) { newlyCreatedAutoCompaction = it }
                     val firstView = firstCompaction?.let {
@@ -5039,7 +5056,7 @@ class ChatService(
                     ) {
                         Log.i(
                             TAG,
-                            "Automatic compaction tail still exceeds threshold; compacting the full active context",
+                            "Automatic compaction tail still exceeds threshold; compacting the older active context",
                         )
                         recordAutoCompactionIfCreated(
                             createAutomaticCompaction(
@@ -5202,6 +5219,7 @@ class ChatService(
         keepRecentToolCalls: Int,
         maxTailTokens: Int? = null,
         keepTrailingUserMessage: Boolean = false,
+        allowCompactingRecentTurns: Boolean = false,
     ): ConversationCompaction? {
         if (conversation.messageNodes.size < 2) {
             throw IllegalStateException(context.getString(R.string.chat_page_compress_not_enough_messages))
@@ -5213,11 +5231,11 @@ class ChatService(
             keepRecentToolCalls = keepRecentToolCalls,
             maxTailTokens = maxTailTokens,
         )
-        val plannedTailStartIndex = if (settings.compactionEngine == CompactionEngine.LOCAL) {
-            minOf(toolTailStartIndex, ContextCompactionPlanner.recentUserTurnsStartIndex(
-                conversation.currentMessages,
-            ))
-        } else toolTailStartIndex
+        val plannedTailStartIndex = compactionTailStartPreservingRecentTurns(
+            requestedTailStart = toolTailStartIndex,
+            messages = conversation.currentMessages,
+            allowCompactingRecentTurns = allowCompactingRecentTurns,
+        )
         // Pre-send compaction: never fold the message the user is sending into the summary.
         val rawTailStartIndex = conversation.currentMessages.lastIndex
             .takeIf { keepTrailingUserMessage && conversation.currentMessages.lastOrNull()?.role == MessageRole.USER }
@@ -5318,7 +5336,8 @@ class ChatService(
         conversation: Conversation,
         additionalPrompt: String,
         targetTokens: Int,
-        keepRecentMessages: Int = 32
+        keepRecentMessages: Int = 32,
+        allowCompactingRecentTurns: Boolean = false,
     ): Result<Unit> {
         val releaseForegroundWork = foregroundWorkTracker.acquire()
         return runCatching {
@@ -5336,27 +5355,23 @@ class ChatService(
 
                 val settings = settingsStore.settingsFlow.first()
                 val currentView = loadCompactedMessageView(latestConversation)
-                // The retained-message setting is an upper bound. If a short conversation has
-                // fewer nodes than the requested tail but still overflowed because of a huge tool
-                // result, compact every node instead of rejecting the manual operation.
-                val requestedTailStart = if (keepRecentMessages in 1 until allMessages.size) {
-                    allMessages.size - keepRecentMessages
-                } else {
-                    allMessages.size
-                }
-                // Existing compactions already cover the raw prefix. Advance their boundary only;
-                // regenerating from all raw history is both needlessly expensive and can overflow
-                // the compression model before it gets a chance to summarize anything.
-                val rawTailStartIndex = maxOf(
-                    currentView.rawTailStartIndex,
-                    if (settings.compactionEngine == CompactionEngine.LOCAL) {
-                        minOf(requestedTailStart, ContextCompactionPlanner.recentUserTurnsStartIndex(allMessages))
-                    } else requestedTailStart,
+                // The retained-message setting is an upper bound. Keep the latest two user
+                // turns raw even when the conversation is short: summarizing them is what
+                // makes the newest context look lost after compaction.
+                val requestedTailStart = compactionTailStartPreservingRecentTurns(
+                    requestedTailStart = if (keepRecentMessages in 1 until allMessages.size) {
+                        allMessages.size - keepRecentMessages
+                    } else {
+                        allMessages.size
+                    },
+                    messages = allMessages,
+                    allowCompactingRecentTurns = allowCompactingRecentTurns,
                 )
-                if (settings.compactionEngine == CompactionEngine.LOCAL) {
-                    check(rawTailStartIndex > currentView.rawTailStartIndex) {
-                        "No older messages to compress without summarising the two latest user turns"
-                    }
+                val rawTailStartIndex = maxOf(currentView.rawTailStartIndex, requestedTailStart)
+                if (rawTailStartIndex <= currentView.rawTailStartIndex) {
+                    throw IllegalStateException(
+                        context.getString(R.string.chat_page_compress_not_enough_messages),
+                    )
                 }
                 val messagesToCompress = buildList {
                     currentView.compaction?.let { add(ContextCompactionView.summaryMessage(it)) }
@@ -5457,6 +5472,9 @@ class ChatService(
                         additionalPrompt = "",
                         targetTokens = targetTokens,
                         keepRecentMessages = 1,
+                        // OOM recovery deliberately keeps only the latest message raw; normal
+                        // compaction paths must preserve the recent user turns instead.
+                        allowCompactingRecentTurns = true,
                     ).getOrThrow()
                 } finally {
                     session.processingStatus.value = null
