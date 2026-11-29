@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -33,6 +32,7 @@ import com.clma.app.service.ChatService
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import kotlin.uuid.Uuid
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
 
 @Composable
 internal fun BotGoalRunCard(
@@ -110,17 +110,17 @@ internal fun BotGoalRunCard(
         }
     }
     if (showDetails && run != null) {
-        AlertDialog(
+        BotDialog(
             onDismissRequest = { showDetails = false },
-            title = { Text(status.orEmpty()) },
+            title = status.orEmpty(),
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Text(run.goal)
-                    if (run.detail.isNotBlank()) Text(run.detail, Modifier.padding(top = 8.dp))
+                    MiuixText(run.goal)
+                    if (run.detail.isNotBlank()) MiuixText(run.detail, Modifier.padding(top = 8.dp))
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showDetails = false }) { Text(stringResource(R.string.bot_goal_run_close)) }
+                BotButton(onClick = { showDetails = false }) { MiuixText(stringResource(R.string.bot_goal_run_close)) }
             },
         )
     }

@@ -17,13 +17,9 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -64,18 +60,18 @@ internal fun BotPlacesNavigation(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item {
-                FilterChip(
+                BotFilterButton(
                     selected = selected == null,
                     onClick = { onSelect(null) },
-                    label = { Text(stringResource(R.string.bot_places_all)) },
+                    label = { MiuixText(stringResource(R.string.bot_places_all)) },
                 )
             }
             items(places, key = { it.id.toString() }) { place ->
-                FilterChip(
+                BotFilterButton(
                     selected = selected?.id == place.id,
                     onClick = { onSelect(place) },
                     leadingIcon = { PlaceColorDot(place.color) },
-                    label = { Text(place.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    label = { MiuixText(place.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 )
             }
         }
@@ -83,17 +79,17 @@ internal fun BotPlacesNavigation(
             IconButton(onClick = { menuOpen = true }, enabled = enabled) {
                 Icon(Lucide.EllipsisVertical, contentDescription = stringResource(R.string.bot_places_menu))
             }
-            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.bot_places_add)) },
+            BotMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                BotMenuItem(
+                    text = { MiuixText(stringResource(R.string.bot_places_add)) },
                     onClick = {
                         menuOpen = false
                         onAdd()
                     },
                 )
                 if (selected != null) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.bot_places_edit)) },
+                    BotMenuItem(
+                        text = { MiuixText(stringResource(R.string.bot_places_edit)) },
                         onClick = {
                             menuOpen = false
                             onEdit(selected)

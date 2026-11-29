@@ -11,9 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -43,6 +41,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import java.io.IOException
 import kotlin.uuid.Uuid
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
 
 @Composable
 internal fun BotSavedSkills(
@@ -130,97 +129,97 @@ internal fun BotSavedSkills(
     val values = remember(selected?.id) { mutableStateMapOf<String, String>() }
     val distilPrompt = stringResource(R.string.bot_skills_distil_prompt)
     val close = { open = false }
-    AlertDialog(
+    BotDialog(
         onDismissRequest = close,
-        title = { Text(selected?.name ?: stringResource(R.string.bot_skills_title)) },
+        title = selected?.name ?: stringResource(R.string.bot_skills_title),
         text = {
             Column(
                 Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (selected == null) {
-                    TextButton(enabled = canDistil, onClick = { close(); onRun(UIMessagePart.Text(distilPrompt)) }) {
-                        Text(stringResource(R.string.bot_skills_distil))
+                    BotButton(enabled = canDistil, onClick = { close(); onRun(UIMessagePart.Text(distilPrompt)) }) {
+                        MiuixText(stringResource(R.string.bot_skills_distil))
                     }
-                    TextButton(enabled = !importing, onClick = { zipPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }) {
-                        Text(stringResource(R.string.bot_skill_package_zip))
+                    BotButton(enabled = !importing, onClick = { zipPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }) {
+                        MiuixText(stringResource(R.string.bot_skill_package_zip))
                     }
-                    TextButton(enabled = !importing, onClick = { folderPicker.launch(null) }) {
-                        Text(stringResource(R.string.bot_skill_package_folder))
+                    BotButton(enabled = !importing, onClick = { folderPicker.launch(null) }) {
+                        MiuixText(stringResource(R.string.bot_skill_package_folder))
                     }
                     if (library.pending.isNotEmpty()) {
-                        Text(stringResource(R.string.bot_skills_pending), style = MaterialTheme.typography.titleSmall)
+                        MiuixText(stringResource(R.string.bot_skills_pending), style = MaterialTheme.typography.titleSmall)
                         library.pending.forEach { proposal ->
-                            TextButton(onClick = { selectedId = proposal.skill.id; feedback = null }) {
-                                Text(proposal.skill.name)
+                            BotButton(onClick = { selectedId = proposal.skill.id; feedback = null }) {
+                                MiuixText(proposal.skill.name)
                             }
                         }
                     }
-                    if (library.saved.isEmpty()) Text(stringResource(R.string.bot_skills_empty))
+                    if (library.saved.isEmpty()) MiuixText(stringResource(R.string.bot_skills_empty))
                     library.saved.forEach { skill ->
-                        TextButton(onClick = { selectedId = skill.id; feedback = null }) { Text(skill.name) }
+                        BotButton(onClick = { selectedId = skill.id; feedback = null }) { MiuixText(skill.name) }
                     }
                 } else {
                     if (oldSkill != null) {
-                        Text(stringResource(R.string.bot_skills_previous), style = MaterialTheme.typography.titleSmall)
+                        MiuixText(stringResource(R.string.bot_skills_previous), style = MaterialTheme.typography.titleSmall)
                         SkillSteps(oldSkill)
                     }
                     if (draft != null) {
-                        Text(stringResource(R.string.bot_skills_proposed), style = MaterialTheme.typography.titleSmall)
+                        MiuixText(stringResource(R.string.bot_skills_proposed), style = MaterialTheme.typography.titleSmall)
                     }
                     if (draft != null && selected.files.isNotEmpty()) {
-                        Text(stringResource(R.string.bot_skill_package_review))
+                        MiuixText(stringResource(R.string.bot_skill_package_review))
                     }
                     SkillSteps(selected)
                     if (draft != null) {
-                        TextButton(onClick = {
+                        BotButton(onClick = {
                             update(R.string.bot_skills_rejected) { skills.reject(bot.id, selected.id) }
-                        }) { Text(stringResource(R.string.bot_skills_reject)) }
+                        }) { MiuixText(stringResource(R.string.bot_skills_reject)) }
                     } else {
                         selected.inputs.forEach { field ->
-                            OutlinedTextField(
+                            BotTextField(
                                 value = values[field].orEmpty(),
                                 onValueChange = { if (it.length <= 1_000) values[field] = it },
                                 modifier = Modifier.fillMaxWidth(),
-                                label = { Text(field) },
+                                label = field,
                             )
                         }
-                        TextButton(onClick = {
+                        BotButton(onClick = {
                             export = Json.encodeToString(selected)
                             exporter.launch("bot-skill.json")
-                        }) { Text(stringResource(R.string.bot_skills_export)) }
+                        }) { MiuixText(stringResource(R.string.bot_skills_export)) }
                         if (recipients.isNotEmpty()) {
-                            TextButton(onClick = { sharing = !sharing }) {
-                                Text(stringResource(R.string.bot_skills_share))
+                            BotButton(onClick = { sharing = !sharing }) {
+                                MiuixText(stringResource(R.string.bot_skills_share))
                             }
                         }
                         if (sharing) recipients.forEach { destination ->
-                            TextButton(onClick = {
+                            BotButton(onClick = {
                                 sharing = false
                                 update(R.string.bot_skills_shared) { skills.share(bot.id, destination.id, selected.id) }
                             }) {
-                                Text(destination.name.ifBlank { stringResource(R.string.assistant_page_default_assistant) })
+                                MiuixText(destination.name.ifBlank { stringResource(R.string.assistant_page_default_assistant) })
                             }
                         }
                     }
                 }
-                feedback?.let { Text(stringResource(it)) }
+                feedback?.let { MiuixText(stringResource(it)) }
             }
         },
         dismissButton = {
-            TextButton(onClick = {
+            BotButton(onClick = {
                 if (selected != null) {
                     selectedId = null
                     sharing = false
                     feedback = null
                 } else close()
-            }) { Text(stringResource(if (selected != null) R.string.back else R.string.bot_skills_close)) }
+            }) { MiuixText(stringResource(if (selected != null) R.string.back else R.string.bot_skills_close)) }
         },
         confirmButton = {
             if (draft != null) {
-                TextButton(onClick = {
+                BotButton(onClick = {
                     update(R.string.bot_skills_accepted) { skills.accept(bot.id, draft.skill.id) }
-                }) { Text(stringResource(R.string.bot_skills_accept)) }
+                }) { MiuixText(stringResource(R.string.bot_skills_accept)) }
             } else if (selected != null) {
                 val prefix = listOfNotNull(
                     stringResource(R.string.bot_skills_run_prompt),
@@ -229,10 +228,10 @@ internal fun BotSavedSkills(
                         stringResource(R.string.bot_skill_package_run_prompt, selected.id)
                     } else null,
                 ).joinToString("\n")
-                TextButton(
+                BotButton(
                     enabled = canRun && selected.inputs.all { !values[it].isNullOrBlank() },
                     onClick = { close(); onRun(BotSkillRuns.request(prefix, selected, values)) },
-                ) { Text(stringResource(R.string.bot_skills_run)) }
+                ) { MiuixText(stringResource(R.string.bot_skills_run)) }
             }
         },
     )

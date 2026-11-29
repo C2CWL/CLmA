@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -28,11 +27,14 @@ import com.clma.app.data.botmode.settings.BotProfileStore
 import com.clma.app.data.botmode.settings.ProfileAction
 import com.clma.app.data.botmode.settings.ProfileChange
 import com.clma.app.data.botmode.settings.ProfileChangeKind
+import com.clma.app.ui.pages.bot.BotButton
+import com.clma.app.ui.pages.bot.BotDialog
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import java.io.IOException
 import java.text.DateFormat
 import java.util.Date
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
 
 @Composable
 internal fun BotProfileChangesSection(botId: String) {
@@ -77,17 +79,15 @@ internal fun BotProfileChangesSection(botId: String) {
                 }
             }
         }
-        AlertDialog(
+        BotDialog(
             onDismissRequest = { if (!busy) selected = null },
-            title = {
-                Text(stringResource(if (proposal != null) R.string.bot_profile_proposal else R.string.bot_profile_history))
-            },
+            title = stringResource(if (proposal != null) R.string.bot_profile_proposal else R.string.bot_profile_history),
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    if (entry.reason.isNotBlank()) Text(entry.reason)
+                    if (entry.reason.isNotBlank()) MiuixText(entry.reason)
                     ProfileFieldDiff(R.string.bot_profile_description, entry.before.description, entry.after.description)
                     ProfileFieldDiff(R.string.bot_profile_soul, entry.before.soul, entry.after.soul)
-                    if (stale || error) Text(
+                    if (stale || error) MiuixText(
                         stringResource(if (stale) R.string.bot_profile_stale else R.string.bot_profile_save_failed),
                         color = MaterialTheme.colorScheme.error,
                     )
@@ -95,40 +95,40 @@ internal fun BotProfileChangesSection(botId: String) {
             },
             confirmButton = {
                 when {
-                    proposal != null -> TextButton(enabled = !stale && !busy, onClick = { resolve(ProfileAction.APPROVE) }) {
-                        Text(stringResource(R.string.bot_profile_approve))
+                    proposal != null -> BotButton(enabled = !stale && !busy, onClick = { resolve(ProfileAction.APPROVE) }) {
+                        MiuixText(stringResource(R.string.bot_profile_approve))
                     }
-                    canUndo -> TextButton(enabled = !busy, onClick = { resolve(ProfileAction.UNDO) }) {
-                        Text(stringResource(R.string.bot_profile_undo))
+                    canUndo -> BotButton(enabled = !busy, onClick = { resolve(ProfileAction.UNDO) }) {
+                        MiuixText(stringResource(R.string.bot_profile_undo))
                     }
-                    else -> TextButton(onClick = { selected = null }) {
-                        Text(stringResource(R.string.bot_goal_run_close))
+                    else -> BotButton(onClick = { selected = null }) {
+                        MiuixText(stringResource(R.string.bot_goal_run_close))
                     }
                 }
             },
             dismissButton = {
                 if (proposal != null) {
-                    TextButton(enabled = !busy, onClick = { resolve(ProfileAction.DISMISS) }) {
-                        Text(stringResource(R.string.bot_profile_dismiss))
+                    BotButton(enabled = !busy, onClick = { resolve(ProfileAction.DISMISS) }) {
+                        MiuixText(stringResource(R.string.bot_profile_dismiss))
                     }
                 } else if (canUndo) {
-                    TextButton(enabled = !busy, onClick = { selected = null }) {
-                        Text(stringResource(R.string.bot_goal_run_close))
+                    BotButton(enabled = !busy, onClick = { selected = null }) {
+                        MiuixText(stringResource(R.string.bot_goal_run_close))
                     }
                 }
             },
         )
     } else if (history) {
-        AlertDialog(
+        BotDialog(
             onDismissRequest = { history = false },
-            title = { Text(stringResource(R.string.bot_profile_history)) },
+            title = stringResource(R.string.bot_profile_history),
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    if (changes.history.isEmpty()) Text(stringResource(R.string.bot_profile_history_empty))
+                    if (changes.history.isEmpty()) MiuixText(stringResource(R.string.bot_profile_history_empty))
                     changes.history.forEach { change ->
                         ListItem(
-                            headlineContent = { Text(stringResource(change.label())) },
-                            supportingContent = { Text(remember(change.timeMs) {
+                            headlineContent = { MiuixText(stringResource(change.label())) },
+                            supportingContent = { MiuixText(remember(change.timeMs) {
                                 DateFormat.getDateTimeInstance().format(Date(change.timeMs))
                             }) },
                             modifier = Modifier.clickable {
@@ -140,7 +140,7 @@ internal fun BotProfileChangesSection(botId: String) {
                 }
             },
             confirmButton = {
-                TextButton(onClick = { history = false }) { Text(stringResource(R.string.bot_goal_run_close)) }
+                BotButton(onClick = { history = false }) { MiuixText(stringResource(R.string.bot_goal_run_close)) }
             },
         )
     }
@@ -155,13 +155,13 @@ private fun ProfileChange.label(): Int = when (kind) {
 @Composable
 private fun ProfileFieldDiff(label: Int, before: String, after: String) {
     if (before == after) return
-    Text(stringResource(label), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleSmall)
-    Text(stringResource(R.string.bot_profile_before), style = MaterialTheme.typography.labelMedium)
-    Text(before.ifEmpty { stringResource(R.string.bot_info_not_set) })
-    Text(
+    MiuixText(stringResource(label), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleSmall)
+    MiuixText(stringResource(R.string.bot_profile_before), style = MaterialTheme.typography.labelMedium)
+    MiuixText(before.ifEmpty { stringResource(R.string.bot_info_not_set) })
+    MiuixText(
         stringResource(R.string.bot_profile_after),
         Modifier.padding(top = 6.dp),
         style = MaterialTheme.typography.labelMedium,
     )
-    Text(after.ifEmpty { stringResource(R.string.bot_info_not_set) })
+    MiuixText(after.ifEmpty { stringResource(R.string.bot_info_not_set) })
 }

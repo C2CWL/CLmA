@@ -17,8 +17,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -92,6 +90,7 @@ import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 import org.koin.core.parameter.parametersOf
 import kotlin.uuid.Uuid
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
 
 /** How long the task chip stays after a run finishes before it folds away. */
 private const val TaskChipLingerMs = 2_500L
@@ -136,12 +135,12 @@ fun BotChatPage(botId: Uuid, conversationId: Uuid, text: String? = null, files: 
     val folder = if (ownedBotChat) setting.botWorkingFolder(bot.id, conversationId) else null
     var showFolder by rememberSaveable(botId, conversationId) { mutableStateOf(false) }
     if (showFolder && ownedBotChat && channelContext == null) {
-        AlertDialog(
+        BotDialog(
             onDismissRequest = { showFolder = false },
-            title = { Text(stringResource(R.string.bot_working_folder)) },
+            title = stringResource(R.string.bot_working_folder),
             text = { BotWorkingFolderControls(folder) { vm.setBotWorkingFolder(bot.id, it) } },
             confirmButton = {
-                TextButton(onClick = { showFolder = false }) { Text(stringResource(R.string.bot_working_folder_done)) }
+                BotButton(onClick = { showFolder = false }) { MiuixText(stringResource(R.string.bot_working_folder_done)) }
             },
         )
     }

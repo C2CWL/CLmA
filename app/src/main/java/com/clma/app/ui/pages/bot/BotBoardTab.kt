@@ -17,8 +17,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -122,10 +120,10 @@ internal fun BotBoardTab(
                     Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                     horizontalArrangement = Arrangement.End,
                 ) {
-                    TextButton(enabled = tasks != null && !loadFailed, onClick = {
+                    BotButton(enabled = tasks != null && !loadFailed, onClick = {
                         saveFailed = false
                         creating = true
-                    }) { Text(stringResource(R.string.bot_board_new)) }
+                    }) { MiuixText(stringResource(R.string.bot_board_new)) }
                 }
                 MiuixTabRow(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
@@ -142,14 +140,14 @@ internal fun BotBoardTab(
         }
         when {
             loadFailed -> item {
-                TextButton(
+                BotButton(
                     onClick = {
                         loadFailed = false
                         loadAttempt++
                     },
                     modifier = Modifier.padding(16.dp),
                 ) {
-                    Text(stringResource(R.string.bot_board_load_retry))
+                    MiuixText(stringResource(R.string.bot_board_load_retry))
                 }
             }
             tasks == null -> item {
@@ -158,7 +156,7 @@ internal fun BotBoardTab(
                 }
             }
             visible.isEmpty() -> item {
-                Text(stringResource(R.string.bot_board_empty), modifier = Modifier.padding(24.dp))
+                MiuixText(stringResource(R.string.bot_board_empty), modifier = Modifier.padding(24.dp))
             }
             else -> {
                 miuixListGroup(visible, key = { it.id }) { task ->
@@ -372,25 +370,25 @@ private fun TaskDialog(
                     enabled = canEdit && task.status != BoardStatus.DONE,
                     onSelect = { if (it != task.ownerBotId) onAssign(it) },
                 )
-                if (blocked.isNotEmpty()) Text(stringResource(R.string.bot_board_blocked))
+                if (blocked.isNotEmpty()) MiuixText(stringResource(R.string.bot_board_blocked))
                 BoardDependencies(
                     allTasks.filter { it.channelId == task.channelId && it.id != task.id },
                     task.dependencies, canEdit, onDependency,
                 )
                 BoardAutoDispatch(task.autoDispatch, canEdit && task.status != BoardStatus.DONE, onAutoDispatch)
                 if (task.retryAt != null) {
-                    Text(stringResource(R.string.bot_board_retry_at,
+                    MiuixText(stringResource(R.string.bot_board_retry_at,
                         DateFormat.getDateTimeInstance().format(Date(task.retryAt))))
                 }
                 if (task.attempts > 0) {
-                    Text(stringResource(R.string.bot_board_attempts, task.attempts, BOARD_MAX_ATTEMPTS))
+                    MiuixText(stringResource(R.string.bot_board_attempts, task.attempts, BOARD_MAX_ATTEMPTS))
                 }
-                if (task.awaitingApproval) Text(stringResource(R.string.bot_board_awaiting_approval))
+                if (task.awaitingApproval) MiuixText(stringResource(R.string.bot_board_awaiting_approval))
                 if (runAvailable) {
-                    TextButton(onClick = onOpenRun) { Text(stringResource(R.string.bot_board_open_run)) }
+                    BotButton(onClick = onOpenRun) { MiuixText(stringResource(R.string.bot_board_open_run)) }
                 }
                 if (canRetry) {
-                    TextButton(onClick = onRetry) { Text(stringResource(R.string.bot_board_retry_later)) }
+                    BotButton(onClick = onRetry) { MiuixText(stringResource(R.string.bot_board_retry_later)) }
                 }
                 for (entry in task.comments) {
                     MiuixHorizontalDivider()
@@ -426,9 +424,9 @@ private fun BoardDependencies(
 ) {
     for (dependency in candidates.filter { it.id in selected }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(dependency.title, modifier = Modifier.weight(1f))
-            TextButton(enabled = enabled, onClick = { onChange(dependency.id, false) }) {
-                Text(stringResource(R.string.bot_board_remove_dependency))
+            MiuixText(dependency.title, modifier = Modifier.weight(1f))
+            BotButton(enabled = enabled, onClick = { onChange(dependency.id, false) }) {
+                MiuixText(stringResource(R.string.bot_board_remove_dependency))
             }
         }
     }
@@ -445,7 +443,7 @@ private fun BoardDependencies(
 private fun BoardAutoDispatch(checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Checkbox(checked = checked, enabled = enabled, onCheckedChange = onChange)
-        Text(stringResource(R.string.bot_board_auto_dispatch))
+        MiuixText(stringResource(R.string.bot_board_auto_dispatch))
     }
 }
 

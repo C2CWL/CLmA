@@ -18,9 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -45,6 +43,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.clma.ai.core.MessageRole
 import com.clma.ai.ui.UIMessage
@@ -60,6 +59,8 @@ import com.clma.app.data.botmode.widgetReplyId
 import com.clma.app.data.model.Conversation
 import com.clma.app.data.model.isBot
 import com.clma.app.ui.context.LocalSettings
+import com.clma.app.ui.pages.bot.BotButton
+import com.clma.app.ui.pages.bot.BotDialog
 import com.clma.app.ui.theme.LocalChatFontFamily
 import com.clma.app.ui.theme.rememberChatFontFamily
 import com.clma.app.ui.theme.withFontFamily
@@ -72,6 +73,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
 
 private val reactionLabels = listOf(
     R.string.bot_reaction_like, R.string.bot_reaction_dislike, R.string.bot_reaction_love,
@@ -313,12 +315,12 @@ private fun BotWidgetLinkButton(button: BotChatWidget.Button) {
         Text(stringResource(R.string.bot_widget_link_failed), color = MaterialTheme.colorScheme.error)
     }
     if (confirm) {
-        AlertDialog(
+        BotDialog(
             onDismissRequest = { confirm = false },
-            title = { Text(stringResource(R.string.bot_widget_link_confirm, url.host)) },
-            text = { Text(url.toASCIIString()) },
+            title = stringResource(R.string.bot_widget_link_confirm, url.host),
+            text = { MiuixText(url.toASCIIString()) },
             confirmButton = {
-                TextButton(onClick = {
+                BotButton(onClick = {
                     confirm = false
                     val intent = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER)
                     intent.action = Intent.ACTION_VIEW
@@ -331,10 +333,10 @@ private fun BotWidgetLinkButton(button: BotChatWidget.Button) {
                     } catch (_: SecurityException) {
                         true
                     }
-                }) { Text(stringResource(R.string.bot_widget_link_open)) }
+                }) { MiuixText(stringResource(R.string.bot_widget_link_open)) }
             },
             dismissButton = {
-                TextButton(onClick = { confirm = false }) { Text(stringResource(android.R.string.cancel)) }
+                BotButton(onClick = { confirm = false }) { MiuixText(stringResource(android.R.string.cancel)) }
             },
         )
     }
@@ -382,18 +384,20 @@ private fun BotWidgetDateButton(
                 ?.atStartOfDay(ZoneOffset.UTC)?.toInstant()?.toEpochMilli(),
             yearRange = 1900..2100,
         )
-        DatePickerDialog(
+        BotDialog(
             onDismissRequest = { open = false },
             confirmButton = {
-                TextButton(enabled = enabled && state.selectedDateMillis != null, onClick = {
-                    val millis = state.selectedDateMillis ?: return@TextButton
+                BotButton(enabled = enabled && state.selectedDateMillis != null, onClick = {
+                    val millis = state.selectedDateMillis ?: return@BotButton
                     open = false
                     onSubmit(Instant.ofEpochMilli(millis).atOffset(ZoneOffset.UTC).toLocalDate().toString())
-                }) { Text(stringResource(R.string.bot_widget_choose)) }
+                }) { MiuixText(stringResource(R.string.bot_widget_choose)) }
             },
             dismissButton = {
-                TextButton(onClick = { open = false }) { Text(stringResource(android.R.string.cancel)) }
+                BotButton(onClick = { open = false }) { MiuixText(stringResource(android.R.string.cancel)) }
             },
-        ) { DatePicker(state) }
+            insideMargin = DpSize(0.dp, 16.dp),
+            text = { DatePicker(state) },
+        )
     }
 }

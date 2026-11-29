@@ -18,13 +18,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -231,30 +227,30 @@ internal fun BotAutomationCalendar(settings: Settings, modifier: Modifier = Modi
                         IconButton(onClick = { epochDay = date.minusDays(1).toEpochDay() }) {
                             Icon(HugeIcons.ArrowLeft01, stringResource(R.string.bot_calendar_previous))
                         }
-                        TextButton(onClick = { choosingDate = true }, modifier = Modifier.weight(1f)) {
-                            Text(date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)))
+                        BotButton(onClick = { choosingDate = true }, modifier = Modifier.weight(1f)) {
+                            MiuixText(date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)))
                         }
-                        TextButton(onClick = { epochDay = null }) { Text(stringResource(R.string.bot_calendar_today)) }
+                        BotButton(onClick = { epochDay = null }) { MiuixText(stringResource(R.string.bot_calendar_today)) }
                         IconButton(onClick = { epochDay = date.plusDays(1).toEpochDay() }) {
                             Icon(Lucide.ChevronRight, stringResource(R.string.bot_calendar_next))
                         }
                     }
                 }
                 if (checkBackReadFailed) {
-                    Text(stringResource(R.string.bot_calendar_check_error), color = MaterialTheme.colorScheme.error)
+                    MiuixText(stringResource(R.string.bot_calendar_check_error), color = MaterialTheme.colorScheme.error)
                 }
             }
         }
         if (calendar) {
             if (timeline.isEmpty() && forecast != null) {
-                item { Text(stringResource(R.string.bot_calendar_empty_day), Modifier.padding(12.dp)) }
+                item { MiuixText(stringResource(R.string.bot_calendar_empty_day), Modifier.padding(12.dp)) }
             }
             items(timeline, key = { it.key }) { entry ->
                 AgendaCard(entry, owners, jobs, zone, { detailsId = it }, openConversation)
             }
         } else {
             if (jobs.isEmpty() && checkBacks.isEmpty() && history.isEmpty()) {
-                item { Text(stringResource(R.string.bot_calendar_empty), Modifier.padding(12.dp)) }
+                item { MiuixText(stringResource(R.string.bot_calendar_empty), Modifier.padding(12.dp)) }
             }
             val nextByJob = jobs.mapValues { (_, job) ->
                 val retryAt = snapshot.routines[job.id]?.quota?.atMs?.takeIf { job.enabled }
@@ -279,14 +275,14 @@ internal fun BotAutomationCalendar(settings: Settings, modifier: Modifier = Modi
             }
             item { SmallTitle(stringResource(R.string.bot_calendar_runs)) }
             if (history.isEmpty()) {
-                item { Text(stringResource(R.string.bot_calendar_no_runs), Modifier.padding(bottom = 12.dp)) }
+                item { MiuixText(stringResource(R.string.bot_calendar_no_runs), Modifier.padding(bottom = 12.dp)) }
             }
             items(history, key = { it.key }) { entry ->
                 AgendaCard(entry, owners, jobs, zone, { detailsId = it }, openConversation)
             }
         }
         if (recordedRuns.size > RUN_LIMIT) {
-            item { Text(stringResource(R.string.bot_calendar_run_limit, RUN_LIMIT), Modifier.padding(12.dp)) }
+            item { MiuixText(stringResource(R.string.bot_calendar_run_limit, RUN_LIMIT), Modifier.padding(12.dp)) }
         }
     }
     if (choosingDate && calendar) {
@@ -351,11 +347,11 @@ private fun BotCalendarFilter(bots: List<Assistant>, selected: Assistant?, onSel
     var expanded by remember { mutableStateOf(false) }
     val all = stringResource(R.string.bot_calendar_all_bots)
     Box {
-        TextButton(onClick = { expanded = true }) { Text(selected?.let { botName(it) } ?: all) }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            DropdownMenuItem(text = { Text(all) }, onClick = { expanded = false; onSelect(null) })
+        BotButton(onClick = { expanded = true }) { MiuixText(selected?.let { botName(it) } ?: all) }
+        BotMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            BotMenuItem(text = { MiuixText(all) }, onClick = { expanded = false; onSelect(null) })
             bots.forEach { bot ->
-                DropdownMenuItem(text = { Text(botName(bot)) }, onClick = { expanded = false; onSelect(bot.id.toString()) })
+                BotMenuItem(text = { MiuixText(botName(bot)) }, onClick = { expanded = false; onSelect(bot.id.toString()) })
             }
         }
     }

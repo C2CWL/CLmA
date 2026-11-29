@@ -6,11 +6,9 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,12 +18,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.documentfile.provider.DocumentFile
 import com.clma.app.R
 import com.clma.app.data.datastore.BotWorkingFolder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 internal val WorkingFolderSaver = Saver<BotWorkingFolder?, ArrayList<String>>(
     save = { folder -> folder?.let { arrayListOf(it.uri, it.name) } },
@@ -55,27 +56,30 @@ internal fun BotWorkingFolderControls(folder: BotWorkingFolder?, onChange: (BotW
         }
     }
     Column {
-        if (folder != null) Text(stringResource(R.string.bot_working_folder_selected, folder.name))
-        Text(
+        if (folder != null) MiuixText(stringResource(R.string.bot_working_folder_selected, folder.name))
+        MiuixText(
             stringResource(R.string.bot_working_folder_read_access),
-            style = MaterialTheme.typography.bodySmall,
+            style = MiuixTheme.textStyles.footnote1,
         )
-        Row {
-            TextButton(enabled = !loading, onClick = {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            BotButton(enabled = !loading, onClick = {
                 failed = false
                 try {
                     launcher.launch(null)
                 } catch (_: ActivityNotFoundException) {
                     failed = true
                 }
-            }) { Text(stringResource(R.string.bot_working_folder_choose)) }
+            }) { MiuixText(stringResource(R.string.bot_working_folder_choose)) }
             if (folder != null) {
-                TextButton(enabled = !loading, onClick = {
+                BotButton(enabled = !loading, onClick = {
                     failed = false
                     onChange(null)
-                }) { Text(stringResource(R.string.bot_working_folder_clear)) }
+                }) { MiuixText(stringResource(R.string.bot_working_folder_clear)) }
             }
         }
-        if (failed) Text(stringResource(R.string.bot_working_folder_error), color = MaterialTheme.colorScheme.error)
+        if (failed) MiuixText(stringResource(R.string.bot_working_folder_error), color = MiuixTheme.colorScheme.error)
     }
 }

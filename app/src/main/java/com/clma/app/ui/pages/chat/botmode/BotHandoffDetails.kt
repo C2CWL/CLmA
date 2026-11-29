@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -30,9 +29,12 @@ import com.clma.app.data.botmode.PeerHandoff
 import com.clma.app.data.botmode.PeerStatus
 import com.clma.app.data.model.Assistant
 import com.clma.app.data.model.isBot
-import com.clma.app.ui.components.ui.AppAlertDialog
+import com.clma.app.ui.pages.bot.BotButton
+import com.clma.app.ui.pages.bot.BotDialog
 import kotlinx.coroutines.launch
 import kotlin.uuid.Uuid
+import top.yukonga.miuix.kmp.basic.Card as MiuixCard
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
 
 @Composable
 internal fun BotHandoffDetails(
@@ -52,11 +54,11 @@ internal fun BotHandoffDetails(
 
     val scope = rememberCoroutineScope()
     val bots = remember(assistants) { assistants.filter { it.isBot }.associateBy { it.id.toString() } }
-    AppAlertDialog(
+    BotDialog(
         onDismissRequest = { expanded = false },
-        title = { Text(stringResource(R.string.bot_handoff_title)) },
+        title = stringResource(R.string.bot_handoff_title),
         confirmButton = {
-            TextButton(onClick = { expanded = false }) { Text(stringResource(R.string.bot_handoff_close)) }
+            BotButton(onClick = { expanded = false }) { MiuixText(stringResource(R.string.bot_handoff_close)) }
         },
         text = {
             LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -69,9 +71,9 @@ internal fun BotHandoffDetails(
                     val relatedChat = Uuid.parseOrNull(if (relatedIsRecipient) handoff.thread.conversationId else task.requester)
                     var unavailable by remember { mutableStateOf(false) }
                     var opening by remember { mutableStateOf(false) }
-                    Card(Modifier.fillMaxWidth()) {
+                    MiuixCard(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
+                            MiuixText(
                                 stringResource(
                                     when (task.delivery) {
                                         BotTurnFollowup.REVIEW -> R.string.bot_handoff_review_recipient
@@ -83,12 +85,12 @@ internal fun BotHandoffDetails(
                                 ),
                                 style = MaterialTheme.typography.titleSmall,
                             )
-                            Text(stringResource(handoffStatus(task.status, task.detail, task.delivery, task.result)))
+                            MiuixText(stringResource(handoffStatus(task.status, task.detail, task.delivery, task.result)))
                             if (task.result.isNotBlank()) {
-                                SelectionContainer { Text(task.result) }
+                                SelectionContainer { MiuixText(task.result) }
                             }
                             if (relatedBot != null && relatedChat != null && !unavailable) {
-                                TextButton(enabled = !opening, onClick = {
+                                BotButton(enabled = !opening, onClick = {
                                     opening = true
                                     scope.launch {
                                         try {
@@ -101,10 +103,10 @@ internal fun BotHandoffDetails(
                                         }
                                     }
                                 }) {
-                                    Text(stringResource(R.string.bot_handoff_open))
+                                    MiuixText(stringResource(R.string.bot_handoff_open))
                                 }
                             } else {
-                                Text(stringResource(R.string.bot_handoff_conversation_unavailable))
+                                MiuixText(stringResource(R.string.bot_handoff_conversation_unavailable))
                             }
                         }
                     }
