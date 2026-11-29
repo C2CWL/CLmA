@@ -270,4 +270,46 @@ class BotMainToolsTest {
         assertEquals("p", bot.systemPrompt)
         assertTrue(bot.isBot)
     }
+
+    @Test
+    fun `migration brief shows a classic assistant to the bot but never lets it write one`() = runBlocking {
+        val store = FakeStore(settings())
+        val t = tools(main.id, store, granted = true)
+        val brief = t.getValue(BotMainTools.READ_ASSISTANT).run(buildJsonObject {
+            put("assistant_id", classic.id.toString())
+        })
+        assertEquals(null, brief.error())
+        assertEquals("classic prompt", brief["system_prompt"]?.jsonPrimitive?.content)
+        assertEquals(classic.id.toString(), brief["assistant_id"]?.jsonPrimitive?.content)
+        assertEquals("assistant_not_found", t.getValue(BotMainTools.READ_ASSISTANT).run(buildJsonObject {
+            put("assistant_id", main.id.toString())
+        }).error())
+        assertEquals("bot_not_found", t.getValue(BotMainTools.UPDATE_SETTINGS).run(buildJsonObject {
+            put("bot_id", classic.id.toString())
+            put("name", "Stolen")
+        }).error())
+        assertEquals(0, store.writes)
+        assertEquals(classic.name, store.current.assistants.first { it.id == classic.id }.name)
+    }
+
+    @Test
+    fun `bot settings change only the named fields and needs a single-use grant`() = runBlocking {
+        val store = FakeStore(settings())
+        val args = buildJsonObject {
+            put("bot_id", other.id.toString())
+            put("name", "Renamed")
+            put("enable_memory", false)
+        }
+        assertEquals("approval_required", tools(main.id, store, granted = false)
+            .getValue(BotMainTools.UPDATE_SETTINGS).run(args).error())
+        assertEquals(0, store.writes)
+        val out = tools(main.id, store, granted = true).getValue(BotMainTools.UPDATE_SETTINGS).run(args)
+        assertEquals(null, out.error())
+        val bot = store.current.assistants.first { it.id == other.id }
+        assertEquals("Renamed", bot.name)
+        assertEquals(false, bot.enableMemory)
+        assertEquals("old", bot.systemPrompt)
+        assertEquals("not_main_assistant", tools(other.id, store, granted = true)
+            .getValue(BotMainTools.UPDATE_SETTINGS).run(args).error())
+    }
 }

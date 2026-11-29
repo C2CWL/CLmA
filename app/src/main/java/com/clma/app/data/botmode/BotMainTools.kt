@@ -58,9 +58,11 @@ object BotMainTools {
     const val UPDATE_PROMPT = "bot_update_prompt"
     const val MEMORY_WRITE = "bot_memory_write"
     const val MEMORY_DELETE = "bot_memory_delete"
+    const val READ_ASSISTANT = "bot_read_assistant"
+    const val UPDATE_SETTINGS = "bot_update_settings"
 
-    val WRITE_TOOL_NAMES: Set<String> = setOf(CREATE, UPDATE_PROMPT, MEMORY_WRITE, MEMORY_DELETE)
-    val ALL_TOOL_NAMES: Set<String> = WRITE_TOOL_NAMES + LIST
+    val WRITE_TOOL_NAMES: Set<String> = setOf(CREATE, UPDATE_PROMPT, MEMORY_WRITE, MEMORY_DELETE, UPDATE_SETTINGS)
+    val ALL_TOOL_NAMES: Set<String> = WRITE_TOOL_NAMES + LIST + READ_ASSISTANT
 
     const val MAX_NAME_CHARS = 60
     const val MAX_PROMPT_CHARS = 20_000
@@ -80,7 +82,12 @@ object BotMainTools {
         - Every create / prompt change / memory write / memory delete shows the user an approval
           card and runs only if they approve that one call. If it comes back denied, do not retry
           the same call; ask the user what they want instead.
-        - Only Bot-mode bots exist for these tools. Classic assistants cannot be seen or changed.
+        - Only Bot-mode bots exist for writes. Classic assistants cannot be changed. To migrate one,
+          call bot_read_assistant with its id first: it returns the classic assistant's name, prompt,
+          model and memory switch as a plain brief. Rewrite that material into a Bot-suitable system
+          prompt and memory, then call bot_create or bot_update_settings; every write needs approval.
+        - bot_update_settings changes a bot's name, model or memory switch. It never changes approval
+          policy, permissions or secrets, and it refuses to turn a classic assistant into a bot.
         - Write a complete system prompt when you create a bot or change one: the new prompt
           replaces the old one entirely.
         </bot_management>
@@ -127,6 +134,36 @@ object BotMainTools {
             },
             needsApproval = { true },
             execute = { guarded(callerId, store, UPDATE_PROMPT, it, requireGrant) { _, args -> updatePrompt(store, args) } },
+        ),
+        Tool(
+            name = READ_ASSISTANT,
+            description = "Read one classic-mode assistant's migration brief (name, system prompt, " +
+                "chat model and memory switch). Read-only; it does not create or change anything. " +
+                "Use it before bot_create when the user asks to migrate a classic assistant into Bot " +
+                "mode: rewrite the brief into a prompt suited to a Bot, then ask the user to approve " +
+                "the create call. Classic ids never work with the write tools.",
+            parameters = {
+                schema(required = listOf("assistant_id")) {
+                    str("assistant_id", "Id of the classic assistant to read, from the user")
+                }
+            },
+            execute = { guarded(callerId, store, READ_ASSISTANT, it, requireGrant) { s, args -> readAssistant(s, args) } },
+        ),
+        Tool(
+            name = UPDATE_SETTINGS,
+            description = "Change a bot's name, chat model or memory switch in one approved step. " +
+                "Needs the user's approval for this call. `bot_id` comes from bot_list. Only fields " +
+                "you supply are changed; approval policy, permissions and secrets can never be changed here.",
+            parameters = {
+                schema(required = listOf("bot_id")) {
+                    str("bot_id", "Id of the bot to change, from bot_list")
+                    str("name", "Optional new display name (max $MAX_NAME_CHARS characters)")
+                    str("model_id", "Optional chat model id from bot_list's models")
+                    bool("enable_memory", "Optional: whether this bot sees its own memory")
+                }
+            },
+            needsApproval = { true },
+            execute = { guarded(callerId, store, UPDATE_SETTINGS, it, requireGrant) { _, args -> updateSettings(store, args) } },
         ),
         Tool(
             name = MEMORY_WRITE,
@@ -260,6 +297,61 @@ object BotMainTools {
         }
     }
 
+    private fun readAssistant(settings: Settings, args: JsonObject): JsonObject {
+        val raw = args.text("assistant_id")?.trim()
+            ?: throw IllegalArgumentException("assistant_id is required")
+        val id = runCatching { Uuid.parse(raw) }.getOrNull()
+            ?: throw IllegalArgumentException("assistant_id is not a valid id")
+        val classic = settings.assistants.find { it.id == id && !it.isBot }
+            ?: return error("assistant_not_found", "No classic assistant has that id. Ask the user for the id.")
+        return buildJsonObject {
+            put("assistant_id", classic.id.toString())
+            put("name", classic.name)
+            put("system_prompt", classic.systemPrompt)
+            put("model_id", classic.chatModelId?.toString())
+            put("memory_enabled", classic.enableMemory)
+            put("brief", "This is the user's existing classic assistant. Read it before migrating: " +
+                "summarise its job and working style, drop classic-only assumptions, then write a " +
+                "complete Bot-mode system prompt with clear standing rules, tool use and approval " +
+                "etiquette. Ask the user to approve bot_create (or bot_update_prompt for an existing " +
+                "bot) with the rewritten prompt; nothing was changed by this read.")
+        }
+    }
+
+    private suspend fun updateSettings(store: BotMainToolStore, args: JsonObject): JsonObject {
+        val settings = store.settings()
+        val botId = args.botId()
+        val bot = settings.botAssistants().find { it.id == botId }
+            ?: return notFound()
+        val name = args.text("name")?.trim()?.takeIf { it.isNotEmpty() }
+        require(name == null || name.length <= MAX_NAME_CHARS) { "name is longer than $MAX_NAME_CHARS characters" }
+        val modelRaw = args.text("model_id")?.trim()?.takeIf { it.isNotEmpty() }
+        val modelId = modelRaw?.let { raw ->
+            val id = runCatching { Uuid.parse(raw) }.getOrNull()
+            requireNotNull(id?.takeIf { wanted -> chatModels(settings).any { it.first == wanted } }) {
+                "unknown model_id; use an id from bot_list's models"
+            }
+        }
+        val memory = args.bool("enable_memory")
+        val saved = store.updateSettings { s ->
+            s.copy(assistants = s.assistants.map { a ->
+                if (a.id != botId || !a.isBot) a else a.copy(
+                    name = name ?: a.name,
+                    chatModelId = modelId ?: a.chatModelId,
+                    enableMemory = memory ?: a.enableMemory,
+                )
+            })
+        }
+        val stored = saved.botAssistants().find { it.id == botId } ?: return notFound()
+        return buildJsonObject {
+            put("updated", true)
+            put("id", botId.toString())
+            put("name", stored.name)
+            put("model_id", stored.chatModelId?.toString())
+            put("memory_enabled", stored.enableMemory)
+        }
+    }
+
     private suspend fun writeMemory(store: BotMainToolStore, args: JsonObject): JsonObject {
         val botId = args.botId()
         val content = args.text("content")?.trim().orEmpty()
@@ -310,6 +402,14 @@ object BotMainTools {
 
     private fun JsonObject.text(key: String): String? = this[key]?.jsonPrimitive?.contentOrNull
 
+    private fun JsonObject.bool(key: String): Boolean? = this[key]?.jsonPrimitive?.contentOrNull?.let {
+        when (it) {
+            "true" -> true
+            "false" -> false
+            else -> throw IllegalArgumentException("$key must be true or false")
+        }
+    }
+
     private fun JsonObject.botId(): Uuid {
         val raw = text("bot_id")?.trim() ?: throw IllegalArgumentException("bot_id is required")
         return runCatching { Uuid.parse(raw) }.getOrNull() ?: throw IllegalArgumentException("bot_id is not a valid id")
@@ -317,6 +417,13 @@ object BotMainTools {
 
     private fun schema(required: List<String>, block: JsonObjectBuilder.() -> Unit) =
         InputSchema.Obj(properties = buildJsonObject(block), required = required)
+
+    private fun JsonObjectBuilder.bool(name: String, description: String) {
+        put(name, buildJsonObject {
+            put("type", "boolean")
+            put("description", description)
+        })
+    }
 
     private fun JsonObjectBuilder.str(name: String, description: String) {
         put(name, buildJsonObject {
