@@ -21,6 +21,7 @@ internal data class ChannelQueueEntry(
     val active: Boolean = false,
     val finished: Boolean = false,
     val responders: Map<Uuid, ChannelTurnStatus> = emptyMap(),
+    val topicId: Uuid = channelId,
 )
 
 internal class ChannelQueue(
@@ -35,9 +36,9 @@ internal class ChannelQueue(
     val lastRound = completed.asStateFlow()
 
     @Synchronized
-    fun enqueue(channelId: Uuid, text: String) {
+    fun enqueue(channelId: Uuid, text: String, topicId: Uuid = channelId) {
         if (text.isBlank()) return
-        pending.value += ChannelQueueEntry(channelId, text.trim())
+        pending.value += ChannelQueueEntry(channelId, text.trim(), topicId = topicId)
         if (channelId !in workers) {
             val worker = scope.launch(start = CoroutineStart.LAZY) { drain(channelId) }
             workers[channelId] = worker

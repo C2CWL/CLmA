@@ -1371,11 +1371,20 @@ data class BotUnreadEntry(
 )
 
 @Serializable
+data class BotWorkingFolder(val uri: String, val name: String)
+
+@Serializable
+data class BotChannelTopic(val id: Uuid = Uuid.random(), val title: String)
+
+@Serializable
 data class BotChannel(
     val id: Uuid = Uuid.random(),
     val name: String = "",
     val description: String = "",
     val memberAssistantIds: List<Uuid> = emptyList(),
+    val instructions: String = "",
+    val workingFolder: BotWorkingFolder? = null,
+    val topics: List<BotChannelTopic> = emptyList(),
     val bulletin: String = "",
     val goal: String = "",
     val goalUpdatedAtMs: Long = 0,
@@ -1512,6 +1521,7 @@ data class DisplaySetting(
      * Classic mode ignores this list.
      */
     val botChannels: List<BotChannel> = emptyList(),
+    val botConversationFolders: Map<String, BotWorkingFolder> = emptyMap(),
     /**
      * The Bot library's current main assistant (a pointer, not a fixed bot). It is pinned on
      * top, carries the bot-management tools and cannot be deleted until another bot replaces it.

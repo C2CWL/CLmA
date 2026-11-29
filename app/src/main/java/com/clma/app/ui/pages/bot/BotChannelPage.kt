@@ -2,6 +2,7 @@ package com.clma.app.ui.pages.bot
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -76,7 +77,11 @@ fun BotChannelPage(channelId: String) {
     var boardOpen by rememberSaveable(channelId) { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
-    var draft by rememberSaveable { mutableStateOf("") }
+    val selectedTopic by vm.selectedTopic.collectAsStateWithLifecycle()
+    var topicMenuOpen by remember { mutableStateOf(false) }
+    var creatingTopic by rememberSaveable { mutableStateOf(false) }
+    var topicTitle by rememberSaveable { mutableStateOf("") }
+    var draft by rememberSaveable(selectedTopic.toString()) { mutableStateOf("") }
 
     val ch = channel
     if (ch == null) {
@@ -236,7 +241,7 @@ fun BotChannelPage(channelId: String) {
                             },
                             enabled = canSend,
                             onClick = {
-                                vm.send(draft)
+                                vm.send(draft, selectedTopic)
                                 draft = ""
                             },
                         ) {
@@ -259,6 +264,39 @@ fun BotChannelPage(channelId: String) {
             modifier = Modifier.fillMaxSize().padding(padding),
             contentPadding = PaddingValues(vertical = 8.dp),
         ) {
+            item(key = "topic") {
+                val defaultTitle = stringResource(R.string.bot_channel_topic_main)
+                Box(Modifier.padding(horizontal = 12.dp)) {
+                    BotButton(onClick = { topicMenuOpen = true }) {
+                        MiuixText(
+                            stringResource(
+                                R.string.bot_channel_topic_selected,
+                                ch.topics.find { it.id == selectedTopic }?.title ?: defaultTitle,
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    BotMenu(expanded = topicMenuOpen, onDismissRequest = { topicMenuOpen = false }) {
+                        BotMenuItem(text = { MiuixText(defaultTitle) }, onClick = {
+                            topicMenuOpen = false
+                            vm.selectTopic(ch.id)
+                        })
+                        ch.topics.forEach { topic ->
+                            BotMenuItem(text = { MiuixText(topic.title) }, onClick = {
+                                topicMenuOpen = false
+                                vm.selectTopic(topic.id)
+                            })
+                        }
+                        MiuixHorizontalDivider()
+                        BotMenuItem(text = { MiuixText(stringResource(R.string.bot_channel_topic_new)) }, onClick = {
+                            topicMenuOpen = false
+                            topicTitle = ""
+                            creatingTopic = true
+                        })
+                    }
+                }
+            }
             if (rounds.isNotEmpty()) {
                 item(key = "queue") {
                     MiuixText(
@@ -337,7 +375,7 @@ fun BotChannelPage(channelId: String) {
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                 )
             }
-            items(rows, key = { it.bot.id.toString() }) { row ->
+            items(rows.filter { it.topicId == selectedTopic }, key = { it.bot.id.toString() }) { row ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -385,6 +423,30 @@ fun BotChannelPage(channelId: String) {
         }
     }
 
+    if (creatingTopic) {
+        BotDialog(
+            onDismissRequest = { creatingTopic = false },
+            title = stringResource(R.string.bot_channel_topic_new),
+            text = {
+                BotTextField(
+                    value = topicTitle,
+                    onValueChange = { topicTitle = it.take(120) },
+                    label = stringResource(R.string.bot_channel_topic_title),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                BotButton(enabled = topicTitle.isNotBlank(), onClick = {
+                    vm.createTopic(topicTitle)
+                    creatingTopic = false
+                }) { MiuixText(stringResource(R.string.bot_mode_channels_save)) }
+            },
+            dismissButton = {
+                BotButton(onClick = { creatingTopic = false }) { MiuixText(stringResource(R.string.bot_home_cancel)) }
+            },
+        )
+    }
     if (editing) {
         BotChannelEditDialog(
             initial = ch,
