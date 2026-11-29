@@ -1303,7 +1303,7 @@ internal fun ToolApprovalForm(
             Text(
                 text = stringResource(
                     when (tool.toolName) {
-                        com.clma.app.data.botmode.connections.BotConnectionTools.MAIL_SEND -> R.string.bot_connections_send_warning
+                        com.clma.app.data.botmode.connections.BotConnectionTools.MAIL_SEND -> R.string.bot_mail_send_warning
                         in com.clma.app.data.botmode.BotMainTools.WRITE_TOOL_NAMES -> R.string.bot_main_tool_approval_warning
                         else -> R.string.connector_write_approval_warning
                     },
@@ -1311,11 +1311,15 @@ internal fun ToolApprovalForm(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.error,
             )
-            androidx.compose.foundation.text.selection.SelectionContainer {
-                Text(
-                    text = tool.inputAsJson().toString(),
-                    style = MaterialTheme.typography.bodySmall,
-                )
+            if (tool.toolName == com.clma.app.data.botmode.connections.BotConnectionTools.MAIL_SEND) {
+                BotMailApprovalDetails(tool.inputAsJson())
+            } else {
+                androidx.compose.foundation.text.selection.SelectionContainer {
+                    Text(
+                        text = tool.inputAsJson().toString(),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
             }
         }
         if (tool.toolName == com.clma.app.data.botmode.inbox.BOT_FOLLOW_UP_TOOL) {
