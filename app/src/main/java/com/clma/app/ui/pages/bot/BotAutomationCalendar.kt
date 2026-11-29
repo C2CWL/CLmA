@@ -46,6 +46,8 @@ import com.clma.app.data.botmode.botAssistants
 import com.clma.app.data.botmode.calendarNextRun
 import com.clma.app.data.botmode.calendarSlots
 import com.clma.app.data.botmode.parseBotRoutineSchedule
+import com.clma.app.data.botmode.routine.CheckBackOutcome
+import com.clma.app.data.botmode.routine.CheckBackRun
 import com.clma.app.data.botmode.routine.RoutineStore
 import com.clma.app.data.botmode.routine.routineZone
 import com.clma.app.data.datastore.Settings
@@ -94,6 +96,7 @@ private data class AgendaEntry(
     val run: ScheduledJobRunEntity? = null,
     val note: String? = null,
     val quotaRetry: Boolean = false,
+    val checkBackRun: CheckBackRun? = null,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -151,7 +154,7 @@ internal fun BotAutomationCalendar(settings: Settings, modifier: Modifier = Modi
     val runs = loadedRuns.filter {
         it.jobId in jobs && (!calendar || (it.startedAtMs >= fromMs && it.startedAtMs < untilMs))
     }
-    val history = runs.take(RUN_LIMIT).mapNotNull { run ->
+    val routineHistory = runs.mapNotNull { run ->
         jobs[run.jobId]?.let { job ->
             AgendaEntry("run:${run.id}", run.startedAtMs, job.assistantId, job.id, run.conversationId, run)
         }
@@ -159,6 +162,22 @@ internal fun BotAutomationCalendar(settings: Settings, modifier: Modifier = Modi
     val checkBacks = snapshot.checkBacks.values.filter { it.assistantId in owners }.map {
         AgendaEntry("check:${it.id}", it.atMs, it.assistantId, conversationId = it.conversationId, note = it.note)
     }
+    val checkBackHistory = snapshot.checkBackRuns.mapNotNull { run ->
+        val item = run.checkBack
+        if (item.assistantId !in owners || (calendar && run.finishedAtMs !in fromMs until untilMs)) {
+            return@mapNotNull null
+        }
+        AgendaEntry(
+            key = "check-run:${item.id}",
+            at = run.finishedAtMs,
+            assistantId = item.assistantId,
+            conversationId = item.conversationId,
+            note = item.note,
+            checkBackRun = run,
+        )
+    }
+    val recordedRuns = routineHistory + checkBackHistory
+    val history = recordedRuns.sortedByDescending { it.at }.take(RUN_LIMIT)
     val forecast = produceState<List<AgendaEntry>?>(null, jobs, snapshot.routines, calendar, date, today, zone) {
         value = null
         value = if (calendar && date >= today) withContext(Dispatchers.Default) {
@@ -170,7 +189,7 @@ internal fun BotAutomationCalendar(settings: Settings, modifier: Modifier = Modi
             }
         } else emptyList()
     }.value
-    val recordedSlots = history.mapNotNull { entry -> entry.run?.let { it.jobId to it.scheduledAtMs } }.toSet()
+    val recordedSlots = routineHistory.take(RUN_LIMIT).mapNotNull { entry -> entry.run?.let { it.jobId to it.scheduledAtMs } }.toSet()
     val retries = jobs.values.mapNotNull { job ->
         val quota = snapshot.routines[job.id]?.quota?.takeIf { job.enabled } ?: return@mapNotNull null
         AgendaEntry("retry:${quota.runId}", quota.atMs, job.assistantId, job.id, quotaRetry = true)
@@ -234,7 +253,7 @@ internal fun BotAutomationCalendar(settings: Settings, modifier: Modifier = Modi
                 AgendaCard(entry, owners, jobs, zone, { detailsId = it }, openConversation)
             }
         } else {
-            if (jobs.isEmpty() && checkBacks.isEmpty()) {
+            if (jobs.isEmpty() && checkBacks.isEmpty() && history.isEmpty()) {
                 item { Text(stringResource(R.string.bot_calendar_empty), Modifier.padding(12.dp)) }
             }
             val nextByJob = jobs.mapValues { (_, job) ->
@@ -266,7 +285,7 @@ internal fun BotAutomationCalendar(settings: Settings, modifier: Modifier = Modi
                 AgendaCard(entry, owners, jobs, zone, { detailsId = it }, openConversation)
             }
         }
-        if (runs.size > RUN_LIMIT) {
+        if (recordedRuns.size > RUN_LIMIT) {
             item { Text(stringResource(R.string.bot_calendar_run_limit, RUN_LIMIT), Modifier.padding(12.dp)) }
         }
     }
@@ -352,17 +371,27 @@ private fun AgendaCard(
     openChat: (String, String, String?) -> Unit,
 ) {
     val status = when {
+        entry.checkBackRun != null -> stringResource(when (entry.checkBackRun.outcome) {
+            CheckBackOutcome.REPLIED -> R.string.bot_calendar_completed
+            CheckBackOutcome.NO_REPLY -> R.string.bot_check_back_no_result
+            CheckBackOutcome.TIMED_OUT -> R.string.bot_calendar_timeout
+        })
         entry.run != null -> stringResource(runStatus(entry.run))
         entry.quotaRetry -> stringResource(R.string.bot_calendar_retry)
         entry.note != null -> stringResource(R.string.bot_calendar_check_back)
         else -> stringResource(R.string.bot_calendar_scheduled)
     }
-    val title = jobs[entry.jobId]?.name ?: status
+    val title = if (entry.checkBackRun != null) {
+        stringResource(R.string.bot_calendar_check_back)
+    } else {
+        jobs[entry.jobId]?.name ?: status
+    }
     CalendarCard(
         title = title,
         bot = botName(owners[entry.assistantId]),
         detail = stringResource(R.string.bot_calendar_entry, calendarDateTime(entry.at, zone), status),
         note = entry.note ?: entry.run?.errorMessage,
+        result = entry.checkBackRun?.reply,
         onClick = {
             val chat = entry.conversationId
             if (chat != null) openChat(entry.assistantId, chat, entry.jobId)
@@ -372,13 +401,21 @@ private fun AgendaCard(
 }
 
 @Composable
-private fun CalendarCard(title: String, bot: String, detail: String, note: String?, onClick: () -> Unit) {
+private fun CalendarCard(
+    title: String,
+    bot: String,
+    detail: String,
+    note: String?,
+    result: String? = null,
+    onClick: () -> Unit,
+) {
     MiuixCard(onClick = onClick, showIndication = true, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             MiuixText(title, style = MiuixTheme.textStyles.headline2)
             MiuixText(bot, style = MiuixTheme.textStyles.footnote1)
             MiuixText(detail, style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceSecondary)
             if (!note.isNullOrBlank()) MiuixText(note, style = MiuixTheme.textStyles.body2)
+            if (!result.isNullOrBlank()) MiuixText(result, style = MiuixTheme.textStyles.body2)
         }
     }
 }
