@@ -1,6 +1,5 @@
 package com.clma.app.ui.pages.chat
 
-import com.clma.app.ui.motion.DrawerMotionScheme
 import com.clma.app.ui.motion.Motion
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.first
@@ -41,14 +40,12 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DrawerState
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.PermanentNavigationDrawer
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SheetValue
@@ -58,9 +55,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.adaptive.currentWindowDpSize
 import androidx.compose.material3.rememberBottomSheetState
-import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -194,7 +189,7 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null, is
         .joinToString(separator = "  ·  ")
         .ifBlank { null }
 
-    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val drawerState = rememberSwipeDrawerState()
     val drawerCommands = rememberDrawerCommands(drawerState)
     val requestDrawerOpen = {
         FunctionalDiagnostics.event("drawer.open.request", System.identityHashCode(drawerState))
@@ -237,7 +232,7 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null, is
     // 进入大屏（永久抽屉）模式时重置抽屉状态为关闭，
     // 避免从横屏旋转回竖屏后，模态抽屉残留为打开状态且无法关闭（#1304）
     LaunchedEffect(isBigScreen) {
-        if (isBigScreen && drawerState.isOpen) {
+        if (isBigScreen && drawerState.backEnabled) {
             drawerCommands.close()
         }
     }
@@ -291,7 +286,6 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null, is
                     processingStatus = mergedStatus,
                     setting = setting,
                     conversation = conversation,
-                    drawerState = drawerState,
                     navController = navController,
                     vm = vm,
                     chatListState = chatListState,
@@ -309,57 +303,40 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null, is
         }
 
         else -> {
-            val parentMotionScheme = MaterialTheme.motionScheme
-            // The drawer gets a font-scale-independent density so a font size change (e.g. the UI
-            // font size loading after the cold-start layout) can't reset its anchor state; the
-            // app's real density is provided again inside. See drawerAnchorDensity.
-            val appDensity = LocalDensity.current
-            val drawerDensity = remember(appDensity.density) { drawerAnchorDensity(appDensity) }
-            CompositionLocalProvider(LocalDensity provides drawerDensity) {
-                MaterialTheme(motionScheme = DrawerMotionScheme) {
-                    ModalNavigationDrawer(
-                        drawerState = drawerState,
-                        drawerContent = {
-                            CompositionLocalProvider(LocalDensity provides appDensity) {
-                                MaterialTheme(motionScheme = parentMotionScheme) {
-                                    ChatDrawerContent(
-                                        navController = navController,
-                                        current = conversation,
-                                        vm = vm,
-                                        settings = setting,
-                                        hazeState = hazeState,
-                                    )
-                                }
-                            }
-                        }
-                    ) {
-                        CompositionLocalProvider(LocalDensity provides appDensity) {
-                            MaterialTheme(motionScheme = parentMotionScheme) {
-                                ChatPageContent(
-                                    onStartVoiceMode = startVoiceMode,
-                                    inputState = inputState,
-                                    loadingJob = loadingJob,
-                                    processingStatus = mergedStatus,
-                                    setting = setting,
-                                    conversation = conversation,
-                                    drawerState = drawerState,
-                                    navController = navController,
-                                    vm = vm,
-                                    chatListState = chatListState,
-                                    hazeState = hazeState,
-                                    enableWebSearch = enableWebSearch,
-                                    currentChatModel = currentChatModel,
-                                    bigScreen = false,
-                                    errors = errors,
-                                    onDismissError = { vm.dismissError(it) },
-                                    onClearAllErrors = { vm.clearAllErrors() },
-                                    onOpenDrawer = requestDrawerOpen,
-                                    onInputFocusChanged = { isTextInputFocused = it },
-                                )
-                            }
-                        }
-                    }
-                }
+            SwipeModalDrawer(
+                drawerState = drawerState,
+                paneName = stringResource(R.string.chat_page_history),
+                onDismiss = drawerCommands::close,
+                drawerContent = {
+                    ChatDrawerContent(
+                        navController = navController,
+                        current = conversation,
+                        vm = vm,
+                        settings = setting,
+                        hazeState = hazeState,
+                    )
+                },
+            ) {
+                ChatPageContent(
+                    onStartVoiceMode = startVoiceMode,
+                    inputState = inputState,
+                    loadingJob = loadingJob,
+                    processingStatus = mergedStatus,
+                    setting = setting,
+                    conversation = conversation,
+                    navController = navController,
+                    vm = vm,
+                    chatListState = chatListState,
+                    hazeState = hazeState,
+                    enableWebSearch = enableWebSearch,
+                    currentChatModel = currentChatModel,
+                    bigScreen = false,
+                    errors = errors,
+                    onDismissError = { vm.dismissError(it) },
+                    onClearAllErrors = { vm.clearAllErrors() },
+                    onOpenDrawer = requestDrawerOpen,
+                    onInputFocusChanged = { isTextInputFocused = it },
+                )
             }
             DrawerBackHandlers(
                 drawerState = drawerState,
@@ -381,12 +358,12 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null, is
  */
 @Composable
 private fun DrawerBackHandlers(
-    drawerState: DrawerState,
+    drawerState: SwipeDrawerState,
     multiSelectActive: Boolean,
     onExitMultiSelect: () -> Unit,
     onCloseDrawer: () -> Unit,
 ) {
-    val drawerOpen = drawerBackEnabled(drawerState.currentValue, drawerState.targetValue, drawerState.isAnimationRunning)
+    val drawerOpen = drawerState.backEnabled
     BackHandler(enabled = drawerOpen && multiSelectActive) {
         onExitMultiSelect()
     }
@@ -447,7 +424,6 @@ internal fun ChatPageContent(
     setting: Settings,
     bigScreen: Boolean,
     conversation: Conversation,
-    drawerState: DrawerState,
     hazeState: HazeState,
     navController: Navigator,
     vm: ChatVM,
