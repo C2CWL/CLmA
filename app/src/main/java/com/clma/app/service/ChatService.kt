@@ -32,12 +32,13 @@ import com.clma.app.data.botmode.BotBatchTool
 import com.clma.app.data.botmode.BotConfirmedChatTools
 import com.clma.app.data.botmode.connections.BotConnectionTools
 import com.clma.app.data.botmode.board.BotBoardTools
+import com.clma.app.data.botmode.inbox.BOT_FOLLOW_UP_TOOL
+import com.clma.app.data.botmode.inbox.InboxThread
+import com.clma.app.data.botmode.inbox.botFollowUpTool
+import com.clma.app.data.botmode.inbox.toInboxThread
 import com.clma.app.data.botmode.threads.BotThreads
 import com.clma.app.data.botmode.threads.BotThreadStore
 import com.clma.app.data.botmode.threads.BotThreadTools
-import com.clma.app.data.botmode.inbox.InboxThread
-import com.clma.app.data.botmode.inbox.toInboxThread
-import com.clma.app.data.botmode.inbox.botFollowUpTool
 import com.clma.app.data.botmode.BotTurnFollowup
 import com.clma.app.data.botmode.BotPeerRuntime
 import com.clma.app.data.botmode.memory.BotMemoryStore
@@ -2177,9 +2178,9 @@ class ChatService(
         answer: String? = null,
         scope: ApprovalScope = ApprovalScope.Once,
         toolName: String? = null,
-        inboxAssistantId: Uuid? = null,
         expectedVoiceBotId: Uuid? = null,
         expectedVoiceTool: UIMessagePart.Tool? = null,
+        inboxAssistantId: Uuid? = null,
     ): Job? {
         val session = getOrCreateSession(conversationId)
         val convMutex = mutexFor(conversationId)
@@ -2495,7 +2496,7 @@ class ChatService(
                 val settings = settingsStore.settingsFlow.first()
                 val assistant = AssistantResolver.forConversation(settings, conversation.assistantId).assistant
                 val toolName = toolPart.toolName
-                if (assistant.isBot && toolName == com.clma.app.data.botmode.inbox.BOT_FOLLOW_UP_TOOL) {
+                if (assistant.isBot && toolName == BOT_FOLLOW_UP_TOOL) {
                     return RerunToolResult.Failure("follow_up_requires_new_call")
                 }
                 if (BotConfirmedChatTools.contains(toolName)) {
