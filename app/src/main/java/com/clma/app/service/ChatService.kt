@@ -24,6 +24,10 @@ import com.clma.app.data.repository.memoryScopeId
 import com.clma.app.data.botmode.actions.BotSkills
 import com.clma.app.data.botmode.actions.BotWaits
 import com.clma.app.data.botmode.board.BotBoard
+import com.clma.app.data.botmode.board.BoardToolScope
+import com.clma.app.data.botmode.board.BotBoardWorker
+import com.clma.app.data.botmode.botMembers
+import com.clma.app.data.botmode.channelConversationId
 import com.clma.app.data.botmode.board.BotBoardStore
 import com.clma.app.data.botmode.BotAppSettingsTool
 import com.clma.app.data.botmode.BotBatchTool
@@ -2923,21 +2927,37 @@ class ChatService(
 
     private val botBoardStore by lazy { BotBoardStore(context) }
 
+    internal fun isBotBoardBusy(botId: Uuid): Boolean = sessions.values.any { session ->
+        session.state.value.assistantId == botId &&
+            (session.getJob()?.isCompleted == false || session.messageQueue.state.value.messages.isNotEmpty())
+    }
+
     private fun botBoardToolsFor(assistant: Assistant, conversationId: Uuid): List<com.clma.ai.core.Tool> {
-        if (!assistant.isBot || com.clma.app.data.ai.tools.HeadlessConversations.isHeadless(conversationId)) {
+        val boardTurn = BotBoardWorker.isBoardTurn(conversationId)
+        if (!assistant.isBot || HeadlessConversations.isHeadless(conversationId) && !boardTurn) {
             return emptyList()
         }
         val actor = assistant.id.toString()
-        return BotBoardTools.build(botBoardStore, actor) {
+        return BotBoardTools.build(botBoardStore, actor, boardTurn, { BotBoardWorker.schedule(context) }) {
             val profiles = botProfileStore.profiles.first()
             require(sessions[conversationId]?.state?.value?.assistantId == assistant.id &&
-                !com.clma.app.data.ai.tools.HeadlessConversations.isHeadless(conversationId)) {
+                (!HeadlessConversations.isHeadless(conversationId) || BotBoardWorker.isBoardTurn(conversationId))) {
                 "This conversation cannot access the team board."
             }
-            val roster = settingsStore.settingsFlow.value.assistants.filter { it.isBot }
-                .associate { it.id.toString() to it.name }
+            val task = botBoardStore.tasks.first().firstOrNull { it.runConversationId == conversationId.toString() }
+            require(!boardTurn || task?.runBotId == actor) { "This dispatched task is unavailable." }
+            val settings = settingsStore.settingsFlow.value
+            val channels = settings.displaySetting.botChannels
+            val channelId = task?.channelId ?: channels
+                .firstOrNull { channelConversationId(it.id, assistant.id) == conversationId }?.id?.toString()
+            val members = if (channelId == null) settings.assistants.filter { it.isBot }
+                else channels.firstOrNull { it.id.toString() == channelId }?.botMembers(settings).orEmpty()
+            val roster = members.associate { it.id.toString() to it.name }
             val coordinators = roster.keys.filter { profiles[it]?.chiefOfStaff == true }.toSet()
-            BotBoard(roster.keys, profiles.mapValues { it.value.reportsTo }, coordinators) to roster
+            BoardToolScope(
+                BotBoard(roster.keys, profiles.mapValues { it.value.reportsTo }, coordinators),
+                roster, channelId, task?.id,
+            )
         }
     }
 

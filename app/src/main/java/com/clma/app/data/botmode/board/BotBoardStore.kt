@@ -1,6 +1,6 @@
-// Adapted from the Bot mode upstream project, server/board/store.ts, server/board/host.ts,
-// Copyright 2026 Milind Soni and upstream contributors, Apache License 2.0
-// (see the license and attribution in third_party/). Modified: ported to Kotlin and changed for CLmA.
+// Adapted from OpenMausBot (https://github.com/milind-soni/OpenMausBot), server/board/store.ts, server/board/host.ts,
+// Copyright 2026 Milind Soni and OpenMausBot contributors, Apache License 2.0 (third_party/openmausbot/LICENSE).
+// Modified: ported to Kotlin and changed for CLmA.
 package com.clma.app.data.botmode.board
 
 import android.content.Context
@@ -23,15 +23,19 @@ internal class BotBoardStore(context: Context) {
     private val json = Json { ignoreUnknownKeys = true }
     val tasks = dataStore.data.map { decode(it[boardKey]).tasks }.distinctUntilChanged()
 
-    suspend fun mutate(transform: (List<BoardTask>) -> BoardTask): BoardTask {
-        lateinit var changed: BoardTask
+    suspend fun mutate(transform: (List<BoardTask>) -> BoardTask): BoardTask =
+        requireNotNull(edit(transform))
+
+    suspend fun edit(transform: (List<BoardTask>) -> BoardTask?): BoardTask? {
+        var changed: BoardTask? = null
         dataStore.edit { preferences ->
             val current = decode(preferences[boardKey])
-            changed = transform(current.tasks)
-            val next = if (current.tasks.any { it.id == changed.id }) {
-                current.tasks.map { if (it.id == changed.id) changed else it }
+            val task = transform(current.tasks) ?: return@edit
+            changed = task
+            val next = if (current.tasks.any { it.id == task.id }) {
+                current.tasks.map { if (it.id == task.id) task else it }
             } else {
-                current.tasks + changed
+                current.tasks + task
             }
             preferences[boardKey] = json.encodeToString(BoardDocument(next))
         }
