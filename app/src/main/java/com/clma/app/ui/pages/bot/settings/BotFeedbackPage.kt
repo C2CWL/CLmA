@@ -47,6 +47,9 @@ fun BotFeedbackPage() {
                 BotSwitchRow(R.string.bot_feedback_routine, settings.notifyRoutineResults) { enabled ->
                     update { it.copy(notifyRoutineResults = enabled) }
                 }
+                BotSwitchRow(R.string.bot_inbox_follow_up_reminder, settings.notifyFollowUps) { enabled ->
+                    update { it.copy(notifyFollowUps = enabled) }
+                }
             }
         }
         item {

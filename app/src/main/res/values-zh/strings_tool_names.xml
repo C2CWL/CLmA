@@ -610,6 +610,8 @@
   <string name="tool_display_desc_rename_thread">更改此机器人的对话标题。</string>
   <string name="tool_display_name_thread_notes_update">更新此对话的笔记</string>
   <string name="tool_display_desc_thread_notes_update">保存或移除此对话独享的笔记。</string>
+  <string name="tool_display_name_bot_follow_up">安排跟进提醒</string>
+  <string name="tool_display_desc_bot_follow_up">设置本地提醒，回看尚未回复的事项。</string>
     <string name="tool_display_name_bot_batch">并行处理</string>
     <string name="tool_display_desc_bot_batch">提出批量处理计划并汇总各任务结果。</string>
     <string name="tool_display_name_bot_app_settings">应用设置</string>
