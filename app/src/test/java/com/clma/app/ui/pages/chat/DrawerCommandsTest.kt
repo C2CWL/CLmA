@@ -61,12 +61,27 @@ class DrawerCommandsTest {
         val commands = DrawerCommands(this) {
             starts++
             gesture.await()
-            throw CancellationException("gesture took Material's drag mutex")
+            throw CancellationException("gesture took the drag mutex")
         }
         commands.open(); runCurrent()
         gesture.complete(Unit); runCurrent()
         commands.close(); runCurrent()
         assertEquals(2, starts)
+    }
+
+    @Test fun closeActionRunsOnlyWhenItsCloseFinishes() = runTest {
+        var actions = 0
+        val commands = DrawerCommands(this) { delay(100) }
+        commands.request(DrawerValue.Closed) { actions++ }
+        runCurrent()
+        commands.open()
+        advanceUntilIdle()
+        assertEquals(0, actions)
+
+        commands.request(DrawerValue.Closed) { actions++ }
+        commands.close()
+        advanceUntilIdle()
+        assertEquals(1, actions)
     }
 
     @Test fun disposalCancelsOnceAndLateCallbacksCannotRestart() = runTest {
