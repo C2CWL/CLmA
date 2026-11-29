@@ -41,6 +41,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.clma.app.AppScope
 import com.clma.app.R
 import com.clma.app.Screen
+import com.clma.app.data.botmode.BotBriefStore
+import com.clma.app.data.botmode.briefCoordinatorId
 import com.clma.app.data.botmode.botsHiddenForManage
 import com.clma.app.data.botmode.withBotHidden
 import com.clma.app.data.botmode.settings.BotActivity
@@ -48,8 +50,11 @@ import com.clma.app.data.botmode.settings.BotApprovalLevel
 import com.clma.app.data.botmode.settings.BotModeSettings
 import com.clma.app.data.botmode.settings.BotModeSettingsStore
 import com.clma.app.data.botmode.settings.BotOutboundPolicy
+import com.clma.app.data.botmode.settings.BotProfileStore
 import com.clma.app.ui.context.LocalNavController
+import com.clma.app.ui.pages.bot.BotBriefSourceSettings
 import com.clma.app.ui.pages.bot.BotCollapsibleGroup
+import com.clma.app.ui.pages.bot.DailyBriefSchedule
 import com.clma.app.ui.pages.chat.botmode.BotModeExtrasSection
 import com.clma.app.ui.pages.setting.SettingVM
 import java.io.IOException
@@ -110,6 +115,15 @@ fun BotSettingsPage(vm: SettingVM = koinViewModel()) {
             BotCollapsibleGroup(key = "routines", title = stringResource(R.string.bot_settings_routines)) {
                 BotSwitchRow(R.string.bot_settings_reliability, settings.showRoutineReliability) { enabled ->
                     update { it.copy(showRoutineReliability = enabled) }
+                }
+            }
+            val profiles by koinInject<BotProfileStore>().profiles.collectAsStateWithLifecycle(initialValue = null)
+            if (profiles?.let(appSettings::briefCoordinatorId) != null) {
+                val context = LocalContext.current
+                val briefStore = remember(context) { BotBriefStore(context) }
+                BotCollapsibleGroup(key = "daily_brief", title = stringResource(R.string.bot_brief_title)) {
+                    DailyBriefSchedule(briefStore)
+                    BotBriefSourceSettings(briefStore)
                 }
             }
             BotSkillReviewSettings(settings, ::update)

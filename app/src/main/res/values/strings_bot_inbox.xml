@@ -1,0 +1,24 @@
+<resources>
+    <string name="bot_inbox_title">Inbox</string>
+    <string name="bot_inbox_empty">Nothing here yet.</string>
+    <string name="bot_inbox_approvals">Pending approvals</string>
+    <string name="bot_inbox_questions">Pending questions</string>
+    <string name="bot_inbox_running">Running</string>
+    <string name="bot_inbox_finished">Finished</string>
+    <string name="bot_inbox_follow_ups">Waiting for replies</string>
+    <string name="bot_inbox_snoozed">Snoozed</string>
+    <string name="bot_inbox_open_chat">Open in chat</string>
+    <string name="bot_inbox_snooze">Snooze</string>
+    <string name="bot_inbox_until_activity">Until new activity</string>
+    <string name="bot_inbox_wake">Stop snoozing</string>
+    <string name="bot_inbox_choose_time">Choose a date and time</string>
+    <string name="bot_inbox_future_time">Choose a time in the future.</string>
+    <string name="bot_inbox_resolve">Mark resolved</string>
+    <string name="bot_inbox_waiting_detail">Waiting for %1$s · %2$s</string>
+    <string name="bot_inbox_check_at">Check at %1$s</string>
+    <string name="bot_inbox_checked">Checked</string>
+    <string name="bot_inbox_follow_up_reminder">Follow-up reminders</string>
+    <string name="bot_inbox_load_error">Could not load the inbox.</string>
+    <string name="bot_inbox_attention">Needs attention</string>
+    <string name="bot_inbox_check_minutes">Check in %1$d min</string>
+</resources>
