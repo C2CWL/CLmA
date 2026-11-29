@@ -542,7 +542,6 @@ private fun installabilityLabel(value: PluginInstallability): String = stringRes
 private fun runtimeLabel(value: PluginRuntimeKind): String = stringResource(
     when (value) {
         PluginRuntimeKind.NATIVE_APK -> R.string.setting_plugins_runtime_native_apk
-        PluginRuntimeKind.DSH_CLI -> R.string.setting_plugins_runtime_dsh_cli
         PluginRuntimeKind.JS_RUNTIME -> R.string.setting_plugins_runtime_js_planned
         PluginRuntimeKind.SOURCE_ONLY -> R.string.setting_plugins_runtime_source_only
     },

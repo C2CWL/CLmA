@@ -242,12 +242,10 @@ val appModule = module {
     single { com.clma.llamacpp.LlamaCppProvider(context = get(), runtime = get(), prefs = get()) }
 
     single { com.clma.app.data.plugins.PluginRepository(context = get(), json = get()) }
-    single { com.clma.app.data.plugins.DshGoMarketSourceAdapter(client = get()) }
     single { com.clma.app.data.plugins.GitHubTopicMarketSourceAdapter(client = get()) }
     single {
         com.clma.app.data.plugins.PluginMarketRepository(
             adapters = listOf(
-                get<com.clma.app.data.plugins.DshGoMarketSourceAdapter>(),
                 get<com.clma.app.data.plugins.GitHubTopicMarketSourceAdapter>(),
             ),
         )
@@ -257,7 +255,6 @@ val appModule = module {
             adapters = listOf(
                 com.clma.app.data.plugins.NativeApkPackageAdapter(),
                 com.clma.app.data.plugins.JsRuntimePackageAdapter(),
-                com.clma.app.data.plugins.DshGoPackageAdapter(),
                 com.clma.app.data.plugins.GitHubSourcePackageAdapter(),
             ),
         )
@@ -266,7 +263,6 @@ val appModule = module {
         com.clma.app.data.plugins.PluginRuntimeAdapterRegistry(
             adapters = listOf(
                 com.clma.app.data.plugins.NativeApkRuntimeAdapter(),
-                com.clma.app.data.plugins.DshCliRuntimeAdapter(),
                 com.clma.app.data.plugins.JsRuntimeAdapter(),
                 com.clma.app.data.plugins.SourceOnlyRuntimeAdapter(),
             ),

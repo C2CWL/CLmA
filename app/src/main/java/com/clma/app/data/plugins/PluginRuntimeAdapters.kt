@@ -2,7 +2,6 @@ package com.clma.app.data.plugins
 
 enum class PluginRuntimeKind {
     NATIVE_APK,
-    DSH_CLI,
     JS_RUNTIME,
     SOURCE_ONLY,
 }
@@ -32,18 +31,6 @@ class NativeApkRuntimeAdapter : PluginRuntimeAdapter {
     override fun plan(entry: PluginMarketEntry): PluginRuntimePlan = PluginRuntimePlan(
         runtime = PluginRuntimeKind.NATIVE_APK,
         executableInHost = true,
-    )
-}
-
-class DshCliRuntimeAdapter : PluginRuntimeAdapter {
-    override fun supports(entry: PluginMarketEntry): Boolean =
-        entry.sourceKey == "dsh-go" || entry.packageKind == PluginPackageKind.DSH_GO_PACKAGE
-
-    override fun plan(entry: PluginMarketEntry): PluginRuntimePlan = PluginRuntimePlan(
-        runtime = PluginRuntimeKind.DSH_CLI,
-        executableInHost = false,
-        toolchain = "dsh CLI",
-        reason = "External runtime only",
     )
 }
 

@@ -3,7 +3,6 @@ package com.clma.app.data.plugins
 enum class PluginPackageKind {
     NATIVE_APK,
     JS_TS_PACKAGE,
-    DSH_GO_PACKAGE,
     GITHUB_SOURCE,
     UNKNOWN,
 }
@@ -62,18 +61,6 @@ class JsRuntimePackageAdapter : PluginPackageAdapter {
         canInstallInApp = false,
         nextStep = PluginPackageNextStep.USE_JS_RUNTIME_ADAPTER,
         toolchain = "CLmA JS runtime adapter (planned)",
-    )
-}
-
-class DshGoPackageAdapter : PluginPackageAdapter {
-    override fun supports(entry: PluginMarketEntry): Boolean =
-        entry.sourceKey == "dsh-go" || entry.packageKind == PluginPackageKind.DSH_GO_PACKAGE
-
-    override fun plan(entry: PluginMarketEntry): PluginPackagePlan = PluginPackagePlan(
-        installability = PluginInstallability.EXTERNAL_RUNTIME_ONLY,
-        canInstallInApp = false,
-        nextStep = PluginPackageNextStep.USE_EXTERNAL_RUNTIME,
-        toolchain = "dsh CLI",
     )
 }
 

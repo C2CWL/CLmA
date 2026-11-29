@@ -80,151 +80,6 @@ class PluginMarketRepository(
 }
 
 /**
- * Read-only adapter for the public DSH Go Marketplace API V2.
- *
- * DSH packages are not CLmA native APK plugins and are never passed to
- * [PluginRepository.install]. The UI exposes source links and the DSH CLI
- * command only.
- */
-class DshGoMarketSourceAdapter(
-    private val client: OkHttpClient,
-) : PluginMarketSourceAdapter {
-    override val key: String = "dsh-go"
-    override val label: String = "DSH Go"
-
-    private val json = Json {
-        ignoreUnknownKeys = true
-        explicitNulls = false
-    }
-
-    @Serializable
-    private data class DshGoEnvelope(
-        val data: DshGoData,
-        val meta: DshGoMeta? = null,
-    )
-
-    @Serializable
-    private data class DshGoData(
-        val items: List<DshGoPackage> = emptyList(),
-        val count: Int = 0,
-    )
-
-    @Serializable
-    private data class DshGoMeta(
-        @SerialName("request_id") val requestId: String? = null,
-        @SerialName("registry_revision") val registryRevision: String? = null,
-    )
-
-    @Serializable
-    private data class DshGoPackage(
-        val key: String? = null,
-        val type: String = "",
-        val id: String = "",
-        @SerialName("publisher_id") val publisherId: String? = null,
-        val source: DshGoSource? = null,
-        val metadata: DshGoMetadata? = null,
-        @SerialName("latest_release") val latestRelease: DshGoRelease? = null,
-        @SerialName("release_count") val releaseCount: Int = 0,
-    )
-
-    @Serializable
-    private data class DshGoSource(
-        val provider: String? = null,
-        val repo: String? = null,
-    )
-
-    @Serializable
-    private data class DshGoMetadata(
-        val name: String? = null,
-        val description: String? = null,
-        val category: String? = null,
-        val tags: List<String> = emptyList(),
-        val verified: Boolean = false,
-        @SerialName("repo_url") val repoUrl: String? = null,
-        val homepage: String? = null,
-    )
-
-    @Serializable
-    private data class DshGoRelease(
-        val version: String? = null,
-        val channel: String? = null,
-        @SerialName("published_at") val publishedAt: String? = null,
-        val yanked: Boolean = false,
-        val revoked: Boolean = false,
-    )
-
-    override suspend fun load(query: String): List<PluginMarketEntry> {
-        val url = if (query.isBlank()) {
-            HttpUrl.Builder()
-                .scheme("https")
-                .host("dsh-go.pages.dev")
-                .addPathSegments("api/v2/packages")
-                .build()
-        } else {
-            HttpUrl.Builder()
-                .scheme("https")
-                .host("dsh-go.pages.dev")
-                .addPathSegments("api/v2/search")
-                .addQueryParameter("q", query.trim())
-                .addQueryParameter("limit", MARKET_PAGE_SIZE.toString())
-                .build()
-        }
-        val request = Request.Builder()
-            .url(url)
-            .header("Accept", "application/json")
-            .get()
-            .build()
-        val envelope = client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) error("DSH Go request failed: HTTP ${response.code}")
-            val body = response.body?.string().orEmpty()
-            runCatching { json.decodeFromString<DshGoEnvelope>(body) }
-                .getOrElse { error("Invalid DSH Go response: ${it.message ?: "unknown error"}") }
-        }
-        return envelope.data.items
-            .asSequence()
-            .filter { it.id.isNotBlank() && it.type.isNotBlank() }
-            .filter { it.latestRelease?.yanked != true && it.latestRelease?.revoked != true }
-            .mapNotNull { it.toEntry() }
-            .distinctBy { it.key }
-            .take(MARKET_PAGE_SIZE)
-            .toList()
-    }
-
-    private fun DshGoPackage.toEntry(): PluginMarketEntry? {
-        if (id.isBlank() || type.isBlank()) return null
-        val name = metadata?.name?.takeIf { it.isNotBlank() } ?: id
-        val version = latestRelease?.version?.takeIf { it.isNotBlank() }
-        val coordinate = buildString {
-            append(type).append(':').append(id)
-            if (!version.isNullOrBlank()) append('@').append(version)
-        }
-        val repo = source?.repo?.takeIf { it.isNotBlank() }
-        val repoUrl = metadata?.repoUrl?.takeIf { it.isNotBlank() }
-            ?: repo?.let { "https://github.com/$it" }
-            ?: metadata?.homepage?.takeIf { it.isNotBlank() }
-        return PluginMarketEntry(
-            key = "dsh-go:$coordinate",
-            sourceKey = "dsh-go",
-            sourceLabel = "DSH Go",
-            type = type,
-            id = id,
-            name = name,
-            description = metadata?.description.orEmpty(),
-            version = version,
-            verified = metadata?.verified == true,
-            publisher = publisherId?.takeIf { it.isNotBlank() }
-                ?: repo?.substringBefore('/')?.takeIf { it.isNotBlank() },
-            repoUrl = repoUrl,
-            tags = metadata?.tags.orEmpty(),
-            coordinate = coordinate,
-            packageKind = PluginPackageKind.DSH_GO_PACKAGE,
-            installability = PluginInstallability.EXTERNAL_RUNTIME_ONLY,
-            installCommand = "dsh package install $coordinate",
-        )
-    }
-}
-
-/**
  * Finds CLmA plugin repositories through GitHub topic `clma-plugin`.
  *
  * For the first results the adapter also checks the latest GitHub release for
@@ -300,8 +155,9 @@ class GitHubTopicMarketSourceAdapter(
             .filter { it.fullName.isNotBlank() }
             .mapIndexed { index, repo ->
                 val release = if (index < GITHUB_RELEASE_LOOKUPS) runCatching { latestRelease(repo.fullName) }.getOrNull() else null
-                repo.toEntry(release)
+                repo.toEntries(release)
             }
+            .flatMap { it.asSequence() }
             .distinctBy { it.key }
             .take(MARKET_PAGE_SIZE)
             .toList()
@@ -326,10 +182,16 @@ class GitHubTopicMarketSourceAdapter(
         .get()
         .build()
 
-    private fun GitHubRepositoryItem.toEntry(release: GitHubRelease?): PluginMarketEntry {
+    private fun GitHubRepositoryItem.toEntries(release: GitHubRelease?): List<PluginMarketEntry> {
+        val apkAssets = release?.assets.orEmpty().filter {
+            it.name.endsWith(".apk", ignoreCase = true) && it.browserDownloadUrl.isNotBlank()
+        }
+        return if (apkAssets.isEmpty()) listOf(toEntry(null, release)) else apkAssets.map { toEntry(it, release) }
+    }
+
+    private fun GitHubRepositoryItem.toEntry(asset: GitHubReleaseAsset?, release: GitHubRelease?): PluginMarketEntry {
         val name = fullName.substringAfter('/').ifBlank { fullName }
-        val asset = release?.assets?.firstOrNull { it.name.endsWith(".apk", ignoreCase = true) }
-        val directlyInstallable = asset != null && asset.browserDownloadUrl.isNotBlank()
+        val directlyInstallable = asset != null
         val haystack = listOf(name, description.orEmpty())
             .plus(topics)
             .joinToString(" ")
@@ -343,7 +205,7 @@ class GitHubTopicMarketSourceAdapter(
                 haystack.contains("javascript")
             )
         return PluginMarketEntry(
-            key = "github-topic:$fullName",
+            key = "github-topic:$fullName:${asset?.name ?: "source"}",
             sourceKey = "github-topic",
             sourceLabel = "GitHub topic:clma-plugin",
             type = when {
@@ -351,9 +213,9 @@ class GitHubTopicMarketSourceAdapter(
                 jsRuntime -> "clma-plugin-js"
                 else -> "clma-plugin-repository"
             },
-            id = fullName,
-            name = name,
-            description = description.orEmpty(),
+            id = if (asset != null) "$fullName#${asset.name}" else fullName,
+            name = if (asset != null) asset.name.removeSuffix(".apk") else name,
+            description = if (asset != null) listOf(description.orEmpty(), "APK asset: ${asset.name}").filter { it.isNotBlank() }.joinToString(" — ") else description.orEmpty(),
             version = release?.tagName?.takeIf { it.isNotBlank() },
             verified = false,
             publisher = owner?.login?.takeIf { it.isNotBlank() }
