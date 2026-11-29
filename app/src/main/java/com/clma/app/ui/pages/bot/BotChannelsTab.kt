@@ -1,6 +1,5 @@
 package com.clma.app.ui.pages.bot
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,17 +14,13 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -52,7 +47,13 @@ import com.clma.app.data.botmode.botMembers
 import com.clma.app.data.datastore.BotChannel
 import com.clma.app.data.datastore.Settings
 import com.clma.app.data.model.Assistant
+import com.clma.app.ui.components.miuix.miuixListGroup
 import com.clma.app.ui.components.ui.AssistantAvatar
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.Surface as MiuixSurface
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.uuid.Uuid
 
 /** The Channels tab of the Bot home: every channel with its member avatars. */
@@ -82,40 +83,40 @@ fun BotChannelsTab(
         }
         return
     }
-    LazyColumn(modifier = modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 4.dp)) {
-        items(channels, key = { it.id.toString() }) { channel ->
+    LazyColumn(modifier = modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+        item(key = "channel-list-title") { SmallTitle(stringResource(R.string.bot_home_tab_channels)) }
+        miuixListGroup(channels, key = { it.id.toString() }, dividerStart = 76.dp) { channel ->
             val members = channel.botMembers(settings)
-            ListItem(
-                modifier = Modifier.fillMaxWidth().clickable { onOpen(channel) }.padding(horizontal = 4.dp),
-                headlineContent = {
-                    Text(
-                        channel.name.ifBlank { stringResource(R.string.bot_channel_untitled) },
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                supportingContent = {
-                    Text(
-                        channel.description.ifBlank { stringResource(R.string.bot_channel_members_count, members.size) },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                trailingContent = { MemberAvatarStack(members, size = 28.dp) },
-                leadingContent = {
-                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
+            BasicComponent(
+                onClick = { onOpen(channel) },
+                startAction = {
+                    MiuixSurface(shape = CircleShape, color = MiuixTheme.colorScheme.secondaryContainer) {
                         Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-                            Text(
+                            MiuixText(
                                 "#",
-                                style = MaterialTheme.typography.titleLarge,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                style = MiuixTheme.textStyles.title3,
+                                color = MiuixTheme.colorScheme.onSecondaryContainer,
                             )
                         }
                     }
                 },
-            )
-            HorizontalDivider(Modifier.padding(start = 76.dp))
+                endActions = { MemberAvatarStack(members, size = 28.dp) },
+            ) {
+                MiuixText(
+                    channel.name.ifBlank { stringResource(R.string.bot_channel_untitled) },
+                    style = MiuixTheme.textStyles.headline2,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                MiuixText(
+                    channel.description.ifBlank { stringResource(R.string.bot_channel_members_count, members.size) },
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
