@@ -86,6 +86,10 @@ import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.launch
 import com.clma.ai.ui.UIMessage
 import com.clma.app.R
+import com.clma.app.data.model.BotMascotChoice
+import com.clma.app.ui.components.ui.GenerationPhase
+import com.clma.app.ui.pages.bot.BotMascot
+import com.clma.app.ui.pages.bot.BotMascotState
 import com.clma.app.data.datastore.ChatLayout
 import com.clma.app.data.datastore.Settings
 import com.clma.app.data.datastore.effectiveChatLayout
@@ -93,8 +97,11 @@ import com.clma.app.data.ai.AssistantResolver
 import com.clma.app.data.model.AssistantBackgroundMode
 import com.clma.app.data.model.Conversation
 import com.clma.app.data.model.MessageNode
+import com.clma.app.data.model.isBot
 import com.clma.app.service.ChatError
+import com.clma.app.ui.components.message.BotConversationDataAction
 import com.clma.app.ui.components.message.ChatMessage
+import com.clma.app.ui.components.message.LocalBotDataConversation
 import com.clma.app.ui.components.message.ToolInteractionDialogHost
 import com.clma.app.ui.components.ui.bounceOverscroll
 import com.clma.app.ui.components.ui.ErrorCardsDisplay
@@ -142,6 +149,8 @@ fun ChatList(
     turnFooters: Map<String, TurnFooter> = emptyMap(),
     /** 换会话时列表的显现透明度：落到底之前保持 0，避免露出半截列表再跳。 */
     revealAlpha: () -> Float = { 1f },
+    botMessageContent: (@Composable (UIMessage) -> Unit)? = null,
+    botMascot: BotMascotChoice = BotMascotChoice.NONE,
     pinnedMessageIds: Set<Uuid> = emptySet(),
     onTogglePin: ((Uuid) -> Unit)? = null,
 ) {
@@ -150,6 +159,7 @@ fun ChatList(
         onToolApproval,
         onToolAnswer,
         botModeEnabled = settings.displaySetting.botModeEnabled,
+        isBotConversation = settings.assistants.any { it.id == conversation.assistantId && it.isBot },
     ) {
         AnimatedContent(
             targetState = previewMode,
@@ -189,6 +199,8 @@ fun ChatList(
                     onClearTranslation = onClearTranslation,
                     turnFooters = turnFooters,
                     revealAlpha = revealAlpha,
+                    botMessageContent = botMessageContent,
+                    botMascot = botMascot,
                     pinnedMessageIds = pinnedMessageIds,
                     onTogglePin = onTogglePin,
                     animatedVisibilityScope = this@AnimatedContent,
@@ -233,6 +245,8 @@ private fun ChatListNormal(
     onConversationSystemPromptChange: ((String?) -> Unit)? = null,
     turnFooters: Map<String, TurnFooter> = emptyMap(),
     revealAlpha: () -> Float = { 1f },
+    botMessageContent: (@Composable (UIMessage) -> Unit)? = null,
+    botMascot: BotMascotChoice = BotMascotChoice.NONE,
 ) {
     val scope = rememberCoroutineScope()
     val loadingState by rememberUpdatedState(loading)
@@ -369,6 +383,7 @@ private fun ChatListNormal(
             val defaultOverscrollFactory = LocalOverscrollFactory.current
             CompositionLocalProvider(
                 LocalOverscrollFactory provides if (bounceEnabled) null else defaultOverscrollFactory,
+                LocalBotDataConversation provides conversation.takeIf { assistant?.isBot == true },
             ) {
                 LazyColumn(
                     state = state,
@@ -467,6 +482,9 @@ private fun ChatListNormal(
                             onRerunTool = onRerunTool,
                             lastMessage = node.id == lastMessageNodeId,
                         )
+                        if (assistant?.isBot == true) {
+                            group.nodes.forEach { source -> botMessageContent?.invoke(source.currentMessage) }
+                        }
                     }
                 }
             }
@@ -515,18 +533,42 @@ private fun ChatListNormal(
                             fadeOutSpec = Motion.exit(Motion.FAST),
                         )
                     ) {
-                        ChatLoadingIndicator(
-                            processingStatus = processingStatus,
-                            phase = generationPhase,
-                            photoShown = photoShown,
-                            hazeState = hazeState,
-                        )
+                        val indicator: @Composable () -> Unit = {
+                            ChatLoadingIndicator(
+                                processingStatus = processingStatus,
+                                phase = generationPhase,
+                                photoShown = photoShown,
+                                hazeState = hazeState,
+                            )
+                        }
+                        if (botMascot == BotMascotChoice.NONE) {
+                            indicator()
+                        } else {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                BotMascot(
+                                    if (generationPhase == GenerationPhase.THINKING) BotMascotState.THINKING
+                                    else BotMascotState.WORKING,
+                                    botMascot,
+                                    Modifier.padding(end = 4.dp).size(32.dp),
+                                    bob = true,
+                                )
+                                indicator()
+                            }
+                        }
                     }
                 }
             }
 
             // 为了能正确滚动到这
             item(ScrollBottomKey) {
+                if (!selecting && !LocalScrollCaptureInProgress.current) {
+                    BotConversationDataAction()
+                }
+                if (!loading && conversation.messageNodes.isEmpty() && botMascot != BotMascotChoice.NONE) {
+                    Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                        BotMascot(BotMascotState.IDLE, botMascot, Modifier.size(96.dp))
+                    }
+                }
                 Spacer(
                     Modifier
                         .fillMaxWidth()

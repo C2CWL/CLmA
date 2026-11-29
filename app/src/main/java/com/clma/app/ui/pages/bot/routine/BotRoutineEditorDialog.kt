@@ -1,6 +1,6 @@
-// Adapted from OpenMausBot (https://github.com/milind-soni/OpenMausBot), src/components/RoutinesPage.tsx, src/components/RoutineCalendarPage.tsx, src/components/routines/CronScheduleFields.tsx, src/components/RoutineScheduleNote.tsx, src/components/routines/ResultsDestination.tsx,
-// Copyright 2026 Milind Soni and OpenMausBot contributors, Apache License 2.0
-// (third_party/openmausbot/LICENSE). Modified: ported to Kotlin and changed for CLmA.
+// Adapted from the Bot mode upstream project, src/components/RoutinesPage.tsx, src/components/RoutineCalendarPage.tsx, src/components/routines/CronScheduleFields.tsx, src/components/RoutineScheduleNote.tsx, src/components/routines/ResultsDestination.tsx,
+// Copyright 2026 Milind Soni and upstream contributors, Apache License 2.0
+// (see the license and attribution in third_party/). Modified: ported to Kotlin and changed for CLmA.
 package com.clma.app.ui.pages.bot.routine
 
 import androidx.compose.foundation.layout.Arrangement
@@ -83,6 +83,7 @@ internal fun BotRoutineEditorDialog(
     onOpenConversation: (Uuid) -> Unit,
     onDismiss: () -> Unit,
     onSave: (RoutineEdit) -> Unit,
+    mascot: com.clma.app.data.model.BotMascotChoice = com.clma.app.data.model.BotMascotChoice.NONE,
 ) {
     var form by remember { mutableStateOf(initial) }
     var clockText by remember { mutableStateOf(botRoutineClock(initial.hour, initial.minute)) }
@@ -312,7 +313,7 @@ internal fun BotRoutineEditorDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                if (!isNew) RoutineRunHistory(history, zone, onOpenConversation)
+                if (!isNew) RoutineRunHistory(history, zone, mascot, onOpenConversation)
             }
         },
         confirmButton = {

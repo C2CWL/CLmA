@@ -7,6 +7,7 @@ import com.clma.ai.ui.UIMessagePart
 import com.clma.app.browser.*
 import com.clma.app.data.ai.tools.ToolInvocationContext
 import com.clma.app.data.datastore.SettingsStore
+import com.clma.app.data.model.isBot
 import com.clma.app.data.secrets.AgentSecretsStore
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.withLock
@@ -14,13 +15,20 @@ import kotlinx.serialization.json.*
 
 /** Wrap legacy tools once: every call resolves ownership before touching a WebView. */
 fun scopedBrowserTool(name: String, context: Context, invocationContext: ToolInvocationContext?, settings: SettingsStore, vault: AgentSecretsStore): Tool? {
-    val owner = invocationContext?.callerConversationId
+    val conversation = invocationContext?.callerConversationId
+    val assistantId = invocationContext?.callerAssistantId
+    fun isBot() = settings.settingsFlow.value.assistants.any { it.id.toString() == assistantId && it.isBot }
+    val bot = isBot()
+    val identities = if (bot && assistantId != null) BotBrowserIdentities(context, assistantId) else null
+    if (bot && name in defaultProfileTools) return null
+    val identity = identities?.selected()
+    val owner = if (identity != null && conversation != null) "$conversation:$identity" else conversation
     val extra = name in BROWSER_UPGRADE_TOOLS
     val legacy = if (extra) null else createBrowserTool(name, context, invocationContext)
     if (legacy == null && !extra) return null
-    val base = legacy ?: browserUpgradeTool(name, context, settings, vault, owner)
+    val base = legacy ?: browserUpgradeTool(name, context, settings, vault, owner, identity)
     return base.copy(
-        description = base.description + " Optional tab_id targets an owned tab; session_id must match the calling conversation. Tabs share the application login profile, not private/incognito storage. browser_done ends only the task. Network settings are process-wide. Use browser_task_extend to resume an expired/cancelled task.",
+        description = base.description + if (bot) " Optional tab_id targets a tab in the active Bot browser identity." else " Optional tab_id targets an owned tab; session_id must match the calling conversation. Tabs share the application login profile, not private/incognito storage. browser_done ends only the task. Network settings are process-wide. Use browser_task_extend to resume an expired/cancelled task.",
         parameters = {
             val schema = base.parameters() as? InputSchema.Obj
             InputSchema.Obj(buildJsonObject {
@@ -35,8 +43,12 @@ fun scopedBrowserTool(name: String, context: Context, invocationContext: ToolInv
             val session = p["session_id"]?.jsonPrimitive?.contentOrNull
             suspend fun invoke(): List<UIMessagePart> = base.execute(input)
             try {
-                if (owner == null || (session != null && session != owner)) {
+                if (owner == null || (session != null && session != owner && session != conversation)) {
                     browserText(browserError("browser_session_identity_required"))
+                } else if (isBot() != bot || identities?.selected() != identity) {
+                    browserText(browserError("browser_identity_changed"))
+                } else if (identity != null && !BotBrowserIdentities.supported()) {
+                    browserText(browserError("browser_identity_unsupported"))
                 } else if (extra) {
                     withTimeoutOrNull(BrowserController.perToolTimeoutMs) { invoke() }
                         ?: browserText(browserError("browser_tool_timeout"))
@@ -52,14 +64,27 @@ fun scopedBrowserTool(name: String, context: Context, invocationContext: ToolInv
                                 else {
                                     val url = p["url"]?.jsonPrimitive?.contentOrNull.orEmpty()
                                     requireBrowserUrl(url)
-                                    withContext(Dispatchers.Main) { BrowserNetworkController.navigate(tab.view, url) }
+                                    withContext(Dispatchers.Main) { BrowserNetworkController.navigate(tab.view, url, recordObservation = identity == null) }
                                     tab.view.awaitReadyState(8_000)
                                     browserText(tabInfo(tab))
                                 }
                             } else invoke()
                         } ?: browserText(browserError("browser_tool_timeout"))
                     } else if (name != BrowserToolDefaults.OPEN) browserText(browserError("browser_not_open"))
-                    else BrowserSessions.legacyMutex.withLock {
+                    else if (identity != null) {
+                        withTimeoutOrNull(BrowserController.perToolTimeoutMs) {
+                            val url = p["url"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                            requireBrowserUrl(url)
+                            BrowserNetworkController.ready(settings)
+                            val created = BrowserSessions.create(context, owner, identity)
+                            BrowserSessions.use(created) {
+                                created.clock.start(BrowserController.singleTaskTimeoutMs)
+                                withContext(Dispatchers.Main) { BrowserNetworkController.navigate(created.view, url, recordObservation = identity == null) }
+                                created.view.awaitReadyState(8_000)
+                                browserText(tabInfo(created))
+                            }
+                        } ?: browserText(browserError("browser_tool_timeout"))
+                    } else BrowserSessions.legacyMutex.withLock {
                         if (BrowserSessions.legacyOwner != null && BrowserSessions.legacyOwner != owner) {
                             // A second conversation must not steal the globally bound foreground view.
                             browserText(browserError("use_browser_tab_open_for_parallel_session"))
@@ -83,6 +108,11 @@ fun scopedBrowserTool(name: String, context: Context, invocationContext: ToolInv
     )
 }
 
+private val defaultProfileTools = setOf(
+    "browser_site_status", "browser_site_clear", "browser_cookie_import", "browser_cookie_export",
+    "browser_network_export_har",
+)
+
 val BROWSER_UPGRADE_TOOLS = BrowserToolDefaults.UPGRADE_TOOLS
 
 internal fun field(type: String, description: String) = buildJsonObject { put("type", type); put("description", description) }
@@ -97,14 +127,15 @@ internal suspend fun tabInfo(tab: BrowserSessions.Tab): JsonObject = withContext
         put("success", true); put("session_id", tab.owner); put("tab_id", tab.id)
         put("task_state", tab.clock.status()); put("deadline_elapsed_ms", tab.clock.deadline)
         put("current_url", tab.view.url.orEmpty()); put("title", tab.view.title.orEmpty())
-        put("profile", "shared_application_profile"); put("private_isolation", false)
+        put("profile", tab.identity ?: "shared_application_profile"); put("private_isolation", tab.identity != null)
     }
 }
 
-internal fun browserUpgradeTool(name: String, context: Context, settings: SettingsStore, vault: AgentSecretsStore, owner: String?): Tool = Tool(
+internal fun browserUpgradeTool(name: String, context: Context, settings: SettingsStore, vault: AgentSecretsStore, owner: String?, identity: String? = null): Tool = Tool(
     name = name,
     description = when (name) {
-        "browser_tab_open" -> "Open an offscreen tab, max 4 per session / 12 process-wide. private=true returns unsupported; cookies are shared."
+        "browser_tab_open" -> if (identity == null) "Open an offscreen tab, max 4 per session / 12 process-wide. private=true returns unsupported; cookies are shared."
+            else "Open an offscreen tab using the selected Bot identity."
         "browser_network_configure" -> "Set process-wide browser mode: follow_app (application proxy) or direct (no application proxy, system VPN still applies). Waits for WebView callback; no fallback on proxy failure. Optional user_agent and exact header_host + headers (Accept-Language, DNT, Cache-Control only; first navigation only). Authenticated proxies unsupported."
         "browser_cookie_import" -> "Import a single host-only Set-Cookie record from cookie_secret in the on-device vault. No raw credentials in arguments/results. Always requires approval."
         "browser_cookie_export" -> "Export this site's Cookie request header to cookie_secret in the on-device vault, not chat/files. This is not a full-fidelity cookie backup (HttpOnly/expiry metadata unavailable). Always requires approval."
@@ -143,10 +174,10 @@ internal fun browserUpgradeTool(name: String, context: Context, settings: Settin
                     val url = str("url") ?: "about:blank"
                     if (url != "about:blank") requireBrowserUrl(url)
                     BrowserNetworkController.ready(settings)
-                    val created = BrowserSessions.create(context, session)
+                    val created = BrowserSessions.create(context, session, identity)
                     BrowserSessions.use(created) {
                         created.clock.start(BrowserController.singleTaskTimeoutMs)
-                        withContext(Dispatchers.Main) { BrowserNetworkController.navigate(created.view, url) }
+                        withContext(Dispatchers.Main) { BrowserNetworkController.navigate(created.view, url, recordObservation = identity == null) }
                         created.view.awaitReadyState(8_000)
                         tabInfo(created)
                     }

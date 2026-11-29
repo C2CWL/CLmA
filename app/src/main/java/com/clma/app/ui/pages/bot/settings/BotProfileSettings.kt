@@ -1,6 +1,6 @@
-// Adapted from OpenMausBot (https://github.com/milind-soni/OpenMausBot), src/components/bot-settings/sections.ts, src/locales/en.json, src/locales/zh.json,
-// Copyright 2026 Milind Soni and OpenMausBot contributors, Apache License 2.0
-// (third_party/openmausbot/LICENSE). Modified: ported to Kotlin and changed for CLmA.
+// Adapted from the Bot mode upstream project, src/components/bot-settings/sections.ts, src/locales/en.json, src/locales/zh.json,
+// Copyright 2026 Milind Soni and upstream contributors, Apache License 2.0
+// (see the license and attribution in third_party/). Modified: ported to Kotlin and changed for CLmA.
 package com.clma.app.ui.pages.bot.settings
 
 import androidx.compose.foundation.layout.Row
@@ -29,6 +29,7 @@ import com.clma.app.data.botmode.settings.BotOutboundPolicy
 import com.clma.app.data.botmode.settings.BotProfile
 import com.clma.app.data.botmode.settings.BotProfileStore
 import com.clma.app.data.model.Assistant
+import com.clma.app.data.model.isBot
 import com.clma.app.ui.pages.bot.BotCollapsibleGroup
 import org.koin.compose.koinInject
 
@@ -78,12 +79,23 @@ fun BotProfileSettings(bot: Assistant, bots: List<Assistant>) {
             update { it.copy(chiefOfStaff = chief) }
         }
         val none = stringResource(R.string.bot_settings_none)
-        val teammates = bots.filter { it.id != bot.id }.map { it.id.toString() to it.name }
+        val teammates = bots.filter { it.isBot && it.id != bot.id }.map { it.id.toString() to it.name }
         BotChoiceRow(
             stringResource(R.string.bot_settings_reports_to),
             teammates.firstOrNull { it.first == profile.reportsTo }?.second ?: none,
             listOf(null to none) + teammates,
         ) { reportsTo -> update { it.copy(reportsTo = reportsTo) } }
+        BotSwitchRow(R.string.bot_review_title, profile.checkWork) { enabled ->
+            update { it.copy(checkWork = enabled) }
+        }
+        if (profile.checkWork) {
+            val self = stringResource(R.string.bot_review_self)
+            val checker = teammates.firstOrNull { it.first == profile.checkerBotId }?.second
+                ?: if (profile.checkerBotId == null) self else stringResource(R.string.bot_handoff_bot_unavailable)
+            BotChoiceRow(
+                stringResource(R.string.bot_review_checker), checker, listOf(null to self) + teammates,
+            ) { checkerId -> update { it.copy(checkerBotId = checkerId) } }
+        }
     }
 }
 

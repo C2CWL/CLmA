@@ -43,6 +43,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.clma.ai.core.MessageRole
+import com.clma.ai.ui.UIMessagePart
+import com.clma.ai.ui.ToolApprovalState
 import com.clma.app.R
 import com.clma.app.Screen
 import com.clma.app.data.botmode.BotTaskStepStatus
@@ -71,6 +74,7 @@ import com.clma.app.ui.pages.chat.subAgentStatusLine
 import com.composables.icons.lucide.ChevronDown
 import com.composables.icons.lucide.Info
 import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Mail
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -118,6 +122,8 @@ fun BotChatPage(botId: Uuid, conversationId: Uuid, text: String? = null, files: 
     val bot = setting.assistants.find { it.id == conversation.assistantId }
         ?: setting.assistants.find { it.id == botId }
         ?: setting.getCurrentAssistant()
+    var showInbox by remember(bot.id) { mutableStateOf(false) }
+    if (showInbox && bot.isBot) BotInboxDialog(bot.id.toString()) { showInbox = false }
     val botName = bot.name.ifBlank { stringResource(R.string.assistant_page_default_assistant) }
 
     val drawerState = rememberDrawerState(DrawerValue.Closed) // no drawer in Bot chat
@@ -282,6 +288,21 @@ fun BotChatPage(botId: Uuid, conversationId: Uuid, text: String? = null, files: 
                             }
                         }
                     }
+                    if (bot.isBot) IconButton(onClick = { showInbox = true }) {
+                        Icon(Lucide.Mail, contentDescription = stringResource(R.string.bot_connections_inbox))
+                    }
+                    if (bot.isBot && conversation.assistantId == bot.id && !conversation.isTemporary) {
+                        val lastTurn = conversation.currentMessages.asReversed().takeWhile { it.role != MessageRole.USER }
+                        val tools = lastTurn.flatMap { it.parts }.filterIsInstance<UIMessagePart.Tool>()
+                        BotSavedSkills(
+                            bot = bot,
+                            chat = conversation.id,
+                            recipients = setting.assistants.filter { it.isBot && it.id != bot.id },
+                            canDistil = !active && tools.isNotEmpty() &&
+                                tools.all { it.isExecuted && it.approvalState !is ToolApprovalState.Denied },
+                            onRun = { vm.handleMessageSend(listOf(UIMessagePart.Text(it))) },
+                        )
+                    }
                     if (ownedBotChat) {
                         BotHistoryMenu(
                             nodes = conversation.messageNodes,
@@ -345,6 +366,7 @@ fun BotChatPage(botId: Uuid, conversationId: Uuid, text: String? = null, files: 
         botChrome = BotChatChrome(
             topBar = topBar,
             onOpenConversation = openConversation,
+            mascot = bot.botMascot,
             pinnedMessageIds = pinnedIds,
             onTogglePin = if (ownedBotChat) {
                 { id ->

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bot_setting_card_value">%1$s → %2$s</string>
+    <string name="bot_setting_card_on">开启</string>
+    <string name="bot_setting_card_off">关闭</string>
+    <string name="bot_setting_confirm">确认</string>
+    <string name="bot_setting_already_set">已是所选设置</string>
+    <string name="bot_setting_applied">已应用</string>
+    <string name="bot_setting_undo">撤销</string>
+    <string name="bot_setting_undoing">正在撤销…</string>
+    <string name="bot_setting_undone">已撤销</string>
+    <string name="bot_setting_changed_since">此后已有改动，因此无法在这里撤销。</string>
+    <string name="bot_setting_undo_failed">无法撤销改动。</string>
+</resources>

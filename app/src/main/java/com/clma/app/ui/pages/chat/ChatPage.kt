@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.WindowInsets
 import com.clma.app.data.botmode.isBotAssistantId
 import com.clma.app.ui.pages.chat.botmode.BotQuotaCard
+import com.clma.app.ui.pages.chat.botmode.BotHandoffDetails
 import com.clma.app.data.botmode.settings.availableBotChatModel
 import com.clma.app.data.botmode.settings.fallbackLabel
 import androidx.compose.foundation.layout.Column
@@ -108,6 +109,7 @@ import me.rerere.hugeicons.stroke.Cancel01
 import me.rerere.hugeicons.stroke.LeftToRightListBullet
 import me.rerere.hugeicons.stroke.PlusSign
 import com.clma.app.R
+import com.clma.app.data.model.BotMascotChoice
 import com.clma.app.costguards.TokenBudgetTracker
 import com.clma.app.data.usage.TurnFooter
 import com.clma.app.data.datastore.ChatLayout
@@ -481,6 +483,21 @@ internal fun ChatPageContent(
     val turnFooters by vm.turnFooters.collectAsStateWithLifecycle()
     var previewMode by rememberSaveable { mutableStateOf(false) }
     val assistant = AssistantResolver.forConversation(setting, conversation.assistantId).assistant
+    val botChat = setting.isBotAssistantId(conversation.assistantId)
+    val reviewAnchor = if (botChat) vm.botReviewAnchor.collectAsStateWithLifecycle(initialValue = null).value else null
+    val displayedConversation = remember(conversation, reviewAnchor) {
+        val anchorIndex = if (reviewAnchor == null) -1 else conversation.messageNodes.indexOfFirst {
+            it.currentMessage.id == reviewAnchor
+        }
+        if (anchorIndex < 0) conversation else conversation.copy(
+            messageNodes = conversation.messageNodes.mapIndexed { index, node ->
+                if (index <= anchorIndex || node.role != com.clma.ai.core.MessageRole.ASSISTANT) node
+                else node.copy(messages = node.messages.map { message ->
+                    message.copy(parts = message.getTools(), translation = null, annotations = emptyList())
+                })
+            },
+        )
+    }
     val geminiLayout = botChrome == null && setting.displaySetting.effectiveChatLayout == ChatLayout.GEMINI
     val compressAndContinueLabel = stringResource(R.string.chat_suggestion_compress_continue)
     var showFilesSheet by remember { mutableStateOf(false) }
@@ -559,7 +576,6 @@ internal fun ChatPageContent(
                 bottomBar = {
                     val messageQueue by vm.messageQueue.collectAsStateWithLifecycle()
                     val voiceState by vm.voiceSession.state.collectAsStateWithLifecycle()
-                    val botChat = setting.isBotAssistantId(conversation.assistantId)
                     val modelSwitchNotice = if (botChat) vm.botModelSwitchNotice.collectAsStateWithLifecycle().value else null
                     val quotaWait = if (botChat) vm.botQuotaWait.collectAsStateWithLifecycle(initialValue = null).value else null
                     val visibleQuotaWait = remember(quotaWait, conversation.assistantId, conversation.messageNodes) {
@@ -571,6 +587,20 @@ internal fun ChatPageContent(
                     } else false
                     ChatInput(
                         statusContent = {
+                            if (botChat) {
+                                val handoffs = remember(vm, conversation.assistantId) {
+                                    vm.observeBotHandoffs(conversation.assistantId)
+                                }.collectAsStateWithLifecycle(initialValue = emptyList()).value
+                                BotHandoffDetails(
+                                    handoffs = handoffs,
+                                    conversationId = conversation.id,
+                                    assistants = setting.assistants,
+                                    canOpen = vm::canOpenBotHandoff,
+                                    onOpen = { botId, chatId ->
+                                        navController.navigate(Screen.BotChat(botId.toString(), chatId.toString()))
+                                    },
+                                )
+                            }
                             if (botChat && conversation.chatModelId != null &&
                                 setting.availableBotChatModel(conversation.chatModelId) == null
                             ) {
@@ -595,6 +625,7 @@ internal fun ChatPageContent(
                         onInputFocusChanged = onInputFocusChanged,
                         voiceState = voiceState,
                         onStopVoiceMode = vm.voiceSession::stop,
+                        onToggleVoiceProgress = vm.voiceSession::toggleProgress,
                         state = inputState,
                         messageQueue = messageQueue,
                         onRemoveQueuedMessage = vm::removeQueuedMessage,
@@ -718,8 +749,20 @@ internal fun ChatPageContent(
                 Box(modifier = Modifier.fillMaxSize()) {
                     ChatList(
                         revealAlpha = { listReveal.value },
+                        botMessageContent = if (botChrome != null) {
+                            { message ->
+                                BotChatMessageContent(
+                                    message = message,
+                                    conversation = conversation,
+                                    loading = loadingJob != null,
+                                    onReaction = vm::toggleBotReaction,
+                                    onWidgetResponse = vm::submitBotWidget,
+                                )
+                            }
+                        } else null,
+                        botMascot = botChrome?.mascot ?: BotMascotChoice.NONE,
                         innerPadding = listInset,
-                        conversation = conversation,
+                        conversation = displayedConversation,
                         turnFooters = turnFooters,
                         state = chatListState,
                         loading = loadingJob != null,

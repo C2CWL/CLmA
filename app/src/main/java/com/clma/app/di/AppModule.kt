@@ -294,6 +294,7 @@ val appModule = module {
 
     single { com.clma.app.data.botmode.settings.BotModeSettingsStore(get<android.app.Application>()) }
     single { com.clma.app.data.botmode.settings.BotProfileStore(get<android.app.Application>()) }
+    single { com.clma.app.data.botmode.local.BotLocalRuntime(get(), get(), get(), get(), get(), get(), get()) }
 
     single {
         ChatService(
@@ -316,6 +317,7 @@ val appModule = module {
             botModeSettingsStore = get(),
             botProfileStore = get(),
             usageRecordDao = get(),
+            ttsManager = get(),
             workspaceRepository = get(),
             folderRepository = get(),
         )

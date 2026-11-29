@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -48,13 +47,21 @@ import com.clma.app.R
 import com.clma.app.Screen
 import com.clma.app.data.botmode.botAssistants
 import com.clma.app.data.botmode.botMembers
+import com.clma.app.data.botmode.parseBotMentions
+import com.clma.app.data.botmode.queue.ChannelResponder
+import com.clma.app.data.botmode.queue.ChannelTurnStatus
+import com.clma.app.data.botmode.queue.channelLead
+import com.clma.app.ui.components.ai.VoiceModeRow
 import com.clma.app.ui.components.ui.AssistantAvatar
 import com.clma.app.ui.context.LocalNavController
+import com.clma.app.ui.pages.chat.VoicePhase
+import com.clma.app.ui.pages.chat.rememberVoiceModeStarter
 import com.composables.icons.lucide.EllipsisVertical
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Send
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.ArrowLeft01
+import me.rerere.hugeicons.stroke.Voice
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 
@@ -71,8 +78,7 @@ fun BotChannelPage(channelId: String) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val channel by vm.channel.collectAsStateWithLifecycle()
     val rows by vm.rows.collectAsStateWithLifecycle()
-    val sending by vm.sending.collectAsStateWithLifecycle()
-    val lastResult by vm.lastResult.collectAsStateWithLifecycle()
+    val rounds by vm.rounds.collectAsStateWithLifecycle()
     var menuOpen by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -99,7 +105,16 @@ fun BotChannelPage(channelId: String) {
         return
     }
     val members = ch.botMembers(settings)
-    val targets = vm.targetsFor(draft, members)
+    val mentions = parseBotMentions(draft, members)
+    val lead = channelLead(members.map { it.id }, ch.leadAssistantId)
+    val voice by vm.voiceSession.state.collectAsStateWithLifecycle()
+    val startVoice = rememberVoiceModeStarter(
+        voice = vm.voiceSession,
+        settings = settings,
+        botCall = true,
+        createBotCall = vm::createVoiceCall,
+        blockedByChat = { R.string.bot_voice_member_unavailable.takeIf { members.isEmpty() } },
+    )
 
     Scaffold(
         topBar = {
@@ -129,6 +144,9 @@ fun BotChannelPage(channelId: String) {
                     }
                 },
                 actions = {
+                    IconButton(enabled = members.isNotEmpty() && !voice.isActive, onClick = startVoice) {
+                        Icon(HugeIcons.Voice, contentDescription = stringResource(R.string.bot_voice_start_channel))
+                    }
                     IconButton(onClick = { menuOpen = true }) {
                         Icon(Lucide.EllipsisVertical, contentDescription = stringResource(R.string.bot_channel_more))
                     }
@@ -150,27 +168,27 @@ fun BotChannelPage(channelId: String) {
                 Column(
                     Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 12.dp, vertical = 8.dp),
                 ) {
-                    lastResult?.let { r ->
-                        val line = buildString {
-                            if (r.sentTo.isNotEmpty()) append(stringResource(R.string.bot_channel_sent_to, r.sentTo.joinToString("、")))
-                            if (r.failed.isNotEmpty()) {
-                                if (isNotEmpty()) append("  ")
-                                append(stringResource(R.string.bot_channel_send_failed, r.failed.joinToString("、")))
-                            }
-                        }
-                        if (line.isNotEmpty()) {
-                            Text(
-                                line,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                    if (voice.phase != VoicePhase.Off) {
+                        VoiceModeRow(
+                            state = voice,
+                            onStop = vm.voiceSession::stop,
+                            onRetry = startVoice,
+                            onToggleProgress = vm.voiceSession::toggleProgress,
+                        )
                     }
                     Text(
-                        if (members.isEmpty()) {
-                            stringResource(R.string.bot_channel_no_members)
-                        } else {
-                            stringResource(R.string.bot_channel_send_targets, targets.joinToString("、") { it.name })
+                        when {
+                            members.isEmpty() -> stringResource(R.string.bot_channel_no_members)
+                            mentions.isNotEmpty() -> stringResource(
+                                R.string.bot_channel_send_targets,
+                                members.filter { it.id in mentions }.joinToString("、") { it.name },
+                            )
+                            ch.responder == ChannelResponder.LEAD -> stringResource(
+                                R.string.bot_channel_send_targets,
+                                members.firstOrNull { it.id == lead }?.name.orEmpty(),
+                            )
+                            ch.responder == ChannelResponder.AUTO -> stringResource(R.string.bot_queue_auto_hint)
+                            else -> stringResource(R.string.bot_queue_everyone)
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -187,18 +205,14 @@ fun BotChannelPage(channelId: String) {
                             enabled = members.isNotEmpty(),
                         )
                         Spacer(Modifier.width(8.dp))
-                        if (sending) {
-                            CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-                        } else {
-                            FilledIconButton(
-                                enabled = draft.isNotBlank() && targets.isNotEmpty(),
-                                onClick = {
-                                    vm.send(draft)
-                                    draft = ""
-                                },
-                            ) {
-                                Icon(Lucide.Send, contentDescription = stringResource(R.string.bot_channel_send))
-                            }
+                        FilledIconButton(
+                            enabled = draft.isNotBlank() && members.isNotEmpty(),
+                            onClick = {
+                                vm.send(draft)
+                                draft = ""
+                            },
+                        ) {
+                            Icon(Lucide.Send, contentDescription = stringResource(R.string.bot_channel_send))
                         }
                     }
                 }
@@ -209,6 +223,53 @@ fun BotChannelPage(channelId: String) {
             modifier = Modifier.fillMaxSize().padding(padding),
             contentPadding = PaddingValues(vertical = 8.dp),
         ) {
+            if (rounds.isNotEmpty()) {
+                item(key = "queue") {
+                    Text(
+                        stringResource(R.string.bot_queue_title),
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                    )
+                }
+                items(rounds, key = { it.id.toString() }) { round ->
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
+                        Text(round.text, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            stringResource(when {
+                                round.finished -> R.string.bot_queue_last_round
+                                round.active -> R.string.bot_queue_running
+                                else -> R.string.bot_queue_waiting
+                            }),
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                        round.responders.forEach { (id, status) ->
+                            val member = settings.assistants.firstOrNull { it.id == id }
+                            val label = stringResource(when (status) {
+                                ChannelTurnStatus.WAITING -> R.string.bot_queue_waiting
+                                ChannelTurnStatus.RUNNING -> R.string.bot_queue_running
+                                ChannelTurnStatus.APPROVAL -> R.string.bot_queue_approval
+                                ChannelTurnStatus.TIMED_OUT -> R.string.bot_queue_timed_out
+                                ChannelTurnStatus.FAILED -> R.string.bot_queue_failed
+                                ChannelTurnStatus.SENT -> R.string.bot_queue_replied
+                            })
+                            Text(
+                                stringResource(R.string.bot_queue_member_status, member?.name.orEmpty(), label),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        if (!round.active && !round.finished) {
+                            Row {
+                                TextButton(onClick = { vm.moveNext(round.id) }) {
+                                    Text(stringResource(R.string.bot_queue_move_next))
+                                }
+                                TextButton(onClick = { vm.remove(round.id) }) {
+                                    Text(stringResource(R.string.bot_queue_remove))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             item(key = "bulletin") {
                 ChannelBulletin(ch.bulletin, onSave = { vm.saveBulletin(it) })
             }

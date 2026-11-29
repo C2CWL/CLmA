@@ -8,6 +8,7 @@ import com.clma.app.data.botmode.isBotHidden
 import com.clma.app.data.botmode.isBotPinned
 import com.clma.app.data.botmode.isBotVisibleTopic
 import com.clma.app.data.botmode.isMainBot
+import com.clma.app.data.botmode.settings.BotToolGroup
 import com.clma.app.data.botmode.botChatLocalModels
 import kotlinx.coroutines.CancellationException
 import com.clma.app.data.botmode.toTeamPackMarkdown
@@ -90,7 +91,11 @@ class BotInfoVM(
         if (trimmed.isNotEmpty()) updateBot { it.copy(name = trimmed) }
     }
 
+    fun setMascot(choice: com.clma.app.data.model.BotMascotChoice) = updateBot { it.copy(botMascot = choice) }
+
     fun setAvatar(avatar: com.clma.app.data.model.Avatar) = updateBot { it.copy(avatar = avatar) }
+
+    fun setThreadLimit(limit: Int) = updateBot { it.copy(botThreadLimit = limit) }
 
     suspend fun saveGeneratedAvatar(image: Bitmap): Boolean = withContext(Dispatchers.IO + NonCancellable) {
         if (settings.value.assistants.none { it.id == id && it.isBot }) return@withContext false
@@ -114,6 +119,10 @@ class BotInfoVM(
 
     /** null = the Bot default (on); only an explicit "off" is stored (same as the detail page). */
     fun setCostSaving(enabled: Boolean) = updateBot { it.copy(botCostSaving = if (enabled) null else false) }
+
+    internal fun setToolGroup(group: BotToolGroup, enabled: Boolean) = updateBot { bot ->
+        bot.copy(botToolGroupsOff = if (enabled) bot.botToolGroupsOff - group.key else bot.botToolGroupsOff + group.key)
+    }
 
     fun toggleMcpServer(serverId: Uuid) = updateBot { bot ->
         bot.copy(mcpServers = if (serverId in bot.mcpServers) bot.mcpServers - serverId else bot.mcpServers + serverId)

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bot_batch_title">并行处理：%1$s</string>
+    <string name="bot_batch_plan">%1$d 个任务 · 同时最多 %2$d 个</string>
+    <string name="bot_batch_instructions">每个任务都会收到的说明：%1$s</string>
+    <string name="bot_batch_run">运行</string>
+    <string name="bot_batch_counts">%1$d 个完成 · %2$d 个失败</string>
+    <string name="bot_batch_summary_failed">未能生成汇总。各任务的结果如下。</string>
+    <string name="bot_batch_item">%1$d. %2$s · %3$s</string>
+    <string name="bot_batch_done">完成</string>
+    <string name="bot_batch_timeout">超时</string>
+    <string name="bot_batch_empty">没有收到结果</string>
+    <string name="bot_batch_model_error">失败</string>
+</resources>

@@ -105,6 +105,7 @@ import com.clma.app.data.model.AssistantAffectScope
 import com.clma.app.data.model.AssistantBackgroundMode
 import com.clma.app.data.model.MessageNode
 import com.clma.app.data.usage.TurnFooter
+import com.clma.app.data.model.isBot
 import com.clma.app.data.model.replaceRegexes
 import com.clma.app.ui.components.richtext.MarkdownBlock
 import com.clma.app.ui.components.richtext.ProvideWorkspaceImageResolver
@@ -292,6 +293,10 @@ fun ChatMessage(
                 )
             }
 
+            if (assistant?.isBot == true && message.role == MessageRole.ASSISTANT) {
+                BotMessageDataActions(message.getTools())
+            }
+
             message.translation?.let { translation ->
                 CollapsibleTranslationText(
                     content = translation,
@@ -366,6 +371,7 @@ fun ChatMessage(
                                     photoShown = photoShown,
                                     hazeState = hazeState,
                                     chip = true,
+                                    traceBotId = assistant?.takeIf { it.isBot }?.id?.toString(),
                                 )
                             }
                         }
@@ -390,6 +396,7 @@ fun ChatMessage(
                     photoShown = photoShown,
                     hazeState = hazeState,
                     chip = modern,
+                    traceBotId = assistant?.takeIf { it.isBot }?.id?.toString(),
                 )
             }
         }
@@ -886,8 +893,27 @@ private fun MessagePartsBlock(
         }
     }
 
-    // Annotations (always rendered at the end)
-    if (annotations.isNotEmpty()) {
+    if (assistant?.isBot == true) {
+        parts.filterIsInstance<UIMessagePart.Tool>()
+            .filter { it.toolName == com.clma.app.data.ai.tools.local.BOT_VOICE_NOTE_TOOL }
+            .forEach { tool ->
+                tool.output.filterIsInstance<UIMessagePart.Document>().forEach { note ->
+                    androidx.compose.runtime.key(note.url) { BotVoiceNote(note.url) }
+                }
+            }
+    }
+
+    val recalledThreads = annotations.filterIsInstance<UIMessageAnnotation.RecalledThread>()
+        .distinctBy { it.conversationId }
+    recalledThreads.forEach { thread ->
+        Text(
+            text = stringResource(R.string.bot_recall_source, thread.title, thread.date),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+
+    val urlCitations = annotations.filterIsInstance<UIMessageAnnotation.UrlCitation>()
+    if (urlCitations.isNotEmpty()) {
         Column(
             modifier = Modifier.animateContentSize(),
         ) {
@@ -911,23 +937,17 @@ private fun MessagePartsBlock(
                             .padding(4.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        annotations.fastForEachIndexed { index, annotation ->
-                            when (annotation) {
-                                is UIMessageAnnotation.UrlCitation -> {
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Favicon(annotation.url, modifier = Modifier.size(20.dp))
-                                        Text(
-                                            text = buildAnnotatedString {
-                                                append("${index + 1}. ")
-                                                withLink(LinkAnnotation.Url(annotation.url)) {
-                                                    append(annotation.title.urlDecode())
-                                                }
-                                            }
-                                        )
+                        urlCitations.fastForEachIndexed { index, annotation ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Favicon(annotation.url, modifier = Modifier.size(20.dp))
+                                Text(
+                                    text = buildAnnotatedString {
+                                        append("${index + 1}. ")
+                                        withLink(LinkAnnotation.Url(annotation.url)) {
+                                            append(annotation.title.urlDecode())
+                                        }
                                     }
-                                }
+                                )
                             }
                         }
                     }
@@ -938,7 +958,7 @@ private fun MessagePartsBlock(
                     expand = !expand
                 }
             ) {
-                Text(stringResource(R.string.citations_count, annotations.size))
+                Text(stringResource(R.string.citations_count, urlCitations.size))
             }
         }
     }

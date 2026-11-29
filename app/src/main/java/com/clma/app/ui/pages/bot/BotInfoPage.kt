@@ -179,7 +179,10 @@ fun BotInfoPage(botId: String, conversationId: String?, routineId: String? = nul
                         }
                     }
                 }
-                com.clma.app.ui.pages.bot.settings.BotActivityLabel(activity)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    BotMascot(activity.mascotState(), bot.botMascot)
+                    com.clma.app.ui.pages.bot.settings.BotActivityLabel(activity)
+                }
                 if (bot.systemPrompt.isNotBlank()) {
                     Text(
                         bot.systemPrompt.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty(),
@@ -223,7 +226,9 @@ fun BotInfoPage(botId: String, conversationId: String?, routineId: String? = nul
                 }
             }
 
+            BotConnectionSettings(bot.id.toString())
             BotBriefSettings(settings, bot.id, conversationId?.let(Uuid::parseOrNull))
+            BotDoctorPanel(bot, conversationId)
 
             // Conversations
             BotCollapsibleGroup(
@@ -275,6 +280,7 @@ fun BotInfoPage(botId: String, conversationId: String?, routineId: String? = nul
                 parkedRuns = parkedRuns,
                 initialRoutineId = routineId,
                 botId = bot.id,
+                mascot = bot.botMascot,
                 timezone = settings.customTimezone,
                 models = settings.providers.filter { it.enabled }.flatMap { provider ->
                     provider.models.filter {
@@ -339,12 +345,24 @@ fun BotInfoPage(botId: String, conversationId: String?, routineId: String? = nul
                 }
             }
 
+            BotThreadLimitSetting(bot.botThreadLimit) { vm.setThreadLimit(it) }
+
             com.clma.app.ui.pages.bot.settings.BotAvailabilitySettings(bot.id, settings.providers)
 
             com.clma.app.ui.pages.bot.settings.BotProfileSettings(
                 bot = bot,
                 bots = settings.assistants.filter { it.isBot },
             )
+
+            BotToolGroupsSection(
+                bot = bot,
+                settings = settings,
+                conversation = conversations.firstOrNull { it.id.toString() == conversationId } ?: conversations.firstOrNull(),
+                onSetEnabled = { group, enabled -> vm.setToolGroup(group, enabled) },
+            )
+
+            com.clma.app.ui.pages.bot.settings.BotLocalSettings(bot.id.toString())
+            com.clma.app.ui.pages.bot.settings.BotMascotSetting(bot.botMascot, vm::setMascot)
 
             // App connections
             BotCollapsibleGroup(

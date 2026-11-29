@@ -2,6 +2,7 @@ package com.clma.app.ui.pages.chat
 
 import kotlinx.coroutines.flow.first
 import com.clma.app.data.botmode.isBotAssistantId
+import com.clma.app.data.model.isBot
 import android.app.Application
 import android.content.Context
 import androidx.compose.runtime.Composable
@@ -111,6 +112,15 @@ class ChatVM(
     val voiceSession = VoiceSessionController(viewModelScope, context::getString) {
         chatService.enqueueVoiceMessage(_conversationId, it)
     }
+
+    internal fun createBotVoiceCall(botId: Uuid, name: String) = BotVoiceCall(
+        context, chatService,
+        targets = { text -> listOf(BotVoiceCall.Target(botId, name, _conversationId, text)) },
+        isAvailable = {
+            conversation.value.assistantId == botId &&
+                settingsStore.settingsFlow.value.assistants.any { it.id == botId && it.isBot }
+        },
+    )
 
     // 异步任务 (从ChatService获取，响应式)
     val conversationJob: StateFlow<Job?> =
@@ -255,9 +265,22 @@ class ChatVM(
     // 错误状态
     val errors: StateFlow<List<ChatError>> = chatService.errors
 
+    fun toggleBotReaction(messageId: Uuid, emoji: String) =
+        chatService.toggleBotReaction(_conversationId, messageId, emoji)
+
+    fun submitBotWidget(messageId: Uuid, toolCallId: String, buttonId: String?, date: String?) =
+        chatService.submitBotWidget(_conversationId, messageId, toolCallId, buttonId, date)
+
     fun dismissError(id: Uuid) = chatService.dismissError(id)
 
     fun clearAllErrors() = chatService.clearAllErrors()
+
+    internal fun observeBotHandoffs(botId: Uuid) = chatService.observeBotHandoffs(_conversationId, botId)
+
+    internal val botReviewAnchor = chatService.observeBotReviewAnchor(_conversationId)
+
+    internal suspend fun canOpenBotHandoff(conversationId: Uuid, botId: Uuid) =
+        chatService.canOpenBotHandoff(conversationId, botId)
 
     internal val botModelSwitchNotice = chatService.observeBotModelSwitch(_conversationId)
 

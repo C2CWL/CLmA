@@ -47,7 +47,7 @@ import java.io.File
  *    caller hasn't run a tool in a while, the LLM has likely moved on. This is the backstop
  *    for a caller FGS that died before browser_done/release fired.
  */
-class HeadlessBrowserSession(private val context: Context) {
+class HeadlessBrowserSession(private val context: Context, private val identity: String? = null) {
 
     private var webView: WebView? = null
     private var host: LinearLayout? = null
@@ -76,7 +76,7 @@ class HeadlessBrowserSession(private val context: Context) {
         // CookieManager is process-global; setAcceptCookie is idempotent — calling here
         // covers the case where the headless session is the FIRST WebView the process has
         // ever created (foreground BrowserActivity hasn't run, so it hasn't done this yet).
-        CookieManager.getInstance().setAcceptCookie(true)
+        if (identity == null) CookieManager.getInstance().setAcceptCookie(true)
 
         val parent = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -87,6 +87,14 @@ class HeadlessBrowserSession(private val context: Context) {
         }
 
         val wv = WebView(context).apply {
+            if (identity != null) {
+                try {
+                    BotBrowserIdentities.attach(this, identity)
+                } catch (e: Exception) {
+                    destroy()
+                    throw e
+                }
+            }
             // Shared with foreground — every render-related setting (mixedContentMode,
             // hardware layer, autoplay, UA strip, file:// access) lives in
             // configureWebViewForRikka. Before this helper existed, headless mode lacked
@@ -94,6 +102,12 @@ class HeadlessBrowserSession(private val context: Context) {
             // silently streamed all-white PNGs to the user's Telegram chat on the long
             // tail of mainstream sites. See BrowserWebViewConfig.kt for the history.
             configureWebViewForRikka(this)
+            if (identity != null) {
+                settings.allowFileAccess = false
+                @Suppress("DEPRECATION")
+                settings.allowFileAccessFromFileURLs = false
+                settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            }
             // Headless mode renders via WebView.draw(canvas), which CANNOT capture
             // hardware-accelerated layers — those go straight from the WebView's HW layer to
             // the GPU compositor without ever touching a software canvas. configureWebViewForRikka
@@ -114,6 +128,7 @@ class HeadlessBrowserSession(private val context: Context) {
                     // sessions are model-driven (Telegram/cron), so a page- or JS-initiated
                     // hop into file:// would expose app-private files to browser_get_text.
                     val toFile = request?.url?.scheme.equals("file", ignoreCase = true)
+                    if (identity != null) return request?.url?.scheme !in setOf("http", "https")
                     return toFile && view?.url?.startsWith("file:", ignoreCase = true) != true
                 }
 
@@ -124,7 +139,7 @@ class HeadlessBrowserSession(private val context: Context) {
             }
             // Per-WebView third-party cookie enable — must be called after the WebView
             // exists. The CookieManager singleton above only governs first-party.
-            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+            if (identity == null) CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
         }
 
         parent.addView(

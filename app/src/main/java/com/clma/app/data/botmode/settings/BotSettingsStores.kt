@@ -64,10 +64,16 @@ internal suspend fun BotModeSettingsStore.notificationSettings(): BotModeSetting
         settings.first()
     } catch (e: java.io.IOException) {
         android.util.Log.w("BotModeSettingsStore", "Could not read notification settings", e)
-        BotModeSettings(notifyReplies = false, notifyRoutineResults = false, notifyApprovals = false)
+        BotModeSettings(
+            notifyReplies = false,
+            notifyRoutineResults = false,
+            notifyApprovals = false,
+            notifyFailures = false,
+        )
     }
 
 internal fun requiresBotToolConsent(toolName: String): Boolean =
+    com.clma.app.data.botmode.BotConfirmedChatTools.contains(toolName) ||
     com.clma.app.connectors.ConnectorWriteApproval.requiresApproval(toolName) ||
         toolName in com.clma.app.data.ai.tools.ToolApprovalDefaults.NO_ALWAYS_ALLOW
 

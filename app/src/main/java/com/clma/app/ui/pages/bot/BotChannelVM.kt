@@ -1,13 +1,14 @@
 package com.clma.app.ui.pages.bot
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.clma.app.data.botmode.botMembers
 import com.clma.app.data.botmode.botPreviewLine
+import com.clma.app.data.botmode.channelConversationId
 import com.clma.app.data.botmode.channelMessageText
 import com.clma.app.data.botmode.channelTargets
 import com.clma.app.data.botmode.hasPendingApproval
-import com.clma.app.data.botmode.channelConversationId
 import com.clma.app.data.botmode.withBotChannelRemoved
 import com.clma.app.data.datastore.BotChannel
 import com.clma.app.data.datastore.Settings
@@ -16,13 +17,12 @@ import com.clma.app.data.model.Assistant
 import com.clma.app.data.model.Conversation
 import com.clma.app.data.repository.ConversationRepository
 import com.clma.app.service.ChatService
-import kotlinx.coroutines.CancellationException
+import com.clma.app.ui.pages.chat.BotVoiceCall
+import com.clma.app.ui.pages.chat.VoiceSessionController
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
@@ -43,15 +43,13 @@ data class BotChannelMemberRow(
     val pendingApproval: Boolean,
 )
 
-/** Result of the last channel send: which members got it. */
-data class BotChannelSendResult(val sentTo: List<String>, val failed: List<String>)
-
 @OptIn(ExperimentalCoroutinesApi::class)
 class BotChannelVM(
     channelId: String,
     private val settingsStore: SettingsStore,
     private val conversationRepo: ConversationRepository,
     private val chatService: ChatService,
+    private val context: Context,
 ) : ViewModel() {
     private val id = Uuid.parse(channelId)
 
@@ -102,48 +100,59 @@ class BotChannelVM(
                 summary?.let { runCatching { conversationRepo.getConversationById(it.id) }.getOrNull() ?: it }
             }
 
-    private val _sending = MutableStateFlow(false)
-    val sending: StateFlow<Boolean> = _sending.asStateFlow()
+    private val queue = chatService.channelDispatch.queue
 
-    private val _lastResult = MutableStateFlow<BotChannelSendResult?>(null)
-    val lastResult: StateFlow<BotChannelSendResult?> = _lastResult.asStateFlow()
+    internal val rounds = combine(queue.entries, queue.lastRound) { pending, completed ->
+        val last = completed[id]
+        pending.filter { it.channelId == id && it.id != last?.id } + listOfNotNull(last)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    /** Members [text] would reach right now (@-mentions, or everyone). */
-    fun targetsFor(text: String, bots: List<Assistant>): List<Assistant> {
-        val ids = channelTargets(text, bots).toSet()
-        return bots.filter { it.id in ids }
+    internal fun send(text: String) {
+        val snapshot = settings.value
+        val current = snapshot.displaySetting.botChannels.find { it.id == id } ?: return
+        if (current.botMembers(snapshot).isNotEmpty()) queue.enqueue(id, text)
     }
 
-    /**
-     * Sends [text] to each targeted member in its own topic for this channel.
-     */
-    fun send(text: String) = viewModelScope.launch {
-        val s = settingsStore.settingsFlow.value
-        val ch = s.displaySetting.botChannels.find { it.id == id } ?: return@launch
-        val bots = ch.botMembers(s)
-        val targets = targetsFor(text, bots)
-        if (text.isBlank() || targets.isEmpty()) return@launch
-        _sending.value = true
-        val names = bots.map { it.name }
-        val message = channelMessageText(ch, names, text)
-        val sent = mutableListOf<String>()
-        val failed = mutableListOf<String>()
-        try {
-            targets.forEach { bot ->
-                val result = try {
-                    chatService.sendToBotConversation(bot.id, message, channelConversationId(id, bot.id), ch.name)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    null
+    val voiceSession = VoiceSessionController(viewModelScope, context::getString) {
+        error("Channel calls require a Bot turn")
+    }
+
+    internal fun createVoiceCall() = BotVoiceCall(
+        context, chatService,
+        targets = { text ->
+            val settings = settingsStore.settingsFlow.value
+            val current = settings.displaySetting.botChannels.find { it.id == id }
+            if (current == null) {
+                emptyList()
+            } else {
+                val bots = current.botMembers(settings)
+                val message = channelMessageText(current, bots.map { it.name }, text)
+                val named = bots.filter { bot ->
+                    bot.name.isNotBlank() && (
+                        text.startsWith(bot.name + " ", ignoreCase = true) ||
+                            listOf(',', '，', ':', '：').any { text.startsWith(bot.name + it, ignoreCase = true) }
+                        )
                 }
-                if (result != null) sent += bot.name else failed += bot.name
+                val targets = named.ifEmpty {
+                    val ids = channelTargets(text, bots).toSet()
+                    bots.filter { it.id in ids }
+                }
+                targets.mapNotNull { bot ->
+                    chatService.openBotChannelTopic(bot.id, channelConversationId(id, bot.id), current.name)
+                        ?.let { BotVoiceCall.Target(bot.id, bot.name, it, message) }
+                }
             }
-        } finally {
-            _sending.value = false
-            _lastResult.value = BotChannelSendResult(sent, failed)
-        }
-    }
+        },
+        isAvailable = { target ->
+            val settings = settingsStore.settingsFlow.value
+            settings.displaySetting.botChannels.find { it.id == id }
+                ?.botMembers(settings)?.any { it.id == target.botId } == true
+        },
+    )
+
+    internal fun moveNext(roundId: Uuid) = queue.moveNext(id, roundId)
+
+    internal fun remove(roundId: Uuid) = queue.remove(id, roundId)
 
     /** Open the same persisted topic that channel sends target. */
     fun openMember(row: BotChannelMemberRow, onReady: (Uuid) -> Unit) = viewModelScope.launch {
@@ -171,6 +180,7 @@ class BotChannelVM(
 
     fun delete(onDone: () -> Unit) = viewModelScope.launch {
         settingsStore.update { cur -> cur.copy(displaySetting = cur.displaySetting.withBotChannelRemoved(id)) }
+        queue.clear(id)
         onDone()
     }
 }
