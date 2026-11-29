@@ -572,6 +572,10 @@
   <string name="tool_display_desc_bot_memory_write">Adds a memory record to a bot</string>
   <string name="tool_display_name_bot_memory_delete">Delete bot memory</string>
   <string name="tool_display_desc_bot_memory_delete">Deletes one memory record of a bot</string>
+  <string name="tool_display_name_bot_read_assistant">Read classic assistant</string>
+  <string name="tool_display_desc_bot_read_assistant">Reads a classic assistant configuration for Bot-mode migration</string>
+  <string name="tool_display_name_bot_update_settings">Change bot settings</string>
+  <string name="tool_display_desc_bot_update_settings">Changes a bot name, model or memory switch after approval</string>
   <string name="tool_display_name_memory_update">Update bot memory</string>
   <string name="tool_display_desc_memory_update">Adds or removes facts in long-term bot memory</string>
   <string name="tool_display_name_memory_read_topic">Read memory topic</string>
