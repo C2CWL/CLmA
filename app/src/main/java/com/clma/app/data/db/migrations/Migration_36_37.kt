@@ -11,11 +11,10 @@ private const val TAG = "Migration_36_37"
  *
  * Hand-written instead of an AutoMigration: 32.json..36.json were never committed (fork
  * migrations 31→36 are all explicit), so Room cannot generate 36→37 from a schema file.
- * The CREATE TABLE below matches [com.clma.app.data.db.entity.ConversationProgressEntity]
- * with no indices and no default values. The foreign key lives on the entity only, the same
- * way [com.clma.app.data.db.entity.ConversationCompactionEntity] is declared without an FK
- * clause in its hand-written siblings — Room's identity hash is computed from the entity,
- * and this step only has to create the table. `IF NOT EXISTS` keeps the step idempotent.
+ * The FOREIGN KEY clause must be written here: Room validates the real table against
+ * [com.clma.app.data.db.entity.ConversationProgressEntity] on every open, and a CREATE TABLE
+ * without it fails with "Migration didn't properly handle". `IF NOT EXISTS` keeps the step
+ * idempotent for databases restored from a backup that already carried the table.
  */
 val Migration_36_37 = object : Migration(36, 37) {
     override fun migrate(db: SupportSQLiteDatabase) {
@@ -28,7 +27,8 @@ val Migration_36_37 = object : Migration(36, 37) {
                     `conversation_id` TEXT NOT NULL,
                     `body` TEXT NOT NULL,
                     `updated_at` INTEGER NOT NULL,
-                    PRIMARY KEY(`conversation_id`)
+                    PRIMARY KEY(`conversation_id`),
+                    FOREIGN KEY(`conversation_id`) REFERENCES `ConversationEntity`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
                 )
                 """.trimIndent()
             )
