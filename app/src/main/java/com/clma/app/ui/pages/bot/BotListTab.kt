@@ -42,6 +42,8 @@ import com.clma.app.data.botmode.botTimeLabel
 import com.clma.app.ui.components.miuix.MiuixInlineSearchBar
 import com.clma.app.ui.components.miuix.miuixListGroup
 import com.clma.app.ui.components.ui.AssistantAvatar
+import com.composables.icons.lucide.Bot
+import com.composables.icons.lucide.Search
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Pin
 import top.yukonga.miuix.kmp.basic.SmallTitle
@@ -88,23 +90,22 @@ internal fun BotListTab(
                 query = query,
                 onQueryChange = { query = it },
                 label = stringResource(R.string.bot_home_search_hint),
-                modifier = Modifier.padding(vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
         }
         if (shown.isEmpty()) {
             item(key = "empty") {
-                Text(
-                    text = stringResource(if (items.isEmpty()) R.string.bot_home_empty else R.string.bot_home_no_match),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(24.dp),
+                val empty = items.isEmpty()
+                BotEmptyState(
+                    if (empty) Lucide.Bot else Lucide.Search,
+                    stringResource(if (empty) R.string.bot_home_empty else R.string.bot_home_no_match),
                 )
             }
         }
         if (shown.isNotEmpty()) {
             item(key = "bot-list-title") { SmallTitle(stringResource(R.string.bot_home_tab_bots)) }
         }
-        miuixListGroup(shown, key = { it.bot.id.toString() }, dividerStart = 80.dp) { item ->
+        miuixListGroup(shown, key = { it.bot.id.toString() }, dividerStart = 80.dp, horizontalInset = 16.dp) { item ->
             BotListRow(
                 item = item,
                 now = now,
@@ -119,7 +120,7 @@ internal fun BotListTab(
         }
         if (hiddenCount > 0) {
             item(key = "hidden") {
-                TextButton(onClick = onManageHidden, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
+                TextButton(onClick = onManageHidden, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
                     Text(stringResource(R.string.bot_mode_hidden_count, hiddenCount))
                 }
             }

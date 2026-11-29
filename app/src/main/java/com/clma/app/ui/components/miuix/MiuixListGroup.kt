@@ -20,6 +20,7 @@ internal fun <T> LazyListScope.miuixListGroup(
     entries: List<T>,
     key: (T) -> Any,
     dividerStart: Dp = 16.dp,
+    horizontalInset: Dp = 12.dp,
     row: @Composable (T) -> Unit,
 ) {
     itemsIndexed(entries, key = { _, entry -> key(entry) }) { index, entry ->
@@ -28,7 +29,7 @@ internal fun <T> LazyListScope.miuixListGroup(
         val last = index == entries.lastIndex
         val bottom = if (last) radius else 0.dp
         MiuixSurface(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = horizontalInset),
             shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
             color = MiuixTheme.colorScheme.surfaceContainer,
             contentColor = MiuixTheme.colorScheme.onSurfaceContainer,

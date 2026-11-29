@@ -82,7 +82,8 @@ internal fun BotButton(
         modifier = modifier,
         enabled = enabled,
         minWidth = 48.dp,
-        minHeight = 40.dp,
+        minHeight = 48.dp,
+        cornerRadius = 14.dp,
         insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
     ) {
         content()

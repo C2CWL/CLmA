@@ -5,6 +5,10 @@
 package com.clma.app.ui.pages.bot
 
 import android.text.format.DateFormat
+import androidx.compose.foundation.background
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,7 +16,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.DatePicker
@@ -21,6 +27,7 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +38,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.DpSize
@@ -54,8 +65,10 @@ import com.clma.app.data.repository.ConversationRepository
 import com.clma.app.data.repository.ScheduledJobRepository
 import com.clma.app.data.repository.ScheduledJobRunRepository
 import com.clma.app.ui.context.LocalNavController
+import com.composables.icons.lucide.ChevronDown
 import com.composables.icons.lucide.ChevronRight
 import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Users
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -75,9 +88,9 @@ import org.koin.core.parameter.parametersOf
 import kotlin.uuid.Uuid
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.ArrowLeft01
+import me.rerere.hugeicons.stroke.Calendar03
 import top.yukonga.miuix.kmp.basic.Card as MiuixCard
 import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.TabRow as MiuixTabRow
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -208,31 +221,37 @@ internal fun BotAutomationCalendar(settings: Settings, modifier: Modifier = Modi
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item(key = "calendar-controls") {
-            Column {
-                MiuixTabRow(
-                    tabs = listOf(
-                        stringResource(R.string.bot_calendar_day),
-                        stringResource(R.string.bot_calendar_overview),
-                    ),
-                    selectedTabIndex = if (calendar) 0 else 1,
-                    onTabSelected = { calendar = it == 0 },
-                )
-                BotCalendarFilter(bots, selected) { ownerFilter = it }
-                if (calendar) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { epochDay = date.minusDays(1).toEpochDay() }) {
-                            Icon(HugeIcons.ArrowLeft01, stringResource(R.string.bot_calendar_previous))
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                AutomationSegments(calendar) { calendar = it }
+                BotInsetGroup {
+                    BotCalendarFilter(bots, selected) { ownerFilter = it }
+                    if (calendar) {
+                        BotInsetDivider()
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = { epochDay = date.minusDays(1).toEpochDay() }) {
+                                Icon(HugeIcons.ArrowLeft01, stringResource(R.string.bot_calendar_previous),
+                                    modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface)
+                            }
+                            TextButton(onClick = { choosingDate = true }, modifier = Modifier.weight(1f)) {
+                                MiuixText(date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)),
+                                    style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center,
+                                    color = MaterialTheme.colorScheme.onSurface)
+                            }
+                            IconButton(onClick = { epochDay = date.plusDays(1).toEpochDay() }) {
+                                Icon(Lucide.ChevronRight, stringResource(R.string.bot_calendar_next),
+                                    modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface)
+                            }
                         }
-                        BotButton(onClick = { choosingDate = true }, modifier = Modifier.weight(1f)) {
-                            MiuixText(date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)))
-                        }
-                        BotButton(onClick = { epochDay = null }) { MiuixText(stringResource(R.string.bot_calendar_today)) }
-                        IconButton(onClick = { epochDay = date.plusDays(1).toEpochDay() }) {
-                            Icon(Lucide.ChevronRight, stringResource(R.string.bot_calendar_next))
+                        if (date != today) {
+                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                TextButton(onClick = { epochDay = null }) {
+                                    MiuixText(stringResource(R.string.bot_calendar_today), color = MaterialTheme.colorScheme.primary)
+                                }
+                            }
                         }
                     }
                 }
@@ -243,14 +262,14 @@ internal fun BotAutomationCalendar(settings: Settings, modifier: Modifier = Modi
         }
         if (calendar) {
             if (timeline.isEmpty() && forecast != null) {
-                item { MiuixText(stringResource(R.string.bot_calendar_empty_day), Modifier.padding(12.dp)) }
+                item { BotEmptyState(HugeIcons.Calendar03, stringResource(R.string.bot_calendar_empty_day)) }
             }
             items(timeline, key = { it.key }) { entry ->
                 AgendaCard(entry, owners, jobs, zone, { detailsId = it }, openConversation)
             }
         } else {
             if (jobs.isEmpty() && checkBacks.isEmpty() && history.isEmpty()) {
-                item { MiuixText(stringResource(R.string.bot_calendar_empty), Modifier.padding(12.dp)) }
+                item { BotEmptyState(HugeIcons.Calendar03, stringResource(R.string.bot_calendar_empty)) }
             }
             val nextByJob = jobs.mapValues { (_, job) ->
                 val retryAt = snapshot.routines[job.id]?.quota?.atMs?.takeIf { job.enabled }
@@ -273,9 +292,11 @@ internal fun BotAutomationCalendar(settings: Settings, modifier: Modifier = Modi
             items(checkBacks.sortedBy { it.at }, key = { it.key }) { entry ->
                 AgendaCard(entry, owners, jobs, zone, { detailsId = it }, openConversation)
             }
-            item { SmallTitle(stringResource(R.string.bot_calendar_runs)) }
-            if (history.isEmpty()) {
-                item { MiuixText(stringResource(R.string.bot_calendar_no_runs), Modifier.padding(bottom = 12.dp)) }
+            if (jobs.isNotEmpty() || checkBacks.isNotEmpty() || history.isNotEmpty()) {
+                item { SmallTitle(stringResource(R.string.bot_calendar_runs)) }
+                if (history.isEmpty()) {
+                    item { BotEmptyState(HugeIcons.Calendar03, stringResource(R.string.bot_calendar_no_runs)) }
+                }
             }
             items(history, key = { it.key }) { entry ->
                 AgendaCard(entry, owners, jobs, zone, { detailsId = it }, openConversation)
@@ -343,11 +364,41 @@ internal fun BotAutomationCalendar(settings: Settings, modifier: Modifier = Modi
 }
 
 @Composable
+private fun AutomationSegments(calendar: Boolean, onSelect: (Boolean) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(colors.surfaceContainerHigh)
+            .selectableGroup().padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        listOf(R.string.bot_calendar_day, R.string.bot_calendar_overview).forEachIndexed { index, label ->
+            val selected = calendar == (index == 0)
+            Box(
+                Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
+                    .background(if (selected) colors.primaryContainer else Color.Transparent)
+                    .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(index == 0) })
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                MiuixText(stringResource(label), style = MaterialTheme.typography.labelLarge,
+                    color = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                    textAlign = TextAlign.Center)
+            }
+        }
+    }
+}
+
+@Composable
 private fun BotCalendarFilter(bots: List<Assistant>, selected: Assistant?, onSelect: (String?) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     val all = stringResource(R.string.bot_calendar_all_bots)
     Box {
-        BotButton(onClick = { expanded = true }) { MiuixText(selected?.let { botName(it) } ?: all) }
+        BotInsetRow(
+            title = selected?.let { botName(it) } ?: all,
+            icon = Lucide.Users,
+            onClick = { expanded = true },
+            trailing = { Icon(Lucide.ChevronDown, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+        )
         BotMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             BotMenuItem(text = { MiuixText(all) }, onClick = { expanded = false; onSelect(null) })
             bots.forEach { bot ->

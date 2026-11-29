@@ -4,19 +4,15 @@ import android.net.Uri
 import android.provider.Settings as AndroidSettings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -31,8 +27,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -62,7 +59,6 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Button as MiuixButton
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
-import top.yukonga.miuix.kmp.basic.Surface as MiuixSurface
 import top.yukonga.miuix.kmp.basic.Switch as MiuixSwitch
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -140,90 +136,60 @@ fun BotInfoPage(botId: String, conversationId: String?, routineId: String? = nul
                 .padding(padding)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(bottom = 24.dp),
+                .padding(top = 8.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // Header
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                AssistantAvatar(
-                    assistant = bot,
-                    name = name,
-                    modifier = Modifier.size(88.dp),
-                    onUpdate = { vm.setAvatar(it) },
-                )
-                BotAvatarGenerator(bot, name, vm::saveGeneratedAvatar)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    MiuixText(
-                        name,
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clickable { renaming = true },
-                    )
-                    if (isMain) {
-                        Spacer(Modifier.width(8.dp))
-                        MiuixSurface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-                            MiuixText(
-                                stringResource(R.string.bot_home_main_badge),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            )
+            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                BotInsetGroup {
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AssistantAvatar(bot, modifier = Modifier.size(64.dp), name = name, onUpdate = { vm.setAvatar(it) })
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            MiuixText(name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
+                                maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                if (isMain) {
+                                    MiuixText(stringResource(R.string.bot_home_main_badge),
+                                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                }
+                                BotMascot(activity.mascotState(), bot.botMascot, Modifier.size(20.dp))
+                                com.clma.app.ui.pages.bot.settings.BotActivityLabel(activity)
+                            }
                         }
                     }
+                    BotInsetDivider()
+                    BotInsetRow(stringResource(R.string.bot_info_rename), onClick = { renaming = true })
+                    BotInsetDivider()
+                    BotAvatarGenerator(bot, name, vm::saveGeneratedAvatar)
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    BotMascot(activity.mascotState(), bot.botMascot)
-                    com.clma.app.ui.pages.bot.settings.BotActivityLabel(activity)
-                }
-                if (bot.systemPrompt.isNotBlank()) {
-                    MiuixText(
-                        bot.systemPrompt.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty(),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 32.dp),
-                    )
-                }
-                Row(
-                    modifier = Modifier.padding(top = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    MiuixSurface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
-                        Row(
-                            modifier = Modifier.padding(start = 12.dp, end = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            MiuixText(stringResource(R.string.bot_info_pin))
-                            Spacer(Modifier.width(6.dp))
-                            MiuixSwitch(checked = pinned, onCheckedChange = { vm.setPinned(it) })
-                        }
+                BotInsetGroup(stringResource(R.string.bot_info_visibility)) {
+                    val pinLabel = stringResource(R.string.bot_info_pin)
+                    BotInsetRow(pinLabel, trailing = {
+                        MiuixSwitch(checked = pinned, onCheckedChange = { vm.setPinned(it) },
+                            modifier = Modifier.semantics { contentDescription = pinLabel })
+                    })
+                    if (!isMain || hidden) {
+                        BotInsetDivider()
+                        BotInsetRow(stringResource(if (hidden) R.string.bot_info_unhide else R.string.bot_info_hide),
+                            onClick = { vm.setHidden(!hidden) })
                     }
-                    MiuixButton(onClick = { vm.setHidden(!hidden) }, enabled = !isMain || hidden) {
-                        MiuixText(stringResource(if (hidden) R.string.bot_info_unhide else R.string.bot_info_hide))
+                    if (!isMain) {
+                        BotInsetDivider()
+                        BotInsetRow(stringResource(R.string.bot_home_menu_set_main), onClick = { vm.setMain() })
+                    } else {
+                        BotInsetDivider()
+                        MiuixText(stringResource(R.string.bot_info_main_note),
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                if (!isMain) {
-                    BotButton(onClick = { vm.setMain() }) { MiuixText(stringResource(R.string.bot_home_menu_set_main)) }
-                } else {
-                    MiuixText(
-                        stringResource(R.string.bot_info_main_note),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 32.dp),
-                    )
-                }
+                BotConnectionSettings(bot.id.toString())
+                BotBriefSettings(settings, bot.id, conversationId?.let(Uuid::parseOrNull))
             }
 
-            BotConnectionSettings(bot.id.toString())
-            BotBriefSettings(settings, bot.id, conversationId?.let(Uuid::parseOrNull))
             BotDoctorPanel(bot, conversationId)
 
             // Conversations

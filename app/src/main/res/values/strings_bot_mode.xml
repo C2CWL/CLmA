@@ -234,4 +234,6 @@
   <string name="bot_routine_notify_expired_text">“%1$s” waited 24 hours for your approval and was cancelled.</string>
   <string name="bot_routine_approval_expired_reason">No answer within 24 hours; the scheduled run was cancelled.</string>
   <string name="notification_channel_bot_routines">Bot routines</string>
+  <string name="bot_info_visibility">Visibility</string>
+  <string name="bot_info_connection_group">Connections</string>
 </resources>

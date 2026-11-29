@@ -20,6 +20,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.clma.app.R
 import com.clma.app.browser.BotBrowserIdentities
+import com.composables.icons.lucide.Globe
+import com.composables.icons.lucide.Lucide
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import top.yukonga.miuix.kmp.basic.Surface as MiuixSurface
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
@@ -34,7 +36,7 @@ internal fun BotBrowserIdentitySettings(botId: String) {
     var identities by remember(botId) { mutableStateOf(store.identities()) }
     var name by remember(botId) { mutableStateOf("") }
 
-    BotButton(onClick = { open = true }) { MiuixText(stringResource(R.string.bot_browser_identities)) }
+    BotInsetRow(stringResource(R.string.bot_browser_identities), icon = Lucide.Globe, onClick = { open = true })
     if (!open) return
     if (login) {
         BotIdentityBrowser(store, selected) { login = false }

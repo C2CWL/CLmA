@@ -5,11 +5,7 @@ package com.clma.app.ui.pages.bot
 import com.clma.app.data.model.isBot
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -20,6 +16,10 @@ import com.clma.app.data.datastore.DisplaySetting
 import com.clma.app.data.model.Assistant
 import com.clma.app.service.ChatService
 import com.clma.app.ui.pages.chat.botmode.BotAppPreview
+import androidx.compose.ui.Alignment
+import com.clma.app.ui.components.miuix.miuixListGroup
+import com.composables.icons.lucide.LayoutGrid
+import com.composables.icons.lucide.Lucide
 import org.koin.compose.koinInject
 import kotlin.uuid.Uuid
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
@@ -42,17 +42,18 @@ internal fun BotAppsTab(
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
         val apps = entries
         when {
-            apps == null -> item { CircularProgressIndicator() }
-            apps.isEmpty() -> item { Text(stringResource(R.string.bot_app_empty)) }
-            else -> items(apps, key = { (bot, app) -> "${bot.id}/${app.id}" }) { entry ->
-                ListItem(
-                    headlineContent = { Text(entry.second.title) },
-                    supportingContent = { Text(entry.first.name) },
-                    trailingContent = {
-                        TextButton(onClick = { opened = entry.first.id to entry.second.id }) {
-                            Text(stringResource(R.string.bot_app_open))
-                        }
-                    },
+            apps == null -> item {
+                Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            }
+            apps.isEmpty() -> item { BotEmptyState(Lucide.LayoutGrid, stringResource(R.string.bot_app_empty)) }
+            else -> miuixListGroup(apps, key = { (bot, app) -> "${bot.id}/${app.id}" }, horizontalInset = 0.dp) { (bot, app) ->
+                BotInsetRow(
+                    title = app.title,
+                    summary = bot.name.ifBlank { stringResource(R.string.assistant_page_default_assistant) },
+                    icon = Lucide.LayoutGrid,
+                    onClick = { opened = bot.id to app.id },
                 )
             }
         }

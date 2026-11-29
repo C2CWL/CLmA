@@ -5,15 +5,13 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,11 +30,7 @@ import com.composables.icons.lucide.Lucide
 import java.time.Instant
 import java.time.format.TextStyle
 import java.util.Locale
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Card as MiuixCard
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
-import top.yukonga.miuix.kmp.basic.Text as MiuixText
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** "07:05" / "昨天" / "周六" / a date, the same labels as the bot list. */
 @Composable
@@ -67,38 +61,20 @@ fun BotCollapsibleGroup(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     var expanded by rememberSaveable(key) { mutableStateOf(initiallyExpanded) }
-    MiuixCard(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp)
-            .border(
-                1.dp,
-                MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.12f),
-                RoundedCornerShape(20.dp),
-            ),
-        cornerRadius = 20.dp,
-    ) {
-        BasicComponent(
+    BotInsetGroup(modifier = modifier.padding(horizontal = 16.dp)) {
+        BotInsetRow(
+            title = title,
+            summary = summary?.takeIf { !expanded && it.isNotBlank() },
             onClick = { expanded = !expanded },
-            endActions = {
+            trailing = {
                 MiuixIcon(
                     Lucide.ChevronDown,
                     contentDescription = stringResource(
                         if (expanded) R.string.bot_info_collapse else R.string.bot_info_expand,
                     ),
                     modifier = Modifier.size(18.dp).rotate(if (expanded) 180f else 0f),
-                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            },
-            content = {
-                MiuixText(title, style = MiuixTheme.textStyles.main)
-                summary?.takeIf { !expanded && it.isNotBlank() }?.let { s ->
-                    MiuixText(
-                        s,
-                        style = MiuixTheme.textStyles.body2,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                }
             },
         )
         AnimatedVisibility(
