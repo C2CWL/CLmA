@@ -28,7 +28,6 @@ import com.clma.app.data.botmode.BotBriefSources
 import com.clma.app.data.botmode.BotBriefStore
 import com.clma.app.service.hasBriefCalendarPermission
 import com.clma.app.ui.pages.bot.settings.rememberBotSettingsSaver
-import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Switch as MiuixSwitch
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 
@@ -49,6 +48,7 @@ internal fun BotBriefSourceSettings(store: BotBriefStore) {
     }
     val sources = loaded ?: return
 
+    BotInsetDivider()
     BriefSourceSwitch(
         R.string.bot_brief_calendar,
         if (!granted && (denied || sources.calendar)) R.string.bot_brief_calendar_permission
@@ -63,16 +63,19 @@ internal fun BotBriefSourceSettings(store: BotBriefStore) {
         }
     }
     if (sources.calendar && granted) {
+        BotInsetDivider()
         BriefSourceSwitch(
             R.string.bot_brief_calendar_reminders,
             R.string.bot_brief_calendar_reminders_help,
             sources.reminders,
         ) { enabled -> save { store.setReminders(enabled) } }
     }
+    BotInsetDivider()
     BriefSourceSwitch(R.string.bot_brief_mail, R.string.bot_brief_mail_help, sources.mail) { enabled ->
         save { store.setMail(enabled) }
     }
     if (sources.mail) {
+        BotInsetDivider()
         BriefMailRuleEditor(sources) { unread, keywords -> save { store.setMailRules(unread, keywords) } }
     }
 }
@@ -80,10 +83,10 @@ internal fun BotBriefSourceSettings(store: BotBriefStore) {
 @Composable
 private fun BriefSourceSwitch(title: Int, description: Int?, checked: Boolean, onChange: (Boolean) -> Unit) {
     val label = stringResource(title)
-    BasicComponent(
+    BotInsetRow(
         title = label,
         summary = description?.let { stringResource(it) },
-        endActions = {
+        trailing = {
             MiuixSwitch(
                 checked = checked,
                 onCheckedChange = onChange,
@@ -98,11 +101,11 @@ private fun BriefMailRuleEditor(sources: BotBriefSources, onSave: (Boolean, Stri
     var editing by rememberSaveable { mutableStateOf(false) }
     var unread by rememberSaveable { mutableStateOf(true) }
     var keywords by rememberSaveable { mutableStateOf("") }
-    BotButton(onClick = {
+    BotInsetRow(stringResource(R.string.bot_brief_mail_rules), onClick = {
         unread = sources.unread
         keywords = sources.mailKeywords
         editing = true
-    }) { MiuixText(stringResource(R.string.bot_brief_mail_rules)) }
+    })
 
     if (editing) {
         BotDialog(

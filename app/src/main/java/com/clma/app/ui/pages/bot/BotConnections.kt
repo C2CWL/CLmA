@@ -17,6 +17,9 @@ import com.clma.app.R
 import com.clma.app.data.botmode.connections.BotConnectionStore
 import com.clma.app.data.botmode.connections.BotMailAccount
 import com.clma.app.data.botmode.connections.BotMailbox
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Mail
+import com.composables.icons.lucide.Search
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -27,15 +30,17 @@ import top.yukonga.miuix.kmp.basic.Text as MiuixText
 @Composable
 internal fun BotConnectionSettings(botId: String) {
     var dialog by remember(botId) { mutableStateOf(0) }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        BotButton(onClick = { dialog = 1 }) { MiuixText(stringResource(R.string.bot_connections_mail)) }
-        BotButton(onClick = { dialog = 2 }) { MiuixText(stringResource(R.string.bot_connections_x)) }
+    BotInsetGroup(stringResource(R.string.bot_info_connection_group)) {
+        BotInsetRow(stringResource(R.string.bot_connections_mail), icon = Lucide.Mail, onClick = { dialog = 1 })
+        BotInsetDivider()
+        BotInsetRow(stringResource(R.string.bot_connections_x), icon = Lucide.Search, onClick = { dialog = 2 })
+        BotInsetDivider()
+        BotBrowserIdentitySettings(botId)
     }
     when (dialog) {
         1 -> BotConnectionEditor(botId, mail = true) { dialog = 0 }
         2 -> BotConnectionEditor(botId, mail = false) { dialog = 0 }
     }
-    BotBrowserIdentitySettings(botId)
 }
 
 @Composable

@@ -37,6 +37,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 import com.composables.icons.lucide.Bot
+import com.composables.icons.lucide.List as LucideList
 import com.composables.icons.lucide.LayoutGrid
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Mail
@@ -121,7 +122,7 @@ fun BotHomePage(vm: BotHomeVM = koinViewModel()) {
                     MiuixBottomBarItem(stringResource(R.string.bot_home_tab_bots), Lucide.Bot),
                     MiuixBottomBarItem(stringResource(R.string.bot_home_tab_channels), Lucide.Users),
                     MiuixBottomBarItem(stringResource(R.string.bot_calendar_title), HugeIcons.Calendar03),
-                    MiuixBottomBarItem(stringResource(R.string.bot_board_tab), Lucide.LayoutGrid),
+                    MiuixBottomBarItem(stringResource(R.string.bot_board_tab), Lucide.LucideList),
                     MiuixBottomBarItem(stringResource(R.string.bot_apps_title), Lucide.LayoutGrid),
                     MiuixBottomBarItem(stringResource(R.string.bot_home_tab_settings), Lucide.LucideSettings),
                 ),

@@ -39,6 +39,8 @@ import com.clma.app.data.datastore.findModelById
 import com.clma.app.data.datastore.findProvider
 import com.clma.app.data.model.Assistant
 import com.clma.app.data.model.isBot
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Sparkles
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -52,7 +54,7 @@ import top.yukonga.miuix.kmp.basic.Text as MiuixText
 internal fun BotAvatarGenerator(bot: Assistant, name: String, onAdopt: suspend (Bitmap) -> Boolean) {
     if (!bot.isBot) return
     var open by rememberSaveable(bot.id.toString()) { mutableStateOf(false) }
-    BotButton(onClick = { open = true }) { MiuixText(stringResource(R.string.bot_avatar_generate)) }
+    BotInsetRow(stringResource(R.string.bot_avatar_generate), icon = Lucide.Sparkles, onClick = { open = true })
     if (open) BotAvatarDialog(bot, name, onAdopt, onClose = { open = false })
 }
 

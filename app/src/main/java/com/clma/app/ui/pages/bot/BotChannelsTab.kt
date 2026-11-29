@@ -7,11 +7,9 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
@@ -31,6 +29,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Users
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
@@ -62,27 +62,17 @@ fun BotChannelsTab(
     channels: List<BotChannel> = settings.displaySetting.botChannels,
 ) {
     if (channels.isEmpty()) {
-        Column(
-            modifier = modifier.fillMaxSize().padding(32.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                stringResource(R.string.bot_channel_empty_title),
-                style = MaterialTheme.typography.titleMedium,
-            )
-            Spacer(Modifier.size(8.dp))
-            Text(
-                stringResource(R.string.bot_channel_empty_desc),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        BotEmptyState(
+            Lucide.Users,
+            stringResource(R.string.bot_channel_empty_title),
+            modifier = modifier,
+            description = stringResource(R.string.bot_channel_empty_desc),
+        )
         return
     }
     LazyColumn(modifier = modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
         item(key = "channel-list-title") { SmallTitle(stringResource(R.string.bot_home_tab_channels)) }
-        miuixListGroup(channels, key = { it.id.toString() }, dividerStart = 76.dp) { channel ->
+        miuixListGroup(channels, key = { it.id.toString() }, dividerStart = 76.dp, horizontalInset = 16.dp) { channel ->
             val members = channel.botMembers(settings)
             BasicComponent(
                 onClick = { onOpen(channel) },

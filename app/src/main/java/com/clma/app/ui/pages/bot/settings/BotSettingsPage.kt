@@ -4,16 +4,13 @@
 package com.clma.app.ui.pages.bot.settings
 
 import android.widget.Toast
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -21,7 +18,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +45,8 @@ import com.clma.app.ui.context.LocalNavController
 import com.clma.app.ui.pages.bot.BotBriefSourceSettings
 import com.clma.app.ui.pages.bot.BotButton
 import com.clma.app.ui.pages.bot.BotCollapsibleGroup
+import com.clma.app.ui.pages.bot.BotInsetGroup
+import com.clma.app.ui.pages.bot.BotInsetRow
 import com.clma.app.ui.pages.bot.BotDialog
 import com.clma.app.ui.pages.bot.BotMenu
 import com.clma.app.ui.pages.bot.BotMenuItem
@@ -61,16 +59,10 @@ import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.ArrowLeft01
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
-import com.composables.icons.lucide.ChevronDown
-import com.composables.icons.lucide.ChevronRight
-import com.composables.icons.lucide.Lucide
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Card as MiuixCard
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
 import top.yukonga.miuix.kmp.basic.Switch as MiuixSwitch
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 fun BotSettingsPage(vm: SettingVM = koinViewModel()) {
@@ -109,12 +101,8 @@ fun BotSettingsPage(vm: SettingVM = koinViewModel()) {
                     BotOutboundPolicy.entries.map { it to outboundLabel(it) },
                 ) { outbound -> update { it.copy(outbound = outbound) } }
             }
-            MiuixCard(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-                BasicComponent(
-                    title = stringResource(R.string.bot_feedback_title),
-                    onClick = { nav.navigate(Screen.BotFeedback) },
-                    endActions = { MiuixIcon(Lucide.ChevronRight, contentDescription = null) },
-                )
+            BotInsetGroup(modifier = Modifier.padding(horizontal = 16.dp)) {
+                BotInsetRow(stringResource(R.string.bot_feedback_title), onClick = { nav.navigate(Screen.BotFeedback) })
             }
             BotCollapsibleGroup(key = "routines", title = stringResource(R.string.bot_settings_routines)) {
                 BotSwitchRow(R.string.bot_settings_reliability, settings.showRoutineReliability) { enabled ->
@@ -125,7 +113,7 @@ fun BotSettingsPage(vm: SettingVM = koinViewModel()) {
             if (profiles?.let(appSettings::briefCoordinatorId) != null) {
                 val context = LocalContext.current
                 val briefStore = remember(context) { BotBriefStore(context) }
-                BotCollapsibleGroup(key = "daily_brief", title = stringResource(R.string.bot_brief_title)) {
+                BotInsetGroup(stringResource(R.string.bot_brief_title), Modifier.padding(horizontal = 16.dp)) {
                     DailyBriefSchedule(briefStore)
                     BotBriefSourceSettings(briefStore)
                 }
@@ -256,10 +244,9 @@ internal fun <T> BotChoiceRow(
 @Composable
 internal fun BotSwitchRow(title: Int, value: Boolean, onChange: (Boolean) -> Unit) {
     val label = stringResource(title)
-    BasicComponent(
+    BotInsetRow(
         title = label,
-        insideMargin = PaddingValues(vertical = 6.dp),
-        endActions = {
+        trailing = {
             MiuixSwitch(
                 checked = value,
                 onCheckedChange = onChange,
@@ -271,13 +258,5 @@ internal fun BotSwitchRow(title: Int, value: Boolean, onChange: (Boolean) -> Uni
 
 @Composable
 private fun BotValueRow(title: String, value: String, onClick: () -> Unit) {
-    BasicComponent(
-        title = title,
-        onClick = onClick,
-        insideMargin = PaddingValues(vertical = 6.dp),
-        endActions = {
-            MiuixText(value, style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.primary)
-            MiuixIcon(Lucide.ChevronDown, contentDescription = null, modifier = Modifier.size(16.dp))
-        },
-    )
+    BotInsetRow(title = title, value = value, onClick = onClick)
 }

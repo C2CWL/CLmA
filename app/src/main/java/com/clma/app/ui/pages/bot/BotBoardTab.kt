@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -48,9 +49,13 @@ import com.clma.app.data.datastore.Settings
 import com.clma.app.data.model.isBot
 import com.clma.app.ui.components.miuix.miuixListGroup
 import com.clma.app.ui.context.LocalNavController
+import com.composables.icons.lucide.ChevronDown
+import com.composables.icons.lucide.LayoutGrid
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Plus
+import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.HorizontalDivider as MiuixHorizontalDivider
-import top.yukonga.miuix.kmp.basic.TabRow as MiuixTabRow
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlinx.coroutines.flow.catch
@@ -115,23 +120,34 @@ internal fun BotBoardTab(
 
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
         item(key = "board-controls") {
-            Column {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    BotButton(enabled = tasks != null && !loadFailed, onClick = {
+            BotInsetGroup(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                var filterOpen by remember { mutableStateOf(false) }
+                Box {
+                    BotInsetRow(
+                        title = stringResource(filter?.label ?: R.string.bot_board_all),
+                        onClick = { filterOpen = true },
+                        trailing = { MiuixIcon(Lucide.ChevronDown, null, Modifier.size(18.dp)) },
+                    )
+                    BotMenu(expanded = filterOpen, onDismissRequest = { filterOpen = false }) {
+                        BotMenuItem(text = { MiuixText(stringResource(R.string.bot_board_all)) }, onClick = {
+                            filter = null
+                            filterOpen = false
+                        })
+                        BoardStatus.entries.forEach { status ->
+                            BotMenuItem(text = { MiuixText(stringResource(status.label)) }, onClick = {
+                                filter = status
+                                filterOpen = false
+                            })
+                        }
+                    }
+                }
+                if (tasks != null && !loadFailed) {
+                    BotInsetDivider()
+                    BotInsetRow(stringResource(R.string.bot_board_new), icon = Lucide.Plus, onClick = {
                         saveFailed = false
                         creating = true
-                    }) { MiuixText(stringResource(R.string.bot_board_new)) }
+                    })
                 }
-                MiuixTabRow(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                    tabs = listOf(stringResource(R.string.bot_board_all)) +
-                        BoardStatus.entries.map { stringResource(it.label) },
-                    selectedTabIndex = filter?.let { it.ordinal + 1 } ?: 0,
-                    onTabSelected = { filter = BoardStatus.entries.getOrNull(it - 1) },
-                )
             }
         }
 
@@ -156,10 +172,10 @@ internal fun BotBoardTab(
                 }
             }
             visible.isEmpty() -> item {
-                MiuixText(stringResource(R.string.bot_board_empty), modifier = Modifier.padding(24.dp))
+                BotEmptyState(Lucide.LayoutGrid, stringResource(R.string.bot_board_empty))
             }
             else -> {
-                miuixListGroup(visible, key = { it.id }) { task ->
+                miuixListGroup(visible, key = { it.id }, horizontalInset = 16.dp) { task ->
                     val label = when {
                         task.awaitingApproval -> R.string.bot_board_awaiting_approval
                         task.blockedBy(tasks.orEmpty()).isNotEmpty() -> R.string.bot_board_blocked

@@ -235,4 +235,6 @@
   <string name="bot_routine_notify_expired_text">「%1$s」等待批准超过 24 小时，已取消。</string>
   <string name="bot_routine_approval_expired_reason">24 小时内没有答复，这次定时运行已取消。</string>
   <string name="notification_channel_bot_routines">Bot 自动任务</string>
+  <string name="bot_info_visibility">显示与置顶</string>
+  <string name="bot_info_connection_group">外部连接</string>
 </resources>
