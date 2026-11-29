@@ -57,6 +57,7 @@ import com.clma.app.data.botmode.board.findBoardTask
 import com.clma.app.data.botmode.board.needsDispatch
 import com.clma.app.data.botmode.botMembers
 import com.clma.app.data.datastore.Settings
+import com.clma.app.data.model.isBot
 import com.clma.app.ui.context.LocalNavController
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
