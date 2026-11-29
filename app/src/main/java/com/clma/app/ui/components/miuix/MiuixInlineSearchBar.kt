@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
@@ -41,7 +42,13 @@ internal fun MiuixInlineSearchBar(
         onExpandedChange = ::setEditing,
         inputField = {
             InputField(
-                modifier = Modifier.semantics { contentDescription = label },
+                modifier = Modifier.semantics {
+                    contentDescription = label
+                    onClick {
+                        setEditing(true)
+                        true
+                    }
+                },
                 query = query,
                 // InputField may emit an empty query as it collapses.
                 onQueryChange = { if (editing) onQueryChange(it) },
