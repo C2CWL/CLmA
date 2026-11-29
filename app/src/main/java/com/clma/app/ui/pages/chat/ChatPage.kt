@@ -20,6 +20,7 @@ import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.statusBars
@@ -56,6 +57,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.adaptive.currentWindowDpSize
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -524,6 +526,9 @@ internal fun ChatPageContent(
         KeepScreenOn()
     }
 
+    // MiuixTheme 注入的 overscroll graphicsLayer 会破坏 haze 的背景捕获。只在聊天页关掉它，
+    // 避免把整个 App 的 Miuix 回弹都禁掉；Bot 聊天也走 ChatPageContent，同样覆盖到。
+    CompositionLocalProvider(LocalOverscrollFactory provides null) {
     Surface(
         color = MaterialTheme.colorScheme.background,
         modifier = Modifier.fillMaxSize()
@@ -1061,6 +1066,7 @@ internal fun ChatPageContent(
                 onDismiss = { showFilesSheet = false },
             )
         }
+    }
     }
 }
 

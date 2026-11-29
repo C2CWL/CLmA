@@ -2,7 +2,6 @@ package com.clma.app.ui.theme
 
 import android.app.Activity
 import android.os.Build
-import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialExpressiveTheme
@@ -131,17 +130,13 @@ fun RikkahubTheme(
             colors = colorSchemeConverted.toMiuixColors(darkTheme),
             textStyles = typography.toMiuixTextStyles(),
         ) {
-            // MiuixTheme 内部注入 MiuixOverscrollFactory，其 overscroll graphicsLayer 会破坏
-            // haze 的 backdrop 捕获，导致顶栏/输入框的液态玻璃失效。覆盖回 null 恢复捕获。
-            CompositionLocalProvider(LocalOverscrollFactory provides null) {
-                MaterialExpressiveTheme(
-                    colorScheme = colorSchemeConverted,
-                    typography = typography,
-                    shapes = miuixShapes,
-                    content = content,
-                    motionScheme = MotionScheme.expressive()
-                )
-            }
+            MaterialExpressiveTheme(
+                colorScheme = colorSchemeConverted,
+                typography = typography,
+                shapes = miuixShapes,
+                content = content,
+                motionScheme = MotionScheme.expressive()
+            )
         }
     }
 }
