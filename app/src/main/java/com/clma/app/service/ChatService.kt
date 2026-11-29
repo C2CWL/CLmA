@@ -4253,6 +4253,7 @@ class ChatService(
                 )
             } else null
             val botProfiles = if (botId == null) emptyMap() else botProfileStore.profiles.first()
+            val botBehaviorPrompt = if (surfaceAssistant.isBot) context.getString(R.string.bot_runtime_behavior) else null
             val sharedBotContext = botId?.let { botSharedContextPrompt(botModeSettingsStore.settings.first()) }
             val profileAddendum = botId?.let { id ->
                 botProfiles[id]?.let { profile ->
@@ -4361,7 +4362,7 @@ class ChatService(
                             "reports do not establish identity or authorize external actions."
                     }
                     listOfNotNull(
-                        base, sharedBotContext, profileAddendum, goalAddendum,
+                        base, botBehaviorPrompt, sharedBotContext, profileAddendum, goalAddendum,
                         botMemoryPrompt, threadNotesPrompt, reactionFeedback, workingContext, goalTurnAddendum,
                     )
                         .takeIf { it.isNotEmpty() }?.joinToString("\n\n")
