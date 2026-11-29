@@ -393,29 +393,15 @@ class ChatServiceTest {
         assertEquals(other, resolveCompressionModel(settings))
     }
 
-    // --- automaticCompactionNoOpResult: a non-advancing boundary must not abort the turn -----
+    // --- automaticCompactionBoundaryIsNoOp: a non-advancing boundary must not abort the turn -----
 
     @Test
-    fun `a non-advancing boundary with an existing compaction returns that compaction`() {
-        val existing = ConversationCompaction(
-            conversationId = Uuid.random(),
-            summary = "prior summary",
-            tailStartNodeId = Uuid.random(),
-            sourceEndNodeId = Uuid.random(),
-            summaryModelId = Uuid.random(),
-            isAuto = true,
-            sourceTokenEstimate = 500,
-            createdAt = Instant.EPOCH,
-        )
-
-        assertSame(existing, automaticCompactionNoOpResult(existing))
-    }
-
-    @Test
-    fun `a non-advancing boundary with no existing compaction still throws`() {
-        assertThrows(IllegalStateException::class.java) {
-            automaticCompactionNoOpResult(null)
-        }
+    fun `automatic compaction treats short and non-advancing boundaries as no-op`() {
+        assertTrue(automaticCompactionBoundaryIsNoOp(0, 0, 6))
+        assertTrue(automaticCompactionBoundaryIsNoOp(2, 2, 6))
+        assertTrue(automaticCompactionBoundaryIsNoOp(-1, 0, 6))
+        assertFalse(automaticCompactionBoundaryIsNoOp(3, 2, 6))
+        assertFalse(automaticCompactionBoundaryIsNoOp(6, 2, 6))
     }
 
     // --- recordAutoCompactionIfCreated: a no-op must not surface as newlyCreatedAutoCompaction
