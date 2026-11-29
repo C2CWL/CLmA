@@ -37,6 +37,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.clma.app.R
+import com.clma.app.data.ai.mcp.McpCommonOptions
+import com.clma.app.data.ai.mcp.McpManager
+import com.clma.app.data.ai.mcp.McpServerConfig
 import com.clma.app.data.plugins.PluginInstallability
 import com.clma.app.data.plugins.PluginMarketDownloader
 import com.clma.app.data.plugins.PluginMarketEntry
@@ -48,6 +51,7 @@ import com.clma.app.data.plugins.PluginRuntimeAdapterRegistry
 import com.clma.app.data.plugins.PluginRuntimeKind
 import java.io.File
 import kotlinx.coroutines.launch
+import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 
 @Composable
@@ -57,6 +61,8 @@ fun SettingPluginsPage() {
     val packageAdapters: PluginPackageAdapterRegistry = koinInject()
     val runtimeAdapters: PluginRuntimeAdapterRegistry = koinInject()
     val marketDownloader: PluginMarketDownloader = koinInject()
+    val mcpManager: McpManager = koinInject()
+    val settingVM: SettingVM = koinViewModel()
     val state by repository.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -73,6 +79,9 @@ fun SettingPluginsPage() {
     var pendingMarketInstall by remember { mutableStateOf<PluginMarketEntry?>(null) }
     var marketInstallError by remember { mutableStateOf<String?>(null) }
     var marketInstalling by remember { mutableStateOf(false) }
+    var pendingMcpRegister by remember { mutableStateOf<PluginMarketEntry?>(null) }
+    var mcpRegisterError by remember { mutableStateOf<String?>(null) }
+    var mcpRegistering by remember { mutableStateOf(false) }
 
     fun loadMarket(query: String) {
         scope.launch {
@@ -275,6 +284,17 @@ fun SettingPluginsPage() {
                                             enabled = !marketInstalling,
                                         ) {
                                             Text(stringResource(R.string.setting_plugins_market_install))
+                                        }
+                                    }
+                                    if (plan.nextStep == PluginPackageNextStep.REGISTER_MCP) {
+                                        Button(
+                                            onClick = {
+                                                pendingMcpRegister = entry
+                                                mcpRegisterError = null
+                                            },
+                                            enabled = !mcpRegistering,
+                                        ) {
+                                            Text(stringResource(R.string.setting_plugins_market_register_mcp))
                                         }
                                     }
                                     entry.repoUrl?.let { url ->
@@ -525,12 +545,95 @@ fun SettingPluginsPage() {
             },
         )
     }
+
+    pendingMcpRegister?.let { entry ->
+        AlertDialog(
+            onDismissRequest = { if (!mcpRegistering) pendingMcpRegister = null },
+            title = { Text(stringResource(R.string.setting_plugins_market_register_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        stringResource(
+                            R.string.setting_plugins_market_register_confirm,
+                            entry.name,
+                            entry.sourceLabel,
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text(
+                        stringResource(R.string.setting_plugins_market_register_warning),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    mcpRegisterError?.let { error ->
+                        Text(
+                            stringResource(R.string.setting_plugins_market_register_failed, error),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !mcpRegistering,
+                    onClick = {
+                        val target = entry
+                        val endpoint = target.mcpEndpoint
+                        if (endpoint.isNullOrBlank()) {
+                            mcpRegisterError = "Missing MCP endpoint"
+                            return@TextButton
+                        }
+                        mcpRegistering = true
+                        mcpRegisterError = null
+                        scope.launch {
+                            runCatching {
+                                val config = McpServerConfig.StreamableHTTPServer(
+                                    commonOptions = McpCommonOptions(
+                                        name = target.name.ifBlank { target.id },
+                                    ),
+                                    url = endpoint,
+                                )
+                                settingVM.updateSettings { current ->
+                                    val existing = current.mcpServers.any { it.id == config.id }
+                                    current.copy(
+                                        mcpServers = if (existing) {
+                                            current.mcpServers.map { if (it.id == config.id) config else it }
+                                        } else {
+                                            current.mcpServers + config
+                                        },
+                                    )
+                                }
+                                mcpManager.addClient(config)
+                            }.onSuccess {
+                                pendingMcpRegister = null
+                            }.onFailure { error ->
+                                mcpRegisterError = error.message ?: "Registration failed"
+                            }
+                            mcpRegistering = false
+                        }
+                    },
+                ) {
+                    Text(stringResource(R.string.setting_plugins_market_register_mcp))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !mcpRegistering,
+                    onClick = { pendingMcpRegister = null },
+                ) {
+                    Text(stringResource(android.R.string.cancel))
+                }
+            },
+        )
+    }
 }
 
 @Composable
 private fun installabilityLabel(value: PluginInstallability): String = stringResource(
     when (value) {
         PluginInstallability.DIRECT_APK -> R.string.setting_plugins_compat_direct_apk
+        PluginInstallability.REGISTER_MCP -> R.string.setting_plugins_compat_register_mcp
         PluginInstallability.RUNTIME_ADAPTER_REQUIRED -> R.string.setting_plugins_compat_js_runtime
         PluginInstallability.MANUAL_BUILD_REQUIRED -> R.string.setting_plugins_compat_manual_build
         PluginInstallability.EXTERNAL_RUNTIME_ONLY -> R.string.setting_plugins_compat_external_runtime
@@ -542,6 +645,7 @@ private fun installabilityLabel(value: PluginInstallability): String = stringRes
 private fun runtimeLabel(value: PluginRuntimeKind): String = stringResource(
     when (value) {
         PluginRuntimeKind.NATIVE_APK -> R.string.setting_plugins_runtime_native_apk
+        PluginRuntimeKind.MCP_CLIENT -> R.string.setting_plugins_runtime_mcp_client
         PluginRuntimeKind.DSH_CLI -> R.string.setting_plugins_runtime_dsh_cli
         PluginRuntimeKind.JS_RUNTIME -> R.string.setting_plugins_runtime_js_planned
         PluginRuntimeKind.SOURCE_ONLY -> R.string.setting_plugins_runtime_source_only
@@ -552,6 +656,7 @@ private fun runtimeLabel(value: PluginRuntimeKind): String = stringResource(
 private fun nextStepLabel(value: PluginPackageNextStep): String = stringResource(
     when (value) {
         PluginPackageNextStep.INSTALL_APK -> R.string.setting_plugins_step_install_apk
+        PluginPackageNextStep.REGISTER_MCP -> R.string.setting_plugins_step_register_mcp
         PluginPackageNextStep.USE_JS_RUNTIME_ADAPTER -> R.string.setting_plugins_step_use_js_runtime
         PluginPackageNextStep.BUILD_NATIVE_APK -> R.string.setting_plugins_step_build_native
         PluginPackageNextStep.USE_EXTERNAL_RUNTIME -> R.string.setting_plugins_step_external

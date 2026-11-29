@@ -2,6 +2,7 @@ package com.clma.app.data.plugins
 
 enum class PluginPackageKind {
     NATIVE_APK,
+    MCP_SERVER,
     JS_TS_PACKAGE,
     DSH_GO_PACKAGE,
     GITHUB_SOURCE,
@@ -10,6 +11,7 @@ enum class PluginPackageKind {
 
 enum class PluginInstallability {
     DIRECT_APK,
+    REGISTER_MCP,
     RUNTIME_ADAPTER_REQUIRED,
     MANUAL_BUILD_REQUIRED,
     EXTERNAL_RUNTIME_ONLY,
@@ -18,6 +20,7 @@ enum class PluginInstallability {
 
 enum class PluginPackageNextStep {
     INSTALL_APK,
+    REGISTER_MCP,
     USE_JS_RUNTIME_ADAPTER,
     BUILD_NATIVE_APK,
     USE_EXTERNAL_RUNTIME,
@@ -62,6 +65,19 @@ class JsRuntimePackageAdapter : PluginPackageAdapter {
         canInstallInApp = false,
         nextStep = PluginPackageNextStep.USE_JS_RUNTIME_ADAPTER,
         toolchain = "CLmA JS runtime adapter (planned)",
+    )
+}
+
+class McpServerPackageAdapter : PluginPackageAdapter {
+    override fun supports(entry: PluginMarketEntry): Boolean =
+        entry.packageKind == PluginPackageKind.MCP_SERVER ||
+            entry.installability == PluginInstallability.REGISTER_MCP
+
+    override fun plan(entry: PluginMarketEntry): PluginPackagePlan = PluginPackagePlan(
+        installability = PluginInstallability.REGISTER_MCP,
+        canInstallInApp = true,
+        nextStep = PluginPackageNextStep.REGISTER_MCP,
+        toolchain = "CLmA MCP client",
     )
 }
 

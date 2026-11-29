@@ -3538,4 +3538,13 @@ HARDLINE protections still apply: rm -rf /, mkfs, shutdown / reboot, dd to block
   <string name="setting_plugins_runtime_source_only">Source only; no runtime</string>
   <string name="setting_plugins_compat_js_runtime">JS/TS runtime adapter required</string>
   <string name="setting_plugins_step_use_js_runtime">Wait for the JS runtime adapter or build a native APK</string>
+
+    <string name="setting_plugins_market_register_mcp">Register in CLmA</string>
+    <string name="setting_plugins_market_register_title">Register MCP server</string>
+    <string name="setting_plugins_market_register_confirm">Register %1$s from %2$s as an MCP server in CLmA.</string>
+    <string name="setting_plugins_market_register_warning">CLmA will call the server directly. This entry comes from the curated CLmA compatible source; review the linked source before use.</string>
+    <string name="setting_plugins_market_register_failed">Registration failed: %1$s</string>
+    <string name="setting_plugins_compat_register_mcp">Registerable in CLmA</string>
+    <string name="setting_plugins_runtime_mcp_client">CLmA MCP client</string>
+    <string name="setting_plugins_step_register_mcp">Register MCP server</string>
 </resources>

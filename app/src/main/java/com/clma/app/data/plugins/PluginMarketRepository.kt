@@ -29,6 +29,8 @@ data class PluginMarketEntry(
     val packageKind: PluginPackageKind,
     val installability: PluginInstallability,
     val installCommand: String?,
+    val mcpEndpoint: String? = null,
+    val mcpTransport: String? = null,
     val downloadUrl: String? = null,
     val assetName: String? = null,
     val assetSize: Long? = null,

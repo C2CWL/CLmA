@@ -3526,4 +3526,13 @@ HARDLINE 保护仍然生效：rm -rf /、mkfs、shutdown / reboot、向块设备
   <string name="setting_plugins_runtime_source_only">仅源码；无运行时</string>
   <string name="setting_plugins_compat_js_runtime">需要 JS/TS 运行时适配器</string>
   <string name="setting_plugins_step_use_js_runtime">等待 JS 运行时适配器，或构建原生 APK</string>
+
+    <string name="setting_plugins_market_register_mcp">接入 CLmA</string>
+    <string name="setting_plugins_market_register_title">注册 MCP 服务</string>
+    <string name="setting_plugins_market_register_confirm">将 %1$s（来源：%2$s）注册为 CLmA 内的 MCP 服务。</string>
+    <string name="setting_plugins_market_register_warning">CLmA 将直接调用该服务。本条目来自 CLmA 兼容源，使用前请查看其源码链接。</string>
+    <string name="setting_plugins_market_register_failed">注册失败：%1$s</string>
+    <string name="setting_plugins_compat_register_mcp">可在 CLmA 内接入</string>
+    <string name="setting_plugins_runtime_mcp_client">CLmA MCP 客户端</string>
+    <string name="setting_plugins_step_register_mcp">注册 MCP 服务</string>
 </resources>

@@ -1,0 +1,17 @@
+{
+  "schema": "clma-catalog-v1",
+  "entries": [
+    {
+      "id": "coeasy/dsh-go-marketplace",
+      "type": "mcp",
+      "name": "DSH Go Marketplace",
+      "description": "Read-only DSH package and ecosystem discovery through the canonical API V2 MCP endpoint. Registered in CLmA; no external app is launched.",
+      "version": "0.1.4",
+      "publisher": "coeasy",
+      "repoUrl": "https://github.com/coeasy/dsh-go",
+      "endpoint": "https://dsh-go.pages.dev/api/v2/mcp",
+      "transport": "streamable_http",
+      "tags": ["dsh", "marketplace", "discovery"]
+    }
+  ]
+}

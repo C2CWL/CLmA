@@ -2,6 +2,7 @@ package com.clma.app.data.plugins
 
 enum class PluginRuntimeKind {
     NATIVE_APK,
+    MCP_CLIENT,
     DSH_CLI,
     JS_RUNTIME,
     SOURCE_ONLY,
@@ -32,6 +33,18 @@ class NativeApkRuntimeAdapter : PluginRuntimeAdapter {
     override fun plan(entry: PluginMarketEntry): PluginRuntimePlan = PluginRuntimePlan(
         runtime = PluginRuntimeKind.NATIVE_APK,
         executableInHost = true,
+    )
+}
+
+class McpClientRuntimeAdapter : PluginRuntimeAdapter {
+    override fun supports(entry: PluginMarketEntry): Boolean =
+        entry.packageKind == PluginPackageKind.MCP_SERVER ||
+            entry.installability == PluginInstallability.REGISTER_MCP
+
+    override fun plan(entry: PluginMarketEntry): PluginRuntimePlan = PluginRuntimePlan(
+        runtime = PluginRuntimeKind.MCP_CLIENT,
+        executableInHost = true,
+        toolchain = "CLmA MCP client",
     )
 }
 

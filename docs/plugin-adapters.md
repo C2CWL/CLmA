@@ -69,3 +69,14 @@ The flow is:
 4. Delete the temporary download.
 
 This flow still requires a confirmation dialog because plugins run inside the host process. DSH Go packages remain external-runtime entries and never enter this installer.
+
+
+## CLmA compatible source
+
+`CuratedRegistrySourceAdapter` reads `assets/clma-compatible-catalog.json`. It lists only entries CLmA can use today:
+
+- `mcp` → `REGISTER_MCP`: CLmA registers the announced MCP endpoint and calls it in-process; no external app is opened.
+- `native-apk` → the existing native installer path.
+- `external-only` → command only; never passed to `PluginRepository.install`.
+
+The catalog is metadata-only. Adding an entry does not bundle or execute third-party code. Each entry carries publisher, source link, endpoint and a risk note, and registration still requires an explicit confirmation dialog.
