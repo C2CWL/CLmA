@@ -17,6 +17,8 @@ internal object BotConnectionTools {
     const val MAIL_READ = "bot_email_read"
     const val MAIL_SEND = "bot_email_send"
 
+    val names = setOf(MAIL_LIST, MAIL_READ, MAIL_SEND) + BotXResearch.names
+
     suspend fun build(context: Context, assistant: Assistant, stillBot: () -> Boolean): List<Tool> {
         if (!assistant.isBot) return emptyList()
         val store = BotConnectionStore(context, assistant.id.toString())

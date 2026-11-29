@@ -52,7 +52,7 @@ class ToolDisplayNamesTest {
         // Declared via constants rather than literals, so the source scan above misses them.
         val names = listOf(
             "browser_open", "browser_eval_js", "browser_done", "request_secret",
-            "generate_image", "edit_image", "generate_video",
+            "generate_image", "edit_image", "generate_video", "data_show",
             "send_voice_note", BOT_WIDGET_TOOL,
             "subagent_create", "subagent_update", "subagent_delete",
             "board_list", "board_get", "board_add", "board_claim",
