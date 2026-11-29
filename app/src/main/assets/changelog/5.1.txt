@@ -1,0 +1,16 @@
+## CLmA 5.1
+
+- 修复 conversation_progress 外键（v37→v38）
+- 键盘剪贴板粘贴长文本也自动转文件
+- 插件 APK 加载前改为只读
+- 修复旧插件安装
+- 压缩时保留最近消息
+- 更新日志弹窗加宽并解析 Markdown 标记
+
+## Changes
+- Restored the conversation_progress foreign key (v37 to v38).
+- Long keyboard clipboard text now becomes a file.
+- Plugin APKs are read-only before loading.
+- Fixed repair for legacy plugin installs.
+- Recent messages are preserved across compaction.
+- The changelog dialog is wider and parses Markdown markers.
