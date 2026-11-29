@@ -45,6 +45,7 @@ object ToolDisplayNames {
         com.clma.app.data.botmode.BOT_WORKING_FOLDER_TOOL to Res(
             R.string.tool_display_name_bot_working_folder, R.string.tool_display_desc_bot_working_folder,
         ),
+        "bot_follow_up" to Res(R.string.tool_display_name_bot_follow_up, R.string.tool_display_desc_bot_follow_up),
         "bot_batch" to Res(R.string.tool_display_name_bot_batch, R.string.tool_display_desc_bot_batch),
         "bot_app_settings" to Res(R.string.tool_display_name_bot_app_settings, R.string.tool_display_desc_bot_app_settings),
         "bot_email_list" to Res(R.string.tool_display_name_bot_email_list, R.string.tool_display_desc_bot_email_list),

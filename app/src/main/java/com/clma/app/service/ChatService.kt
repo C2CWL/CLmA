@@ -37,6 +37,9 @@ import com.clma.app.data.botmode.BotBatchTool
 import com.clma.app.data.botmode.BotConfirmedChatTools
 import com.clma.app.data.botmode.connections.BotConnectionTools
 import com.clma.app.data.botmode.board.BotBoardTools
+import com.clma.app.data.botmode.inbox.InboxThread
+import com.clma.app.data.botmode.inbox.toInboxThread
+import com.clma.app.data.botmode.inbox.botFollowUpTool
 import com.clma.app.data.botmode.BotTurnFollowup
 import com.clma.app.data.botmode.BotPeerRuntime
 import com.clma.app.data.botmode.memory.BotMemoryStore
@@ -1306,6 +1309,21 @@ class ChatService(
             else combine(observed) { snapshots -> snapshots.filterNotNull() }
         }
 
+    internal fun observeLiveInboxThreads(assistantId: Uuid): Flow<List<InboxThread>> =
+        _sessionsVersion.flatMapLatest {
+            val observed = sessions.values.map { session ->
+                combine(session.state, session.generationJob) { conversation, job ->
+                    val running = job != null && !job.isCompleted
+                    conversation.takeIf {
+                        it.assistantId == assistantId && !it.isTemporary && isBotVisibleTopic(it) &&
+                            (running || it.messageNodes.isNotEmpty())
+                    }?.toInboxThread(running)
+                }.distinctUntilChanged()
+            }
+            if (observed.isEmpty()) flowOf(emptyList())
+            else combine(observed) { it.filterNotNull() }
+        }
+
     /**
      * Whether [conversationId] has a generation running right now. Same source of truth the chat
      * page reads; exposed for surfaces (the floating chat box) that only know about jobs they
@@ -2156,6 +2174,7 @@ class ChatService(
         answer: String? = null,
         scope: ApprovalScope = ApprovalScope.Once,
         toolName: String? = null,
+        inboxAssistantId: Uuid? = null,
         expectedVoiceBotId: Uuid? = null,
         expectedVoiceTool: UIMessagePart.Tool? = null,
     ): Job? {
@@ -2185,7 +2204,8 @@ class ChatService(
                     val matchesCall = session.state.value.currentMessages.any { message ->
                         message.getTools().any { it.toolCallId == toolCallId && it.toolName == toolName }
                     }
-                    if (matchesCall) {
+                    if (matchesCall && (inboxAssistantId == null ||
+                            canActFromInbox(session.state.value, inboxAssistantId, toolCallId))) {
                         com.clma.app.data.ai.tools
                             .ToolApprovalAllowList.grantForChat(conversationId, toolName)
                     } else {
@@ -2207,6 +2227,9 @@ class ChatService(
                         // Restore persisted approval cards before mutating the conversation.
                         ensureHydrated(conversationId)
                         val conversation = session.state.value
+                        if (inboxAssistantId != null &&
+                            !canActFromInbox(conversation, inboxAssistantId, toolCallId)
+                        ) return@withLock
                         if (expectedVoiceBotId != null &&
                             (conversation.assistantId != expectedVoiceBotId ||
                                 settingsStore.settingsFlow.value.assistants.none { it.id == expectedVoiceBotId && it.isBot })
@@ -2470,6 +2493,9 @@ class ChatService(
                 val assistant = AssistantResolver.forConversation(settings, conversation.assistantId).assistant
                 if (toolPart.toolName == BOT_WORKING_FOLDER_TOOL) {
                     return RerunToolResult.Failure("working_folder_read_requires_new_call")
+                }
+                if (assistant.isBot && toolPart.toolName == com.clma.app.data.botmode.inbox.BOT_FOLLOW_UP_TOOL) {
+                    return RerunToolResult.Failure("follow_up_requires_new_call")
                 }
                 if (BotConfirmedChatTools.contains(toolPart.toolName)) {
                     return RerunToolResult.Failure(context.getString(R.string.bot_confirmed_approval_required))
@@ -2823,6 +2849,26 @@ class ChatService(
 
         val folder = currentFolder() ?: return emptyList()
         return listOf(createBotWorkingFolderTool(context, folder, ::currentFolder))
+    }
+
+    private fun canActFromInbox(conversation: Conversation, assistantId: Uuid, toolCallId: String): Boolean =
+        conversation.assistantId == assistantId && settingsStore.settingsFlow.value.let { settings ->
+            settings.displaySetting.botModeEnabled && settings.assistants.any { it.id == assistantId && it.isBot }
+        } && PendingToolInteractions.pendingTools(conversation.currentMessages).any { it.toolCallId == toolCallId }
+
+    private fun botFollowUpToolsFor(assistant: Assistant, conversationId: Uuid): List<Tool> {
+        if (!assistant.isBot || com.clma.app.data.ai.tools.HeadlessConversations.isHeadless(conversationId)) {
+            return emptyList()
+        }
+        return listOf(botFollowUpTool(context) {
+            val conversation = sessions[conversationId]?.state?.value
+            require(conversation != null && conversation.assistantId == assistant.id &&
+                !conversation.isTemporary && isBotVisibleTopic(conversation) &&
+                !com.clma.app.data.ai.tools.HeadlessConversations.isHeadless(conversationId) &&
+                settingsStore.settingsFlow.value.assistants.any { it.id == assistant.id && it.isBot }
+            ) { "Follow-ups require a saved Bot conversation." }
+            conversation
+        })
     }
 
     private fun isConfirmedBotChat(conversationId: Uuid, assistantId: Uuid): Boolean =
@@ -3206,6 +3252,7 @@ class ChatService(
             botMemoryToolsFor(surfaceAssistant, conversationId) +
             botBoardToolsFor(surfaceAssistant, conversationId) +
             botWorkingFolderToolsFor(surfaceAssistant, conversationId) +
+            botFollowUpToolsFor(surfaceAssistant, conversationId) +
             confirmedBotToolsFor(surfaceAssistant, conversationId, model) +
             botWidgetToolsFor(surfaceAssistant, conversationId) +
             botConnectionToolsFor(surfaceAssistant, conversationId) +
@@ -3363,6 +3410,7 @@ class ChatService(
             BotDataCard.toolFor(surfaceAssistant)?.let { add(it) }
             addAll(botBoardToolsFor(surfaceAssistant, conversationId))
             addAll(botWorkingFolderToolsFor(surfaceAssistant, conversationId))
+            addAll(botFollowUpToolsFor(surfaceAssistant, conversationId))
             addAll(confirmedBotToolsFor(surfaceAssistant, conversationId, model))
             addAll(botConnectionToolsFor(surfaceAssistant, conversationId))
             addAll(botActionToolsFor(surfaceAssistant, conversationId))
