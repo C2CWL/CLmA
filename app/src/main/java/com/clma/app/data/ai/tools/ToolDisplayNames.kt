@@ -265,6 +265,7 @@ object ToolDisplayNames {
         "list_waits" to Res(R.string.tool_display_name_list_waits, R.string.tool_display_desc_list_waits),
         "cancel_wait" to Res(R.string.tool_display_name_cancel_wait, R.string.tool_display_desc_cancel_wait),
         "propose_bot_skill" to Res(R.string.tool_display_name_propose_bot_skill, R.string.tool_display_desc_propose_bot_skill),
+        "report_bot_skill_step" to Res(R.string.tool_display_name_report_bot_skill_step, R.string.tool_display_desc_report_bot_skill_step),
         "list_bot_skills" to Res(R.string.tool_display_name_list_bot_skills, R.string.tool_display_desc_list_bot_skills),
         "read_bot_skill" to Res(R.string.tool_display_name_read_bot_skill, R.string.tool_display_desc_read_bot_skill),
         "check_back" to Res(R.string.tool_display_name_check_back, R.string.tool_display_desc_check_back),

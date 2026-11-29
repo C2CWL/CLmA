@@ -112,6 +112,7 @@ fun BotSettingsPage(vm: SettingVM = koinViewModel()) {
                     update { it.copy(showRoutineReliability = enabled) }
                 }
             }
+            BotSkillReviewSettings(settings, ::update)
             BotThemeSettings(settings, ::update)
             BotModeExtrasSection(
                 settings = appSettings,

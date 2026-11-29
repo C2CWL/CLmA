@@ -634,4 +634,6 @@
     <string name="tool_display_desc_send_voice_note">为回复附上可播放的语音消息。</string>
   <string name="tool_display_name_show_widget">显示卡片</string>
   <string name="tool_display_desc_show_widget">在 Bot 对话中显示按钮、日期选择、表格或图表。</string>
+    <string name="tool_display_name_report_bot_skill_step">报告技能步骤状态</string>
+    <string name="tool_display_desc_report_bot_skill_step">报告已保存技能运行中某个步骤的进度。</string>
 </resources>

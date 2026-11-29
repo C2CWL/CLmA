@@ -165,6 +165,8 @@ val settingsSearchPages: List<SettingsSearchPageSpec> = listOf(
             row(R.string.bot_settings_approval, null, R.string.bot_settings_ask, R.string.bot_settings_auto, R.string.bot_settings_full),
             row(R.string.bot_settings_outbound, null, R.string.bot_settings_outbound_ask, R.string.bot_settings_outbound_allow),
             row(R.string.bot_settings_reliability),
+            row(R.string.bot_skill_review_title, R.string.bot_skill_review_detail),
+            row(R.string.bot_skill_review_steps),
             row(R.string.bot_shared_title),
             row(R.string.bot_theme_title),
             row(R.string.bot_shared_about),
