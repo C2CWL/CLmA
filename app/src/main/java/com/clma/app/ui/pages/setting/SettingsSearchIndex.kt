@@ -191,6 +191,7 @@ val settingsSearchPages: List<SettingsSearchPageSpec> = listOf(
             row(R.string.bot_feedback_done),
             row(R.string.bot_feedback_failed),
             row(R.string.bot_feedback_routine),
+            row(R.string.bot_inbox_follow_up_reminder),
             row(R.string.bot_feedback_vibration, R.string.bot_feedback_haptic_dependency, R.string.bot_feedback_enable_vibration),
             row(R.string.bot_feedback_strength),
             row(R.string.bot_feedback_sound, null, R.string.bot_feedback_enable_sound),
