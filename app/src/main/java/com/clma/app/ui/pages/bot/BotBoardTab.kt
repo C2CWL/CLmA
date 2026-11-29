@@ -3,8 +3,6 @@
 // (see the license and attribution in third_party/). Modified: ported to Kotlin and changed for CLmA.
 package com.clma.app.ui.pages.bot
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,16 +12,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -49,6 +44,11 @@ import com.clma.app.data.botmode.board.BotBoard
 import com.clma.app.data.botmode.board.BotBoardStore
 import com.clma.app.data.botmode.board.findBoardTask
 import com.clma.app.data.model.Assistant
+import com.clma.app.ui.components.miuix.miuixListGroup
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.TabRow as MiuixTabRow
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 import java.io.IOException
@@ -95,56 +95,73 @@ internal fun BotBoardTab(bots: List<Assistant>, modifier: Modifier = Modifier) {
         }
     }
 
-    Column(modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.End,
-        ) {
-            TextButton(enabled = tasks != null && !loadFailed, onClick = {
-                saveFailed = false
-                creating = true
-            }) { Text(stringResource(R.string.bot_board_new)) }
-        }
-        Row(
-            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            FilterChip(
-                selected = filter == null,
-                onClick = { filter = null },
-                label = { Text(stringResource(R.string.bot_board_all)) },
-            )
-            for (status in BoardStatus.entries) {
-                FilterChip(
-                    selected = filter == status,
-                    onClick = { filter = status },
-                    label = { Text(stringResource(status.label)) },
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+        item(key = "board-controls") {
+            Column {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    TextButton(enabled = tasks != null && !loadFailed, onClick = {
+                        saveFailed = false
+                        creating = true
+                    }) { Text(stringResource(R.string.bot_board_new)) }
+                }
+                MiuixTabRow(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    tabs = listOf(stringResource(R.string.bot_board_all)) +
+                        BoardStatus.entries.map { stringResource(it.label) },
+                    selectedTabIndex = filter?.let { it.ordinal + 1 } ?: 0,
+                    onTabSelected = { filter = BoardStatus.entries.getOrNull(it - 1) },
                 )
             }
         }
 
         val visible = tasks.orEmpty().filter { filter == null || it.status == filter }
         when {
-            loadFailed -> TextButton(onClick = {
-                loadFailed = false
-                loadAttempt++
-            }, modifier = Modifier.padding(16.dp)) { Text(stringResource(R.string.bot_board_load_retry)) }
-            tasks == null -> CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally).padding(24.dp))
-            visible.isEmpty() -> Text(stringResource(R.string.bot_board_empty), modifier = Modifier.padding(24.dp))
-            else -> LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
-                items(visible, key = { it.id }) { task ->
-                    ListItem(
-                        headlineContent = { Text(task.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-                        supportingContent = {
-                            Text(stringResource(R.string.bot_board_row, stringResource(task.status.label),
-                                ownerName(task.ownerBotId, roster)))
-                        },
-                        modifier = Modifier.clickable {
+            loadFailed -> item {
+                TextButton(
+                    onClick = {
+                        loadFailed = false
+                        loadAttempt++
+                    },
+                    modifier = Modifier.padding(16.dp),
+                ) {
+                    Text(stringResource(R.string.bot_board_load_retry))
+                }
+            }
+            tasks == null -> item {
+                Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            }
+            visible.isEmpty() -> item {
+                Text(stringResource(R.string.bot_board_empty), modifier = Modifier.padding(24.dp))
+            }
+            else -> {
+                miuixListGroup(visible, key = { it.id }) { task ->
+                    BasicComponent(
+                        onClick = {
                             saveFailed = false
                             selectedId = task.id
                         },
-                    )
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    ) {
+                        MiuixText(
+                            task.title,
+                            style = MiuixTheme.textStyles.headline2,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        MiuixText(
+                            stringResource(
+                                R.string.bot_board_row,
+                                stringResource(task.status.label),
+                                ownerName(task.ownerBotId, roster),
+                            ),
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                        )
+                    }
                 }
             }
         }
