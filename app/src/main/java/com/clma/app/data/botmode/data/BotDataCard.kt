@@ -62,7 +62,7 @@ internal data class BotDataCard(
             return parse(tool.inputAsJson())
         }
 
-        private fun parse(input: JsonElement): BotDataCard? {
+        fun parse(input: JsonElement): BotDataCard? {
             val args = input as? JsonObject ?: return null
             val rawColumns = args["columns"] as? JsonArray ?: return null
             if (rawColumns.size !in 1..24) return null
@@ -98,5 +98,3 @@ internal data class BotDataCard(
         }
     }
 }
-
-internal data class BotDataTable(val columns: List<String>, val rows: List<List<Any?>>, val truncated: Boolean = false)
