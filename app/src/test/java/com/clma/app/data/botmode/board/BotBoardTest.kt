@@ -1,6 +1,8 @@
 package com.clma.app.data.botmode.board
 
 import kotlinx.serialization.json.Json
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
@@ -82,5 +84,63 @@ class BotBoardTest {
         assertThrows(IllegalArgumentException::class.java) {
             board.update(full + done, done, null, BoardStatus.TODO, null, null)
         }
+    }
+    @Test
+    fun `dependencies gate claims and dispatch and reject cycles and cross-channel references`() {
+        val first = board.create(emptyList(), null, "First", "", channelId = "channel")
+        val second = board.create(
+            listOf(first), null, "Second", "", channelId = "channel",
+            dependencies = setOf(first.id), autoDispatch = true,
+        )
+        val tasks = listOf(first, second)
+        assertEquals(setOf(first.id), second.blockedBy(tasks))
+        assertFalse(second.readyToDispatch(tasks, 1))
+        assertThrows(IllegalArgumentException::class.java) { board.claim(second, "worker", tasks) }
+        assertThrows(IllegalArgumentException::class.java) {
+            board.update(tasks, first, null, null, null, null, dependencies = setOf(second.id))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            board.create(tasks, null, "Global", "", dependencies = setOf(first.id))
+        }
+        val done = board.update(tasks, first, null, BoardStatus.DONE, null, null)
+        assertTrue(second.readyToDispatch(listOf(done, second), 1))
+        val working = board.claim(second, "worker", listOf(done, second))
+        assertThrows(IllegalArgumentException::class.java) {
+            board.update(listOf(done, working), done, null, BoardStatus.TODO, null, null)
+        }
+    }
+
+    @Test
+    fun `retries back off and stop at the attempt cap or an approval gate`() {
+        val first = board.create(emptyList(), null, "First", "")
+        val blocked = board.create(listOf(first), null, "Second", "", dependencies = setOf(first.id))
+        val deferred = blocked.defer(listOf(first, blocked), 1_000)
+        assertFalse(deferred.readyToDispatch(listOf(first, deferred), 61_000))
+        val done = first.copy(status = BoardStatus.DONE)
+        assertFalse(deferred.readyToDispatch(listOf(done, deferred), 60_999))
+        assertTrue(deferred.readyToDispatch(listOf(done, deferred), 61_000))
+
+        val running = deferred.copy(status = BoardStatus.IN_PROGRESS, running = true, retryAt = null, attempts = 2)
+        val waiting = running.settleRun(listOf(done, running), 1_000, pending = true)
+        assertTrue(waiting.awaitingApproval)
+        assertNull(waiting.retryAt)
+        assertFalse(waiting.readyToDispatch(listOf(done, waiting), Long.MAX_VALUE))
+        val retrying = running.settleRun(listOf(done, running), 1_000, pending = false)
+        assertEquals(121_000L, retrying.retryAt)
+        val last = running.copy(attempts = BOARD_MAX_ATTEMPTS)
+        val exhausted = last.settleRun(listOf(done, last), 1_000, pending = false)
+        assertEquals(BoardStatus.FAILED, exhausted.status)
+        assertNull(exhausted.retryAt)
+        assertFalse(exhausted.needsDispatch())
+    }
+
+    @Test
+    fun `legacy board tasks remain global and manual`() {
+        val legacy = Json.decodeFromString<BoardTask>(
+            """{"id":"legacy","title":"Old task","description":"","createdByBotId":null,"createdAt":1}""",
+        )
+        assertNull(legacy.channelId)
+        assertTrue(legacy.dependencies.isEmpty())
+        assertFalse(legacy.needsDispatch())
     }
 }
