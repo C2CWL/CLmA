@@ -24,17 +24,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
-import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,7 +57,6 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Plus
 import com.composables.icons.lucide.SquarePen
 import com.composables.icons.lucide.X
-import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 
 @Composable
@@ -79,11 +75,11 @@ internal fun GeminiChatDrawer(
         content({})
         return
     }
-    val state = rememberDrawerState(DrawerValue.Closed)
-    val scope = rememberCoroutineScope()
+    val state = rememberSwipeDrawerState()
+    val commands = rememberDrawerCommands(state)
     val keyboard = LocalSoftwareKeyboardController.current
-    LaunchedEffect(conversation.id) { state.close() }
-    BackHandler(enabled = state.isOpen) { scope.launch { state.close() } }
+    LaunchedEffect(conversation.id) { commands.close() }
+    BackHandler(enabled = state.backEnabled, onBack = commands::close)
     val direction = LocalLayoutDirection.current
     val activity = LocalContext.current as ComponentActivity
     val drawerVm: ChatDrawerVM = koinViewModel(viewModelStoreOwner = activity)
@@ -96,16 +92,15 @@ internal fun GeminiChatDrawer(
     val panelWidth = (configuration.screenWidthDp * 0.85f).coerceAtMost(360f).dp
     var showTitleMenu by remember(conversation.id, state.isOpen) { mutableStateOf(false) }
     val closeAndRun: (() -> Unit) -> Unit = { action ->
-        scope.launch {
-            state.close()
-            action()
-        }
+        commands.request(DrawerValue.Closed, onFinished = action)
     }
-    // Material's drawer opens at start; mirror only its container, not the page or text.
+    // A right-side panel uses RTL drag coordinates while preserving the page and text direction.
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        ModalNavigationDrawer(
+        SwipeModalDrawer(
             drawerState = state,
-            gesturesEnabled = state.isOpen,
+            paneName = stringResource(R.string.chat_page_panel_title),
+            onDismiss = commands::close,
+            gesturesEnabled = state.backEnabled,
             drawerContent = {
                 CompositionLocalProvider(LocalLayoutDirection provides direction) {
                     ModalDrawerSheet(
@@ -126,7 +121,7 @@ internal fun GeminiChatDrawer(
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
-                                IconButton(onClick = { scope.launch { state.close() } }) {
+                                IconButton(onClick = commands::close) {
                                     Icon(Lucide.X, stringResource(R.string.update_card_close), Modifier.size(24.dp))
                                 }
                             }
@@ -239,7 +234,7 @@ internal fun GeminiChatDrawer(
             CompositionLocalProvider(LocalLayoutDirection provides direction) {
                 content {
                     keyboard?.hide()
-                    scope.launch { state.open() }
+                    commands.open()
                 }
             }
         }
