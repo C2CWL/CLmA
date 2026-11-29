@@ -1586,7 +1586,7 @@ class ChatService(
                 parts = listOf(UIMessagePart.Text(instruction)),
                 reply = reply,
                 botMessageId = messageId,
-            ), control)
+            ), goalControl = control)
         }
         try {
             job.join()
