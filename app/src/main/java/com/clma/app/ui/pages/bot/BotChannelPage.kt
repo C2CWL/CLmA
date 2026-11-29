@@ -1,7 +1,7 @@
 package com.clma.app.ui.pages.bot
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,21 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,7 +25,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -64,13 +49,20 @@ import me.rerere.hugeicons.stroke.ArrowLeft01
 import me.rerere.hugeicons.stroke.Voice
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
+import top.yukonga.miuix.kmp.basic.HorizontalDivider as MiuixHorizontalDivider
+import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
+import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
+import top.yukonga.miuix.kmp.basic.Scaffold as MiuixScaffold
+import top.yukonga.miuix.kmp.basic.Surface as MiuixSurface
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
+import top.yukonga.miuix.kmp.basic.TopAppBar as MiuixTopAppBar
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * One channel in Bot mode. The top bar shows the member avatars; the list shows each member's
  * real latest conversation (working / waiting for approval / last line). The box at the bottom
  * sends a message to the @-mentioned members, or to all of them, each in its own conversation.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BotChannelPage(channelId: String) {
     val vm: BotChannelVM = koinViewModel(key = "bot-channel-$channelId", parameters = { parametersOf(channelId) })
@@ -87,17 +79,22 @@ fun BotChannelPage(channelId: String) {
     val ch = channel
     if (ch == null) {
         // Deleted (here or elsewhere): nothing to show.
-        Scaffold(topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.bot_home_tab_channels)) },
-                navigationIcon = {
-                    IconButton(onClick = { nav.popBackStack() }) {
-                        Icon(HugeIcons.ArrowLeft01, contentDescription = stringResource(R.string.back))
-                    }
-                },
-            )
-        }) { padding ->
-            Text(
+        MiuixScaffold(
+            containerColor = MiuixTheme.colorScheme.background,
+            topBar = {
+                MiuixTopAppBar(
+                    expandable = false,
+                    title = stringResource(R.string.bot_home_tab_channels),
+                    color = MiuixTheme.colorScheme.background,
+                    navigationIcon = {
+                        MiuixIconButton(onClick = { nav.popBackStack() }) {
+                            MiuixIcon(HugeIcons.ArrowLeft01, contentDescription = stringResource(R.string.back))
+                        }
+                    },
+                )
+            },
+        ) { padding ->
+            MiuixText(
                 stringResource(R.string.bot_channel_gone),
                 modifier = Modifier.padding(padding).padding(24.dp),
             )
@@ -116,55 +113,51 @@ fun BotChannelPage(channelId: String) {
         blockedByChat = { R.string.bot_voice_member_unavailable.takeIf { members.isEmpty() } },
     )
 
-    Scaffold(
+    val canSend = draft.isNotBlank() && members.isNotEmpty()
+    MiuixScaffold(
+        containerColor = MiuixTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
+            MiuixTopAppBar(
+                expandable = false,
                 navigationIcon = {
-                    IconButton(onClick = { nav.popBackStack() }) {
-                        Icon(HugeIcons.ArrowLeft01, contentDescription = stringResource(R.string.back))
+                    MiuixIconButton(onClick = { nav.popBackStack() }) {
+                        MiuixIcon(HugeIcons.ArrowLeft01, contentDescription = stringResource(R.string.back))
                     }
                 },
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f, fill = false)) {
-                            Text(
-                                "# " + ch.name.ifBlank { stringResource(R.string.bot_channel_untitled) },
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                stringResource(R.string.bot_channel_members_count, members.size),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                title = "# " + ch.name.ifBlank { stringResource(R.string.bot_channel_untitled) },
+                color = MiuixTheme.colorScheme.background,
+                subtitle = stringResource(R.string.bot_channel_members_count, members.size),
+                bottomContent = {
+                    if (members.isNotEmpty()) {
+                        Box(Modifier.padding(start = 20.dp, top = 4.dp, bottom = 8.dp)) {
+                            MemberAvatarStack(members, size = 26.dp)
                         }
-                        Spacer(Modifier.width(12.dp))
-                        MemberAvatarStack(members, size = 26.dp)
                     }
                 },
                 actions = {
-                    IconButton(enabled = members.isNotEmpty() && !voice.isActive, onClick = startVoice) {
-                        Icon(HugeIcons.Voice, contentDescription = stringResource(R.string.bot_voice_start_channel))
+                    MiuixIconButton(enabled = members.isNotEmpty() && !voice.isActive, onClick = startVoice) {
+                        MiuixIcon(HugeIcons.Voice, contentDescription = stringResource(R.string.bot_voice_start_channel))
                     }
-                    IconButton(onClick = { menuOpen = true }) {
-                        Icon(Lucide.EllipsisVertical, contentDescription = stringResource(R.string.bot_channel_more))
-                    }
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.bot_channel_edit)) },
-                            onClick = { menuOpen = false; editing = true },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.bot_mode_channels_delete), color = MaterialTheme.colorScheme.error) },
-                            onClick = { menuOpen = false; confirmDelete = true },
-                        )
+                    Box {
+                        MiuixIconButton(onClick = { menuOpen = true }) {
+                            MiuixIcon(Lucide.EllipsisVertical, contentDescription = stringResource(R.string.bot_channel_more))
+                        }
+                        BotMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            BotMenuItem(
+                                text = { MiuixText(stringResource(R.string.bot_channel_edit)) },
+                                onClick = { menuOpen = false; editing = true },
+                            )
+                            BotMenuItem(
+                                text = { MiuixText(stringResource(R.string.bot_mode_channels_delete), color = MaterialTheme.colorScheme.error) },
+                                onClick = { menuOpen = false; confirmDelete = true },
+                            )
+                        }
                     }
                 },
             )
         },
         bottomBar = {
-            Surface(tonalElevation = 2.dp) {
+            MiuixSurface(color = MiuixTheme.colorScheme.surfaceContainer) {
                 Column(
                     Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 12.dp, vertical = 8.dp),
                 ) {
@@ -176,7 +169,7 @@ fun BotChannelPage(channelId: String) {
                             onToggleProgress = vm.voiceSession::toggleProgress,
                         )
                     }
-                    Text(
+                    MiuixText(
                         when {
                             members.isEmpty() -> stringResource(R.string.bot_channel_no_members)
                             mentions.isNotEmpty() -> stringResource(
@@ -196,23 +189,36 @@ fun BotChannelPage(channelId: String) {
                         overflow = TextOverflow.Ellipsis,
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(
+                        BotTextField(
                             value = draft,
                             onValueChange = { draft = it },
-                            placeholder = { Text(stringResource(R.string.bot_channel_input_hint)) },
+                            placeholder = stringResource(R.string.bot_channel_input_hint),
                             modifier = Modifier.weight(1f),
                             maxLines = 5,
                             enabled = members.isNotEmpty(),
                         )
                         Spacer(Modifier.width(8.dp))
-                        FilledIconButton(
-                            enabled = draft.isNotBlank() && members.isNotEmpty(),
+                        MiuixIconButton(
+                            backgroundColor = if (canSend) {
+                                MiuixTheme.colorScheme.primary
+                            } else {
+                                MiuixTheme.colorScheme.disabledPrimaryButton
+                            },
+                            enabled = canSend,
                             onClick = {
                                 vm.send(draft)
                                 draft = ""
                             },
                         ) {
-                            Icon(Lucide.Send, contentDescription = stringResource(R.string.bot_channel_send))
+                            MiuixIcon(
+                                Lucide.Send,
+                                contentDescription = stringResource(R.string.bot_channel_send),
+                                tint = if (canSend) {
+                                    MiuixTheme.colorScheme.onPrimary
+                                } else {
+                                    MiuixTheme.colorScheme.disabledOnPrimaryButton
+                                },
+                            )
                         }
                     }
                 }
@@ -225,7 +231,7 @@ fun BotChannelPage(channelId: String) {
         ) {
             if (rounds.isNotEmpty()) {
                 item(key = "queue") {
-                    Text(
+                    MiuixText(
                         stringResource(R.string.bot_queue_title),
                         style = MaterialTheme.typography.labelLarge,
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
@@ -233,8 +239,8 @@ fun BotChannelPage(channelId: String) {
                 }
                 items(rounds, key = { it.id.toString() }) { round ->
                     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
-                        Text(round.text, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                        Text(
+                        MiuixText(round.text, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        MiuixText(
                             stringResource(when {
                                 round.finished -> R.string.bot_queue_last_round
                                 round.active -> R.string.bot_queue_running
@@ -252,18 +258,18 @@ fun BotChannelPage(channelId: String) {
                                 ChannelTurnStatus.FAILED -> R.string.bot_queue_failed
                                 ChannelTurnStatus.SENT -> R.string.bot_queue_replied
                             })
-                            Text(
+                            MiuixText(
                                 stringResource(R.string.bot_queue_member_status, member?.name.orEmpty(), label),
                                 style = MaterialTheme.typography.bodySmall,
                             )
                         }
                         if (!round.active && !round.finished) {
                             Row {
-                                TextButton(onClick = { vm.moveNext(round.id) }) {
-                                    Text(stringResource(R.string.bot_queue_move_next))
+                                BotButton(onClick = { vm.moveNext(round.id) }) {
+                                    MiuixText(stringResource(R.string.bot_queue_move_next))
                                 }
-                                TextButton(onClick = { vm.remove(round.id) }) {
-                                    Text(stringResource(R.string.bot_queue_remove))
+                                BotButton(onClick = { vm.remove(round.id) }) {
+                                    MiuixText(stringResource(R.string.bot_queue_remove))
                                 }
                             }
                         }
@@ -275,7 +281,7 @@ fun BotChannelPage(channelId: String) {
             }
             if (ch.description.isNotBlank()) {
                 item(key = "desc") {
-                    Text(
+                    MiuixText(
                         ch.description,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -285,7 +291,7 @@ fun BotChannelPage(channelId: String) {
             }
             if (ch.goal.isNotBlank()) {
                 item(key = "goal") {
-                    Text(
+                    MiuixText(
                         stringResource(R.string.bot_goal_display, ch.goal),
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
@@ -293,7 +299,7 @@ fun BotChannelPage(channelId: String) {
                 }
             }
             item(key = "hint") {
-                Text(
+                MiuixText(
                     stringResource(R.string.bot_channel_how_it_works),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -316,20 +322,20 @@ fun BotChannelPage(channelId: String) {
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
+                            MiuixText(
                                 row.bot.name.ifBlank { stringResource(R.string.assistant_page_default_assistant) },
                                 style = MaterialTheme.typography.titleSmall,
                                 modifier = Modifier.weight(1f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            Text(
+                            MiuixText(
                                 botTimeText(row.updatedAt),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        Text(
+                        MiuixText(
                             when {
                                 row.generating -> stringResource(R.string.bot_home_running)
                                 row.pendingApproval -> stringResource(R.string.bot_home_pending_approval)
@@ -343,7 +349,7 @@ fun BotChannelPage(channelId: String) {
                         )
                     }
                 }
-                HorizontalDivider(Modifier.padding(start = 68.dp))
+                MiuixHorizontalDivider(Modifier.padding(start = 68.dp))
             }
         }
     }
@@ -360,17 +366,17 @@ fun BotChannelPage(channelId: String) {
         )
     }
     if (confirmDelete) {
-        AlertDialog(
+        BotDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text(stringResource(R.string.bot_channel_delete_title)) },
-            text = { Text(stringResource(R.string.bot_channel_delete_confirm, ch.name)) },
+            title = stringResource(R.string.bot_channel_delete_title),
+            text = { MiuixText(stringResource(R.string.bot_channel_delete_confirm, ch.name)) },
             confirmButton = {
-                TextButton(onClick = {
+                BotButton(onClick = {
                     confirmDelete = false
                     vm.delete { nav.popBackStack() }
-                }) { Text(stringResource(R.string.bot_mode_channels_delete), color = MaterialTheme.colorScheme.error) }
+                }) { MiuixText(stringResource(R.string.bot_mode_channels_delete), color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.bot_home_cancel)) } },
+            dismissButton = { BotButton(onClick = { confirmDelete = false }) { MiuixText(stringResource(R.string.bot_home_cancel)) } },
         )
     }
 }

@@ -11,9 +11,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -32,11 +30,15 @@ import com.clma.app.BuildConfig
 import com.clma.app.R
 import com.clma.app.data.botmode.settings.BotModeSettings
 import com.clma.app.data.botmode.settings.BotModeSettingsStore
+import com.clma.app.ui.pages.bot.BotButton
 import com.clma.app.ui.pages.bot.BotCollapsibleGroup
+import com.clma.app.ui.pages.bot.BotDialog
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
+import top.yukonga.miuix.kmp.basic.HorizontalDivider as MiuixHorizontalDivider
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
 
 private data class LocalAnnouncement(val id: String, val title: Int, val body: Int)
 
@@ -79,7 +81,7 @@ internal fun BotAnnouncementsSettings(
         BotSwitchRow(R.string.bot_notices_show_cards, settings.showAnnouncementCards) { enabled ->
             onUpdate { it.copy(showAnnouncementCards = enabled) }
         }
-        TextButton(onClick = { showHistory = true }) { Text(stringResource(R.string.bot_notices_history)) }
+        BotButton(onClick = { showHistory = true }) { MiuixText(stringResource(R.string.bot_notices_history)) }
     }
     if (showHistory) BotAnnouncementHistory { showHistory = false }
 }
@@ -113,14 +115,10 @@ private fun BotAnnouncementHistory(onClose: () -> Unit) {
         }
     }
     val close = { if (version == null) onClose() else selected = null }
-    AlertDialog(
+    BotDialog(
         onDismissRequest = close,
-        title = {
-            Text(
-                if (version == null) stringResource(R.string.bot_notices_title)
-                else stringResource(R.string.changelog_title, version),
-            )
-        },
+        title = if (version == null) stringResource(R.string.bot_notices_title)
+        else stringResource(R.string.changelog_title, version),
         text = {
             Column(
                 modifier = Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
@@ -128,18 +126,18 @@ private fun BotAnnouncementHistory(onClose: () -> Unit) {
             ) {
                 if (version == null) {
                     announcements.forEach { announcement ->
-                        Text(stringResource(announcement.title), style = MaterialTheme.typography.titleSmall)
-                        Text(stringResource(announcement.body))
+                        MiuixText(stringResource(announcement.title), style = MaterialTheme.typography.titleSmall)
+                        MiuixText(stringResource(announcement.body))
                     }
-                    HorizontalDivider()
-                    Text(stringResource(R.string.bot_notices_history), style = MaterialTheme.typography.titleSmall)
+                    MiuixHorizontalDivider()
+                    MiuixText(stringResource(R.string.bot_notices_history), style = MaterialTheme.typography.titleSmall)
                     val releases = versions
                     when {
-                        releases == null -> Text(stringResource(R.string.changelog_loading))
-                        releases.isEmpty() -> Text(stringResource(R.string.changelog_unavailable))
+                        releases == null -> MiuixText(stringResource(R.string.changelog_loading))
+                        releases.isEmpty() -> MiuixText(stringResource(R.string.changelog_unavailable))
                         else -> releases.forEach { release ->
-                            TextButton(onClick = { selected = release }) {
-                                Text(
+                            BotButton(onClick = { selected = release }) {
+                                MiuixText(
                                     if (release == BuildConfig.VERSION_NAME) stringResource(R.string.bot_notices_current, release)
                                     else stringResource(R.string.changelog_title, release),
                                 )
@@ -147,7 +145,7 @@ private fun BotAnnouncementHistory(onClose: () -> Unit) {
                         }
                     }
                 } else {
-                    Text(
+                    MiuixText(
                         when {
                             notes == null -> stringResource(R.string.changelog_loading)
                             notes.isNullOrBlank() -> stringResource(R.string.changelog_unavailable)
@@ -158,8 +156,8 @@ private fun BotAnnouncementHistory(onClose: () -> Unit) {
             }
         },
         confirmButton = {
-            TextButton(onClick = close) {
-                Text(stringResource(if (version == null) R.string.changelog_confirm else R.string.back))
+            BotButton(onClick = close) {
+                MiuixText(stringResource(if (version == null) R.string.changelog_confirm else R.string.back))
             }
         },
     )

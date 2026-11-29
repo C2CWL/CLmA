@@ -13,11 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +29,8 @@ import com.clma.app.R
 import com.clma.app.data.model.Conversation
 import kotlinx.coroutines.launch
 import kotlin.uuid.Uuid
+import top.yukonga.miuix.kmp.basic.LinearProgressIndicator as MiuixLinearProgressIndicator
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
 
 @Composable
 internal fun BotBatchRenameButton(
@@ -42,8 +39,8 @@ internal fun BotBatchRenameButton(
     rename: suspend (List<Uuid>, (Int) -> Unit) -> Set<Uuid>,
 ) {
     var open by remember { mutableStateOf(false) }
-    TextButton(onClick = { open = true }) {
-        Text(stringResource(R.string.bot_batch_select))
+    BotButton(onClick = { open = true }) {
+        MiuixText(stringResource(R.string.bot_batch_select))
     }
     if (open) {
         BotBatchRenameDialog(conversations, localModelAvailable, rename) { open = false }
@@ -65,25 +62,25 @@ private fun BotBatchRenameDialog(
     var result by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     val selectedIds = conversations.map { it.id }.filter { it in selected }
 
-    AlertDialog(
+    BotDialog(
         onDismissRequest = { if (!running) onDismiss() },
-        title = { Text(stringResource(R.string.bot_batch_rename)) },
+        title = stringResource(R.string.bot_batch_rename),
         text = {
             Column {
                 if (!localModelAvailable) {
-                    Text(stringResource(R.string.bot_batch_local_model))
+                    MiuixText(stringResource(R.string.bot_batch_local_model))
                 }
                 result?.let { (renamed, failed) ->
-                    Text(stringResource(R.string.bot_batch_result, renamed, failed))
+                    MiuixText(stringResource(R.string.bot_batch_result, renamed, failed))
                 }
                 if (running) {
-                    Text(stringResource(R.string.bot_batch_progress, completed, total))
-                    LinearProgressIndicator(progress = { completed.toFloat() / total.coerceAtLeast(1) })
+                    MiuixText(stringResource(R.string.bot_batch_progress, completed, total))
+                    MiuixLinearProgressIndicator(progress = { completed.toFloat() / total.coerceAtLeast(1) })
                 } else {
-                    TextButton(onClick = { selected = conversations.map { it.id }.toSet() }) {
-                        Text(stringResource(R.string.bot_batch_select_all))
+                    BotButton(onClick = { selected = conversations.map { it.id }.toSet() }) {
+                        MiuixText(stringResource(R.string.bot_batch_select_all))
                     }
-                    Text(stringResource(R.string.bot_batch_selected, selectedIds.size))
+                    MiuixText(stringResource(R.string.bot_batch_selected, selectedIds.size))
                     LazyColumn(Modifier.heightIn(max = 330.dp)) {
                         items(conversations, key = { it.id.toString() }) { conversation ->
                             val id = conversation.id
@@ -96,8 +93,8 @@ private fun BotBatchRenameDialog(
                                     .padding(vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Checkbox(checked = checked, onCheckedChange = null)
-                                Text(
+                                BotCheckbox(checked = checked, onCheckedChange = null)
+                                MiuixText(
                                     text = conversation.title.ifBlank {
                                         stringResource(R.string.bot_info_untitled_conversation)
                                     },
@@ -112,7 +109,7 @@ private fun BotBatchRenameDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            BotButton(
                 enabled = localModelAvailable && !running && selectedIds.isNotEmpty(),
                 onClick = {
                     total = selectedIds.size
@@ -130,12 +127,12 @@ private fun BotBatchRenameDialog(
                     }
                 },
             ) {
-                Text(stringResource(R.string.bot_batch_rename))
+                MiuixText(stringResource(R.string.bot_batch_rename))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !running) {
-                Text(stringResource(R.string.bot_history_close))
+            BotButton(onClick = onDismiss, enabled = !running) {
+                MiuixText(stringResource(R.string.bot_history_close))
             }
         },
     )

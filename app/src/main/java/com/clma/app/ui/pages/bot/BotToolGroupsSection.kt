@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -26,6 +24,8 @@ import com.clma.app.data.datastore.getEffectiveContextLength
 import com.clma.app.data.datastore.resolveChatModel
 import com.clma.app.data.model.Assistant
 import com.clma.app.data.model.Conversation
+import top.yukonga.miuix.kmp.basic.Switch as MiuixSwitch
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
 
 @Composable
 internal fun BotToolGroupsSection(
@@ -43,12 +43,12 @@ internal fun BotToolGroupsSection(
         if (model != null) {
             val name = model.displayName.ifBlank { model.modelId }
             val context = settings.getEffectiveContextLength(model)
-            Text(
+            MiuixText(
                 if (context != null) stringResource(R.string.bot_tools_model_context, name, context) else name,
                 style = MaterialTheme.typography.bodySmall,
             )
         }
-        Text(
+        MiuixText(
             if (budget == null) stringResource(R.string.bot_tools_waiting)
             else stringResource(R.string.bot_tools_budget, budget.functions, budget.nativeTools, budget.tokens),
             style = MaterialTheme.typography.bodySmall,
@@ -69,12 +69,12 @@ internal fun BotToolGroupsSection(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(
+                MiuixText(
                     if (cost == null) groupName
                     else stringResource(R.string.bot_tools_group_cost, groupName, cost.count, cost.tokens),
                     Modifier.weight(1f),
                 )
-                Switch(
+                MiuixSwitch(
                     checked = enabled,
                     onCheckedChange = { onSetEnabled(group, it) },
                     modifier = Modifier.semantics { contentDescription = groupName },

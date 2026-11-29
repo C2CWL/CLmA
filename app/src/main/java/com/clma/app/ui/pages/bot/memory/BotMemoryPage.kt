@@ -5,6 +5,9 @@ package com.clma.app.ui.pages.bot.memory
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,18 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -36,6 +28,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.clma.app.R
@@ -46,7 +40,11 @@ import com.clma.app.data.botmode.memory.BotMemoryWorker
 import com.clma.app.data.datastore.SettingsStore
 import com.clma.app.data.model.isBot
 import com.clma.app.service.ChatService
+import com.clma.app.ui.components.miuix.MiuixPageScaffold
 import com.clma.app.ui.context.LocalNavController
+import com.clma.app.ui.pages.bot.BotButton
+import com.clma.app.ui.pages.bot.BotDialog
+import com.clma.app.ui.pages.bot.BotTextField
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -57,6 +55,14 @@ import org.koin.compose.koinInject
 import java.text.DateFormat
 import java.util.Date
 import kotlin.uuid.Uuid
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.Card as MiuixCard
+import top.yukonga.miuix.kmp.basic.HorizontalDivider as MiuixHorizontalDivider
+import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
+import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
+import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.Switch as MiuixSwitch
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
 
 private data class MemoryOverview(
     val index: String,
@@ -68,7 +74,7 @@ private data class MemoryOverview(
 
 private fun BotMemoryStore.overview() = MemoryOverview(index(), topics(), logs(), upkeepEnabled(), lastOrganized())
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BotMemoryPage(botId: String) {
     val context = LocalContext.current.applicationContext
@@ -117,16 +123,14 @@ fun BotMemoryPage(botId: String) {
 
     LaunchedEffect(botId) { perform { refresh(false) } }
 
-    Scaffold(topBar = {
-        TopAppBar(
-            title = { Text(stringResource(R.string.bot_memory_title)) },
-            navigationIcon = {
-                IconButton(onClick = { nav.popBackStack() }) {
-                    Icon(HugeIcons.ArrowLeft01, contentDescription = stringResource(R.string.back))
-                }
-            },
-        )
-    }) { padding ->
+    MiuixPageScaffold(
+        title = stringResource(R.string.bot_memory_title),
+        navigationIcon = {
+            MiuixIconButton(onClick = { nav.popBackStack() }) {
+                MiuixIcon(HugeIcons.ArrowLeft01, contentDescription = stringResource(R.string.back))
+            }
+        },
+    ) { padding ->
         val info = overview
         val text = draft.orEmpty()
         val dirty = draft != baseline
@@ -135,43 +139,56 @@ fun BotMemoryPage(botId: String) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.bot_memory_enabled), Modifier.weight(1f))
-                    Switch(checked = bot.enableMemory, enabled = !busy, onCheckedChange = { enabled ->
-                        perform {
-                            settingsStore.update { s ->
-                                s.copy(assistants = s.assistants.map {
-                                    if (it.id == id && it.isBot) it.copy(enableMemory = enabled) else it
-                                })
-                            }
-                        }
-                    })
+                MiuixCard(Modifier.fillMaxWidth()) {
+                    val label = stringResource(R.string.bot_memory_enabled)
+                    BasicComponent(
+                        title = label,
+                        endActions = {
+                            MiuixSwitch(
+                                checked = bot.enableMemory,
+                                enabled = !busy,
+                                modifier = Modifier.semantics { contentDescription = label },
+                                onCheckedChange = { enabled ->
+                                    perform {
+                                        settingsStore.update { s ->
+                                            s.copy(assistants = s.assistants.map {
+                                                if (it.id == id && it.isBot) it.copy(enableMemory = enabled) else it
+                                            })
+                                        }
+                                    }
+                                },
+                            )
+                        },
+                    )
                 }
             }
             if (info == null) {
                 item {
-                    error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
-                    TextButton(enabled = !busy, onClick = { perform { refresh(false) } }) {
-                        Text(stringResource(R.string.bot_memory_reload))
+                    error?.let { MiuixText(stringResource(it), color = MaterialTheme.colorScheme.error) }
+                    BotButton(enabled = !busy, onClick = { perform { refresh(false) } }) {
+                        MiuixText(stringResource(R.string.bot_memory_reload))
                     }
                 }
                 return@LazyColumn
             }
             item {
-                Text("MEMORY.md", style = MaterialTheme.typography.titleMedium)
+                SmallTitle("MEMORY.md", insideMargin = PaddingValues(vertical = 8.dp))
                 val bytes = remember(text) { BotMemoryCaps.bytes(text) }
                 val lines = remember(text) { if (text.isEmpty()) 0 else text.trimEnd('\n').lines().size }
-                Text(stringResource(R.string.bot_memory_capacity, lines, BotMemoryCaps.INDEX_LINES, bytes, BotMemoryCaps.INDEX_BYTES))
-                OutlinedTextField(
+                MiuixText(stringResource(R.string.bot_memory_capacity, lines, BotMemoryCaps.INDEX_LINES, bytes, BotMemoryCaps.INDEX_BYTES))
+                BotTextField(
                     value = text,
                     onValueChange = { draft = it },
                     modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
                     enabled = !busy,
                     minLines = 5,
-                    placeholder = { Text(stringResource(R.string.bot_memory_placeholder)) },
+                    placeholder = stringResource(R.string.bot_memory_placeholder),
                 )
-                Row {
-                    TextButton(enabled = dirty && !busy, onClick = {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    BotButton(enabled = dirty && !busy, onClick = {
                         perform {
                             val expected = checkNotNull(baseline)
                             when {
@@ -187,45 +204,49 @@ fun BotMemoryPage(botId: String) {
                                 else -> refresh(true)
                             }
                         }
-                    }) { Text(stringResource(R.string.bot_memory_save)) }
-                    TextButton(enabled = !busy, onClick = { perform { refresh(true) } }) {
-                        Text(stringResource(R.string.bot_memory_reload))
+                    }) { MiuixText(stringResource(R.string.bot_memory_save)) }
+                    BotButton(enabled = !busy, onClick = { perform { refresh(true) } }) {
+                        MiuixText(stringResource(R.string.bot_memory_reload))
                     }
                 }
-                error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
-                HorizontalDivider()
-                Text(stringResource(R.string.bot_memory_topics), style = MaterialTheme.typography.titleMedium)
-                if (info.topics.isEmpty()) Text(stringResource(R.string.bot_memory_empty))
+                error?.let { MiuixText(stringResource(it), color = MaterialTheme.colorScheme.error) }
+                MiuixHorizontalDivider()
+                SmallTitle(stringResource(R.string.bot_memory_topics), insideMargin = PaddingValues(vertical = 8.dp))
+                if (info.topics.isEmpty()) MiuixText(stringResource(R.string.bot_memory_empty))
             }
             items(info.topics, key = { "topic/$it" }) { name ->
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(modifier = Modifier.weight(1f), enabled = !busy, onClick = {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    BotButton(modifier = Modifier.weight(1f), enabled = !busy, onClick = {
                         perform { opened = "$name.md" to withContext(Dispatchers.IO) { store.readTopic(name) } }
-                    }) { Text("$name.md") }
-                    TextButton(enabled = !busy, onClick = { deleteTopic = name }) {
-                        Text(stringResource(R.string.bot_memory_delete))
+                    }) { MiuixText("$name.md") }
+                    BotButton(enabled = !busy, onClick = { deleteTopic = name }) {
+                        MiuixText(stringResource(R.string.bot_memory_delete))
                     }
                 }
             }
             item {
-                HorizontalDivider()
-                Text(stringResource(R.string.bot_memory_logs), style = MaterialTheme.typography.titleMedium)
-                Text(stringResource(R.string.bot_memory_recent_hint))
-                if (info.logs.isEmpty()) Text(stringResource(R.string.bot_memory_empty))
+                MiuixHorizontalDivider()
+                SmallTitle(stringResource(R.string.bot_memory_logs), insideMargin = PaddingValues(vertical = 8.dp))
+                MiuixText(stringResource(R.string.bot_memory_recent_hint))
+                if (info.logs.isEmpty()) MiuixText(stringResource(R.string.bot_memory_empty))
             }
             items(info.logs, key = { "log/$it" }) { day ->
-                TextButton(enabled = !busy, onClick = {
+                BotButton(enabled = !busy, onClick = {
                     perform { opened = day to withContext(Dispatchers.IO) { store.readLog(day) } }
-                }) { Text(day) }
+                }) { MiuixText(day) }
             }
             item {
-                HorizontalDivider()
+                MiuixHorizontalDivider()
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.bot_memory_auto))
-                        Text(stringResource(R.string.bot_memory_auto_hint), style = MaterialTheme.typography.bodySmall)
+                        MiuixText(stringResource(R.string.bot_memory_auto))
+                        MiuixText(stringResource(R.string.bot_memory_auto_hint), style = MaterialTheme.typography.bodySmall)
                     }
-                    Switch(checked = info.automatic, enabled = !busy, onCheckedChange = { enabled ->
+                    MiuixSwitch(checked = info.automatic, enabled = !busy, onCheckedChange = { enabled ->
                         perform {
                             withContext(Dispatchers.IO) {
                                 store.setUpkeepEnabled(enabled)
@@ -235,51 +256,51 @@ fun BotMemoryPage(botId: String) {
                         }
                     })
                 }
-                Text(info.lastOrganized?.let {
+                MiuixText(info.lastOrganized?.let {
                     stringResource(R.string.bot_memory_last, DateFormat.getDateTimeInstance().format(Date(it)))
                 } ?: stringResource(R.string.bot_memory_never))
-                TextButton(enabled = !busy && !dirty, onClick = {
+                BotButton(enabled = !busy && !dirty, onClick = {
                     organizing = true
                     perform {
                         BotMemoryOrganizer.run(id)
                         refresh(true)
                     }
                 }) {
-                    Text(stringResource(if (organizing) R.string.bot_memory_organizing else R.string.bot_memory_organize))
+                    MiuixText(stringResource(if (organizing) R.string.bot_memory_organizing else R.string.bot_memory_organize))
                 }
             }
         }
     }
 
     opened?.let { (name, content) ->
-        AlertDialog(
+        BotDialog(
             onDismissRequest = { opened = null },
-            title = { Text(name) },
+            title = name,
             text = {
                 LazyColumn(modifier = Modifier.heightIn(max = 440.dp)) {
-                    items(content.lines()) { Text(it.ifEmpty { " " }) }
+                    items(content.lines()) { MiuixText(it.ifEmpty { " " }) }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { opened = null }) { Text(stringResource(R.string.back)) }
+                BotButton(onClick = { opened = null }) { MiuixText(stringResource(R.string.back)) }
             },
         )
     }
     deleteTopic?.let { name ->
-        AlertDialog(
+        BotDialog(
             onDismissRequest = { deleteTopic = null },
-            title = { Text(stringResource(R.string.bot_memory_confirm_delete, "$name.md")) },
+            title = stringResource(R.string.bot_memory_confirm_delete, "$name.md"),
             confirmButton = {
-                TextButton(onClick = {
+                BotButton(onClick = {
                     deleteTopic = null
                     perform {
                         withContext(Dispatchers.IO) { store.deleteTopic(name) }
                         refresh(false)
                     }
-                }) { Text(stringResource(R.string.bot_memory_delete)) }
+                }) { MiuixText(stringResource(R.string.bot_memory_delete)) }
             },
             dismissButton = {
-                TextButton(onClick = { deleteTopic = null }) { Text(stringResource(R.string.bot_home_cancel)) }
+                BotButton(onClick = { deleteTopic = null }) { MiuixText(stringResource(R.string.bot_home_cancel)) }
             },
         )
     }

@@ -7,10 +7,6 @@ package com.clma.app.ui.pages.bot.settings
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,9 +16,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.clma.app.R
 import com.clma.app.data.botmode.settings.BotModeSettings
+import com.clma.app.ui.pages.bot.BotButton
 import com.clma.app.ui.pages.bot.BotCollapsibleGroup
+import com.clma.app.ui.pages.bot.BotDialog
+import com.clma.app.ui.pages.bot.BotFilterButton
 import com.clma.app.ui.pages.setting.CustomThemeEditSheet
 import com.clma.app.ui.theme.CustomTheme
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
 
 @Composable
 internal fun BotThemeSettings(settings: BotModeSettings, update: ((BotModeSettings) -> BotModeSettings) -> Unit) {
@@ -35,28 +35,28 @@ internal fun BotThemeSettings(settings: BotModeSettings, update: ((BotModeSettin
         title = stringResource(R.string.bot_theme_title),
         initiallyExpanded = false,
     ) {
-        FilterChip(
+        BotFilterButton(
             selected = settings.activeThemeId == null,
             onClick = { update { it.copy(activeThemeId = null) } },
-            label = { Text(stringResource(R.string.bot_theme_default)) },
+            label = { MiuixText(stringResource(R.string.bot_theme_default)) },
         )
         settings.customThemes.forEach { theme ->
             Column(Modifier.fillMaxWidth()) {
-                FilterChip(
+                BotFilterButton(
                     selected = theme.id == settings.activeThemeId,
                     onClick = { update { current ->
                         if (current.customThemes.any { it.id == theme.id }) current.copy(activeThemeId = theme.id)
                         else current
                     } },
-                    label = { Text(theme.name) },
+                    label = { MiuixText(theme.name) },
                 )
                 Row {
-                    TextButton(onClick = { editing = theme }) { Text(stringResource(R.string.bot_routine_edit)) }
-                    TextButton(onClick = { deleting = theme }) { Text(stringResource(R.string.bot_home_menu_delete)) }
+                    BotButton(onClick = { editing = theme }) { MiuixText(stringResource(R.string.bot_routine_edit)) }
+                    BotButton(onClick = { deleting = theme }) { MiuixText(stringResource(R.string.bot_home_menu_delete)) }
                 }
             }
         }
-        TextButton(onClick = { creating = true }) { Text(stringResource(R.string.bot_theme_create)) }
+        BotButton(onClick = { creating = true }) { MiuixText(stringResource(R.string.bot_theme_create)) }
     }
 
     if (creating || editing != null) {
@@ -77,11 +77,11 @@ internal fun BotThemeSettings(settings: BotModeSettings, update: ((BotModeSettin
     }
 
     deleting?.let { theme ->
-        AlertDialog(
+        BotDialog(
             onDismissRequest = { deleting = null },
-            title = { Text(stringResource(R.string.bot_theme_delete, theme.name)) },
+            title = stringResource(R.string.bot_theme_delete, theme.name),
             confirmButton = {
-                TextButton(onClick = {
+                BotButton(onClick = {
                     deleting = null
                     update { current ->
                         current.copy(
@@ -89,10 +89,10 @@ internal fun BotThemeSettings(settings: BotModeSettings, update: ((BotModeSettin
                             activeThemeId = current.activeThemeId?.takeUnless { it == theme.id },
                         )
                     }
-                }) { Text(stringResource(R.string.bot_home_menu_delete)) }
+                }) { MiuixText(stringResource(R.string.bot_home_menu_delete)) }
             },
             dismissButton = {
-                TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.bot_home_cancel)) }
+                BotButton(onClick = { deleting = null }) { MiuixText(stringResource(R.string.bot_home_cancel)) }
             },
         )
     }

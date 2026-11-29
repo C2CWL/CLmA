@@ -9,12 +9,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -26,7 +20,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import com.clma.app.R
 import com.clma.app.data.botmode.doctor.BotWorkspaceDoctor
 import com.clma.app.data.botmode.doctor.WorkspaceDoctorReport
@@ -44,6 +37,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+import top.yukonga.miuix.kmp.basic.CircularProgressIndicator as MiuixCircularProgressIndicator
+import top.yukonga.miuix.kmp.basic.Surface as MiuixSurface
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
 
 @Composable
 internal fun BotDoctorPanel(bot: Assistant, conversationId: String?) {
@@ -54,37 +50,34 @@ internal fun BotDoctorPanel(bot: Assistant, conversationId: String?) {
         title = stringResource(R.string.bot_doctor_title),
         initiallyExpanded = false,
     ) {
-        TextButton(onClick = { screen = DoctorScreen.Workspace }) {
-            Text(stringResource(R.string.bot_doctor_workspace))
+        BotButton(onClick = { screen = DoctorScreen.Workspace }) {
+            MiuixText(stringResource(R.string.bot_doctor_workspace))
         }
-        TextButton(onClick = { screen = DoctorScreen.Snapshots }) {
-            Text(stringResource(R.string.bot_doctor_snapshots))
+        BotButton(onClick = { screen = DoctorScreen.Snapshots }) {
+            MiuixText(stringResource(R.string.bot_doctor_snapshots))
         }
-        TextButton(onClick = { screen = DoctorScreen.Runs }) {
-            Text(stringResource(R.string.bot_doctor_runs))
+        BotButton(onClick = { screen = DoctorScreen.Runs }) {
+            MiuixText(stringResource(R.string.bot_doctor_runs))
         }
     }
 
     when (screen) {
         DoctorScreen.Workspace -> WorkspaceDoctorDialog(bot) { screen = null }
-        DoctorScreen.Snapshots -> Dialog(onDismissRequest = { screen = null }) {
-            Surface(shape = MaterialTheme.shapes.extraLarge) {
-                Column(Modifier.fillMaxWidth().heightIn(max = 640.dp)) {
-                    Text(
-                        stringResource(R.string.bot_doctor_snapshots),
-                        Modifier.padding(16.dp),
-                        style = MaterialTheme.typography.titleLarge,
+        DoctorScreen.Snapshots -> BotDialog(
+            onDismissRequest = { screen = null },
+            title = stringResource(R.string.bot_doctor_snapshots),
+            text = {
+                MiuixSurface(Modifier.fillMaxWidth().heightIn(max = 640.dp)) {
+                    LocalSnapshotsTab(
+                        onShowRestartDialog = { screen = DoctorScreen.Restart },
+                        databaseOnly = true,
                     )
-                    Surface(Modifier.weight(1f)) {
-                        LocalSnapshotsTab(
-                            onShowRestartDialog = { screen = DoctorScreen.Restart },
-                            databaseOnly = true,
-                        )
-                    }
-                    TextButton(onClick = { screen = null }) { Text(stringResource(R.string.bot_doctor_close)) }
                 }
-            }
-        }
+            },
+            confirmButton = {
+                BotButton(onClick = { screen = null }) { MiuixText(stringResource(R.string.bot_doctor_close)) }
+            },
+        )
         DoctorScreen.Runs -> BotTraceDialog(bot.id.toString(), conversationId) { screen = null }
         DoctorScreen.Restart -> BackupDialog()
         null -> Unit
@@ -128,30 +121,30 @@ private fun WorkspaceDoctorDialog(bot: Assistant, onDismiss: () -> Unit) {
     }
     LaunchedEffect(bot.id, bot.workspaceId) { inspect() }
 
-    AlertDialog(
+    BotDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text(stringResource(R.string.bot_doctor_workspace)) },
+        title = stringResource(R.string.bot_doctor_workspace),
         text = {
             Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
-                Text(stringResource(R.string.bot_doctor_isolation_scope))
-                approval?.let { Text(stringResource(R.string.bot_doctor_approval, it)) }
-                if (busy) CircularProgressIndicator(Modifier.padding(vertical = 8.dp))
-                report?.findings?.forEach { Text(stringResource(it), Modifier.padding(top = 8.dp)) }
+                MiuixText(stringResource(R.string.bot_doctor_isolation_scope))
+                approval?.let { MiuixText(stringResource(R.string.bot_doctor_approval, it)) }
+                if (busy) MiuixCircularProgressIndicator(Modifier.padding(vertical = 8.dp))
+                report?.findings?.forEach { MiuixText(stringResource(it), Modifier.padding(top = 8.dp)) }
             }
         },
         confirmButton = {
             if (report?.canRepair == true) {
-                TextButton(enabled = !busy, onClick = { scope.launch { inspect(repair = true) } }) {
-                    Text(stringResource(R.string.bot_doctor_repair))
+                BotButton(enabled = !busy, onClick = { scope.launch { inspect(repair = true) } }) {
+                    MiuixText(stringResource(R.string.bot_doctor_repair))
                 }
             } else if (report?.canProbe == true) {
-                TextButton(enabled = !busy, onClick = { scope.launch { inspect(probe = true) } }) {
-                    Text(stringResource(R.string.bot_doctor_probe))
+                BotButton(enabled = !busy, onClick = { scope.launch { inspect(probe = true) } }) {
+                    MiuixText(stringResource(R.string.bot_doctor_probe))
                 }
             }
         },
         dismissButton = {
-            TextButton(enabled = !busy, onClick = onDismiss) { Text(stringResource(R.string.bot_doctor_close)) }
+            BotButton(enabled = !busy, onClick = onDismiss) { MiuixText(stringResource(R.string.bot_doctor_close)) }
         },
     )
 }

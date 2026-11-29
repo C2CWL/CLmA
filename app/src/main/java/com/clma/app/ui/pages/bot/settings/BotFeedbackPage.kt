@@ -7,7 +7,6 @@
 package com.clma.app.ui.pages.bot.settings
 
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.res.stringResource
@@ -18,6 +17,7 @@ import com.clma.app.data.botmode.settings.BotModeSettingsStore
 import com.clma.app.ui.pages.bot.BotCollapsibleGroup
 import com.clma.app.ui.pages.setting.SettingSubPageScaffold
 import org.koin.compose.koinInject
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
 
 @Composable
 fun BotFeedbackPage() {
@@ -88,7 +88,7 @@ private fun FeedbackLevelRow(title: Int, value: Int, onSelect: (Int) -> Unit) {
 
 @Composable
 private fun FeedbackDescription(text: Int) {
-    Text(
+    MiuixText(
         text = stringResource(text),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,

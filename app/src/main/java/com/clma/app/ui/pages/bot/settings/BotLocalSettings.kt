@@ -7,9 +7,6 @@ import android.content.Intent
 import android.provider.Settings
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,11 +22,14 @@ import com.clma.app.R
 import com.clma.app.data.botmode.local.BOT_LOCAL_PORT
 import com.clma.app.data.botmode.local.BotLocalRule
 import com.clma.app.data.botmode.local.BotLocalRuntime
+import com.clma.app.ui.pages.bot.BotButton
 import com.clma.app.ui.pages.bot.BotCollapsibleGroup
+import com.clma.app.ui.pages.bot.BotTextField
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
 
 @Composable
 internal fun BotLocalSettings(botId: String) {
@@ -60,36 +60,36 @@ internal fun BotLocalSettings(botId: String) {
     }
 
     BotCollapsibleGroup("bot_local", stringResource(R.string.bot_local_settings), initiallyExpanded = false) {
-        if (failed || loadFailed) Text(stringResource(R.string.bot_local_save_failed))
+        if (failed || loadFailed) MiuixText(stringResource(R.string.bot_local_save_failed))
         if (configs == null) return@BotCollapsibleGroup
-        Text(stringResource(R.string.bot_local_api_title))
-        Text(stringResource(R.string.bot_local_api_description))
-        TextButton(enabled = !busy, onClick = { update { token = runtime.newKey(botId) } }) {
-            Text(stringResource(if (apiEnabled) R.string.bot_local_new_key else R.string.bot_local_enable))
+        MiuixText(stringResource(R.string.bot_local_api_title))
+        MiuixText(stringResource(R.string.bot_local_api_description))
+        BotButton(enabled = !busy, onClick = { update { token = runtime.newKey(botId) } }) {
+            MiuixText(stringResource(if (apiEnabled) R.string.bot_local_new_key else R.string.bot_local_enable))
         }
         if (apiEnabled) {
-            if (!listening) Text(stringResource(R.string.bot_local_bind_failed))
+            if (!listening) MiuixText(stringResource(R.string.bot_local_bind_failed))
             val url = "http://127.0.0.1:$BOT_LOCAL_PORT/v1/bots/$botId/messages"
-            Text(stringResource(R.string.bot_local_api_instructions))
-            SelectionContainer { Text(url) }
+            MiuixText(stringResource(R.string.bot_local_api_instructions))
+            SelectionContainer { MiuixText(url) }
             token?.let {
-                Text(stringResource(R.string.bot_local_key_once))
-                SelectionContainer { Text(it) }
-                TextButton(onClick = { token = null }) { Text(stringResource(R.string.bot_local_hide_key)) }
+                MiuixText(stringResource(R.string.bot_local_key_once))
+                SelectionContainer { MiuixText(it) }
+                BotButton(onClick = { token = null }) { MiuixText(stringResource(R.string.bot_local_hide_key)) }
             }
-            TextButton(enabled = !busy, onClick = {
+            BotButton(enabled = !busy, onClick = {
                 update {
                     runtime.disable(botId)
                     token = null
                 }
-            }) { Text(stringResource(R.string.bot_local_disable)) }
+            }) { MiuixText(stringResource(R.string.bot_local_disable)) }
         }
 
-        Text(stringResource(R.string.bot_local_event_title))
-        Text(stringResource(R.string.bot_local_event_description))
-        TextButton(onClick = {
+        MiuixText(stringResource(R.string.bot_local_event_title))
+        MiuixText(stringResource(R.string.bot_local_event_description))
+        BotButton(onClick = {
             failed = runCatching { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }.isFailure
-        }) { Text(stringResource(R.string.bot_local_notification_access)) }
+        }) { MiuixText(stringResource(R.string.bot_local_notification_access)) }
         NotificationRuleEditor(botId, config?.notificationRule, busy, onSave = { rule ->
             update { runtime.setRule(botId, rule) }
         })
@@ -114,23 +114,23 @@ private fun NotificationRuleEditor(
     LocalField(title, R.string.bot_local_event_title_filter, 250) { title = it }
     LocalField(text, R.string.bot_local_event_text_filter, 250) { text = it }
     LocalField(prompt, R.string.bot_local_event_prompt, 4_000, singleLine = false) { prompt = it }
-    TextButton(enabled = !busy && valid, onClick = {
+    BotButton(enabled = !busy && valid, onClick = {
         onSave(BotLocalRule(rule?.id ?: Uuid.random().toString(), appPackage, title.trim(), text.trim(), prompt.trim()))
-    }) { Text(stringResource(R.string.bot_local_event_save)) }
+    }) { MiuixText(stringResource(R.string.bot_local_event_save)) }
     if (rule != null) {
-        Text(stringResource(R.string.bot_local_event_active, rule.sourcePackage))
-        TextButton(enabled = !busy, onClick = { onSave(null) }) {
-            Text(stringResource(R.string.bot_local_event_remove))
+        MiuixText(stringResource(R.string.bot_local_event_active, rule.sourcePackage))
+        BotButton(enabled = !busy, onClick = { onSave(null) }) {
+            MiuixText(stringResource(R.string.bot_local_event_remove))
         }
     }
 }
 
 @Composable
 private fun LocalField(value: String, label: Int, limit: Int, singleLine: Boolean = true, onChange: (String) -> Unit) {
-    OutlinedTextField(
+    BotTextField(
         value = value,
         onValueChange = { onChange(it.take(limit)) },
-        label = { Text(stringResource(label)) },
+        label = stringResource(label),
         singleLine = singleLine,
         modifier = Modifier.fillMaxWidth(),
     )

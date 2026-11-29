@@ -7,6 +7,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,20 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,6 +43,7 @@ import com.clma.app.data.botmode.BotCostPolicy
 import com.clma.app.data.botmode.isMainBot
 import com.clma.app.data.datastore.findModelById
 import com.clma.app.data.model.isBot
+import com.clma.app.ui.components.miuix.MiuixPageScaffold
 import com.clma.app.ui.components.ui.AssistantAvatar
 import com.clma.app.ui.context.LocalNavController
 import com.clma.app.ui.pages.assistant.AssistantVM
@@ -69,6 +58,14 @@ import me.rerere.hugeicons.stroke.ArrowLeft01
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 import kotlin.uuid.Uuid
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.Button as MiuixButton
+import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
+import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
+import top.yukonga.miuix.kmp.basic.Surface as MiuixSurface
+import top.yukonga.miuix.kmp.basic.Switch as MiuixSwitch
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * A bot's info page in Bot mode (the approved 03-bot-info mockup): header with pin / hide /
@@ -76,7 +73,6 @@ import kotlin.uuid.Uuid
  * connections, virtual displays and more. Everything edits the real bot; nothing here opens the
  * classic assistant list.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BotInfoPage(botId: String, conversationId: String?, routineId: String? = null) {
     val vm: BotInfoVM = koinViewModel(key = "bot-info-$botId", parameters = { parametersOf(botId) })
@@ -115,21 +111,17 @@ fun BotInfoPage(botId: String, conversationId: String?, routineId: String? = nul
         }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.bot_settings_profile_title)) },
-                navigationIcon = {
-                    IconButton(onClick = { nav.popBackStack() }) {
-                        Icon(HugeIcons.ArrowLeft01, contentDescription = stringResource(R.string.back))
-                    }
-                },
-            )
+    MiuixPageScaffold(
+        title = stringResource(R.string.bot_settings_profile_title),
+        navigationIcon = {
+            MiuixIconButton(onClick = { nav.popBackStack() }) {
+                MiuixIcon(HugeIcons.ArrowLeft01, contentDescription = stringResource(R.string.back))
+            }
         },
     ) { padding ->
         if (bot == null) {
-            Text(stringResource(R.string.bot_info_gone), modifier = Modifier.padding(padding).padding(24.dp))
-            return@Scaffold
+            MiuixText(stringResource(R.string.bot_info_gone), modifier = Modifier.padding(padding).padding(24.dp))
+            return@MiuixPageScaffold
         }
         val isMain = settings.isMainBot(bot.id)
         val pinned = vm.isPinned(settings)
@@ -161,7 +153,7 @@ fun BotInfoPage(botId: String, conversationId: String?, routineId: String? = nul
                 )
                 BotAvatarGenerator(bot, name, vm::saveGeneratedAvatar)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
+                    MiuixText(
                         name,
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
@@ -169,8 +161,8 @@ fun BotInfoPage(botId: String, conversationId: String?, routineId: String? = nul
                     )
                     if (isMain) {
                         Spacer(Modifier.width(8.dp))
-                        Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-                            Text(
+                        MiuixSurface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                            MiuixText(
                                 stringResource(R.string.bot_home_main_badge),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -184,7 +176,7 @@ fun BotInfoPage(botId: String, conversationId: String?, routineId: String? = nul
                     com.clma.app.ui.pages.bot.settings.BotActivityLabel(activity)
                 }
                 if (bot.systemPrompt.isNotBlank()) {
-                    Text(
+                    MiuixText(
                         bot.systemPrompt.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty(),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -199,24 +191,24 @@ fun BotInfoPage(botId: String, conversationId: String?, routineId: String? = nul
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+                    MiuixSurface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
                         Row(
                             modifier = Modifier.padding(start = 12.dp, end = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(stringResource(R.string.bot_info_pin))
+                            MiuixText(stringResource(R.string.bot_info_pin))
                             Spacer(Modifier.width(6.dp))
-                            Switch(checked = pinned, onCheckedChange = { vm.setPinned(it) })
+                            MiuixSwitch(checked = pinned, onCheckedChange = { vm.setPinned(it) })
                         }
                     }
-                    OutlinedButton(onClick = { vm.setHidden(!hidden) }, enabled = !isMain || hidden) {
-                        Text(stringResource(if (hidden) R.string.bot_info_unhide else R.string.bot_info_hide))
+                    MiuixButton(onClick = { vm.setHidden(!hidden) }, enabled = !isMain || hidden) {
+                        MiuixText(stringResource(if (hidden) R.string.bot_info_unhide else R.string.bot_info_hide))
                     }
                 }
                 if (!isMain) {
-                    TextButton(onClick = { vm.setMain() }) { Text(stringResource(R.string.bot_home_menu_set_main)) }
+                    BotButton(onClick = { vm.setMain() }) { MiuixText(stringResource(R.string.bot_home_menu_set_main)) }
                 } else {
-                    Text(
+                    MiuixText(
                         stringResource(R.string.bot_info_main_note),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -236,11 +228,11 @@ fun BotInfoPage(botId: String, conversationId: String?, routineId: String? = nul
                 title = stringResource(R.string.bot_settings_overview),
                 summary = stringResource(R.string.bot_info_conversations_count, conversations.size),
             ) {
-                FilledTonalButton(onClick = { openConversation(Uuid.random()) }, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.bot_info_new_topic))
+                MiuixButton(onClick = { openConversation(Uuid.random()) }, modifier = Modifier.fillMaxWidth()) {
+                    MiuixText(stringResource(R.string.bot_info_new_topic))
                 }
                 if (conversations.isEmpty()) {
-                    Text(
+                    MiuixText(
                         stringResource(R.string.bot_info_no_conversations),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -261,8 +253,8 @@ fun BotInfoPage(botId: String, conversationId: String?, routineId: String? = nul
                         )
                     }
                     if (conversations.size > 5) {
-                        TextButton(onClick = { showAllConversations = !showAllConversations }) {
-                            Text(
+                        BotButton(onClick = { showAllConversations = !showAllConversations }) {
+                            MiuixText(
                                 stringResource(
                                     if (showAllConversations) R.string.bot_info_show_less else R.string.bot_info_show_all,
                                     conversations.size,
@@ -303,7 +295,7 @@ fun BotInfoPage(botId: String, conversationId: String?, routineId: String? = nul
                 summary = modelLabel ?: stringResource(R.string.bot_info_model_default),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.bot_info_chat_model), modifier = Modifier.weight(1f))
+                    MiuixText(stringResource(R.string.bot_info_chat_model), modifier = Modifier.weight(1f))
                     BotModelPickerButton(
                         modelId = bot.chatModelId,
                         modelLabel = modelLabel ?: stringResource(R.string.bot_info_model_default),
@@ -334,14 +326,14 @@ fun BotInfoPage(botId: String, conversationId: String?, routineId: String? = nul
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.assistant_page_bot_cost_saving))
-                        Text(
+                        MiuixText(stringResource(R.string.assistant_page_bot_cost_saving))
+                        MiuixText(
                             stringResource(R.string.assistant_page_bot_cost_saving_desc),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Switch(checked = BotCostPolicy.isActive(bot), onCheckedChange = { vm.setCostSaving(it) })
+                    MiuixSwitch(checked = BotCostPolicy.isActive(bot), onCheckedChange = { vm.setCostSaving(it) })
                 }
             }
 
@@ -371,7 +363,7 @@ fun BotInfoPage(botId: String, conversationId: String?, routineId: String? = nul
                 summary = stringResource(R.string.bot_info_apps_count, bot.mcpServers.count { id -> settings.mcpServers.any { it.id == id } }),
             ) {
                 if (settings.mcpServers.isEmpty()) {
-                    Text(
+                    MiuixText(
                         stringResource(R.string.bot_mode_apps_empty),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -381,8 +373,8 @@ fun BotInfoPage(botId: String, conversationId: String?, routineId: String? = nul
                         val serverName = server.commonOptions.name.ifBlank { server.id.toString().take(8) }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text(serverName)
-                                Text(
+                                MiuixText(serverName)
+                                MiuixText(
                                     stringResource(
                                         if (server.commonOptions.enable) R.string.bot_mode_apps_enabled else R.string.bot_mode_apps_disabled,
                                     ),
@@ -390,7 +382,7 @@ fun BotInfoPage(botId: String, conversationId: String?, routineId: String? = nul
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            Switch(
+                            MiuixSwitch(
                                 checked = server.id in bot.mcpServers,
                                 onCheckedChange = { vm.toggleMcpServer(server.id) },
                             )
@@ -410,12 +402,12 @@ fun BotInfoPage(botId: String, conversationId: String?, routineId: String? = nul
                 initiallyExpanded = false,
             ) {
                 if (displays.isEmpty()) {
-                    Text(
+                    MiuixText(
                         stringResource(R.string.bot_mode_task_vd_empty),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    FilledTonalButton(
+                    MiuixButton(
                         enabled = !vdBusy,
                         onClick = {
                             vdBusy = true
@@ -440,26 +432,26 @@ fun BotInfoPage(botId: String, conversationId: String?, routineId: String? = nul
                                 }
                             }
                         },
-                    ) { Text(stringResource(R.string.bot_mode_task_vd_create)) }
+                    ) { MiuixText(stringResource(R.string.bot_mode_task_vd_create)) }
                 } else {
                     displays.forEach { display ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
+                            MiuixText(
                                 stringResource(R.string.bot_mode_task_vd_item, display.displayId, display.width, display.height),
                                 modifier = Modifier.weight(1f),
                             )
-                            FilledTonalButton(onClick = {
+                            MiuixButton(onClick = {
                                 if (!AndroidSettings.canDrawOverlays(context)) {
                                     vdError = context.getString(R.string.bot_mode_task_vd_overlay_required)
                                 } else {
                                     vdError = null
                                     VirtualDisplayController.showPreview(context, display.displayId)
                                 }
-                            }) { Text(stringResource(R.string.bot_mode_task_vd_preview)) }
+                            }) { MiuixText(stringResource(R.string.bot_mode_task_vd_preview)) }
                         }
                     }
                 }
-                vdError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                vdError?.let { MiuixText(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 InfoRow(title = stringResource(R.string.bot_mode_task_vd_manage), value = "", onClick = { nav.navigate(Screen.VirtualDisplays) })
             }
 
@@ -480,21 +472,21 @@ fun BotInfoPage(botId: String, conversationId: String?, routineId: String? = nul
                     onClick = { nav.navigate(Screen.SettingChatLayout) },
                 )
                 BotRolePresetExport(bot, name)
-                exportNote?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                exportNote?.let { MiuixText(it, style = MaterialTheme.typography.bodySmall) }
                 InfoRow(
                     title = stringResource(R.string.bot_info_advanced),
                     value = "",
                     onClick = { nav.navigate(Screen.AssistantDetail(bot.id.toString())) },
                 )
                 if (isMain) {
-                    Text(
+                    MiuixText(
                         stringResource(R.string.bot_info_delete_main_blocked),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
-                    TextButton(onClick = { confirmDelete = true }) {
-                        Text(stringResource(R.string.bot_home_menu_delete), color = MaterialTheme.colorScheme.error)
+                    BotButton(onClick = { confirmDelete = true }) {
+                        MiuixText(stringResource(R.string.bot_home_menu_delete), color = MaterialTheme.colorScheme.error)
                     }
                 }
             }
@@ -502,34 +494,34 @@ fun BotInfoPage(botId: String, conversationId: String?, routineId: String? = nul
 
         if (renaming) {
             var draft by rememberSaveable { mutableStateOf(bot.name) }
-            AlertDialog(
+            BotDialog(
                 onDismissRequest = { renaming = false },
-                title = { Text(stringResource(R.string.bot_info_rename)) },
+                title = stringResource(R.string.bot_info_rename),
                 text = {
-                    OutlinedTextField(value = draft, onValueChange = { draft = it }, singleLine = true)
+                    BotTextField(value = draft, onValueChange = { draft = it }, singleLine = true)
                 },
                 confirmButton = {
-                    TextButton(enabled = draft.isNotBlank(), onClick = {
+                    BotButton(enabled = draft.isNotBlank(), onClick = {
                         renaming = false
                         vm.rename(draft)
-                    }) { Text(stringResource(R.string.bot_mode_channels_save)) }
+                    }) { MiuixText(stringResource(R.string.bot_mode_channels_save)) }
                 },
-                dismissButton = { TextButton(onClick = { renaming = false }) { Text(stringResource(R.string.bot_home_cancel)) } },
+                dismissButton = { BotButton(onClick = { renaming = false }) { MiuixText(stringResource(R.string.bot_home_cancel)) } },
             )
         }
         if (confirmDelete) {
-            AlertDialog(
+            BotDialog(
                 onDismissRequest = { confirmDelete = false },
-                title = { Text(stringResource(R.string.bot_home_delete_title)) },
-                text = { Text(stringResource(R.string.bot_home_delete_confirm, name)) },
+                title = stringResource(R.string.bot_home_delete_title),
+                text = { MiuixText(stringResource(R.string.bot_home_delete_confirm, name)) },
                 confirmButton = {
-                    TextButton(onClick = {
+                    BotButton(onClick = {
                         confirmDelete = false
                         assistantVm.removeAssistant(bot)
                         nav.clearAndNavigate(Screen.BotHome)
-                    }) { Text(stringResource(R.string.bot_home_menu_delete), color = MaterialTheme.colorScheme.error) }
+                    }) { MiuixText(stringResource(R.string.bot_home_menu_delete), color = MaterialTheme.colorScheme.error) }
                 },
-                dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.bot_home_cancel)) } },
+                dismissButton = { BotButton(onClick = { confirmDelete = false }) { MiuixText(stringResource(R.string.bot_home_cancel)) } },
             )
         }
     }
@@ -537,23 +529,26 @@ fun BotInfoPage(botId: String, conversationId: String?, routineId: String? = nul
 
 @Composable
 private fun InfoRow(title: String, value: String, onClick: () -> Unit, icon: ImageVector = Lucide.ChevronRight) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(title, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (value.isNotEmpty()) {
-            Text(
-                value,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+    BasicComponent(
+        insideMargin = PaddingValues(vertical = 6.dp),
+        onClick = onClick,
+        endActions = {
+            if (value.isNotEmpty()) {
+                MiuixText(
+                    value,
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    maxLines = 1,
+                )
+            }
+            MiuixIcon(
+                icon,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
-            Spacer(Modifier.width(4.dp))
-        }
-        Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        },
+    ) {
+        MiuixText(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

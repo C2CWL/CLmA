@@ -6,9 +6,6 @@ package com.clma.app.ui.pages.bot.settings
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,8 +27,11 @@ import com.clma.app.data.botmode.settings.BotProfile
 import com.clma.app.data.botmode.settings.BotProfileStore
 import com.clma.app.data.model.Assistant
 import com.clma.app.data.model.isBot
+import com.clma.app.ui.pages.bot.BotButton
 import com.clma.app.ui.pages.bot.BotCollapsibleGroup
+import com.clma.app.ui.pages.bot.BotTextField
 import org.koin.compose.koinInject
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
 
 @Composable
 fun BotProfileSettings(bot: Assistant, bots: List<Assistant>) {
@@ -52,15 +52,15 @@ fun BotProfileSettings(bot: Assistant, bots: List<Assistant>) {
         ) { text -> update { it.copy(soul = text) } }
     }
     BotCollapsibleGroup(key = "access", title = stringResource(R.string.bot_settings_access), initiallyExpanded = false) {
-        Text(
+        MiuixText(
             stringResource(R.string.bot_settings_allow_count, profile.alwaysAllow.size, BOT_ALWAYS_ALLOW_MAX),
             style = MaterialTheme.typography.bodySmall,
         )
         profile.alwaysAllow.forEach { tool ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(tool, Modifier.weight(1f))
-                TextButton(onClick = { update { it.copy(alwaysAllow = it.alwaysAllow - tool) } }) {
-                    Text(stringResource(R.string.bot_settings_remove))
+                MiuixText(tool, Modifier.weight(1f))
+                BotButton(onClick = { update { it.copy(alwaysAllow = it.alwaysAllow - tool) } }) {
+                    MiuixText(stringResource(R.string.bot_settings_remove))
                 }
             }
         }
@@ -114,17 +114,17 @@ fun BotDescriptionSettings(botId: String) {
 @Composable
 private fun BotProfileTextEditor(current: String, label: Int, maxLength: Int, onSave: (String) -> Unit) {
     var draft by rememberSaveable(current) { mutableStateOf(current) }
-    OutlinedTextField(
+    BotTextField(
         value = draft,
         onValueChange = { if (it.length <= maxLength) draft = it },
         modifier = Modifier.fillMaxWidth(),
         minLines = 2,
         maxLines = 10,
-        label = { Text(stringResource(label)) },
-        supportingText = { Text(stringResource(R.string.bot_settings_character_count, draft.length, maxLength)) },
+        label = stringResource(label),
+        supportingText = { MiuixText(stringResource(R.string.bot_settings_character_count, draft.length, maxLength)) },
     )
-    TextButton(enabled = draft != current, onClick = { onSave(draft) }) {
-        Text(stringResource(R.string.bot_settings_save))
+    BotButton(enabled = draft != current, onClick = { onSave(draft) }) {
+        MiuixText(stringResource(R.string.bot_settings_save))
     }
 }
 

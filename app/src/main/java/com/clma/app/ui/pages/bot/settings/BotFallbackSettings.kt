@@ -5,8 +5,6 @@ package com.clma.app.ui.pages.bot.settings
 
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -20,8 +18,10 @@ import com.clma.app.data.botmode.settings.chatBackupIds
 import com.clma.app.data.botmode.settings.fallbackLabel
 import com.clma.app.data.datastore.DEFAULT_AUTO_MODEL_ID
 import com.clma.app.data.datastore.findModelById
+import com.clma.app.ui.pages.bot.BotButton
 import com.clma.app.ui.pages.chat.botmode.BotModelPickerButton
 import kotlin.uuid.Uuid
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
 
 @Composable
 internal fun BotFallbackSettings(
@@ -32,18 +32,18 @@ internal fun BotFallbackSettings(
 ) {
     val save = rememberBotSettingsSaver()
     val enabledProviders = providers.filter { it.enabled }
-    Text(stringResource(R.string.bot_fallback_chat_help))
+    MiuixText(stringResource(R.string.bot_fallback_chat_help))
     profile.additionalBackupModelIds.forEach { id ->
         val label = providers.findModelById(id)?.fallbackLabel()
             ?: stringResource(R.string.bot_fallback_unknown, id.toString())
-        TextButton(onClick = {
+        BotButton(onClick = {
             save {
                 store.update(botId.toString()) {
                     it.copy(additionalBackupModelIds = it.additionalBackupModelIds - id)
                 }
             }
         }) {
-            Text(stringResource(R.string.bot_fallback_remove_chat, label))
+            MiuixText(stringResource(R.string.bot_fallback_remove_chat, label))
         }
     }
     BotModelPickerButton(
@@ -62,7 +62,7 @@ internal fun BotFallbackSettings(
         },
     )
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(R.string.bot_fallback_image), Modifier.weight(1f))
+        MiuixText(stringResource(R.string.bot_fallback_image), Modifier.weight(1f))
         val imageLabel = profile.imageBackupModelId?.let { id ->
             providers.findModelById(id)?.fallbackLabel()
                 ?: stringResource(R.string.bot_fallback_unknown, id.toString())
@@ -77,12 +77,12 @@ internal fun BotFallbackSettings(
             },
         )
     }
-    Text(stringResource(R.string.bot_fallback_image_help))
+    MiuixText(stringResource(R.string.bot_fallback_image_help))
     if (profile.imageBackupModelId != null) {
-        TextButton(onClick = {
+        BotButton(onClick = {
             save { store.update(botId.toString()) { it.copy(imageBackupModelId = null) } }
         }) {
-            Text(stringResource(R.string.bot_quota_clear_backup))
+            MiuixText(stringResource(R.string.bot_quota_clear_backup))
         }
     }
 }

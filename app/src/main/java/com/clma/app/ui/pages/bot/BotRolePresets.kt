@@ -8,10 +8,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +27,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
 
 private val roleChoices = listOf(
     R.string.bot_presets_assistant to R.string.bot_presets_assistant_prompt,
@@ -67,15 +64,15 @@ internal fun BotRolePresetPicker(onImporting: (Boolean) -> Unit, onPick: (BotRol
     }
     Row {
         Column {
-            TextButton(onClick = { choosing = true }, enabled = !importing) {
-                Text(stringResource(R.string.bot_presets_roles))
+            BotButton(onClick = { choosing = true }, enabled = !importing) {
+                MiuixText(stringResource(R.string.bot_presets_roles))
             }
-            DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
+            BotMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
                 roleChoices.forEach { (title, prompt) ->
                     val roleName = stringResource(title)
                     val instructions = stringResource(prompt)
-                    DropdownMenuItem(
-                        text = { Text(roleName) },
+                    BotMenuItem(
+                        text = { MiuixText(roleName) },
                         onClick = {
                             choosing = false
                             onPick(BotRolePreset(1, roleName, instructions))
@@ -84,8 +81,8 @@ internal fun BotRolePresetPicker(onImporting: (Boolean) -> Unit, onPick: (BotRol
                 }
             }
         }
-        TextButton(onClick = { importFile.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }, enabled = !importing) {
-            Text(stringResource(if (importing) R.string.bot_presets_importing else R.string.bot_presets_import))
+        BotButton(onClick = { importFile.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }, enabled = !importing) {
+            MiuixText(stringResource(if (importing) R.string.bot_presets_importing else R.string.bot_presets_import))
         }
     }
 }
@@ -123,7 +120,7 @@ internal fun BotRolePresetExport(bot: Assistant, fallbackName: String) {
             Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
         }
     }
-    TextButton(onClick = { exportFile.launch("bot-role.json") }, enabled = !exporting) {
-        Text(stringResource(R.string.bot_presets_export))
+    BotButton(onClick = { exportFile.launch("bot-role.json") }, enabled = !exporting) {
+        MiuixText(stringResource(R.string.bot_presets_export))
     }
 }

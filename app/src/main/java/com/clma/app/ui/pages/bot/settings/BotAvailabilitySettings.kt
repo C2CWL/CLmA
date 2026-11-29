@@ -7,9 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,10 +26,13 @@ import com.clma.app.data.botmode.settings.BotProfile
 import com.clma.app.data.botmode.settings.BotProfileStore
 import com.clma.app.data.datastore.findModelById
 import com.clma.app.service.ChatService
+import com.clma.app.ui.pages.bot.BotButton
 import com.clma.app.ui.pages.bot.BotCollapsibleGroup
+import com.clma.app.ui.pages.bot.BotTextField
 import com.clma.app.ui.pages.chat.botmode.BotModelPickerButton
 import kotlin.uuid.Uuid
 import org.koin.compose.koinInject
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
 
 @Composable
 internal fun BotAvailabilitySettings(botId: Uuid, providers: List<ProviderSetting>) {
@@ -57,7 +57,7 @@ internal fun BotAvailabilitySettings(botId: Uuid, providers: List<ProviderSettin
             save { chatService.setAllBotsPaused(paused) }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.bot_quota_backup), Modifier.weight(1f))
+            MiuixText(stringResource(R.string.bot_quota_backup), Modifier.weight(1f))
             val backup = profile.backupModelId?.let { providers.findModelById(it) }
             BotModelPickerButton(
                 modelId = profile.backupModelId,
@@ -69,8 +69,8 @@ internal fun BotAvailabilitySettings(botId: Uuid, providers: List<ProviderSettin
             )
         }
         if (profile.backupModelId != null) {
-            TextButton(onClick = { save { store.update(botId.toString()) { it.copy(backupModelId = null) } } }) {
-                Text(stringResource(R.string.bot_quota_clear_backup))
+            BotButton(onClick = { save { store.update(botId.toString()) { it.copy(backupModelId = null) } } }) {
+                MiuixText(stringResource(R.string.bot_quota_clear_backup))
             }
         }
         BotFallbackSettings(botId, providers, profile, store)
@@ -103,24 +103,24 @@ private fun BotUsageCapsEditor(caps: BotUsageCaps, onSave: (BotUsageCaps) -> Uni
     } else null
 
     Column {
-        Text(stringResource(R.string.bot_quota_cap_hint))
+        MiuixText(stringResource(R.string.bot_quota_cap_hint))
         CapField(R.string.bot_quota_daily_tokens, dailyTokens, dailyTokenCap != null, KeyboardType.Number) { dailyTokens = it }
         CapField(R.string.bot_quota_monthly_tokens, monthlyTokens, monthlyTokenCap != null, KeyboardType.Number) { monthlyTokens = it }
         CapField(R.string.bot_quota_daily_usd, dailyUsd, dailyCostCap != null, KeyboardType.Decimal) { dailyUsd = it }
         CapField(R.string.bot_quota_monthly_usd, monthlyUsd, monthlyCostCap != null, KeyboardType.Decimal) { monthlyUsd = it }
         BotSwitchRow(R.string.bot_quota_cap_interactive, stopsInteractive) { stopsInteractive = it }
-        TextButton(enabled = updated != null && updated != caps, onClick = { updated?.let(onSave) }) {
-            Text(stringResource(R.string.bot_settings_save))
+        BotButton(enabled = updated != null && updated != caps, onClick = { updated?.let(onSave) }) {
+            MiuixText(stringResource(R.string.bot_settings_save))
         }
     }
 }
 
 @Composable
 private fun CapField(label: Int, value: String, valid: Boolean, keyboard: KeyboardType, onChange: (String) -> Unit) {
-    OutlinedTextField(
+    BotTextField(
         value = value,
         onValueChange = onChange,
-        label = { Text(stringResource(label)) },
+        label = stringResource(label),
         modifier = Modifier.fillMaxWidth(),
         singleLine = true,
         isError = !valid,
