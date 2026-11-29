@@ -3537,4 +3537,9 @@ HARDLINE protections still apply: rm -rf /, mkfs, shutdown / reboot, dd to block
   <string name="setting_plugins_runtime_source_only">Source only; no runtime</string>
   <string name="setting_plugins_compat_js_runtime">JS/TS runtime adapter required</string>
   <string name="setting_plugins_step_use_js_runtime">Wait for the JS runtime adapter or build a native APK</string>
+  <string name="assistant_detail_migrate_to_bot_title">Migrate with main Bot</string>
+  <string name="assistant_detail_migrate_to_bot_desc">Read the profile and let the main Bot create a Bot</string>
+  <string name="assistant_detail_migrate_to_bot_message">Hand over %1$s\'s name, system prompt, model and memory switch to the main Bot? Chat history, memory contents, tool permissions and secrets are not copied; every write still needs approval.</string>
+  <string name="assistant_detail_migrate_to_bot_prompt">Migrate this classic assistant into Bot mode. Classic assistant id: %1$s. Call bot_read_assistant first, rewrite the material into a Bot-suitable system prompt, then ask me to approve bot_create; each write needs separate approval. Do not copy chat history, memory contents, permissions or secrets.</string>
+  <string name="assistant_detail_migrate_to_bot_confirm">Hand over</string>
 </resources>

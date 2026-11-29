@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Icon
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -24,6 +26,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -34,6 +39,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.clma.app.R
 import com.clma.app.Screen
 import com.clma.app.data.model.Assistant
+import com.clma.app.data.model.isBot
+import com.clma.app.data.botmode.mainBot
+import com.clma.app.utils.base64Encode
 import com.clma.app.data.model.Avatar
 import com.clma.app.ui.components.nav.BackButton
 import com.clma.app.ui.components.ui.CardGroup
@@ -44,6 +52,7 @@ import com.clma.app.ui.theme.CustomColors
 import com.clma.app.utils.plus
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
+import kotlin.uuid.Uuid
 
 @Composable
 fun AssistantDetailPage(id: String) {
@@ -53,6 +62,9 @@ fun AssistantDetailPage(id: String) {
         }
     )
     val assistant by vm.assistant.collectAsStateWithLifecycle()
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val mainBot = settings.mainBot()
+    var showMigrateConfirm by remember { mutableStateOf(false) }
     val navController = LocalNavController.current
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
@@ -152,8 +164,46 @@ fun AssistantDetailPage(id: String) {
                         headlineContent = { Text(stringResource(R.string.assistant_page_tab_local_tools)) },
                         trailingContent = { Icon(HugeIcons.ArrowRight01, null) },
                     )
+                    if (!assistant.isBot && mainBot != null) {
+                        item(
+                            onClick = { showMigrateConfirm = true },
+                            leadingContent = { Icon(HugeIcons.ArrowRight01, null) },
+                            supportingContent = { Text(stringResource(R.string.assistant_detail_migrate_to_bot_desc)) },
+                            headlineContent = { Text(stringResource(R.string.assistant_detail_migrate_to_bot_title)) },
+                            trailingContent = { Icon(HugeIcons.ArrowRight01, null) },
+                        )
+                    }
                 }
             }
+        }
+        if (showMigrateConfirm && mainBot != null) {
+            AlertDialog(
+                onDismissRequest = { showMigrateConfirm = false },
+                title = { Text(stringResource(R.string.assistant_detail_migrate_to_bot_title)) },
+                text = { Text(stringResource(R.string.assistant_detail_migrate_to_bot_message, assistant.name)) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showMigrateConfirm = false
+                        vm.prepareMainBotMigration()
+                        val prompt = stringResource(
+                            R.string.assistant_detail_migrate_to_bot_prompt,
+                            assistant.id.toString()
+                        )
+                        navController.clearAndNavigate(
+                            Screen.BotChat(
+                                botId = mainBot.id.toString(),
+                                conversationId = Uuid.random().toString(),
+                                text = prompt.base64Encode(),
+                            )
+                        )
+                    }) { Text(stringResource(R.string.assistant_detail_migrate_to_bot_confirm)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showMigrateConfirm = false }) {
+                        Text(stringResource(android.R.string.cancel))
+                    }
+                },
+            )
         }
     }
 }

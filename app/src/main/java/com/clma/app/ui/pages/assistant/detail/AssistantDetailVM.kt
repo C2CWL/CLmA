@@ -1,6 +1,7 @@
 package com.clma.app.ui.pages.assistant.detail
 
 import com.clma.app.data.model.isBot
+import com.clma.app.data.botmode.mainBot
 import com.clma.app.data.repository.memoryScopeId
 
 import android.util.Log
@@ -239,6 +240,19 @@ class AssistantDetailVM(
     fun updateModelServiceTier(modelId: Uuid, serviceTier: String?) {
         viewModelScope.launch(Dispatchers.IO) {
             settingsStore.updateModelServiceTier(modelId, serviceTier)
+        }
+    }
+
+    /** Hand a classic assistant off to the Bot-mode main assistant, preserving the Bot root. */
+    fun prepareMainBotMigration() {
+        viewModelScope.launch {
+            settingsStore.update { s ->
+                val main = s.mainBot() ?: return@update s
+                s.copy(
+                    assistantId = main.id,
+                    displaySetting = s.displaySetting.copy(botModeEnabled = true),
+                )
+            }
         }
     }
 

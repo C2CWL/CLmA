@@ -3525,4 +3525,9 @@ HARDLINE 保护仍然生效：rm -rf /、mkfs、shutdown / reboot、向块设备
   <string name="setting_plugins_runtime_source_only">仅源码；无运行时</string>
   <string name="setting_plugins_compat_js_runtime">需要 JS/TS 运行时适配器</string>
   <string name="setting_plugins_step_use_js_runtime">等待 JS 运行时适配器，或构建原生 APK</string>
+  <string name="assistant_detail_migrate_to_bot_title">交给主 Bot 迁移</string>
+  <string name="assistant_detail_migrate_to_bot_desc">读取配置，交给 Bot 模式主助手改写并新建 Bot</string>
+  <string name="assistant_detail_migrate_to_bot_message">将「%1$s」的名称、系统提示词、模型和记忆开关交给主 Bot？不会迁移聊天记录、记忆内容、工具权限或密钥；每次写入仍需你审批。</string>
+  <string name="assistant_detail_migrate_to_bot_prompt">请把普通助手迁移为 Bot 模式助手。普通助手 id：%1$s。先调用 bot_read_assistant 读取它的名称、系统提示词、模型和记忆开关，再改写为适合 Bot 的系统提示词，并询问我确认后调用 bot_create；每次写入都要我逐次审批。不要迁移聊天记录、记忆正文、权限或密钥。</string>
+  <string name="assistant_detail_migrate_to_bot_confirm">交给主 Bot</string>
 </resources>
