@@ -648,4 +648,18 @@
   <string name="tool_display_desc_list_bot_conversations">列出 Bot 的最近对话。</string>
     <string name="tool_display_name_report_bot_skill_step">报告技能步骤状态</string>
     <string name="tool_display_desc_report_bot_skill_step">报告已保存技能运行中某个步骤的进度。</string>
+  <string name="tool_display_name_peer_bot_list">列出协作 Bot</string>
+  <string name="tool_display_desc_peer_bot_list">列出可用的协作 Bot 及其 ID。</string>
+  <string name="tool_display_name_ask_bot">询问 Bot</string>
+  <string name="tool_display_desc_ask_bot">向指定 Bot 提问并等待回复。</string>
+  <string name="tool_display_name_delegate_bot">委派给 Bot</string>
+  <string name="tool_display_desc_delegate_bot">将任务交给指定 Bot，并返回任务 ID。</string>
+  <string name="tool_display_name_start_thread">开启 Bot 会话</string>
+  <string name="tool_display_desc_start_thread">开启私有 Bot 会话并等待首次回复。</string>
+  <string name="tool_display_name_coordinate_bots">协调多个 Bot</string>
+  <string name="tool_display_desc_coordinate_bots">向最多四个 Bot 发送同一请求并返回各自的结果。</string>
+  <string name="tool_display_name_peer_task_get">查看委派任务</string>
+  <string name="tool_display_desc_peer_task_get">查看委派任务的状态和结果。</string>
+  <string name="tool_display_name_peer_task_cancel">取消委派任务</string>
+  <string name="tool_display_desc_peer_task_cancel">取消委派任务及其子任务。</string>
 </resources>

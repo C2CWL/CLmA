@@ -8,6 +8,7 @@ import android.text.format.DateFormat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,14 +16,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -81,6 +80,11 @@ import org.koin.core.parameter.parametersOf
 import kotlin.uuid.Uuid
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.ArrowLeft01
+import top.yukonga.miuix.kmp.basic.Card as MiuixCard
+import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.TabRow as MiuixTabRow
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private const val RUN_LIMIT = 100
 
@@ -207,70 +211,83 @@ internal fun BotAutomationCalendar(settings: Settings, modifier: Modifier = Modi
         }
     }
 
-    Column(modifier.fillMaxSize().padding(horizontal = 12.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            FilterChip(calendar, { calendar = true }, { Text(stringResource(R.string.bot_calendar_day)) })
-            FilterChip(!calendar, { calendar = false }, { Text(stringResource(R.string.bot_calendar_overview)) })
-        }
-        BotCalendarFilter(bots, selected) { ownerFilter = it }
-        if (calendar) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { epochDay = date.minusDays(1).toEpochDay() }) {
-                    Icon(HugeIcons.ArrowLeft01, stringResource(R.string.bot_calendar_previous))
-                }
-                TextButton(onClick = { choosingDate = true }, modifier = Modifier.weight(1f)) {
-                    Text(date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)))
-                }
-                TextButton(onClick = { epochDay = null }) { Text(stringResource(R.string.bot_calendar_today)) }
-                IconButton(onClick = { epochDay = date.plusDays(1).toEpochDay() }) {
-                    Icon(Lucide.ChevronRight, stringResource(R.string.bot_calendar_next))
-                }
-            }
-        }
-        if (checkBackReadFailed) {
-            Text(stringResource(R.string.bot_calendar_check_error), color = MaterialTheme.colorScheme.error)
-        }
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (calendar) {
-                if (timeline.isEmpty() && forecast != null) {
-                    item { Text(stringResource(R.string.bot_calendar_empty_day), Modifier.padding(12.dp)) }
-                }
-                items(timeline, key = { it.key }) { entry ->
-                    AgendaCard(entry, owners, jobs, zone, { detailsId = it }, openConversation)
-                }
-            } else {
-                if (jobs.isEmpty() && checkBacks.isEmpty() && history.isEmpty()) {
-                    item { Text(stringResource(R.string.bot_calendar_empty), Modifier.padding(12.dp)) }
-                }
-                val nextByJob = jobs.mapValues { (_, job) ->
-                    val retryAt = snapshot.routines[job.id]?.quota?.atMs?.takeIf { job.enabled }
-                    listOfNotNull(job.calendarNextRun(), retryAt).minOrNull()
-                }
-                val orderedJobs = jobs.values.sortedWith(compareBy({ nextByJob[it.id] ?: Long.MAX_VALUE }, { it.name }))
-                items(orderedJobs, key = { "job:${it.id}" }) { job ->
-                    val state = when {
-                        !job.enabled -> stringResource(R.string.bot_routine_paused)
-                        nextByJob[job.id] != null ->
-                            stringResource(R.string.bot_calendar_next_run, calendarDateTime(nextByJob.getValue(job.id)!!, zone))
-                        job.scheduleType == "event" -> stringResource(R.string.bot_calendar_event)
-                        else -> stringResource(R.string.bot_calendar_no_next)
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item(key = "calendar-controls") {
+            Column {
+                MiuixTabRow(
+                    tabs = listOf(
+                        stringResource(R.string.bot_calendar_day),
+                        stringResource(R.string.bot_calendar_overview),
+                    ),
+                    selectedTabIndex = if (calendar) 0 else 1,
+                    onTabSelected = { calendar = it == 0 },
+                )
+                BotCalendarFilter(bots, selected) { ownerFilter = it }
+                if (calendar) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { epochDay = date.minusDays(1).toEpochDay() }) {
+                            Icon(HugeIcons.ArrowLeft01, stringResource(R.string.bot_calendar_previous))
+                        }
+                        TextButton(onClick = { choosingDate = true }, modifier = Modifier.weight(1f)) {
+                            Text(date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)))
+                        }
+                        TextButton(onClick = { epochDay = null }) { Text(stringResource(R.string.bot_calendar_today)) }
+                        IconButton(onClick = { epochDay = date.plusDays(1).toEpochDay() }) {
+                            Icon(Lucide.ChevronRight, stringResource(R.string.bot_calendar_next))
+                        }
                     }
-                    CalendarCard(job.name, botName(owners[job.assistantId]), state, null) { detailsId = job.id }
                 }
-                items(checkBacks.sortedBy { it.at }, key = { it.key }) { entry ->
-                    AgendaCard(entry, owners, jobs, zone, { detailsId = it }, openConversation)
-                }
-                item { Text(stringResource(R.string.bot_calendar_runs), Modifier.padding(top = 10.dp), style = MaterialTheme.typography.titleMedium) }
-                if (history.isEmpty()) {
-                    item { Text(stringResource(R.string.bot_calendar_no_runs), Modifier.padding(bottom = 12.dp)) }
-                }
-                items(history, key = { it.key }) { entry ->
-                    AgendaCard(entry, owners, jobs, zone, { detailsId = it }, openConversation)
+                if (checkBackReadFailed) {
+                    Text(stringResource(R.string.bot_calendar_check_error), color = MaterialTheme.colorScheme.error)
                 }
             }
-            if (recordedRuns.size > RUN_LIMIT) {
-                item { Text(stringResource(R.string.bot_calendar_run_limit, RUN_LIMIT), Modifier.padding(12.dp)) }
+        }
+        if (calendar) {
+            if (timeline.isEmpty() && forecast != null) {
+                item { Text(stringResource(R.string.bot_calendar_empty_day), Modifier.padding(12.dp)) }
             }
+            items(timeline, key = { it.key }) { entry ->
+                AgendaCard(entry, owners, jobs, zone, { detailsId = it }, openConversation)
+            }
+        } else {
+            if (jobs.isEmpty() && checkBacks.isEmpty() && history.isEmpty()) {
+                item { Text(stringResource(R.string.bot_calendar_empty), Modifier.padding(12.dp)) }
+            }
+            val nextByJob = jobs.mapValues { (_, job) ->
+                val retryAt = snapshot.routines[job.id]?.quota?.atMs?.takeIf { job.enabled }
+                listOfNotNull(job.calendarNextRun(), retryAt).minOrNull()
+            }
+            val orderedJobs = jobs.values.sortedWith(compareBy({ nextByJob[it.id] ?: Long.MAX_VALUE }, { it.name }))
+            if (orderedJobs.isNotEmpty()) {
+                item { SmallTitle(stringResource(R.string.bot_routine_group_title)) }
+            }
+            items(orderedJobs, key = { "job:${it.id}" }) { job ->
+                val state = when {
+                    !job.enabled -> stringResource(R.string.bot_routine_paused)
+                    nextByJob[job.id] != null ->
+                        stringResource(R.string.bot_calendar_next_run, calendarDateTime(nextByJob.getValue(job.id)!!, zone))
+                    job.scheduleType == "event" -> stringResource(R.string.bot_calendar_event)
+                    else -> stringResource(R.string.bot_calendar_no_next)
+                }
+                CalendarCard(job.name, botName(owners[job.assistantId]), state, null) { detailsId = job.id }
+            }
+            items(checkBacks.sortedBy { it.at }, key = { it.key }) { entry ->
+                AgendaCard(entry, owners, jobs, zone, { detailsId = it }, openConversation)
+            }
+            item { SmallTitle(stringResource(R.string.bot_calendar_runs)) }
+            if (history.isEmpty()) {
+                item { Text(stringResource(R.string.bot_calendar_no_runs), Modifier.padding(bottom = 12.dp)) }
+            }
+            items(history, key = { it.key }) { entry ->
+                AgendaCard(entry, owners, jobs, zone, { detailsId = it }, openConversation)
+            }
+        }
+        if (recordedRuns.size > RUN_LIMIT) {
+            item { Text(stringResource(R.string.bot_calendar_run_limit, RUN_LIMIT), Modifier.padding(12.dp)) }
         }
     }
     if (choosingDate && calendar) {
@@ -391,13 +408,13 @@ private fun CalendarCard(
     result: String? = null,
     onClick: () -> Unit,
 ) {
-    Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(bot, style = MaterialTheme.typography.bodySmall)
-            Text(detail, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-            if (!note.isNullOrBlank()) Text(note, style = MaterialTheme.typography.bodyMedium)
-            if (!result.isNullOrBlank()) Text(result, style = MaterialTheme.typography.bodyMedium)
+    MiuixCard(onClick = onClick, showIndication = true, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            MiuixText(title, style = MiuixTheme.textStyles.headline2)
+            MiuixText(bot, style = MiuixTheme.textStyles.footnote1)
+            MiuixText(detail, style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceSecondary)
+            if (!note.isNullOrBlank()) MiuixText(note, style = MiuixTheme.textStyles.body2)
+            if (!result.isNullOrBlank()) MiuixText(result, style = MiuixTheme.textStyles.body2)
         }
     }
 }
