@@ -54,7 +54,7 @@ data class BotHomeItem(val bot: Assistant, val row: BotHomeRow, val isMain: Bool
 class BotHomeVM(
     private val settingsStore: SettingsStore,
     private val conversationRepo: ConversationRepository,
-    chatService: ChatService,
+    private val chatService: ChatService,
     scheduledJobRepository: com.clma.app.data.repository.ScheduledJobRepository,
 ) : ViewModel() {
 
@@ -78,8 +78,10 @@ class BotHomeVM(
         }
 
     private fun latestConversationOf(assistantId: Uuid): Flow<Conversation?> =
-        conversationRepo.getConversationsOfAssistant(assistantId)
-            .map { latestTopLevelConversation(it) }
+        combine(
+            conversationRepo.getConversationsOfAssistant(assistantId),
+            chatService.botThreads.observeState(),
+        ) { conversations, state -> latestTopLevelConversation(conversations.filterNot(state::isArchived)) }
             .distinctUntilChanged { a, b -> a?.id == b?.id && a?.updateAt == b?.updateAt }
             .mapLatest { summary ->
                 // The list flow carries no messages; load them once per change for the preview.
@@ -212,15 +214,23 @@ class BotHomeVM(
     /**
      * Opening a bot: make it the current assistant and clear its unread, then hand back the
      * conversation to show. Prefer a conversation waiting for approval, then the unread conversation,
-     * the latest top-level chat or a fresh id.
+     * the main chat or a fresh id.
      */
     fun open(row: BotHomeRow, onReady: (conversationId: Uuid) -> Unit) = viewModelScope.launch {
+        val mainId = try {
+            chatService.botThreads.mainId(row.assistantId)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.w("BotHomeVM", "Could not load the main conversation", e)
+            row.latestConversationId
+        }
         var openId: Uuid? = null
         settingsStore.update { s ->
             if (s.botAssistants().none { it.id == row.assistantId }) return@update s
             openId = resolveBotOpenConversationId(
                 unreadConversationId = row.waitingConversationId ?: s.displaySetting.botUnreadConversationId(row.assistantId),
-                latestConversationId = row.latestConversationId,
+                latestConversationId = mainId,
             )
             s.copy(
                 assistantId = row.assistantId,
