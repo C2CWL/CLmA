@@ -8,7 +8,7 @@ const val BOT_ALWAYS_ALLOW_MAX = 200
 internal fun withAlwaysAllowTool(tools: List<String>, tool: String): List<String>? =
     (tools + tool).distinct().takeIf { it.size <= BOT_ALWAYS_ALLOW_MAX }
 
-private val autoApprovalTools = setOf("search_web", "current_conversation_search")
+private val autoApprovalTools = setOf("search_web", "current_conversation_search", "list_threads")
 
 object BotToolNames {
     private val readVerbs = setOf(
@@ -18,7 +18,7 @@ object BotToolNames {
         "send", "sends", "reply", "respond", "forward", "post", "publish", "tweet", "retweet", "broadcast",
         "invite", "share", "refund", "charge", "pay", "payout", "transfer", "buy", "purchase", "dial",
     )
-    private val localOnly = setOf("post_notification", "termux_session_send")
+    private val localOnly = setOf("post_notification", "termux_session_send", "post_to_thread")
     private val knownOutbound = setOf("ssh_upload")
     private val opaqueOutbound = setOf(
         "invoke_api_endpoint", "composio_proxy_execute", "composio_multi_execute_tool",

@@ -58,6 +58,7 @@ class ToolDisplayNamesTest {
             "subagent_create", "subagent_update", "subagent_delete",
             "board_list", "board_get", "board_add", "board_claim",
             "board_update", "board_comment", "board_assign", "bot_working_folder",
+            "list_threads", "open_thread", "post_to_thread", "rename_thread", "thread_notes_update",
             "bot_follow_up",
             "propose_profile_change",
             "bot_batch", "bot_app_settings",

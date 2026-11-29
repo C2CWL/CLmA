@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="bot_threads_title">查看对话</string>
+  <string name="bot_threads_main">主对话</string>
+  <string name="bot_threads_set_main">设为主对话</string>
+  <string name="bot_threads_archive">归档</string>
+  <string name="bot_threads_archived">已归档</string>
+  <string name="bot_threads_restore">取消归档</string>
+  <string name="bot_threads_open">打开对话</string>
+  <string name="bot_threads_manage">管理</string>
+  <string name="bot_threads_retention">归档对话清理</string>
+  <string name="bot_threads_retention_help">开启后，超过保留天数的归档对话及其消息和笔记会自动删除。留空则关闭清理。</string>
+  <string name="bot_threads_retention_days">保留天数</string>
+  <string name="bot_threads_retention_invalid">请输入 1 到 3650 之间的天数。</string>
+  <string name="bot_threads_action_error">无法更新此对话。请在对话空闲时重试。</string>
+  <string name="bot_threads_save">保存</string>
+  <string name="bot_threads_restore_before_sending">取消归档后即可继续对话。</string>
+  <string name="bot_threads_new_title">对话标题</string>
+</resources>
