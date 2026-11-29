@@ -24,6 +24,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -60,7 +61,9 @@ import com.clma.app.ui.pages.chat.displayIndexForNode
 import com.clma.app.ui.pages.chat.groupAutomaticCompactionMessages
 import com.clma.app.data.botmode.buildBotTaskSteps
 import com.clma.app.data.botmode.isDailyBriefTopic
+import com.clma.app.data.botmode.threads.BotThreadState
 import com.clma.app.data.datastore.getCurrentAssistant
+import com.clma.app.service.ChatService
 import com.clma.app.subagent.SubAgentRegistry
 import com.clma.app.ui.components.ui.AssistantAvatar
 import com.clma.app.ui.context.LocalNavController
@@ -245,6 +248,15 @@ fun BotChatPage(botId: Uuid, conversationId: Uuid, text: String? = null, files: 
     val summary = botTaskChipSummary(steps, isGenerating)
 
     val openConversation: (Uuid) -> Unit = { id -> nav.navigate(Screen.BotChat(botId.toString(), id.toString())) }
+    val service: ChatService = koinInject()
+    val threadStateFlow = remember(service) { service.botThreads.observeState() }
+    val threadState by threadStateFlow.collectAsStateWithLifecycle(initialValue = BotThreadState())
+    val archived = bot.isBot && threadState.isArchived(conversation)
+    val showThreadsButton = bot.isBot && bot.id == botId && service.botThreads.eligible(conversation)
+    var showThreads by remember { mutableStateOf(false) }
+    if (showThreads) {
+        BotThreadPicker(botId, conversationId, openConversation, onDismiss = { showThreads = false })
+    }
     val topBar: @Composable () -> Unit = {
         Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
             Column(Modifier.fillMaxWidth().statusBarsPadding()) {
@@ -319,6 +331,19 @@ fun BotChatPage(botId: Uuid, conversationId: Uuid, text: String? = null, files: 
                         Icon(Lucide.Info, contentDescription = stringResource(R.string.bot_chat_info))
                     }
                 }
+                if (showThreadsButton) {
+                    TextButton(onClick = { showThreads = true }, modifier = Modifier.padding(horizontal = 12.dp)) {
+                        Text(
+                            text = stringResource(
+                                if (archived) R.string.bot_threads_archived else R.string.bot_threads_title,
+                            ) + " · " + conversation.title.ifBlank {
+                                stringResource(R.string.bot_info_untitled_conversation)
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
                 if (bot.isBot && !conversation.isTemporary && setting.goalChannel(bot.id, conversationId) == null) {
                     BotGoalRunCard(
                         key = "chat:$conversationId",
@@ -378,6 +403,7 @@ fun BotChatPage(botId: Uuid, conversationId: Uuid, text: String? = null, files: 
         botChrome = BotChatChrome(
             topBar = topBar,
             onOpenConversation = openConversation,
+            archived = archived,
             mascot = bot.botMascot,
             pinnedMessageIds = pinnedIds,
             onTogglePin = if (ownedBotChat) {

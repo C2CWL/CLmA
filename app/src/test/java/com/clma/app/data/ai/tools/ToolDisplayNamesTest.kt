@@ -63,6 +63,7 @@ class ToolDisplayNamesTest {
             "board_list", "board_get", "board_add", "board_claim",
             "board_update", "board_comment", "board_assign",
             SAVE_BOT_APP, READ_BOT_APP, MOUNT_CHAT_MCP, BOT_FOLLOW_UP_TOOL,
+            "list_threads", "open_thread", "post_to_thread", "rename_thread", "thread_notes_update",
             "propose_profile_change",
             "bot_batch", "bot_app_settings",
             BotConnectionTools.MAIL_LIST, BotConnectionTools.MAIL_READ, BotConnectionTools.MAIL_SEND,

@@ -606,6 +606,16 @@
     <string name="tool_display_desc_bot_app_read">Read a saved app’s source and revision.</string>
     <string name="tool_display_name_mcp_mount_conversation">Connect temporary MCP server</string>
     <string name="tool_display_desc_mcp_mount_conversation">Connect an MCP tool source for this conversation.</string>
+  <string name="tool_display_name_list_threads">List conversations</string>
+  <string name="tool_display_desc_list_threads">List this Bot’s own conversations.</string>
+  <string name="tool_display_name_open_thread">Open topic</string>
+  <string name="tool_display_desc_open_thread">Create a separate conversation for this Bot.</string>
+  <string name="tool_display_name_post_to_thread">Post to conversation</string>
+  <string name="tool_display_desc_post_to_thread">Leave a message in another conversation owned by this Bot.</string>
+  <string name="tool_display_name_rename_thread">Rename conversation</string>
+  <string name="tool_display_desc_rename_thread">Change the title of one of this Bot’s conversations.</string>
+  <string name="tool_display_name_thread_notes_update">Update conversation notes</string>
+  <string name="tool_display_desc_thread_notes_update">Save or forget a fact in this conversation’s private notes.</string>
   <string name="tool_display_name_propose_profile_change">Propose profile change</string>
   <string name="tool_display_desc_propose_profile_change">Submit a change to the Bot profile for the owner to review.</string>
   <string name="tool_display_name_bot_follow_up">Schedule a follow-up</string>
