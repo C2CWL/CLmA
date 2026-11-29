@@ -1,5 +1,6 @@
 package com.clma.app.data.ai
 
+import com.clma.app.data.botmode.settings.BotToolBudgets
 import com.clma.app.data.model.isBot
 import com.clma.app.data.repository.memoryScopeId
 
@@ -931,6 +932,7 @@ class GenerationLoop(
         // continuation). The synthetic message is request-only: it is never
         // written back into the visible conversation.
         continuationFromPartial: Boolean = false,
+        progressPrompt: String = "",
         recordBotTrace: Boolean = true,
     ): Flow<GenerationChunk> = channelFlow {
         // channelFlow, not flow: the TTFT steer watchdog (PR #71) collects the provider
@@ -1133,6 +1135,11 @@ class GenerationLoop(
                         SubAgentCompletionNotice.format(it, null)
                     }
                     videoBridge?.prepareStep(messages, toolsInternal)
+                    if (assistant.isBot && conversationId != null && !finalSummaryStep) {
+                        BotToolBudgets.record(
+                            BotToolBudgets.Key(assistant.id, conversationId, model.id), assistant, model, toolsInternal,
+                        )
+                    }
                     val repeatReminder = queuedRepeatReminders.maxByOrNull { it.ordinal }
                     suspend fun requestModel() = generateInternal(
                         assistant = assistant,
@@ -1191,6 +1198,7 @@ class GenerationLoop(
                         conversationLorebookIds = conversationLorebookIds,
                         workspaceCwd = workspaceCwd,
                         continuationFromPartial = continuationFromPartial && stepIndex == 0,
+                        progressPrompt = progressPrompt,
                         turnEvents = turnEvents,
                         outputProjection = outputProjection,
                         trace = trace,
@@ -2202,6 +2210,7 @@ class GenerationLoop(
         hasPendingSteer: () -> Boolean = { false },
         onTurnOutput: () -> Unit,
         isDeferredFailure: ((Throwable) -> Boolean)?,
+        progressPrompt: String = "",
     ): Boolean {
         // 本 step 是否被用户插话打断（SteerInterrupt）。调用方据此决定是否继续下一 step。
         var steered = false
@@ -2264,6 +2273,7 @@ class GenerationLoop(
                 toolPrompts = toolPrompts,
                 systemAddendum = systemAddendum,
                 policyPrompt = runtimePolicy,
+                progressPrompt = progressPrompt,
             )
             val systemParts = buildList {
                 if (stableSystem.isNotBlank()) add(UIMessagePart.Text(stableSystem))

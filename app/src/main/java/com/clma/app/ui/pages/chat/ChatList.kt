@@ -97,8 +97,13 @@ import com.clma.app.data.ai.AssistantResolver
 import com.clma.app.data.model.AssistantBackgroundMode
 import com.clma.app.data.model.Conversation
 import com.clma.app.data.model.MessageNode
+import com.clma.app.data.botmode.actions.BotSkillRuns
+import com.clma.app.data.model.isBot
+import com.clma.app.ui.pages.bot.BotSkillRunCard
 import com.clma.app.service.ChatError
+import com.clma.app.ui.components.message.BotConversationDataAction
 import com.clma.app.ui.components.message.ChatMessage
+import com.clma.app.ui.components.message.LocalBotDataConversation
 import com.clma.app.ui.components.message.ToolInteractionDialogHost
 import com.clma.app.ui.components.ui.bounceOverscroll
 import com.clma.app.ui.components.ui.ErrorCardsDisplay
@@ -146,6 +151,7 @@ fun ChatList(
     turnFooters: Map<String, TurnFooter> = emptyMap(),
     /** 换会话时列表的显现透明度：落到底之前保持 0，避免露出半截列表再跳。 */
     revealAlpha: () -> Float = { 1f },
+    botMessageContent: (@Composable (UIMessage) -> Unit)? = null,
     botMascot: BotMascotChoice = BotMascotChoice.NONE,
     pinnedMessageIds: Set<Uuid> = emptySet(),
     onTogglePin: ((Uuid) -> Unit)? = null,
@@ -155,6 +161,7 @@ fun ChatList(
         onToolApproval,
         onToolAnswer,
         botModeEnabled = settings.displaySetting.botModeEnabled,
+        isBotConversation = settings.assistants.any { it.id == conversation.assistantId && it.isBot },
     ) {
         AnimatedContent(
             targetState = previewMode,
@@ -194,6 +201,7 @@ fun ChatList(
                     onClearTranslation = onClearTranslation,
                     turnFooters = turnFooters,
                     revealAlpha = revealAlpha,
+                    botMessageContent = botMessageContent,
                     botMascot = botMascot,
                     pinnedMessageIds = pinnedMessageIds,
                     onTogglePin = onTogglePin,
@@ -239,6 +247,7 @@ private fun ChatListNormal(
     onConversationSystemPromptChange: ((String?) -> Unit)? = null,
     turnFooters: Map<String, TurnFooter> = emptyMap(),
     revealAlpha: () -> Float = { 1f },
+    botMessageContent: (@Composable (UIMessage) -> Unit)? = null,
     botMascot: BotMascotChoice = BotMascotChoice.NONE,
 ) {
     val scope = rememberCoroutineScope()
@@ -293,6 +302,9 @@ private fun ChatListNormal(
     }
     val displayGroups = remember(conversation.messageNodes) {
         conversation.messageNodes.groupAutomaticCompactionMessages()
+    }
+    val skillProgress = remember(assistant?.isBot, conversation.messageNodes, loading) {
+        if (assistant?.isBot == true) BotSkillRuns.progress(conversation.currentMessages, loading) else emptyMap()
     }
     val lastMessageNodeId = conversation.messageNodes.lastOrNull()?.id
 
@@ -376,6 +388,7 @@ private fun ChatListNormal(
             val defaultOverscrollFactory = LocalOverscrollFactory.current
             CompositionLocalProvider(
                 LocalOverscrollFactory provides if (bounceEnabled) null else defaultOverscrollFactory,
+                LocalBotDataConversation provides conversation.takeIf { assistant?.isBot == true },
             ) {
                 LazyColumn(
                     state = state,
@@ -474,6 +487,12 @@ private fun ChatListNormal(
                             onRerunTool = onRerunTool,
                             lastMessage = node.id == lastMessageNodeId,
                         )
+                        if (assistant?.isBot == true) {
+                            group.nodes.forEach { source ->
+                                skillProgress[source.currentMessage.id]?.let { BotSkillRunCard(it) }
+                                botMessageContent?.invoke(source.currentMessage)
+                            }
+                        }
                     }
                 }
             }
@@ -550,6 +569,9 @@ private fun ChatListNormal(
 
             // 为了能正确滚动到这
             item(ScrollBottomKey) {
+                if (!selecting && !LocalScrollCaptureInProgress.current) {
+                    BotConversationDataAction()
+                }
                 if (!loading && conversation.messageNodes.isEmpty() && botMascot != BotMascotChoice.NONE) {
                     Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                         BotMascot(BotMascotState.IDLE, botMascot, Modifier.size(96.dp))

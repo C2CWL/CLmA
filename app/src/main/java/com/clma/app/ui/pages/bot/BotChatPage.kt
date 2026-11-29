@@ -77,6 +77,7 @@ import com.clma.app.ui.pages.chat.subAgentStatusLine
 import com.composables.icons.lucide.ChevronDown
 import com.composables.icons.lucide.Info
 import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Mail
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -124,6 +125,8 @@ fun BotChatPage(botId: Uuid, conversationId: Uuid, text: String? = null, files: 
     val bot = setting.assistants.find { it.id == conversation.assistantId }
         ?: setting.assistants.find { it.id == botId }
         ?: setting.getCurrentAssistant()
+    var showInbox by remember(bot.id) { mutableStateOf(false) }
+    if (showInbox && bot.isBot) BotInboxDialog(bot.id.toString()) { showInbox = false }
     val botName = bot.name.ifBlank { stringResource(R.string.assistant_page_default_assistant) }
 
     val drawerState = rememberDrawerState(DrawerValue.Closed) // no drawer in Bot chat
@@ -297,6 +300,9 @@ fun BotChatPage(botId: Uuid, conversationId: Uuid, text: String? = null, files: 
                             }
                         }
                     }
+                    if (bot.isBot) IconButton(onClick = { showInbox = true }) {
+                        Icon(Lucide.Mail, contentDescription = stringResource(R.string.bot_connections_inbox))
+                    }
                     if (bot.isBot && conversation.assistantId == bot.id && !conversation.isTemporary) {
                         val lastTurn = conversation.currentMessages.asReversed().takeWhile { it.role != MessageRole.USER }
                         val tools = lastTurn.flatMap { it.parts }.filterIsInstance<UIMessagePart.Tool>()
@@ -304,9 +310,10 @@ fun BotChatPage(botId: Uuid, conversationId: Uuid, text: String? = null, files: 
                             bot = bot,
                             chat = conversation.id,
                             recipients = setting.assistants.filter { it.isBot && it.id != bot.id },
-                            canDistil = !active && tools.isNotEmpty() &&
+                            canRun = conversation.agentModeEnabled,
+                            canDistil = conversation.agentModeEnabled && !active && tools.isNotEmpty() &&
                                 tools.all { it.isExecuted && it.approvalState !is ToolApprovalState.Denied },
-                            onRun = { vm.handleMessageSend(listOf(UIMessagePart.Text(it))) },
+                            onRun = { vm.handleMessageSend(listOf(it)) },
                         )
                     }
                     if (ownedBotChat) {

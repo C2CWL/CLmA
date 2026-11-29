@@ -87,11 +87,11 @@ object BrowserNetworkController {
             .connectTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
             .readTimeout(60, java.util.concurrent.TimeUnit.SECONDS).build()
     }
-    fun navigate(view: WebView, url: String) {
+    fun navigate(view: WebView, url: String, recordObservation: Boolean = true) {
         userAgent?.let { view.settings.userAgentString = it }
         val host = runCatching { java.net.URI(url).host?.lowercase() }.getOrNull()
         view.loadUrl(url, synchronized(this) { if (host == headerHost) headers else emptyMap() })
-        observe(url, "navigation")
+        if (recordObservation) observe(url, "navigation")
     }
     @Synchronized fun observe(url: String?, kind: String) {
         // Never retain query, fragment, userinfo, request headers, response body or cookies.

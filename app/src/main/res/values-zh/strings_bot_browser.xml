@@ -1,0 +1,16 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<resources>
+  <string name="bot_browser_create">创建配置</string>
+  <string name="bot_browser_identities">浏览器配置</string>
+  <string name="bot_browser_name">配置名称</string>
+  <string name="bot_browser_no_cookie">此页面没有可用的 Cookie。</string>
+  <string name="bot_browser_no_sites">没有已记录且 Cookie 仍有效的登录。</string>
+  <string name="bot_browser_open">打开浏览器</string>
+  <string name="bot_browser_own">自己的浏览器</string>
+  <string name="bot_browser_record_site">记录登录</string>
+  <string name="bot_browser_selected">%1$s（已选择）</string>
+  <string name="bot_browser_site_saved">已记录登录</string>
+  <string name="bot_browser_sites">已登录的站点</string>
+  <string name="bot_browser_unsupported">请更新 Android 系统 WebView，以使用独立的浏览器配置。</string>
+  <string name="bot_browser_url">站点地址</string>
+</resources>

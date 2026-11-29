@@ -1,0 +1,31 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<resources>
+  <string name="bot_data_bar">Bar</string>
+  <string name="bot_data_chart_type">Chart type</string>
+  <string name="bot_data_copy_failed">Could not copy the table.</string>
+  <string name="bot_data_copy_markdown">Copy as Markdown</string>
+  <string name="bot_data_csv_filename">data.csv</string>
+  <string name="bot_data_donut">Donut</string>
+  <string name="bot_data_empty">Choose a CSV, JSON, or TSV file to get started.</string>
+  <string name="bot_data_export">Export</string>
+  <string name="bot_data_export_failed">Could not export the CSV file.</string>
+  <string name="bot_data_import">Import file</string>
+  <string name="bot_data_import_failed">Could not import the file. Use UTF-8 CSV or TSV with headers, or JSON records. Each file can contain up to 2,000 rows and 24 columns.</string>
+  <string name="bot_data_import_limit">This conversation already has %1$d imported files.</string>
+  <string name="bot_data_labels">Labels</string>
+  <string name="bot_data_line">Line</string>
+  <string name="bot_data_load_failed">Could not load imported data.</string>
+  <string name="bot_data_loading">Loading data…</string>
+  <string name="bot_data_pie">Pie</string>
+  <string name="bot_data_positive">No positive values to chart.</string>
+  <string name="bot_data_save_csv">Save CSV file</string>
+  <string name="bot_data_scatter">Scatter</string>
+  <string name="bot_data_series">Second series</string>
+  <string name="bot_data_share_csv">Share CSV file</string>
+  <string name="bot_data_sources">Tables</string>
+  <string name="bot_data_sources_hint">Use SELECT or WITH. Join card_1, import_1, and other listed tables. data refers to the selected table.</string>
+  <string name="bot_data_stacked">Stacked bar</string>
+  <string name="bot_data_two_columns">Choose two columns with numeric values.</string>
+  <string name="bot_data_x">X axis</string>
+  <string name="bot_data_y">Values</string>
+</resources>

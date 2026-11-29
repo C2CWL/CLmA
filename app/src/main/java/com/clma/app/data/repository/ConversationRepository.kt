@@ -23,10 +23,12 @@ import com.clma.app.data.db.fts.MessageFtsManager
 import com.clma.app.data.db.fts.MessageSearchSort
 import com.clma.app.data.db.dao.ConversationDAO
 import com.clma.app.data.db.dao.ConversationCompactionDAO
+import com.clma.app.data.db.dao.ConversationProgressDAO
 import com.clma.app.data.db.dao.FavoriteDAO
 import com.clma.app.data.db.dao.MessageNodeDAO
 import com.clma.app.data.db.entity.ConversationEntity
 import com.clma.app.data.db.entity.ConversationCompactionEntity
+import com.clma.app.data.db.entity.ConversationProgressEntity
 import com.clma.app.data.db.entity.ContextOperationLogEntity
 import com.clma.app.data.db.entity.ContextOperationType
 import com.clma.app.data.db.entity.ContextOperationResult
@@ -43,6 +45,7 @@ import kotlin.uuid.Uuid
 class ConversationRepository(
     private val conversationDAO: ConversationDAO,
     private val conversationCompactionDAO: ConversationCompactionDAO,
+    private val conversationProgressDAO: ConversationProgressDAO,
     private val messageNodeDAO: MessageNodeDAO,
     private val favoriteDAO: FavoriteDAO,
     private val database: AppDatabase,
@@ -506,6 +509,19 @@ class ConversationRepository(
         val files = fullConversation.files
         filesManager.deleteChatFiles(
             if (preserveSharedFiles) files.filterNot { hasFileReference(it.toString()) } else files,
+        )
+    }
+
+    suspend fun getConversationProgress(conversationId: Uuid): String? =
+        conversationProgressDAO.getByConversationId(conversationId.toString())?.body
+
+    suspend fun saveConversationProgress(conversationId: Uuid, body: String) {
+        conversationProgressDAO.upsert(
+            ConversationProgressEntity(
+                conversationId = conversationId.toString(),
+                body = body,
+                updatedAt = System.currentTimeMillis(),
+            )
         )
     }
 

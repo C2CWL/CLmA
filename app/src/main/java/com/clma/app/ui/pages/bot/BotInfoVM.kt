@@ -8,6 +8,7 @@ import com.clma.app.data.botmode.isBotHidden
 import com.clma.app.data.botmode.isBotPinned
 import com.clma.app.data.botmode.isBotVisibleTopic
 import com.clma.app.data.botmode.isMainBot
+import com.clma.app.data.botmode.settings.BotToolGroup
 import com.clma.app.data.botmode.botChatLocalModels
 import kotlinx.coroutines.CancellationException
 import com.clma.app.data.botmode.toTeamPackMarkdown
@@ -123,6 +124,10 @@ class BotInfoVM(
 
     /** null = the Bot default (on); only an explicit "off" is stored (same as the detail page). */
     fun setCostSaving(enabled: Boolean) = updateBot { it.copy(botCostSaving = if (enabled) null else false) }
+
+    internal fun setToolGroup(group: BotToolGroup, enabled: Boolean) = updateBot { bot ->
+        bot.copy(botToolGroupsOff = if (enabled) bot.botToolGroupsOff - group.key else bot.botToolGroupsOff + group.key)
+    }
 
     fun toggleMcpServer(serverId: Uuid) = updateBot { bot ->
         bot.copy(mcpServers = if (serverId in bot.mcpServers) bot.mcpServers - serverId else bot.mcpServers + serverId)

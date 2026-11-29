@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Adapted from OpenMausBot (https://github.com/milind-soni/OpenMausBot), src/locales/zh.json.
+     Copyright 2026 Milind Soni and OpenMausBot contributors, Apache License 2.0 (third_party/openmausbot/LICENSE).
+     Modified: ported to Kotlin and changed for CLmA. -->
+<resources>
+    <string name="bot_skill_review_title">自动学习技能</string>
+    <string name="bot_skill_review_detail">工具步骤足够多后，机器人会使用已启用的本机模型回顾对话，并可能提出技能建议供你审查。</string>
+    <string name="bot_skill_review_steps">审查前的步骤数</string>
+    <string name="bot_skill_review_range">请输入 %1$d 到 %2$d 之间的整数。</string>
+    <string name="bot_skill_review_steps_value">审查前的步骤数（%1$d）</string>
+</resources>

@@ -10,9 +10,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
-/** Tabs isolate DOM/history, NOT cookies: Android's default WebView profile is shared. */
+/** Tabs isolate DOM and history, with a separate WebView profile for Bot identities. */
 object BrowserSessions {
-    class Tab(val owner: String, val id: String, val view: WebView, val host: HeadlessBrowserSession?) {
+    class Tab(val owner: String, val id: String, val view: WebView, val host: HeadlessBrowserSession?, val identity: String? = null) {
         val mutex = Mutex()
         val clock = BrowserTaskClock { SystemClock.elapsedRealtime() }
         var job: kotlinx.coroutines.Job? = null
@@ -33,11 +33,11 @@ object BrowserSessions {
         active[tab.owner] = tab.id
         return tab
     }
-    suspend fun create(context: Context, owner: String): Tab = withContext(Dispatchers.Main) {
+    suspend fun create(context: Context, owner: String, identity: String? = null): Tab = withContext(Dispatchers.Main) {
         synchronized(this@BrowserSessions) {
             check(tabs.size < 12 && list(owner).size < 4) { "tab_limit_reached" }
-            val host = HeadlessBrowserSession(context.applicationContext)
-            val tab = Tab(owner, UUID.randomUUID().toString(), host.start(owner), host)
+            val host = HeadlessBrowserSession(context.applicationContext, identity)
+            val tab = Tab(owner, UUID.randomUUID().toString(), host.start(owner), host, identity)
             add(tab)
         }
     }
