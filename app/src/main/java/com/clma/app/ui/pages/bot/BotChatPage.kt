@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -48,6 +50,8 @@ import com.clma.ai.ui.UIMessagePart
 import com.clma.ai.ui.ToolApprovalState
 import com.clma.app.R
 import com.clma.app.Screen
+import com.clma.app.data.botmode.botTopicContext
+import com.clma.app.data.botmode.botWorkingFolder
 import com.clma.app.data.botmode.BotTaskStepStatus
 import com.clma.app.data.botmode.botChatLocalModels
 import com.clma.app.data.botmode.botTaskChipSummary
@@ -126,6 +130,21 @@ fun BotChatPage(botId: Uuid, conversationId: Uuid, text: String? = null, files: 
     val bot = setting.assistants.find { it.id == conversation.assistantId }
         ?: setting.assistants.find { it.id == botId }
         ?: setting.getCurrentAssistant()
+    val ownedBotChat = bot.isBot && bot.id == botId &&
+        conversation.assistantId == botId && conversation.id == conversationId
+    val channelContext = if (ownedBotChat) setting.botTopicContext(bot.id, conversationId) else null
+    val folder = if (ownedBotChat) setting.botWorkingFolder(bot.id, conversationId) else null
+    var showFolder by rememberSaveable(botId, conversationId) { mutableStateOf(false) }
+    if (showFolder && ownedBotChat && channelContext == null) {
+        AlertDialog(
+            onDismissRequest = { showFolder = false },
+            title = { Text(stringResource(R.string.bot_working_folder)) },
+            text = { BotWorkingFolderControls(folder) { vm.setBotWorkingFolder(bot.id, it) } },
+            confirmButton = {
+                TextButton(onClick = { showFolder = false }) { Text(stringResource(R.string.bot_working_folder_done)) }
+            },
+        )
+    }
     val context = LocalContext.current
     val goals by remember(context) { BotBriefStore(context).conversationGoals() }
         .collectAsStateWithLifecycle(initialValue = emptyMap())
@@ -143,8 +162,6 @@ fun BotChatPage(botId: Uuid, conversationId: Uuid, text: String? = null, files: 
         }
     }
 
-    val ownedBotChat = bot.isBot && bot.id == botId &&
-        conversation.assistantId == botId && conversation.id == conversationId
     val scope = rememberCoroutineScope()
     var storedPin by androidx.compose.runtime.key(botId, conversationId) {
         rememberSharedPreferenceString("bot_message_pin/$botId/$conversationId")
@@ -330,6 +347,27 @@ fun BotChatPage(botId: Uuid, conversationId: Uuid, text: String? = null, files: 
                     IconButton(onClick = { nav.navigate(Screen.BotInfo(botId = bot.id.toString(), conversationId = conversation.id.toString())) }) {
                         Icon(Lucide.Info, contentDescription = stringResource(R.string.bot_chat_info))
                     }
+                }
+                if (ownedBotChat && channelContext == null) {
+                    TextButton(
+                        onClick = { showFolder = true },
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    ) {
+                        Text(
+                            if (folder == null) stringResource(R.string.bot_working_folder)
+                            else stringResource(R.string.bot_working_folder_selected, folder.name),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                } else if (channelContext != null && folder != null) {
+                    Text(
+                        stringResource(R.string.bot_working_folder_selected, folder.name),
+                        modifier = Modifier.padding(start = 16.dp, bottom = 8.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
                 if (showThreadsButton) {
                     TextButton(onClick = { showThreads = true }, modifier = Modifier.padding(horizontal = 12.dp)) {
