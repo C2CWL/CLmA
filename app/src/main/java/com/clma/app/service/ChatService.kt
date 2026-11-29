@@ -1907,6 +1907,7 @@ class ChatService(
         ConversationSteers.push(
             conversationId = conversationId,
             message = steerMessage,
+            originalContent = content,
         )
         return steerMessage.id
     }
@@ -1918,6 +1919,19 @@ class ChatService(
     /** 插话已被生成消费后，UI 不应继续展示撤销入口。 */
     fun hasPendingInterject(conversationId: Uuid, messageId: Uuid): Boolean =
         ConversationSteers.contains(conversationId, messageId)
+
+    /**
+     * 当前会话可撤销的插话。状态属于 [ConversationSteers]（进程级），
+     * 不随 ChatVM 销毁，因此切换对话再回来时撤销入口仍在。
+     */
+    fun pendingInterjectFlow(conversationId: Uuid): Flow<ConversationSteers.UndoInterject?> =
+        ConversationSteers.undoByConv
+            .map { it[conversationId] }
+            .distinctUntilChanged()
+
+    /** 给 VM 初始化用的当前值；避免新建 StateFlow 时先发一帧 null 收起撤销入口。 */
+    fun currentPendingInterject(conversationId: Uuid): ConversationSteers.UndoInterject? =
+        ConversationSteers.undoByConv.value[conversationId]
 
     /** Enqueue immediately; the result belongs to this item even after edits or later turns. */
     fun enqueueVoiceMessage(

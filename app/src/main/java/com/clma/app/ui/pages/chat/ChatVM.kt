@@ -61,6 +61,7 @@ import com.clma.app.data.repository.ConversationRepository
 import com.clma.app.data.repository.FavoriteRepository
 import com.clma.app.service.ChatError
 import com.clma.app.service.ChatService
+import com.clma.app.service.ConversationSteers
 import com.clma.app.ui.hooks.writeStringPreference
 import com.clma.app.ui.hooks.ChatInputState
 import androidx.compose.runtime.snapshotFlow
@@ -107,11 +108,20 @@ class ChatVM(
     /** 未发送的输入按对话持久化; VM 随对话销毁, 只有落到 prefs 才不会丢。 */
     private val drafts = ChatDrafts(context)
 
-    data class PendingInterject(val id: Uuid, val content: List<UIMessagePart>)
-
-    /** 已暂存但尚未被模型消费的插话；用于提供一次撤销入口。 */
-    var pendingInterject by mutableStateOf<PendingInterject?>(null)
-        private set
+    /**
+     * 已暂存但尚未被模型消费的插话；用于提供一次撤销入口。
+     *
+     * 真相源在 [ConversationSteers] / ChatService（进程级）：ChatVM 随对话切换销毁重建，
+     * 若把状态留在 VM 里，切回来时撤销入口会消失、但插话仍在队列里被消费，用户再次输入
+     * 就变成重复发送。这里只订阅服务状态，不持有副本。
+     */
+    val pendingInterject: StateFlow<ConversationSteers.UndoInterject?> =
+        chatService.pendingInterjectFlow(_conversationId)
+            .stateIn(
+                viewModelScope,
+                SharingStarted.Eagerly,
+                chatService.currentPendingInterject(_conversationId),
+            )
 
     val voiceSession = VoiceSessionController(viewModelScope, context::getString) {
         chatService.enqueueVoiceMessage(_conversationId, it)
@@ -471,30 +481,16 @@ class ChatVM(
         if (content.isEmptyInputMessage()) return false
 
         val steerId = chatService.interjectMessage(_conversationId, content)
-        if (steerId != null) {
-            pendingInterject = PendingInterject(steerId, content)
-            drafts.clear(_conversationId)
-        }
+        if (steerId != null) drafts.clear(_conversationId)
         return steerId != null
     }
 
     /** 撤销尚未并入生成的插话；成功撤销时把原输入放回输入框。 */
     fun cancelInterject() {
-        val pending = pendingInterject ?: return
-        val removed = chatService.cancelInterject(_conversationId, pending.id)
-        pendingInterject = null
-        if (removed) inputState.setContents(pending.content)
-    }
-
-    /** 生成结束或停止后，插话要么已被消费、要么已随队列清空，不再提供撤销。 */
-    fun clearPendingInterject() {
-        pendingInterject = null
-    }
-
-    /** 插话被并入下一次请求后，ConversationSteers 中不再有这条消息。 */
-    fun prunePendingInterject() {
-        val pending = pendingInterject ?: return
-        if (!chatService.hasPendingInterject(_conversationId, pending.id)) pendingInterject = null
+        val pending = pendingInterject.value ?: return
+        if (chatService.cancelInterject(_conversationId, pending.id)) {
+            inputState.setContents(pending.content)
+        }
     }
 
     fun handleMessageEdit(parts: List<UIMessagePart>, messageId: Uuid) {

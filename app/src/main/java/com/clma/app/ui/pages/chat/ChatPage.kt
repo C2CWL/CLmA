@@ -171,12 +171,8 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null, is
     val setting by vm.settings.collectAsStateWithLifecycle()
     val conversation by vm.conversationForUi.collectAsStateWithLifecycle()
     val loadingJob by vm.conversationJob.collectAsStateWithLifecycle()
-    LaunchedEffect(loadingJob) {
-        if (loadingJob == null) vm.clearPendingInterject()
-    }
-    LaunchedEffect(conversation.currentMessages) {
-        vm.prunePendingInterject()
-    }
+    // 撤销入口跟随进程级插话队列，切对话后 VM 重建也不会丢；队列被消费/清空时自动收起。
+    val pendingInterject by vm.pendingInterject.collectAsStateWithLifecycle()
     val processingStatus by vm.processingStatus.collectAsStateWithLifecycle()
     val currentChatModel by vm.currentChatModel.collectAsStateWithLifecycle()
     val enableWebSearch by vm.enableWebSearch.collectAsStateWithLifecycle()
@@ -689,7 +685,7 @@ internal fun ChatPageContent(
                                 }
                             }
                         } else null,
-                        pendingInterject = vm.pendingInterject != null,
+                        pendingInterject = pendingInterject != null,
                         onCancelInterject = vm::cancelInterject,
                         onUpdateAssistant = {
                             vm.updateSettings(
