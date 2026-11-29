@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Adapted from OpenMausBot (https://github.com/milind-soni/OpenMausBot), src/locales/zh.json.
+     Copyright 2026 Milind Soni and OpenMausBot contributors, Apache License 2.0 (third_party/openmausbot/LICENSE).
+     Modified: ported to Kotlin and changed for CLmA. -->
+<resources>
+    <string name="bot_skill_package_zip">导入技能 ZIP</string>
+    <string name="bot_skill_package_folder">导入技能文件夹</string>
+    <string name="bot_skill_package_review">安装前请查看完整的 SKILL.md 及其引用文件。</string>
+    <string name="bot_skill_package_binary">二进制文件（Base64）</string>
+    <string name="bot_skill_package_show_file">查看文件</string>
+    <string name="bot_skill_package_hide_file">收起文件</string>
+    <string name="bot_skill_package_queued">已将技能加入待审列表。</string>
+    <string name="bot_skill_package_error">无法导入那个技能。</string>
+    <string name="bot_skill_package_run_prompt">执行该步骤时，用 read_bot_skill 读取并按技能文档 SKILL.md 操作，版本为 %1$s。读取引用文件时填写相对路径。</string>
+</resources>

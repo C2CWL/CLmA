@@ -634,4 +634,6 @@
     <string name="tool_display_desc_send_voice_note">Attach a playable voice message to the reply.</string>
   <string name="tool_display_name_show_widget">Show widget</string>
   <string name="tool_display_desc_show_widget">Show buttons, a date picker, a table, or a chart in the Bot chat.</string>
+    <string name="tool_display_name_report_bot_skill_step">Report skill step</string>
+    <string name="tool_display_desc_report_bot_skill_step">Report progress for a step in a saved skill run.</string>
 </resources>

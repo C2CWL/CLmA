@@ -21,6 +21,8 @@ import com.clma.app.data.botmode.settings.botSharedContextPrompt
 import com.clma.app.data.botmode.settings.notificationSettings
 import com.clma.app.data.botmode.settings.requiresBotToolConsent
 import com.clma.app.data.repository.memoryScopeId
+import com.clma.app.data.botmode.actions.BotSkillReview
+import com.clma.app.data.botmode.actions.BotSkillRuns
 import com.clma.app.data.botmode.actions.BotSkills
 import com.clma.app.data.botmode.actions.BotWaits
 import com.clma.app.data.botmode.board.BotBoard
@@ -2472,7 +2474,7 @@ class ChatService(
                     return RerunToolResult.Failure("board_write_requires_new_call")
                 }
                 if (assistant.isBot && (toolPart.toolName in BotWaits.writeTools ||
-                        toolPart.toolName == BotSkills.PROPOSE_TOOL)) {
+                        toolPart.toolName in BotSkills.nonReplayableTools)) {
                     return RerunToolResult.Failure("bot_write_requires_new_call")
                 }
                 val model = resolveGenerationModel(settings, conversation)
@@ -2931,6 +2933,12 @@ class ChatService(
             onlyAlertOnce = true
             category = NotificationCompat.CATEGORY_MESSAGE
             contentIntent = getPendingIntent(context, chat)
+        }
+    }
+
+    private val botSkillReview by lazy {
+        BotSkillReview(context, appScope, settingsStore, botModeSettingsStore, providerManager) { bot, chat ->
+            hasBotActionConversation(bot, chat) && botAvailabilityError(bot, unattended = true) == null
         }
     }
 
@@ -3816,7 +3824,9 @@ class ChatService(
                 recordBotTrace = !conversation.isTemporary,
                 isToolAutoApproved = { toolName ->
                     if (botId != null) {
-                        shouldAutoApproveBotTool(botId, toolName)
+                        if (toolName == BotSkillRuns.TOOL && BotSkillRuns.isRunRequest(turnRequest)) {
+                            true // This tool only reports progress in the user-started run.
+                        } else shouldAutoApproveBotTool(botId, toolName)
                     } else {
                         val snapshot = toolApprovalPreferences.snapshot()
                         com.clma.app.data.ai.tools.ToolApprovalPolicy.shouldAutoApprove(
@@ -4028,6 +4038,10 @@ class ChatService(
                     onFinished = { persistenceSession.releasePersistence() },
                 ) {
                     persistStreamingStateNow(conversationId, updateSearchIndex = true)
+                }
+
+                if (completionCause == null && turnRequest != null) {
+                    appScope.launch { botSkillReview.enqueue(updatedConversation, turnRequest) }
                 }
 
                 if (completionCause == null && botMemory != null &&
