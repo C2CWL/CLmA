@@ -38,6 +38,10 @@
   <string name="tool_display_desc_conversation_attachment">列出当前对话中的上传附件及路径，供分片读取</string>
   <string name="tool_display_name_compact_context">压缩对话上下文</string>
   <string name="tool_display_desc_compact_context">把本对话较早的内容总结压缩</string>
+  <string name="tool_display_name_update_progress">更新进度卡片</string>
+  <string name="tool_display_desc_update_progress">整份覆盖本对话的简短进度卡片</string>
+  <string name="tool_display_name_handoff_conversation">交接新对话</string>
+  <string name="tool_display_desc_handoff_conversation">用新写的交接正文创建一个新对话</string>
   <string name="tool_display_name_check_token_usage">查看 Token 用量</string>
   <string name="tool_display_desc_check_token_usage">查看本对话已用 Token 并对比预算上限</string>
   <string name="tool_display_name_tool_search">搜索工具</string>
@@ -598,6 +602,10 @@
   <string name="tool_display_desc_board_assign">将团队任务分配给你负责协调的 Bot</string>
   <string name="tool_display_name_bot_follow_up">安排跟进提醒</string>
   <string name="tool_display_desc_bot_follow_up">设置本地提醒，回看尚未回复的事项。</string>
+    <string name="tool_display_name_bot_batch">并行处理</string>
+    <string name="tool_display_desc_bot_batch">提出批量处理计划并汇总各任务结果。</string>
+    <string name="tool_display_name_bot_app_settings">应用设置</string>
+    <string name="tool_display_desc_bot_app_settings">提出受支持的显示设置变更，等待确认。</string>
   <string name="tool_display_name_data_show">显示对话数据</string>
   <string name="tool_display_desc_data_show">在对话中创建表格或图表</string>
     <string name="tool_display_name_bot_email_list">列出收件箱邮件</string>
@@ -632,4 +640,6 @@
     <string name="tool_display_desc_send_voice_note">为回复附上可播放的语音消息。</string>
   <string name="tool_display_name_show_widget">显示卡片</string>
   <string name="tool_display_desc_show_widget">在 Bot 对话中显示按钮、日期选择、表格或图表。</string>
+    <string name="tool_display_name_report_bot_skill_step">报告技能步骤状态</string>
+    <string name="tool_display_desc_report_bot_skill_step">报告已保存技能运行中某个步骤的进度。</string>
 </resources>

@@ -21,10 +21,15 @@ import com.clma.app.data.botmode.settings.botSharedContextPrompt
 import com.clma.app.data.botmode.settings.notificationSettings
 import com.clma.app.data.botmode.settings.requiresBotToolConsent
 import com.clma.app.data.repository.memoryScopeId
+import com.clma.app.data.botmode.actions.BotSkillReview
+import com.clma.app.data.botmode.actions.BotSkillRuns
 import com.clma.app.data.botmode.actions.BotSkills
 import com.clma.app.data.botmode.actions.BotWaits
 import com.clma.app.data.botmode.board.BotBoard
 import com.clma.app.data.botmode.board.BotBoardStore
+import com.clma.app.data.botmode.BotAppSettingsTool
+import com.clma.app.data.botmode.BotBatchTool
+import com.clma.app.data.botmode.BotConfirmedChatTools
 import com.clma.app.data.botmode.connections.BotConnectionTools
 import com.clma.app.data.botmode.board.BotBoardTools
 import com.clma.app.data.botmode.inbox.InboxThread
@@ -504,6 +509,22 @@ internal fun replaceToolCallPart(
 internal fun automaticCompactionNoOpResult(existingCompaction: ConversationCompaction?): ConversationCompaction =
     existingCompaction
         ?: throw IllegalStateException("No new messages available for automatic compaction")
+
+/**
+ * Keeps the latest two user turns (and everything after them) raw when a compaction boundary is
+ * chosen. Context compaction is a summary of older history, not a replacement for the messages
+ * the user is actively working with; letting a boundary pass those turns is what makes recent
+ * context appear to disappear. Overflow recovery can opt out via [allowCompactingRecentTurns].
+ */
+internal fun compactionTailStartPreservingRecentTurns(
+    requestedTailStart: Int,
+    messages: List<UIMessage>,
+    allowCompactingRecentTurns: Boolean = false,
+): Int = if (allowCompactingRecentTurns) {
+    requestedTailStart
+} else {
+    minOf(requestedTailStart, ContextCompactionPlanner.recentUserTurnsStartIndex(messages))
+}
 
 /**
  * Records [compaction] via [onCreated] only when it is non-null, then returns it unchanged.
@@ -2164,6 +2185,7 @@ class ChatService(
         // cancellable mutation block: a rapid second tap would otherwise cancel the first job
         // and silently drop the in-memory grant while the user believes they granted it.
         if (approved && toolName != null && scope == ApprovalScope.ChatScope &&
+            !BotConfirmedChatTools.contains(toolName) &&
             !com.clma.app.connectors.ConnectorWriteApproval.requiresApproval(toolName)
         ) {
             appScope.launch(NonCancellable) {
@@ -2225,6 +2247,10 @@ class ChatService(
                         val pendingCall = conversation.currentMessages.asSequence()
                             .flatMap { it.getTools().asSequence() }
                             .first { it.toolCallId == toolCallId && it.isPending }
+                        if (BotConfirmedChatTools.contains(pendingCall.toolName) &&
+                            (!isConfirmedBotChat(conversationId, conversation.assistantId) ||
+                                answer != null || scope != ApprovalScope.Once)
+                        ) return@withLock
                         if (expectedVoiceBotId != null &&
                             (pendingCall != expectedVoiceTool ||
                                 pendingCall.toolName == ToolApprovalPolicy.REQUEST_SECRET_TOOL_NAME)
@@ -2463,11 +2489,14 @@ class ChatService(
                 if (assistant.isBot && toolPart.toolName == com.clma.app.data.botmode.inbox.BOT_FOLLOW_UP_TOOL) {
                     return RerunToolResult.Failure("follow_up_requires_new_call")
                 }
+                if (BotConfirmedChatTools.contains(toolPart.toolName)) {
+                    return RerunToolResult.Failure(context.getString(R.string.bot_confirmed_approval_required))
+                }
                 if (assistant.isBot && BotBoardTools.isWrite(toolPart.toolName)) {
                     return RerunToolResult.Failure("board_write_requires_new_call")
                 }
                 if (assistant.isBot && (toolPart.toolName in BotWaits.writeTools ||
-                        toolPart.toolName == BotSkills.PROPOSE_TOOL)) {
+                        toolPart.toolName in BotSkills.nonReplayableTools)) {
                     return RerunToolResult.Failure("bot_write_requires_new_call")
                 }
                 val model = resolveGenerationModel(settings, conversation)
@@ -2824,6 +2853,65 @@ class ChatService(
         })
     }
 
+    private fun isConfirmedBotChat(conversationId: Uuid, assistantId: Uuid): Boolean =
+        sessions[conversationId]?.state?.value?.assistantId == assistantId &&
+            settingsStore.settingsFlow.value.assistants.any { it.id == assistantId && it.isBot } &&
+            !com.clma.app.data.ai.tools.HeadlessConversations.isHeadless(conversationId) &&
+            !com.clma.app.data.ai.tools.HeadlessConversations.canParkForApproval(conversationId) &&
+            !BotPeerToolPolicy.isPeer(conversationId)
+
+    private fun confirmedBotToolsFor(assistant: Assistant, conversationId: Uuid, model: Model): List<com.clma.ai.core.Tool> {
+        val eligible = { isConfirmedBotChat(conversationId, assistant.id) }
+        if (!assistant.isBot || !eligible()) return emptyList()
+        return listOf(
+            BotAppSettingsTool.build(settingsStore, assistant.id, conversationId, eligible),
+            BotBatchTool.build(eligible) { system, input ->
+                check(eligible())
+                botAvailabilityError(assistant.id, unattended = false)?.let { error(it) }
+                val provider = requireNotNull(model.findProvider(settingsStore.settingsFlow.value.providers))
+                check(provider.enabled)
+                withContext(UsageCallContext(
+                    purpose = UsagePurpose.TOOL_LOOP,
+                    conversationId = conversationId.toString(),
+                    assistantId = assistant.id.toString(),
+                )) {
+                    providerManager.getProviderByType(provider).generateText(
+                        providerSetting = provider,
+                        messages = listOf(UIMessage.system(system), UIMessage.user(input)),
+                        params = TextGenerationParams(
+                            model = model.copy(tools = emptySet()),
+                            maxTokens = 600,
+                            textToolCallParsing = false,
+                        ),
+                    ).message.toText()
+                }
+            },
+        ).map { tool ->
+            tool.copy(execute = { input ->
+                val callId = kotlin.coroutines.coroutineContext[com.clma.app.data.ai.tools.ToolCallId]?.value
+                check(callId != null && eligible() &&
+                    getConversationFlow(conversationId).value.currentMessages.any { message ->
+                        message.getTools().any {
+                            it.toolCallId == callId && it.toolName == tool.name &&
+                                it.approvalState is ToolApprovalState.Approved && it.inputAsJson() == input
+                        }
+                    }) { "A fresh confirmation is required." }
+                tool.execute(input)
+            })
+        }
+    }
+
+    internal suspend fun undoBotSetting(conversationId: Uuid, toolCallId: String) {
+        val conversation = getConversationFlow(conversationId).value
+        check(isConfirmedBotChat(conversationId, conversation.assistantId))
+        val tool = conversation.currentMessages.asSequence().flatMap { it.getTools().asSequence() }
+            .single { it.toolCallId == toolCallId && it.toolName == BotAppSettingsTool.NAME && it.isExecuted }
+        val change = requireNotNull(BotAppSettingsTool.parse(tool.inputAsJson()))
+        val applied = requireNotNull(BotConfirmedChatTools.result<BotAppSettingsTool.Applied>(tool))
+        check(applied.changed)
+        BotAppSettingsTool.undo(settingsStore, conversation.assistantId, conversationId, change, applied.token)
+    }
+
     private suspend fun botConnectionToolsFor(assistant: Assistant, conversationId: Uuid): List<com.clma.ai.core.Tool> {
         fun canAccess() = sessions[conversationId]?.state?.value?.assistantId == assistant.id &&
             settingsStore.settingsFlow.value.assistants.any { it.id == assistant.id && it.isBot } &&
@@ -2887,6 +2975,12 @@ class ChatService(
             onlyAlertOnce = true
             category = NotificationCompat.CATEGORY_MESSAGE
             contentIntent = getPendingIntent(context, chat)
+        }
+    }
+
+    private val botSkillReview by lazy {
+        BotSkillReview(context, appScope, settingsStore, botModeSettingsStore, providerManager) { bot, chat ->
+            hasBotActionConversation(bot, chat) && botAvailabilityError(bot, unattended = true) == null
         }
     }
 
@@ -2981,6 +3075,65 @@ class ChatService(
      * normal enable conditions. Always DIRECT (no progressive catalog / MCP / workspace /
      * cold memory / skills / tool_output_read).
      */
+    private suspend fun updateProgressFromTool(
+        conversationId: Uuid,
+        goal: String,
+        done: String,
+        inProgress: String,
+        next: String,
+        facts: String,
+    ): String = when (val result = com.clma.app.data.ai.tools.progressUpdate(
+        goal, done, inProgress, next, facts,
+    )) {
+        is com.clma.app.data.ai.tools.ProgressUpdate.Accepted -> {
+            conversationRepo.saveConversationProgress(conversationId, result.progress.text)
+            com.clma.app.data.ai.tools.progressResultJson(
+                ok = true,
+                chars = result.progress.text.length,
+                note = "",
+            )
+        }
+        is com.clma.app.data.ai.tools.ProgressUpdate.Rejected ->
+            com.clma.app.data.ai.tools.progressResultJson(
+                ok = false,
+                chars = result.length,
+                note = when (result.reason) {
+                    com.clma.app.data.ai.tools.ProgressRejection.EMPTY -> "empty progress card"
+                    com.clma.app.data.ai.tools.ProgressRejection.TOO_LONG ->
+                        "progress card exceeds ${com.clma.app.data.ai.tools.ConversationProgress.MAX_CHARS} characters"
+                },
+            )
+    }
+
+    private suspend fun handoffConversationFromTool(
+        conversationId: Uuid,
+        assistantId: Uuid,
+        title: String?,
+        body: String,
+    ): String = when (val request = com.clma.app.data.ai.tools.handoffRequest(title, body)) {
+        is com.clma.app.data.ai.tools.HandoffRequest.Accepted -> {
+            val newId = Uuid.random()
+            val conversation = com.clma.app.data.model.Conversation.ofId(
+                id = newId,
+                assistantId = assistantId,
+                messages = listOf(
+                    com.clma.ai.ui.UIMessage.user(request.body).toMessageNode(),
+                ),
+            ).copy(title = request.title, parentConversationId = conversationId)
+            conversationRepo.insertConversation(conversation)
+            com.clma.app.data.ai.tools.handoffResultJson(
+                ok = true, conversationId = newId.toString(), note = "",
+            )
+        }
+        com.clma.app.data.ai.tools.HandoffRequest.RejectedEmpty ->
+            com.clma.app.data.ai.tools.handoffResultJson(false, "", "empty handoff body")
+        is com.clma.app.data.ai.tools.HandoffRequest.RejectedTooLong ->
+            com.clma.app.data.ai.tools.handoffResultJson(
+                false, "",
+                "handoff body exceeds ${com.clma.app.data.ai.tools.HandoffLimits.MAX_BODY_CHARS} characters",
+            )
+    }
+
     private suspend fun assembleChatModeToolSurface(
         surfaceAssistant: Assistant,
         conversationId: Uuid,
@@ -3056,6 +3209,20 @@ class ChatService(
                     )
                 )
             }
+            if (settings.enableConversationProgress) {
+                addAll(
+                    ChatModeTools.filterTools(
+                        com.clma.app.data.ai.tools.buildProgressTools(
+                            onUpdateProgress = { goal, done, inProgress, next, facts ->
+                                updateProgressFromTool(conversationId, goal, done, inProgress, next, facts)
+                            },
+                            onHandoff = { title, body ->
+                                handoffConversationFromTool(conversationId, surfaceAssistant.id, title, body)
+                            },
+                        )
+                    )
+                )
+            }
         }
         // Final allowlist pass (belt-and-suspenders) so a future assembly addition cannot leak.
         // The Bot-mode main assistant's bot-management tools are added after it on purpose:
@@ -3067,6 +3234,7 @@ class ChatService(
             botMemoryToolsFor(surfaceAssistant, conversationId) +
             botBoardToolsFor(surfaceAssistant, conversationId) +
             botFollowUpToolsFor(surfaceAssistant, conversationId) +
+            confirmedBotToolsFor(surfaceAssistant, conversationId, model) +
             botWidgetToolsFor(surfaceAssistant, conversationId) +
             botConnectionToolsFor(surfaceAssistant, conversationId) +
             listOfNotNull(voiceNoteFor(surfaceAssistant, settings, localContext))
@@ -3223,6 +3391,7 @@ class ChatService(
             BotDataCard.toolFor(surfaceAssistant)?.let { add(it) }
             addAll(botBoardToolsFor(surfaceAssistant, conversationId))
             addAll(botFollowUpToolsFor(surfaceAssistant, conversationId))
+            addAll(confirmedBotToolsFor(surfaceAssistant, conversationId, model))
             addAll(botConnectionToolsFor(surfaceAssistant, conversationId))
             addAll(botActionToolsFor(surfaceAssistant, conversationId))
             addAll(botWidgetToolsFor(surfaceAssistant, conversationId))
@@ -3271,6 +3440,18 @@ class ChatService(
                                 model = model,
                                 instructions = instructions,
                             )
+                        },
+                    )
+                )
+            }
+            if (settings.enableConversationProgress) {
+                addAll(
+                    com.clma.app.data.ai.tools.buildProgressTools(
+                        onUpdateProgress = { goal, done, inProgress, next, facts ->
+                            updateProgressFromTool(conversationId, goal, done, inProgress, next, facts)
+                        },
+                        onHandoff = { title, body ->
+                            handoffConversationFromTool(conversationId, conversation.assistantId, title, body)
                         },
                     )
                 )
@@ -3711,6 +3892,11 @@ class ChatService(
                 }
             }
 
+            val progressPrompt = if (settings.enableConversationProgress && !conversation.isTemporary) {
+                conversationRepo.getConversationProgress(conversation.id)
+                    ?.let { com.clma.app.data.ai.tools.conversationProgressPrompt(it) }
+                    .orEmpty()
+            } else ""
             val recallUser = messagesForGeneration.lastOrNull { it.role == MessageRole.USER && !it.isSynthetic }
             val botRecall = if (botMemory != null && recallUser != null &&
                 conversation.assistantId == assistant.id && conversation.parentConversationId == null &&
@@ -3752,11 +3938,14 @@ class ChatService(
                     listOfNotNull(base, sharedBotContext, profileAddendum, goalAddendum, botMemoryPrompt, reactionFeedback)
                         .takeIf { it.isNotEmpty() }?.joinToString("\n\n")
                 },
+                progressPrompt = progressPrompt,
                 enforceBotApproval = botId != null,
                 recordBotTrace = !conversation.isTemporary,
                 isToolAutoApproved = { toolName ->
                     if (botId != null) {
-                        shouldAutoApproveBotTool(botId, toolName)
+                        if (toolName == BotSkillRuns.TOOL && BotSkillRuns.isRunRequest(turnRequest)) {
+                            true // This tool only reports progress in the user-started run.
+                        } else shouldAutoApproveBotTool(botId, toolName)
                     } else {
                         val snapshot = toolApprovalPreferences.snapshot()
                         com.clma.app.data.ai.tools.ToolApprovalPolicy.shouldAutoApprove(
@@ -3896,7 +4085,7 @@ class ChatService(
                             assistant.isBot &&
                                 (it in BotMemoryTools.NAMES || it in BotConnectionTools.names ||
                                     it == BotDataCard.TOOL_NAME || it == BOT_VOICE_NOTE_TOOL ||
-                                    it == BOT_WIDGET_TOOL)
+                                    it == BOT_WIDGET_TOOL || BotConfirmedChatTools.contains(it))
                         }
                 },
                 // A catalogued-but-not-activated call is answered with the real schema instead of
@@ -3968,6 +4157,10 @@ class ChatService(
                     onFinished = { persistenceSession.releasePersistence() },
                 ) {
                     persistStreamingStateNow(conversationId, updateSearchIndex = true)
+                }
+
+                if (completionCause == null && turnRequest != null) {
+                    appScope.launch { botSkillReview.enqueue(updatedConversation, turnRequest) }
                 }
 
                 if (completionCause == null && botMemory != null &&
@@ -4982,6 +5175,7 @@ class ChatService(
                             },
                             maxTailTokens = maxTailTokens,
                             keepTrailingUserMessage = preSend,
+                            allowCompactingRecentTurns = compactEntireContext,
                         ),
                     ) { newlyCreatedAutoCompaction = it }
                     val firstView = firstCompaction?.let {
@@ -4995,7 +5189,7 @@ class ChatService(
                     ) {
                         Log.i(
                             TAG,
-                            "Automatic compaction tail still exceeds threshold; compacting the full active context",
+                            "Automatic compaction tail still exceeds threshold; compacting the older active context",
                         )
                         recordAutoCompactionIfCreated(
                             createAutomaticCompaction(
@@ -5158,6 +5352,7 @@ class ChatService(
         keepRecentToolCalls: Int,
         maxTailTokens: Int? = null,
         keepTrailingUserMessage: Boolean = false,
+        allowCompactingRecentTurns: Boolean = false,
     ): ConversationCompaction? {
         if (conversation.messageNodes.size < 2) {
             throw IllegalStateException(context.getString(R.string.chat_page_compress_not_enough_messages))
@@ -5169,11 +5364,11 @@ class ChatService(
             keepRecentToolCalls = keepRecentToolCalls,
             maxTailTokens = maxTailTokens,
         )
-        val plannedTailStartIndex = if (settings.compactionEngine == CompactionEngine.LOCAL) {
-            minOf(toolTailStartIndex, ContextCompactionPlanner.recentUserTurnsStartIndex(
-                conversation.currentMessages,
-            ))
-        } else toolTailStartIndex
+        val plannedTailStartIndex = compactionTailStartPreservingRecentTurns(
+            requestedTailStart = toolTailStartIndex,
+            messages = conversation.currentMessages,
+            allowCompactingRecentTurns = allowCompactingRecentTurns,
+        )
         // Pre-send compaction: never fold the message the user is sending into the summary.
         val rawTailStartIndex = conversation.currentMessages.lastIndex
             .takeIf { keepTrailingUserMessage && conversation.currentMessages.lastOrNull()?.role == MessageRole.USER }
@@ -5274,7 +5469,8 @@ class ChatService(
         conversation: Conversation,
         additionalPrompt: String,
         targetTokens: Int,
-        keepRecentMessages: Int = 32
+        keepRecentMessages: Int = 32,
+        allowCompactingRecentTurns: Boolean = false,
     ): Result<Unit> {
         val releaseForegroundWork = foregroundWorkTracker.acquire()
         return runCatching {
@@ -5292,27 +5488,23 @@ class ChatService(
 
                 val settings = settingsStore.settingsFlow.first()
                 val currentView = loadCompactedMessageView(latestConversation)
-                // The retained-message setting is an upper bound. If a short conversation has
-                // fewer nodes than the requested tail but still overflowed because of a huge tool
-                // result, compact every node instead of rejecting the manual operation.
-                val requestedTailStart = if (keepRecentMessages in 1 until allMessages.size) {
-                    allMessages.size - keepRecentMessages
-                } else {
-                    allMessages.size
-                }
-                // Existing compactions already cover the raw prefix. Advance their boundary only;
-                // regenerating from all raw history is both needlessly expensive and can overflow
-                // the compression model before it gets a chance to summarize anything.
-                val rawTailStartIndex = maxOf(
-                    currentView.rawTailStartIndex,
-                    if (settings.compactionEngine == CompactionEngine.LOCAL) {
-                        minOf(requestedTailStart, ContextCompactionPlanner.recentUserTurnsStartIndex(allMessages))
-                    } else requestedTailStart,
+                // The retained-message setting is an upper bound. Keep the latest two user
+                // turns raw even when the conversation is short: summarizing them is what
+                // makes the newest context look lost after compaction.
+                val requestedTailStart = compactionTailStartPreservingRecentTurns(
+                    requestedTailStart = if (keepRecentMessages in 1 until allMessages.size) {
+                        allMessages.size - keepRecentMessages
+                    } else {
+                        allMessages.size
+                    },
+                    messages = allMessages,
+                    allowCompactingRecentTurns = allowCompactingRecentTurns,
                 )
-                if (settings.compactionEngine == CompactionEngine.LOCAL) {
-                    check(rawTailStartIndex > currentView.rawTailStartIndex) {
-                        "No older messages to compress without summarising the two latest user turns"
-                    }
+                val rawTailStartIndex = maxOf(currentView.rawTailStartIndex, requestedTailStart)
+                if (rawTailStartIndex <= currentView.rawTailStartIndex) {
+                    throw IllegalStateException(
+                        context.getString(R.string.chat_page_compress_not_enough_messages),
+                    )
                 }
                 val messagesToCompress = buildList {
                     currentView.compaction?.let { add(ContextCompactionView.summaryMessage(it)) }
@@ -5413,6 +5605,9 @@ class ChatService(
                         additionalPrompt = "",
                         targetTokens = targetTokens,
                         keepRecentMessages = 1,
+                        // OOM recovery deliberately keeps only the latest message raw; normal
+                        // compaction paths must preserve the recent user turns instead.
+                        allowCompactingRecentTurns = true,
                     ).getOrThrow()
                 } finally {
                     session.processingStatus.value = null

@@ -36,6 +36,8 @@ data class BotModeSettings(
     val showAnnouncementCards: Boolean = true,
     val dismissedAnnouncementIds: Set<String> = emptySet(),
     val allBotsPaused: Boolean = false,
+    val autoSkillReview: Boolean = false,
+    val autoSkillReviewSteps: Int = 10,
 )
 
 const val BOT_SOUL_MAX_LENGTH = 24_000

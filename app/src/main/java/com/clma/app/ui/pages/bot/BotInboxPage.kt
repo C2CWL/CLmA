@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.clma.app.R
 import com.clma.app.Screen
+import com.clma.app.data.botmode.BotConfirmedChatTools
 import com.clma.app.data.botmode.inbox.BotInboxState
 import com.clma.app.data.botmode.inbox.BotInboxStore
 import com.clma.app.data.botmode.inbox.InboxSnooze
@@ -58,6 +59,7 @@ import com.clma.app.data.botmode.inbox.observeInboxThreads
 import com.clma.app.data.repository.ConversationRepository
 import com.clma.app.service.ChatService
 import com.clma.app.service.PendingToolInteractions
+import com.clma.app.ui.components.message.BotConfirmedToolCard
 import com.clma.app.ui.components.message.InteractiveToolCard
 import com.clma.app.ui.components.message.ToolApprovalForm
 import com.clma.app.ui.context.LocalNavController
@@ -271,7 +273,19 @@ private fun InboxCard(
                                 inboxAssistantId = thread.assistantId,
                             )
                         }
-                    if (PendingToolInteractions.needsInput(tool)) {
+                    if (BotConfirmedChatTools.contains(tool.toolName)) {
+                        BotConfirmedToolCard(
+                            tool = tool,
+                            conversationId = thread.id,
+                            loading = false,
+                            onDecision = { accepted ->
+                                approve(
+                                    tool.toolCallId, accepted, "",
+                                    ChatService.ApprovalScope.Once, tool.toolName,
+                                )
+                            },
+                        )
+                    } else if (PendingToolInteractions.needsInput(tool)) {
                         InteractiveToolCard(
                             tool = tool,
                             onToolApproval = approve,

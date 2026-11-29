@@ -1,0 +1,31 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<resources>
+  <string name="bot_data_bar">条形图</string>
+  <string name="bot_data_chart_type">图表类型</string>
+  <string name="bot_data_copy_failed">无法复制</string>
+  <string name="bot_data_copy_markdown">将页面复制为 Markdown</string>
+  <string name="bot_data_csv_filename">数据.csv</string>
+  <string name="bot_data_donut">环形图</string>
+  <string name="bot_data_empty">请选择 CSV、JSON 或 TSV 文件。</string>
+  <string name="bot_data_export">导出</string>
+  <string name="bot_data_export_failed">导出 CSV 文件失败。</string>
+  <string name="bot_data_import">导入文件</string>
+  <string name="bot_data_import_failed">无法导入文件。请使用带表头的 UTF-8 CSV 或 TSV，或 JSON 记录。每个文件最多包含 2,000 行和 24 列。</string>
+  <string name="bot_data_import_limit">此对话已导入 %1$d 个文件。</string>
+  <string name="bot_data_labels">标签</string>
+  <string name="bot_data_line">折线图</string>
+  <string name="bot_data_load_failed">无法加载已导入的数据。</string>
+  <string name="bot_data_loading">正在加载数据…</string>
+  <string name="bot_data_pie">饼图</string>
+  <string name="bot_data_positive">没有可绘制的正数。</string>
+  <string name="bot_data_save_csv">保存 CSV 文件</string>
+  <string name="bot_data_scatter">散点图</string>
+  <string name="bot_data_series">第二个系列</string>
+  <string name="bot_data_share_csv">分享 CSV 文件</string>
+  <string name="bot_data_sources">表</string>
+  <string name="bot_data_sources_hint">使用 SELECT 或 WITH。可联接 card_1、import_1 等列表中的表。data 指当前选中的表。</string>
+  <string name="bot_data_stacked">堆叠条形图</string>
+  <string name="bot_data_two_columns">请选择两个含数值的列。</string>
+  <string name="bot_data_x">X 轴</string>
+  <string name="bot_data_y">数值</string>
+</resources>

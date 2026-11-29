@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bot_batch_title">Parallel processing: %1$s</string>
+    <string name="bot_batch_plan">%1$d tasks · up to %2$d at once</string>
+    <string name="bot_batch_instructions">Instructions for each task: %1$s</string>
+    <string name="bot_batch_run">Run</string>
+    <string name="bot_batch_counts">%1$d succeeded · %2$d failed</string>
+    <string name="bot_batch_summary_failed">Could not generate a combined summary. Individual results are below.</string>
+    <string name="bot_batch_item">%1$d. %2$s · %3$s</string>
+    <string name="bot_batch_done">Done</string>
+    <string name="bot_batch_timeout">Timed out</string>
+    <string name="bot_batch_empty">Empty reply</string>
+    <string name="bot_batch_model_error">Failed</string>
+</resources>

@@ -116,6 +116,23 @@ fun InteractiveToolCard(
     onToolApproval: ((toolCallId: String, approved: Boolean, reason: String, scope: com.clma.app.service.ChatService.ApprovalScope, toolName: String) -> Unit)? = null,
     onToolAnswer: ((toolCallId: String, answer: String) -> Unit)? = null,
 ) {
+    if (com.clma.app.data.botmode.BotConfirmedChatTools.contains(tool.toolName)) {
+        val conversationId = LocalBotToolConversation.current ?: return
+        BotConfirmedToolCard(
+            tool = tool,
+            conversationId = conversationId,
+            loading = loading,
+            onDecision = onToolApproval?.let { approve ->
+                { accepted ->
+                    approve(
+                        tool.toolCallId, accepted, if (accepted) "" else INTERACTIVE_CANCEL_REASON,
+                        com.clma.app.service.ChatService.ApprovalScope.Once, tool.toolName,
+                    )
+                }
+            },
+        )
+        return
+    }
     if (tool.isPending && LocalPendingToolDialog.current != null) {
         PendingToolButton(tool)
         return
@@ -1481,10 +1498,12 @@ fun ToolInteractionDialogHost(
     onToolApproval: ((String, Boolean, String, com.clma.app.service.ChatService.ApprovalScope, String) -> Unit)?,
     onToolAnswer: ((String, String) -> Unit)?,
     botModeEnabled: Boolean = false,
+    isBotConversation: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val pending = PendingToolInteractions.pendingTools(conversation.currentMessages).filter {
-        if (it.isInteractiveInputTool()) onToolAnswer != null else onToolApproval != null
+        if (com.clma.app.data.botmode.BotConfirmedChatTools.contains(it.toolName)) false
+        else if (it.isInteractiveInputTool()) onToolAnswer != null else onToolApproval != null
     }
     // Closing is not denying: leave the turn paused and a compact reopen action in the chat.
     val dismissed = remember(conversation.id) { mutableStateMapOf<String, Boolean>() }
@@ -1498,6 +1517,7 @@ fun ToolInteractionDialogHost(
             requested = id
         },
         LocalBotModeEnabled provides botModeEnabled,
+        LocalBotToolConversation provides conversation.id.takeIf { isBotConversation },
     ) { content() }
     if (!botModeEnabled && active != null) key(conversation.id, active.toolCallId) {
         val close = {
