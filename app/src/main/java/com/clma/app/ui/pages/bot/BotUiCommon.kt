@@ -79,7 +79,6 @@ fun BotCollapsibleGroup(
         cornerRadius = 20.dp,
     ) {
         BasicComponent(
-            summary = summary?.takeIf { !expanded && it.isNotBlank() },
             onClick = { expanded = !expanded },
             endActions = {
                 MiuixIcon(
@@ -93,6 +92,13 @@ fun BotCollapsibleGroup(
             },
             content = {
                 MiuixText(title, style = MiuixTheme.textStyles.main)
+                summary?.takeIf { !expanded && it.isNotBlank() }?.let { s ->
+                    MiuixText(
+                        s,
+                        style = MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                }
             },
         )
         AnimatedVisibility(
