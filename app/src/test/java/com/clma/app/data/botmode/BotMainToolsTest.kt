@@ -289,7 +289,7 @@ class BotMainToolsTest {
             put("name", "Stolen")
         }).error())
         assertEquals(0, store.writes)
-        assertEquals("classic", store.current.assistants.first { it.id == classic.id }.name)
+        assertEquals(classic.name, store.current.assistants.first { it.id == classic.id }.name)
     }
 
     @Test
