@@ -44,11 +44,34 @@ data class CheckBack(
 )
 
 @Serializable
+enum class CheckBackOutcome { REPLIED, NO_REPLY, TIMED_OUT }
+
+@Serializable
+data class CheckBackRun(
+    val checkBack: CheckBack,
+    val finishedAtMs: Long,
+    val outcome: CheckBackOutcome,
+    val reply: String? = null,
+)
+
+@Serializable
 data class RoutineSnapshot(
     val routines: Map<String, RoutineState> = emptyMap(),
     val checkBacks: Map<String, CheckBack> = emptyMap(),
     val backupModels: Map<String, String> = emptyMap(),
-)
+    val checkBackRuns: List<CheckBackRun> = emptyList(),
+) {
+    internal fun finishCheckBack(run: CheckBackRun): RoutineSnapshot {
+        val id = run.checkBack.id
+        if (checkBacks[id] != run.checkBack) return this
+        return copy(
+            checkBacks = checkBacks - id,
+            checkBackRuns = (listOf(run) + checkBackRuns)
+                .sortedByDescending { it.finishedAtMs }
+                .take(100),
+        )
+    }
+}
 
 object RoutineCodec {
     private val json = Json { ignoreUnknownKeys = true }

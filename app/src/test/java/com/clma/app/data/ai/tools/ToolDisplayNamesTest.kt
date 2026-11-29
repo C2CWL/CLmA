@@ -1,6 +1,7 @@
 package com.clma.app.data.ai.tools
 
 import com.clma.app.data.botmode.BOT_WIDGET_TOOL
+import com.clma.app.data.botmode.BotPeerTools
 import com.clma.app.data.botmode.connections.BotConnectionTools
 import com.clma.app.data.botmode.connections.BotXResearch
 import com.clma.app.data.botmode.memory.BotMemoryTools
@@ -63,7 +64,7 @@ class ToolDisplayNamesTest {
             BotConnectionTools.MAIL_LIST, BotConnectionTools.MAIL_READ, BotConnectionTools.MAIL_SEND,
             "wait_until", "list_waits", "cancel_wait",
             "propose_bot_skill", "list_bot_skills", "read_bot_skill", "report_bot_skill_step",
-        ) + BotMemoryTools.NAMES + BotXResearch.names
+        ) + BotMemoryTools.NAMES + BotXResearch.names + BotPeerTools.NAMES
         assertEquals(emptyList<String>(), names.filter { ToolDisplayNames.resFor(it) == null })
     }
 
