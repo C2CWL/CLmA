@@ -3,8 +3,6 @@ package com.clma.app.data.plugins
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
-import java.nio.file.Files
-import java.nio.file.PosixFilePermission
 
 /**
  * File-level rules for APKs that are passed to `DexClassLoader`.
@@ -52,14 +50,12 @@ internal object PluginApkFiles {
         check(!writable(file)) { "Plugin APK is still writable after migration" }
     }
 
-    /** True when any write bit is set; POSIX bits are what the loader actually checks. */
-    fun writable(file: File): Boolean = runCatching {
-        Files.getPosixFilePermissions(file.toPath()).any {
-            it == PosixFilePermission.OWNER_WRITE ||
-                it == PosixFilePermission.GROUP_WRITE ||
-                it == PosixFilePermission.OTHERS_WRITE
-        }
-    }.getOrElse { file.canWrite() }
+    /**
+     * True when any write bit is set, which is what the loader checks.
+     * `File.canWrite()` is used instead of POSIX APIs because `java.nio.file`
+     * is not available on Android's compile classpath.
+     */
+    fun writable(file: File): Boolean = file.canWrite()
 
     /** Rejects registry paths that point outside the plugin directory (incl. siblings). */
     fun isUnder(root: File, file: File): Boolean {
