@@ -1,7 +1,6 @@
 // Adapted from OpenMausBot (https://github.com/milind-soni/OpenMausBot), src/components/SuggestedReplyGhost.tsx, src/components/use-suggested-reply.ts
 // Copyright 2026 Milind Soni and OpenMausBot contributors, Apache License 2.0 (third_party/openmausbot/LICENSE).
 // Modified: ported to Kotlin and changed for CLmA.
-// Adapted third-party code. See the repository’s third-party attribution for this file.
 
 package com.clma.app.ui.components.ai
 
@@ -202,7 +201,6 @@ fun ChatInput(
     onStartVoiceMode: (() -> Unit)? = null,
     voiceState: VoiceSessionState = VoiceSessionState(),
     onStopVoiceMode: () -> Unit = {},
-    onToggleVoiceProgress: (() -> Unit)? = null,
     // Reports the text field's focus to the page, e.g. so opening the drawer only clears focus
     // when the field really holds it. Defaults to a no-op for callers that do not care.
     onInputFocusChanged: (Boolean) -> Unit = {},
@@ -457,7 +455,6 @@ fun ChatInput(
                             state = voiceState,
                             onStop = onStopVoiceMode,
                             onRetry = { onStartVoiceMode?.invoke() },
-                            onToggleProgress = onToggleVoiceProgress,
                         )
                         androidx.compose.material3.HorizontalDivider(
                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
@@ -982,6 +979,7 @@ private fun TextInputRow(
             derivedStateOf { !state.isEmpty() }
         }
         val receiveContentListener = rememberPasteLongTextAsFileListener(state)
+        RememberPasteLongTextAsFileFallback(state)
 
         LaunchedEffect(completionProviders, isFocused) {
             if (!isFocused || completionProviders.isEmpty()) {
@@ -1164,6 +1162,44 @@ private fun rememberPasteLongTextAsFileListener(state: ChatInputState): ReceiveC
     }
 }
 
+/**
+ * Fallback for IME clipboard-chip paste, which goes through commitText and bypasses
+ * [ReceiveContentListener]. A single inserted block over the configured threshold is
+ * almost certainly a paste; turn it into the same file attachment and remove the raw text.
+ */
+@Composable
+private fun RememberPasteLongTextAsFileFallback(state: ChatInputState) {
+    val settings = LocalSettings.current
+    val filesManager: FilesManager = koinInject()
+    val enabled = settings.displaySetting.pasteLongTextAsFile
+    val threshold = settings.displaySetting.pasteLongTextThreshold
+    var lastText by remember { mutableStateOf(state.textContent.text.toString()) }
+    LaunchedEffect(state, enabled, threshold) {
+        snapshotFlow { state.textContent.text.toString() }.collect { newText ->
+            val oldText = lastText
+            lastText = newText
+            if (!enabled) return@collect
+            val inserted = insertedTextIfSingleBlock(oldText, newText) ?: return@collect
+            val (start, text) = inserted
+            if (text.length <= threshold || text.isBlank()) return@collect
+            state.addFiles(listOf(filesManager.createChatTextFile(text)))
+            state.textContent.edit { replace(start, start + text.length, "") }
+        }
+    }
+}
+
+/** Returns the contiguous block inserted into [new] relative to [old], if any. */
+private fun insertedTextIfSingleBlock(old: String, new: String): Pair<Int, String>? {
+    if (new.length <= old.length) return null
+    var prefix = 0
+    while (prefix < old.length && prefix < new.length && old[prefix] == new[prefix]) prefix++
+    var suffix = 0
+    while (suffix < old.length - prefix && suffix < new.length - prefix &&
+        old[old.lastIndex - suffix] == new[new.lastIndex - suffix]
+    ) suffix++
+    return prefix to new.substring(prefix, new.length - suffix)
+}
+
 @Composable
 private fun CompletionPopup(
     completionList: ChatCompletionList,
@@ -1334,6 +1370,7 @@ private fun FullScreenEditor(
                         }
                     }
                     val receiveContentListener = rememberPasteLongTextAsFileListener(state)
+                    RememberPasteLongTextAsFileFallback(state)
                     val hint = rememberChatInputHint()
 
                     TextField(
