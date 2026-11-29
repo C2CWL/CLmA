@@ -1,0 +1,16 @@
+<resources>
+    <string name="bot_apps_title">应用</string>
+    <string name="bot_app_empty">暂无已保存的应用</string>
+    <string name="bot_app_open">打开应用</string>
+    <string name="bot_app_close">关闭</string>
+    <string name="bot_app_open_conversation">打开对话进行编辑</string>
+    <string name="bot_app_previous">上一个版本</string>
+    <string name="bot_app_next">下一个版本</string>
+    <string name="bot_app_version">v%1$d</string>
+    <string name="bot_app_open_mcp">打开 MCP 应用</string>
+    <string name="bot_app_loading">正在打开应用…</string>
+    <string name="bot_app_retry">重试</string>
+    <string name="bot_app_mcp_unavailable">重新连接后即可使用此应用。</string>
+    <string name="bot_app_callback_error">工具不可用，或需要在聊天中批准。</string>
+    <string name="bot_app_mount_approval">是否为当前对话连接此 MCP 服务器，直到会话结束？</string>
+</resources>

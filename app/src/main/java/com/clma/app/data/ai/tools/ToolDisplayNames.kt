@@ -45,6 +45,9 @@ object ToolDisplayNames {
         "bot_update_prompt" to Res(R.string.tool_display_name_bot_update_prompt, R.string.tool_display_desc_bot_update_prompt),
         "bot_memory_write" to Res(R.string.tool_display_name_bot_memory_write, R.string.tool_display_desc_bot_memory_write),
         "bot_memory_delete" to Res(R.string.tool_display_name_bot_memory_delete, R.string.tool_display_desc_bot_memory_delete),
+        "bot_app_save" to Res(R.string.tool_display_name_bot_app_save, R.string.tool_display_desc_bot_app_save),
+        "bot_app_read" to Res(R.string.tool_display_name_bot_app_read, R.string.tool_display_desc_bot_app_read),
+        "mcp_mount_conversation" to Res(R.string.tool_display_name_mcp_mount_conversation, R.string.tool_display_desc_mcp_mount_conversation),
         com.clma.app.data.botmode.BOT_WORKING_FOLDER_TOOL to Res(
             R.string.tool_display_name_bot_working_folder, R.string.tool_display_desc_bot_working_folder,
         ),

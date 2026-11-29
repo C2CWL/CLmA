@@ -85,6 +85,7 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.launch
 import com.clma.ai.ui.UIMessage
+import com.clma.app.ui.pages.chat.botmode.BotAppCards
 import com.clma.app.R
 import com.clma.app.data.model.BotMascotChoice
 import com.clma.app.ui.components.ui.GenerationPhase
@@ -488,6 +489,9 @@ private fun ChatListNormal(
                             lastMessage = node.id == lastMessageNodeId,
                         )
                         if (assistant?.isBot == true) {
+                            if (!selecting) {
+                                BotAppCards(group.displayMessage, assistant.id, conversation.id, settings.displaySetting)
+                            }
                             group.nodes.forEach { source ->
                                 skillProgress[source.currentMessage.id]?.let { BotSkillRunCard(it) }
                                 botMessageContent?.invoke(source.currentMessage)

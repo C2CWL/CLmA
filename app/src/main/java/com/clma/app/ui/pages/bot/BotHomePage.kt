@@ -54,7 +54,7 @@ import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import kotlin.uuid.Uuid
 
-private enum class BotHomeTab { BOTS, CHANNELS, AUTOMATIONS, BOARD }
+private enum class BotHomeTab { BOTS, CHANNELS, AUTOMATIONS, BOARD, APPS }
 
 /**
  * Bot mode root, separate from the classic chat page and drawer: a chat-app style bot list,
@@ -83,6 +83,7 @@ fun BotHomePage(vm: BotHomeVM = koinViewModel()) {
                 BotHomeTab.CHANNELS -> R.string.bot_home_tab_channels
                 BotHomeTab.AUTOMATIONS -> R.string.bot_calendar_title
                 BotHomeTab.BOARD -> R.string.bot_board_heading
+                BotHomeTab.APPS -> R.string.bot_apps_title
             },
         ),
         actions = {
@@ -121,6 +122,7 @@ fun BotHomePage(vm: BotHomeVM = koinViewModel()) {
                     MiuixBottomBarItem(stringResource(R.string.bot_home_tab_channels), Lucide.Users),
                     MiuixBottomBarItem(stringResource(R.string.bot_calendar_title), HugeIcons.Calendar03),
                     MiuixBottomBarItem(stringResource(R.string.bot_board_tab), Lucide.LayoutGrid),
+                    MiuixBottomBarItem(stringResource(R.string.bot_apps_title), Lucide.LayoutGrid),
                     MiuixBottomBarItem(stringResource(R.string.bot_home_tab_settings), Lucide.LucideSettings),
                 ),
                 selectedIndex = tab.ordinal,
@@ -165,6 +167,13 @@ fun BotHomePage(vm: BotHomeVM = koinViewModel()) {
                     onSetMain = { vm.setMain(it.bot) },
                     onDelete = { deleting = it },
                     onManageHidden = { nav.navigate(Screen.SettingChatLayout) },
+                    modifier = Modifier.weight(1f),
+                )
+
+                BotHomeTab.APPS -> BotAppsTab(
+                    bots = settings.botAssistants(),
+                    display = settings.displaySetting,
+                    onConversation = { bot, conversation -> nav.navigate(Screen.BotChat(bot.id.toString(), conversation)) },
                     modifier = Modifier.weight(1f),
                 )
 

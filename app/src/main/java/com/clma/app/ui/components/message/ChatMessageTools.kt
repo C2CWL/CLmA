@@ -1378,6 +1378,13 @@ internal fun ToolApprovalForm(
                 }
             }
         }
+        if (tool.toolName == com.clma.app.data.botmode.apps.MOUNT_CHAT_MCP) {
+            val input = tool.inputAsJson()
+            val name = input.getStringContent("name").orEmpty()
+            val url = input.getStringContent("url").orEmpty()
+            Text(stringResource(R.string.bot_app_mount_approval), style = MaterialTheme.typography.bodySmall)
+            Text("$name\n$url", style = MaterialTheme.typography.bodySmall)
+        }
         // MCP control tools: render args via the redacting helper so headers
         // like Authorization / X-Api-Key never appear plainly in the approval
         // card. Generic args display would leak them (audit finding).

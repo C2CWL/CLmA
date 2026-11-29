@@ -318,6 +318,7 @@ object ToolApprovalDefaults {
      * unconditionally.
      */
     val NO_ALWAYS_ALLOW: Set<String> = setOf(
+        "mcp_mount_conversation",
         "deliver_file", // Attaches local data to chat and optionally publishes a Downloads entry.
         "mcp_add",
         "mcp_update",
