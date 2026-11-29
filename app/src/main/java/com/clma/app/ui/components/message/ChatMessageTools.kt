@@ -116,6 +116,23 @@ fun InteractiveToolCard(
     onToolApproval: ((toolCallId: String, approved: Boolean, reason: String, scope: com.clma.app.service.ChatService.ApprovalScope, toolName: String) -> Unit)? = null,
     onToolAnswer: ((toolCallId: String, answer: String) -> Unit)? = null,
 ) {
+    if (com.clma.app.data.botmode.BotConfirmedChatTools.contains(tool.toolName)) {
+        val conversationId = LocalBotToolConversation.current ?: return
+        BotConfirmedToolCard(
+            tool = tool,
+            conversationId = conversationId,
+            loading = loading,
+            onDecision = onToolApproval?.let { approve ->
+                { accepted ->
+                    approve(
+                        tool.toolCallId, accepted, if (accepted) "" else INTERACTIVE_CANCEL_REASON,
+                        com.clma.app.service.ChatService.ApprovalScope.Once, tool.toolName,
+                    )
+                }
+            },
+        )
+        return
+    }
     if (tool.isPending && LocalPendingToolDialog.current != null) {
         PendingToolButton(tool)
         return
@@ -262,7 +279,8 @@ fun ChainOfThoughtScope.ChatMessageToolStep(
         .filter { it.hasSkillWebviewMeta() }
     val toolCallStyle = LocalToolCallStyle.current
     val capsule = toolCallStyle == ToolCallStyle.CAPSULE
-    val capsuleForceOpen = isPending || isDenied || images.isNotEmpty() || documents.isNotEmpty() || webviewParts.isNotEmpty()
+    val xSources = remember(tool.toolName, context.content) { botXSources(tool.toolName, context.content) }
+    val capsuleForceOpen = isPending || isDenied || images.isNotEmpty() || documents.isNotEmpty() || webviewParts.isNotEmpty() || xSources.isNotEmpty()
     val expanded = userExpanded ?: when {
         capsule && capsuleForceOpen -> true
         capsule -> false
@@ -271,7 +289,7 @@ fun ChainOfThoughtScope.ChatMessageToolStep(
 
     // Summary detection is delegated to the registered renderer; image output, webview
     // cards, and denial reasons are common to all tools.
-    val hasExtraContent = renderer.hasSummary(context) || isDenied || images.isNotEmpty() || documents.isNotEmpty() || webviewParts.isNotEmpty()
+    val hasExtraContent = renderer.hasSummary(context) || isDenied || images.isNotEmpty() || documents.isNotEmpty() || webviewParts.isNotEmpty() || xSources.isNotEmpty()
 
     ControlledChainOfThoughtStep(
         expanded = expanded,
@@ -353,6 +371,7 @@ fun ChainOfThoughtScope.ChatMessageToolStep(
             {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     renderer.Summary(context)
+                    BotXSourceCards(xSources)
                     webviewParts.forEach { webviewPart ->
                         SkillWebviewCardOrNull(part = webviewPart)
                     }
@@ -1283,10 +1302,10 @@ private fun ToolApprovalForm(
         if (com.clma.app.connectors.ConnectorWriteApproval.requiresApproval(tool.toolName)) {
             Text(
                 text = stringResource(
-                    if (tool.toolName in com.clma.app.data.botmode.BotMainTools.WRITE_TOOL_NAMES) {
-                        R.string.bot_main_tool_approval_warning
-                    } else {
-                        R.string.connector_write_approval_warning
+                    when (tool.toolName) {
+                        com.clma.app.data.botmode.connections.BotConnectionTools.MAIL_SEND -> R.string.bot_connections_send_warning
+                        in com.clma.app.data.botmode.BotMainTools.WRITE_TOOL_NAMES -> R.string.bot_main_tool_approval_warning
+                        else -> R.string.connector_write_approval_warning
                     },
                 ),
                 style = MaterialTheme.typography.labelSmall,
@@ -1475,10 +1494,12 @@ fun ToolInteractionDialogHost(
     onToolApproval: ((String, Boolean, String, com.clma.app.service.ChatService.ApprovalScope, String) -> Unit)?,
     onToolAnswer: ((String, String) -> Unit)?,
     botModeEnabled: Boolean = false,
+    isBotConversation: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val pending = PendingToolInteractions.pendingTools(conversation.currentMessages).filter {
-        if (it.isInteractiveInputTool()) onToolAnswer != null else onToolApproval != null
+        if (com.clma.app.data.botmode.BotConfirmedChatTools.contains(it.toolName)) false
+        else if (it.isInteractiveInputTool()) onToolAnswer != null else onToolApproval != null
     }
     // Closing is not denying: leave the turn paused and a compact reopen action in the chat.
     val dismissed = remember(conversation.id) { mutableStateMapOf<String, Boolean>() }
@@ -1492,6 +1513,7 @@ fun ToolInteractionDialogHost(
             requested = id
         },
         LocalBotModeEnabled provides botModeEnabled,
+        LocalBotToolConversation provides conversation.id.takeIf { isBotConversation },
     ) { content() }
     if (!botModeEnabled && active != null) key(conversation.id, active.toolCallId) {
         val close = {

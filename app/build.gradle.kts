@@ -143,6 +143,7 @@ android {
         generateLocaleConfig = true
     }
     packaging {
+        resources.merges += setOf("META-INF/LICENSE.md", "META-INF/NOTICE.md")
         jniLibs {
             useLegacyPackaging = true
             pickFirsts += "lib/*/libtermux.so"
@@ -272,6 +273,8 @@ dependencies {
     // okhttp
     implementation(libs.okhttp)
     implementation(libs.okhttp.sse)
+    implementation("com.sun.mail:android-mail:1.6.7")
+    implementation("com.sun.mail:android-activation:1.6.7")
     implementation(libs.retrofit)
     implementation(libs.retrofit.serialization.json)
 

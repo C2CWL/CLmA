@@ -255,6 +255,7 @@ class SettingsStore(
         val ENABLE_AUTO_COMPACTION = booleanPreferencesKey("enable_auto_compaction")
         val ENABLE_TOMC_COMPACTION_LEDGER = booleanPreferencesKey("enable_tomc_compaction_ledger")
         val ENABLE_PRECISION_COMPACTION = booleanPreferencesKey("enable_precision_compaction")
+        val ENABLE_CONVERSATION_PROGRESS = booleanPreferencesKey("enable_conversation_progress")
         val AUTO_COMPACTION_THRESHOLD_MODE = stringPreferencesKey("auto_compaction_threshold_mode")
         val AUTO_COMPACTION_THRESHOLD_PERCENT = intPreferencesKey("auto_compaction_threshold_percent")
         val AUTO_COMPACTION_THRESHOLD_TOKENS_K = intPreferencesKey("auto_compaction_threshold_tokens_k")
@@ -402,6 +403,7 @@ class SettingsStore(
                 preferences[ENABLE_AUTO_COMPACTION] = settings.enableAutoCompaction
                 preferences[ENABLE_TOMC_COMPACTION_LEDGER] = settings.enableTomcCompactionLedger
                 preferences[ENABLE_PRECISION_COMPACTION] = settings.enablePrecisionCompaction
+                preferences[ENABLE_CONVERSATION_PROGRESS] = settings.enableConversationProgress
                 preferences[AUTO_COMPACTION_THRESHOLD_MODE] = settings.autoCompactionThresholdMode.name
                 preferences[AUTO_COMPACTION_THRESHOLD_PERCENT] =
                     settings.autoCompactionThresholdPercent.coerceIn(5, 95)
@@ -540,6 +542,7 @@ class SettingsStore(
                 enableAutoCompaction = preferences[ENABLE_AUTO_COMPACTION] == true,
                 enableTomcCompactionLedger = preferences[ENABLE_TOMC_COMPACTION_LEDGER] ?: true,
                 enablePrecisionCompaction = preferences[ENABLE_PRECISION_COMPACTION] == true,
+                enableConversationProgress = preferences[ENABLE_CONVERSATION_PROGRESS] == true,
                 autoCompactionThresholdMode = preferences[AUTO_COMPACTION_THRESHOLD_MODE]
                     ?.let { value -> runCatching { AutoCompactionThresholdMode.valueOf(value) }.getOrNull() }
                     ?: AutoCompactionThresholdMode.PERCENT,
@@ -937,13 +940,19 @@ class SettingsStore(
      * The revision stamped here is taken from memory, not from [settings]. A restore or a
      * caller holding an older copy must still land above any snapshot already emitted.
      */
-    private suspend fun updateInternal(settings: Settings) {
+    private suspend fun updateInternal(settings: Settings, botSettingWrite: Boolean = false) {
         if (settings.init) {
             Log.w(TAG, "Cannot update dummy settings")
             return
         }
         val previous = settingsFlow.value
+        val display = if (botSettingWrite) settings.displaySetting else {
+            com.clma.app.data.botmode.BotAppSettingsTool.dropStaleReceipts(
+                previous.displaySetting, settings.displaySetting,
+            )
+        }
         val stamped = settings.copy(
+            displaySetting = display,
             settingsRevision = previous.settingsRevision + 1,
         )
         if (!previous.init && compactionTrace(previous) != compactionTrace(stamped)) {
@@ -964,12 +973,16 @@ class SettingsStore(
      *  class of bug with worse stakes. */
     private val transformLock = kotlinx.coroutines.sync.Mutex()
 
-    suspend fun update(fn: (Settings) -> Settings) {
+    suspend fun update(fn: (Settings) -> Settings) = updateTransform(false, fn)
+
+    internal suspend fun updateFromBotSettingCard(fn: (Settings) -> Settings) = updateTransform(true, fn)
+
+    private suspend fun updateTransform(botSettingWrite: Boolean, fn: (Settings) -> Settings) {
         if (awaitLoadedSettings() == null) return
         transformLock.withLock {
             val current = settingsFlow.value
             if (current.init) return@withLock
-            updateInternal(fn(current))
+            updateInternal(fn(current), botSettingWrite)
         }
     }
 
@@ -985,6 +998,7 @@ class SettingsStore(
     private fun compactionTrace(settings: Settings): String =
         "engine=${settings.compactionEngine} ledger=${settings.enableTomcCompactionLedger} " +
             "precision=${settings.enablePrecisionCompaction} " +
+            "progress=${settings.enableConversationProgress} " +
             "mode=${settings.autoCompactionThresholdMode} percent=${settings.autoCompactionThresholdPercent} " +
             "tokensK=${settings.autoCompactionThresholdTokensK} keep=${settings.autoCompactionKeepRecentToolCalls} " +
             "target=${settings.contextCompactionTargetTokensK}"
@@ -1151,6 +1165,8 @@ data class Settings(
     val enableTomcCompactionLedger: Boolean = true,
     /** Request-only observation mask. Off keeps today's request bytes. */
     val enablePrecisionCompaction: Boolean = false,
+    /** Per-conversation progress card tools and volatile prompt injection. Off by default. */
+    val enableConversationProgress: Boolean = false,
     val autoCompactionThresholdMode: AutoCompactionThresholdMode = AutoCompactionThresholdMode.PERCENT,
     val autoCompactionThresholdPercent: Int = 80,
     val autoCompactionThresholdTokensK: Int = 32,
@@ -1416,6 +1432,7 @@ data class DisplaySetting(
     val drawerStyle: DrawerStyle = DrawerStyle.CARD,
     val showModelIcon: Boolean = true,
     val showModelName: Boolean = true,
+    val botSettingReceipts: Map<String, com.clma.app.data.botmode.BotSettingReceipt> = emptyMap(),
     val showDateTimeInMessage: Boolean = false,
     /**
      * When [showDateTimeInMessage] is on: prefer `finishedAt` (completion / interrupt time)

@@ -19,6 +19,7 @@ object ConnectorWriteApproval {
      */
     val WRITE_TOOL_NAMES: Set<String> = setOf(
         "github_issue_create", "github_comment_create",
+        com.clma.app.data.botmode.connections.BotConnectionTools.MAIL_SEND,
     ) + com.clma.app.data.botmode.BotMainTools.WRITE_TOOL_NAMES
     private data class Call(val conversationId: String, val toolCallId: String)
     private data class Consent(val name: String, val args: JsonElement)
