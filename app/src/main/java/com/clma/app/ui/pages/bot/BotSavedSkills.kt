@@ -1,5 +1,9 @@
+// Adapted from OpenMausBot (https://github.com/milind-soni/OpenMausBot), src/components/SkillRequestPreview.tsx
+// Copyright 2026 Milind Soni and OpenMausBot contributors, Apache License 2.0 (third_party/openmausbot/LICENSE).
+// Modified: ported to Kotlin and changed for CLmA.
 package com.clma.app.ui.pages.bot
 
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -25,9 +29,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.clma.ai.ui.UIMessagePart
 import com.clma.app.R
 import com.clma.app.data.botmode.actions.BotSkill
 import com.clma.app.data.botmode.actions.BotSkillLibrary
+import com.clma.app.data.botmode.actions.BotSkillPackages
+import com.clma.app.data.botmode.actions.BotSkillRuns
 import com.clma.app.data.botmode.actions.BotSkills
 import com.clma.app.data.model.Assistant
 import kotlinx.coroutines.Dispatchers
@@ -43,7 +50,8 @@ internal fun BotSavedSkills(
     chat: Uuid,
     recipients: List<Assistant>,
     canDistil: Boolean,
-    onRun: (String) -> Unit,
+    canRun: Boolean,
+    onRun: (UIMessagePart.Text) -> Unit,
 ) {
     val context = LocalContext.current
     val skills = remember(context) { BotSkills(context) }
@@ -54,6 +62,7 @@ internal fun BotSavedSkills(
     var selectedId by rememberSaveable(bot.id.toString()) { mutableStateOf<String?>(null) }
     var sharing by remember { mutableStateOf(false) }
     var feedback by remember { mutableStateOf<Int?>(null) }
+    var importing by remember { mutableStateOf(false) }
     var export by rememberSaveable { mutableStateOf<String?>(null) }
 
     fun update(success: Int, action: suspend () -> Unit) {
@@ -84,6 +93,27 @@ internal fun BotSavedSkills(
         }
     }
 
+    fun importPackage(uri: Uri?, folder: Boolean) {
+        if (uri == null || importing) return
+        importing = true
+        scope.launch {
+            try {
+                val (name, files) = withContext(Dispatchers.IO) { BotSkillPackages(context).read(uri, folder) }
+                skills.importPackage(bot.id, name, files)
+                feedback = R.string.bot_skill_package_queued
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                feedback = R.string.bot_skill_package_error
+            } finally {
+                importing = false
+            }
+        }
+    }
+
+    val zipPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { importPackage(it, false) }
+    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { importPackage(it, true) }
+
     TextButton(onClick = {
         selectedId = null
         sharing = false
@@ -109,8 +139,14 @@ internal fun BotSavedSkills(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (selected == null) {
-                    TextButton(enabled = canDistil, onClick = { close(); onRun(distilPrompt) }) {
+                    TextButton(enabled = canDistil, onClick = { close(); onRun(UIMessagePart.Text(distilPrompt)) }) {
                         Text(stringResource(R.string.bot_skills_distil))
+                    }
+                    TextButton(enabled = !importing, onClick = { zipPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }) {
+                        Text(stringResource(R.string.bot_skill_package_zip))
+                    }
+                    TextButton(enabled = !importing, onClick = { folderPicker.launch(null) }) {
+                        Text(stringResource(R.string.bot_skill_package_folder))
                     }
                     if (library.pending.isNotEmpty()) {
                         Text(stringResource(R.string.bot_skills_pending), style = MaterialTheme.typography.titleSmall)
@@ -131,6 +167,9 @@ internal fun BotSavedSkills(
                     }
                     if (draft != null) {
                         Text(stringResource(R.string.bot_skills_proposed), style = MaterialTheme.typography.titleSmall)
+                    }
+                    if (draft != null && selected.files.isNotEmpty()) {
+                        Text(stringResource(R.string.bot_skill_package_review))
                     }
                     SkillSteps(selected)
                     if (draft != null) {
@@ -183,10 +222,16 @@ internal fun BotSavedSkills(
                     update(R.string.bot_skills_accepted) { skills.accept(bot.id, draft.skill.id) }
                 }) { Text(stringResource(R.string.bot_skills_accept)) }
             } else if (selected != null) {
-                val prefix = stringResource(R.string.bot_skills_run_prompt)
+                val prefix = listOfNotNull(
+                    stringResource(R.string.bot_skills_run_prompt),
+                    stringResource(R.string.bot_skill_run_prompt),
+                    if (selected.files.isNotEmpty()) {
+                        stringResource(R.string.bot_skill_package_run_prompt, selected.id)
+                    } else null,
+                ).joinToString("\n")
                 TextButton(
-                    enabled = selected.inputs.all { !values[it].isNullOrBlank() },
-                    onClick = { close(); onRun(prefix + "\n\n" + selected.runInstructions(values)) },
+                    enabled = canRun && selected.inputs.all { !values[it].isNullOrBlank() },
+                    onClick = { close(); onRun(BotSkillRuns.request(prefix, selected, values)) },
                 ) { Text(stringResource(R.string.bot_skills_run)) }
             }
         },
@@ -195,7 +240,20 @@ internal fun BotSavedSkills(
 
 @Composable
 private fun SkillSteps(skill: BotSkill) {
-    skill.steps.forEachIndexed { index, step -> Text("${index + 1}. $step") }
+    if (skill.files.isEmpty()) {
+        skill.steps.forEachIndexed { index, step -> Text("${index + 1}. $step") }
+    }
+    skill.files.forEach { (path, file) ->
+        Text(path, style = MaterialTheme.typography.titleSmall)
+        var expanded by remember(skill.id, path) { mutableStateOf(path == "SKILL.md") }
+        if (file.base64) Text(stringResource(R.string.bot_skill_package_binary))
+        if (path != "SKILL.md") {
+            TextButton(onClick = { expanded = !expanded }) {
+                Text(stringResource(if (expanded) R.string.bot_skill_package_hide_file else R.string.bot_skill_package_show_file))
+            }
+        }
+        if (expanded) Text(file.content, style = MaterialTheme.typography.bodySmall)
+    }
     if (skill.inputs.isNotEmpty()) {
         Text(stringResource(R.string.bot_skills_fields, skill.inputs.joinToString(", ")))
     }

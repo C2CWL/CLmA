@@ -97,7 +97,9 @@ import com.clma.app.data.ai.AssistantResolver
 import com.clma.app.data.model.AssistantBackgroundMode
 import com.clma.app.data.model.Conversation
 import com.clma.app.data.model.MessageNode
+import com.clma.app.data.botmode.actions.BotSkillRuns
 import com.clma.app.data.model.isBot
+import com.clma.app.ui.pages.bot.BotSkillRunCard
 import com.clma.app.service.ChatError
 import com.clma.app.ui.components.message.ChatMessage
 import com.clma.app.ui.components.message.ToolInteractionDialogHost
@@ -299,6 +301,9 @@ private fun ChatListNormal(
     val displayGroups = remember(conversation.messageNodes) {
         conversation.messageNodes.groupAutomaticCompactionMessages()
     }
+    val skillProgress = remember(assistant?.isBot, conversation.messageNodes, loading) {
+        if (assistant?.isBot == true) BotSkillRuns.progress(conversation.currentMessages, loading) else emptyMap()
+    }
     val lastMessageNodeId = conversation.messageNodes.lastOrNull()?.id
 
     Box(
@@ -480,7 +485,10 @@ private fun ChatListNormal(
                             lastMessage = node.id == lastMessageNodeId,
                         )
                         if (assistant?.isBot == true) {
-                            group.nodes.forEach { source -> botMessageContent?.invoke(source.currentMessage) }
+                            group.nodes.forEach { source ->
+                                skillProgress[source.currentMessage.id]?.let { BotSkillRunCard(it) }
+                                botMessageContent?.invoke(source.currentMessage)
+                            }
                         }
                     }
                 }
