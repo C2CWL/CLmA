@@ -5,6 +5,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -64,7 +66,17 @@ fun BotCollapsibleGroup(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     var expanded by rememberSaveable(key) { mutableStateOf(initiallyExpanded) }
-    MiuixCard(modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+    MiuixCard(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp)
+            .border(
+                1.dp,
+                MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.12f),
+                RoundedCornerShape(20.dp),
+            ),
+        cornerRadius = 20.dp,
+    ) {
         BasicComponent(
             title = title,
             summary = summary?.takeIf { !expanded && it.isNotBlank() },
