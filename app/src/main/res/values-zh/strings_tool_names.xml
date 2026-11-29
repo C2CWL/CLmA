@@ -600,6 +600,8 @@
   <string name="tool_display_desc_board_comment">为团队任务添加评论</string>
   <string name="tool_display_name_board_assign">分配看板任务</string>
   <string name="tool_display_desc_board_assign">将团队任务分配给你负责协调的 Bot</string>
+  <string name="tool_display_name_propose_profile_change">提出设定变更</string>
+  <string name="tool_display_desc_propose_profile_change">提交 Bot 设定变更，由用户审核。</string>
   <string name="tool_display_name_bot_follow_up">安排跟进提醒</string>
   <string name="tool_display_desc_bot_follow_up">设置本地提醒，回看尚未回复的事项。</string>
     <string name="tool_display_name_bot_batch">并行处理</string>
