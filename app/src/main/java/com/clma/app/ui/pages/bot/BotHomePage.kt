@@ -58,7 +58,8 @@ private enum class BotHomeTab { BOTS, CHANNELS, AUTOMATIONS, BOARD, APPS }
 
 /**
  * Bot mode root, separate from the classic chat page and drawer: a chat-app style bot list,
- * channels, automations, a team board, and a settings shortcut in a bottom bar. Classic mode never reaches this screen.
+ * channels, automations, and a team board in a bottom bar, with apps reached from the top bar and
+ * a settings shortcut. Classic mode never reaches this screen.
  */
 @Composable
 fun BotHomePage(vm: BotHomeVM = koinViewModel()) {
@@ -66,6 +67,7 @@ fun BotHomePage(vm: BotHomeVM = koinViewModel()) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val items by vm.items.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(BotHomeTab.BOTS) }
+    var tabBeforeApps by rememberSaveable { mutableStateOf(BotHomeTab.BOTS) }
     val assistantVm: AssistantVM = koinViewModel()
     var showNewBot by rememberSaveable { mutableStateOf(false) }
     var showNewChannel by remember { mutableStateOf(false) }
@@ -87,6 +89,24 @@ fun BotHomePage(vm: BotHomeVM = koinViewModel()) {
             },
         ),
         actions = {
+            MiuixIconButton(
+                onClick = {
+                    if (tab == BotHomeTab.APPS) tab = tabBeforeApps
+                    else {
+                        tabBeforeApps = tab
+                        tab = BotHomeTab.APPS
+                    }
+                },
+                minWidth = 48.dp,
+                minHeight = 48.dp,
+            ) {
+                MiuixIcon(
+                    Lucide.LayoutGrid,
+                    contentDescription = stringResource(
+                        if (tab == BotHomeTab.APPS) R.string.back else R.string.bot_apps_title
+                    ),
+                )
+            }
             MiuixIconButton(
                 onClick = { nav.navigate(Screen.BotInbox) },
                 minWidth = 48.dp,
@@ -122,13 +142,12 @@ fun BotHomePage(vm: BotHomeVM = koinViewModel()) {
                     MiuixBottomBarItem(stringResource(R.string.bot_home_tab_channels), Lucide.Users),
                     MiuixBottomBarItem(stringResource(R.string.bot_calendar_title), HugeIcons.Calendar03),
                     MiuixBottomBarItem(stringResource(R.string.bot_board_tab), Lucide.LayoutGrid),
-                    MiuixBottomBarItem(stringResource(R.string.bot_apps_title), Lucide.LayoutGrid),
                     MiuixBottomBarItem(stringResource(R.string.bot_home_tab_settings), Lucide.LucideSettings),
                 ),
-                selectedIndex = tab.ordinal,
+                selectedIndex = if (tab == BotHomeTab.APPS) -1 else tab.ordinal,
                 onItemClick = { index ->
-                    val destination = BotHomeTab.entries.getOrNull(index)
-                    if (destination == null) nav.navigate(Screen.Setting) else tab = destination
+                    if (index == BotHomeTab.entries.size - 1) nav.navigate(Screen.Setting)
+                    else tab = BotHomeTab.entries[index]
                 },
             )
         },
