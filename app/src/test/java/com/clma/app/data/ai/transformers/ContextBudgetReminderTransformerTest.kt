@@ -3,6 +3,7 @@ package com.clma.app.data.ai.transformers
 import com.clma.ai.ui.UIMessage
 import com.clma.ai.ui.UIMessagePart
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -43,7 +44,9 @@ class ContextBudgetReminderTransformerTest {
         )
         assertNotNull(reminder)
         assertTrue(reminder!!.contains("<context_reminder>"))
-        assertTrue(reminder.contains("compact_context"))
+        assertTrue(reminder.contains("update_progress"))
+        assertFalse(reminder.contains("consider calling compact_context"))
+        assertTrue(reminder.contains("Do not call compact_context"))
     }
 
     @Test

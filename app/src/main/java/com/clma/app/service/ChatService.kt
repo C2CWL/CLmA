@@ -260,7 +260,6 @@ import com.clma.app.data.ai.tools.shouldUseExternalWebSearch
 import com.clma.app.data.preferences.isWorkspaceToolName
 import com.clma.app.data.files.SkillManager
 import com.clma.app.data.ai.transformers.Base64ImageToLocalFileTransformer
-import com.clma.app.data.ai.transformers.ContextBudgetReminderTransformer
 import com.clma.app.data.ai.transformers.DocumentAsPromptTransformer
 import com.clma.app.data.ai.document.DocumentInlineNotices
 import com.clma.app.data.ai.transformers.VideoAttachmentTransformer
@@ -4490,11 +4489,8 @@ class ChatService(
                     add(templateTransformer)
                     add(workspaceReminderTransformer)
                     botRecall?.inputTransformer?.let(::add)
-                    // Before the budget reminder, so its estimate matches the masked request.
                     // Off is a no-op and does not copy the message list.
                     add(PrecisionObservationMaskTransformer)
-                    // 放在最后: 估算的是已注入模板 / workspace 引导之后的最终请求上下文
-                    add(ContextBudgetReminderTransformer)
                 },
                 outputTransformers = if (botRecall == null) outputTransformers else outputTransformers + botRecall,
                 // P2-05 — a snapshot plus a per-step provider: `tools` is what the first request
