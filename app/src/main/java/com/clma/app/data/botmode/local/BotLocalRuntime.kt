@@ -63,7 +63,13 @@ internal class BotLocalRuntime(
     private val chat: ChatService,
 ) {
     private val storage = AtomicFile(File(app.noBackupFilesDir, "bot_local.json"))
+    private val mcpStorage = AtomicFile(File(app.noBackupFilesDir, "bot_local_mcp.json"))
     private val configuration = Mutex()
+    private val _mcpToken = MutableStateFlow<String?>(null)
+    val mcpToken = _mcpToken.asStateFlow()
+    private val _mcpLoadFailed = MutableStateFlow(false)
+    val mcpLoadFailed = _mcpLoadFailed.asStateFlow()
+    val mcp = BotLocalMcp(scope, settings, conversations, chat, ::mcpAuthorized)
     private val gate = Any()
     private val _config = MutableStateFlow<Map<String, BotLocalConfig>?>(null)
     val config = _config.asStateFlow()
@@ -82,6 +88,15 @@ internal class BotLocalRuntime(
     init {
         scope.launch(Dispatchers.IO) {
             configuration.withLock {
+                try {
+                    _mcpToken.value = Json.decodeFromString<String?>(mcpStorage.readFully().decodeToString())
+                        ?.also { check(it.length == 43) }
+                } catch (_: FileNotFoundException) {
+                    // No token has been generated.
+                } catch (error: Exception) {
+                    if (error is CancellationException) throw error
+                    _mcpLoadFailed.value = true
+                }
                 val saved = try {
                     Json.decodeFromString<Map<String, BotLocalConfig>>(storage.readFully().decodeToString())
                 } catch (_: FileNotFoundException) {
@@ -89,10 +104,10 @@ internal class BotLocalRuntime(
                 } catch (error: Exception) {
                     if (error is CancellationException) throw error
                     _loadFailed.value = true
-                    return@withLock
+                    null
                 }
                 _config.value = saved
-                if (saved.values.any { it.keyDigest != null }) {
+                if (_mcpToken.value != null || saved.orEmpty().values.any { it.keyDigest != null }) {
                     try {
                         startListener()
                     } catch (error: Exception) {
@@ -104,9 +119,30 @@ internal class BotLocalRuntime(
         }
     }
 
+    suspend fun setMcpEnabled(enabled: Boolean) = withContext(Dispatchers.IO) {
+        configuration.withLock {
+            try {
+                val token = if (enabled) newToken() else null
+                if (enabled) startListener()
+                mcpStorage.writeJson(Json.encodeToString(token))
+                _mcpToken.value = token
+                _mcpLoadFailed.value = false
+            } finally {
+                stopListenerIfUnused()
+            }
+        }
+    }
+
+    fun mcpAuthorized(token: String): Boolean {
+        val expected = _mcpToken.value ?: return false
+        return token.length == 43 && MessageDigest.isEqual(expected.encodeToByteArray(), token.encodeToByteArray())
+    }
+
+    private fun newToken(): String =
+        Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(32).also(SecureRandom()::nextBytes))
+
     suspend fun newKey(bot: String): String = edit(bot) { old ->
-        val secret = ByteArray(32).also(SecureRandom()::nextBytes)
-        val key = Base64.getUrlEncoder().withoutPadding().encodeToString(secret)
+        val key = newToken()
         startListener()
         old.copy(keyDigest = digest(key)) to key
     }
@@ -127,21 +163,14 @@ internal class BotLocalRuntime(
                 val old = saved[bot] ?: BotLocalConfig()
                 val (changed, result) = transform(old)
                 val next = if (changed == BotLocalConfig()) saved - bot else saved + (bot to changed)
-                val stream = storage.startWrite()
-                try {
-                    stream.write(Json.encodeToString(next).encodeToByteArray())
-                    storage.finishWrite(stream)
-                } catch (error: Exception) {
-                    storage.failWrite(stream)
-                    throw error
-                }
+                storage.writeJson(Json.encodeToString(next))
                 synchronized(gate) {
                     if (old.keyDigest != changed.keyDigest) receipts.values.removeAll { it.bot == bot }
                     _config.value = next
                 }
                 result
             } finally {
-                if (_config.value.orEmpty().values.none { it.keyDigest != null }) stopListener()
+                stopListenerIfUnused()
             }
         }
     }
@@ -158,6 +187,21 @@ internal class BotLocalRuntime(
             _listenerReady.value = true
         } catch (error: Exception) {
             runCatching { candidate.stop(gracePeriodMillis = 0, timeoutMillis = 1_000) }
+            throw error
+        }
+    }
+
+    private fun stopListenerIfUnused() {
+        if (_mcpToken.value == null && _config.value.orEmpty().values.none { it.keyDigest != null }) stopListener()
+    }
+
+    private fun AtomicFile.writeJson(value: String) {
+        val stream = startWrite()
+        try {
+            stream.write(value.encodeToByteArray())
+            finishWrite(stream)
+        } catch (error: Exception) {
+            failWrite(stream)
             throw error
         }
     }
