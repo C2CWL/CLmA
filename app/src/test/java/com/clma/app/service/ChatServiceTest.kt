@@ -537,7 +537,7 @@ class ChatServiceTest {
     }
 
     @Test
-    fun `compaction boundary keeps the latest two user turns raw`() {
+    fun `compaction boundary keeps recent messages and latest two user turns raw`() {
         val messages = listOf(
             UIMessage.user("old one"),
             UIMessage.assistant("old answer"),
@@ -547,9 +547,28 @@ class ChatServiceTest {
             UIMessage.assistant("latest answer"),
         )
 
-        assertEquals(2, compactionTailStartPreservingRecentTurns(messages.size, messages))
-        assertEquals(1, compactionTailStartPreservingRecentTurns(1, messages))
-        assertEquals(2, compactionTailStartPreservingRecentTurns(4, messages))
+        // Six messages are inside the 32-message floor; none may be summarized.
+        assertEquals(0, compactionTailStartPreservingRecentTurns(messages.size, messages))
+        // A smaller explicit keep still honors the two-user-turn floor.
+        assertEquals(
+            2,
+            compactionTailStartPreservingRecentTurns(
+                requestedTailStart = messages.size - 2,
+                messages = messages,
+                keepRecentMessages = 2,
+            ),
+        )
+        assertEquals(
+            1,
+            compactionTailStartPreservingRecentTurns(
+                requestedTailStart = 1,
+                messages = messages,
+                keepRecentMessages = 2,
+            ),
+        )
+        // The 32-message floor governs on long histories.
+        val longMessages = List(40) { UIMessage.user("u$it") }
+        assertEquals(8, compactionTailStartPreservingRecentTurns(longMessages.size, longMessages))
         assertEquals(
             messages.size,
             compactionTailStartPreservingRecentTurns(

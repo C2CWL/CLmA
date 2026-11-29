@@ -544,19 +544,22 @@ internal fun automaticCompactionNoOpResult(existingCompaction: ConversationCompa
         ?: throw IllegalStateException("No new messages available for automatic compaction")
 
 /**
- * Keeps the latest two user turns (and everything after them) raw when a compaction boundary is
- * chosen. Context compaction is a summary of older history, not a replacement for the messages
- * the user is actively working with; letting a boundary pass those turns is what makes recent
- * context appear to disappear. Overflow recovery can opt out via [allowCompactingRecentTurns].
+ * Keeps recent context raw when a compaction boundary is chosen: at least the latest
+ * [keepRecentMessages] messages and the latest two user turns (and everything after them).
+ * Context compaction is a summary of older history, not a replacement for the messages the user
+ * is actively working with; letting a boundary pass either floor makes recent context appear to
+ * disappear. Overflow recovery can opt out via [allowCompactingRecentTurns].
  */
 internal fun compactionTailStartPreservingRecentTurns(
     requestedTailStart: Int,
     messages: List<UIMessage>,
+    keepRecentMessages: Int = COMPACTION_TOOL_KEEP_RECENT_MESSAGES,
     allowCompactingRecentTurns: Boolean = false,
-): Int = if (allowCompactingRecentTurns) {
-    requestedTailStart
-} else {
-    minOf(requestedTailStart, ContextCompactionPlanner.recentUserTurnsStartIndex(messages))
+): Int {
+    if (allowCompactingRecentTurns) return requestedTailStart
+    val userTurnFloor = ContextCompactionPlanner.recentUserTurnsStartIndex(messages)
+    val recentMessageFloor = (messages.size - keepRecentMessages.coerceAtLeast(0)).coerceAtLeast(0)
+    return minOf(requestedTailStart, userTurnFloor, recentMessageFloor)
 }
 
 /**
@@ -5914,9 +5917,9 @@ class ChatService(
 
                 val settings = settingsStore.settingsFlow.first()
                 val currentView = loadCompactedMessageView(latestConversation)
-                // The retained-message setting is an upper bound. Keep the latest two user
-                // turns raw even when the conversation is short: summarizing them is what
-                // makes the newest context look lost after compaction.
+                // The retained-message setting is an upper bound. Recent messages and the latest
+                // two user turns stay raw even when the conversation is short: summarizing them
+                // is what makes the newest context look lost after compaction.
                 val requestedTailStart = compactionTailStartPreservingRecentTurns(
                     requestedTailStart = if (keepRecentMessages in 1 until allMessages.size) {
                         allMessages.size - keepRecentMessages
@@ -5924,6 +5927,7 @@ class ChatService(
                         allMessages.size
                     },
                     messages = allMessages,
+                    keepRecentMessages = keepRecentMessages,
                     allowCompactingRecentTurns = allowCompactingRecentTurns,
                 )
                 val rawTailStartIndex = maxOf(currentView.rawTailStartIndex, requestedTailStart)
