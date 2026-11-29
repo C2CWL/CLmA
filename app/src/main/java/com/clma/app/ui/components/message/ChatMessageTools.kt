@@ -91,13 +91,17 @@ import com.clma.app.ui.components.message.tools.ToolUIContext
 import com.clma.app.ui.pages.chat.botmode.LocalBotModeEnabled
 import com.clma.app.ui.components.message.tools.ToolUIRegistry
 import com.clma.app.ui.components.message.tools.ToolResultImage
+import com.clma.app.ui.components.richtext.MarkdownBlock
 import com.clma.app.ui.components.ui.ChainOfThoughtScope
+import com.clma.app.ui.components.ui.DialogPrimaryButton
+import com.clma.app.ui.components.ui.DialogSecondaryButton
 import com.clma.app.ui.components.ui.DotLoading
 import com.clma.app.ui.components.ui.LocalToolCallStyle
 import com.clma.app.ui.context.LocalToaster
 import com.clma.app.ui.modifier.shimmer
 import com.clma.app.utils.JsonInstant
 import com.clma.app.utils.jsonPrimitiveOrNull
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import org.koin.compose.koinInject
 
 // Per-tool icon/title/summary/preview rendering now lives in ToolUIRegistry
@@ -635,11 +639,12 @@ private fun AskUserToolCard(
                         tint = MaterialTheme.colorScheme.primary,
                     )
                 }
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface,
+                MarkdownBlock(
+                    content = title,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    ),
                     modifier = Modifier
                         .padding(start = 6.dp)
                         .weight(1f)
@@ -651,10 +656,11 @@ private fun AskUserToolCard(
                 val repeatQuestion = questions.size > 1 && q.question.isNotBlank()
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (repeatQuestion) {
-                        Text(
-                            text = q.question,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface,
+                        MarkdownBlock(
+                            content = q.question,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                color = MaterialTheme.colorScheme.onSurface,
+                            ),
                         )
                     }
                     if (showForm) {
@@ -712,9 +718,9 @@ private fun AskUserToolCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (onToolApproval != null) {
-                        TextButton(
+                        DialogSecondaryButton(
                             onClick = {
-                                if (inFlight) return@TextButton
+                                if (inFlight) return@DialogSecondaryButton
                                 inFlight = true
                                 onToolApproval(
                                     tool.toolCallId,
@@ -729,9 +735,9 @@ private fun AskUserToolCard(
                             Text(stringResource(R.string.chat_interactive_card_cancel))
                         }
                     }
-                    FilledTonalButton(
+                    DialogPrimaryButton(
                         onClick = {
-                            if (inFlight) return@FilledTonalButton
+                            if (inFlight) return@DialogPrimaryButton
                             inFlight = true
                             val answerPayload = buildJsonObject {
                                 put("answers", buildJsonObject {
@@ -810,10 +816,11 @@ private fun AskUserAnsweredCard(tool: UIMessagePart.Tool) {
             details.forEach { detail ->
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     if (detail.question.isNotBlank()) {
-                        Text(
-                            text = detail.question,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface,
+                        MarkdownBlock(
+                            content = detail.question,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                color = MaterialTheme.colorScheme.onSurface,
+                            ),
                         )
                     }
                     if (detail.answer.isNotBlank()) {
@@ -1543,7 +1550,12 @@ fun ToolInteractionDialogHost(
                 } else SecureFlagPolicy.Inherit,
             ),
         ) {
-            Surface(shape = RoundedCornerShape(24.dp), tonalElevation = 6.dp) {
+            Surface(
+                modifier = Modifier.widthIn(max = 680.dp),
+                shape = RoundedCornerShape(28.dp),
+                color = MiuixTheme.colorScheme.surfaceContainerHigh,
+                shadowElevation = 8.dp,
+            ) {
                 Column(Modifier.fillMaxWidth().heightIn(max = 560.dp)
                     .verticalScroll(rememberScrollState()).padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -1562,7 +1574,7 @@ fun ToolInteractionDialogHost(
                     } else if (onToolApproval != null) {
                         ToolApprovalForm(active, onToolApproval)
                     }
-                    TextButton(onClick = close, modifier = Modifier.align(Alignment.End)) {
+                    DialogSecondaryButton(onClick = close, modifier = Modifier.align(Alignment.End)) {
                         Text(stringResource(R.string.chat_interaction_later))
                     }
                 }
