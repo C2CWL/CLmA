@@ -171,8 +171,6 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null, is
     val setting by vm.settings.collectAsStateWithLifecycle()
     val conversation by vm.conversationForUi.collectAsStateWithLifecycle()
     val loadingJob by vm.conversationJob.collectAsStateWithLifecycle()
-    // 撤销入口跟随进程级插话队列，切对话后 VM 重建也不会丢；队列被消费/清空时自动收起。
-    val pendingInterject by vm.pendingInterject.collectAsStateWithLifecycle()
     val processingStatus by vm.processingStatus.collectAsStateWithLifecycle()
     val currentChatModel by vm.currentChatModel.collectAsStateWithLifecycle()
     val enableWebSearch by vm.enableWebSearch.collectAsStateWithLifecycle()
@@ -453,6 +451,8 @@ internal fun ChatPageContent(
     }
     val toaster = LocalToaster.current
     val context = LocalContext.current
+    // 撤销入口跟随进程级插话队列，切对话后 VM 重建也不会丢；队列被消费/清空时自动收起。
+    val pendingInterject by vm.pendingInterject.collectAsStateWithLifecycle()
     val workspaceRepository: WorkspaceRepository = koinInject()
     val turnFooters by vm.turnFooters.collectAsStateWithLifecycle()
     var previewMode by rememberSaveable { mutableStateOf(false) }
