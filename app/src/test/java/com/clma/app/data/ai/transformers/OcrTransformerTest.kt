@@ -5,17 +5,13 @@ import com.clma.ai.ui.UIMessage
 import com.clma.ai.ui.UIMessagePart
 import com.clma.app.data.datastore.Settings
 import kotlin.uuid.Uuid
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Coverage for [selectUncachedImageUrls], the pure selection that decides whether OCR
- * has any uncached work to do (and therefore whether to flash the "Recognizing
- * image..." status at all).
- */
 class OcrTransformerTest {
 
     private fun userMessage(vararg parts: UIMessagePart) = UIMessage(
@@ -24,48 +20,55 @@ class OcrTransformerTest {
     )
 
     @Test
-    fun `no images returns empty`() {
-        val messages = listOf(userMessage(UIMessagePart.Text("hello")))
-        val result = selectUncachedImageUrls(messages) { false }
-        assertTrue(result.isEmpty())
+    fun `text follow-up reuses cached history without recognizing old images`() = runTest {
+        val cached = UIMessagePart.Image("file:///cached.png")
+        val uncached = UIMessagePart.Image("file:///uncached.png")
+        val history = userMessage(cached, uncached)
+        val followUp = userMessage(UIMessagePart.Text("绿了吗"))
+        val messages = listOf(history, UIMessage(role = MessageRole.ASSISTANT, parts = emptyList()), followUp)
+
+        val result = applyOcrToRequest(messages, cachedText = { if (it == cached) "cached result" else null }) {
+            error("Text follow-up must not start OCR")
+        }
+
+        assertEquals(listOf(UIMessagePart.Text("cached result"), uncached), result.first().parts)
+        assertEquals(listOf(cached, uncached), messages.first().parts)
+        assertEquals(followUp, result.last())
     }
 
     @Test
-    fun `cached-only images return empty`() {
-        val messages = listOf(
-            userMessage(UIMessagePart.Image("file:///a.png")),
-            userMessage(UIMessagePart.Image("file:///b.png")),
-        )
-        val result = selectUncachedImageUrls(messages) { true }
-        assertTrue(result.isEmpty())
+    fun `only uncached local attachments of the current user message start OCR`() = runTest {
+        val old = UIMessagePart.Image("file:///old.png")
+        val cached = UIMessagePart.Image("file:///cached.png")
+        val fresh = UIMessagePart.Image("file:///fresh.png")
+        val remote = UIMessagePart.Image("https://example.com/a.png")
+        val notice = userMessage(UIMessagePart.Image("file:///injected.png")).copy(isSynthetic = true)
+        val assistant = UIMessage(role = MessageRole.ASSISTANT, parts = listOf(old))
+        val current = userMessage(cached, fresh, remote)
+        val history = userMessage(fresh) // Same URL in history does not make it eligible there.
+        val calls = mutableListOf<UIMessagePart.Image>()
+
+        val result = applyOcrToRequest(
+            listOf(history, current, assistant, notice),
+            cachedText = { if (it == cached) "cached result" else null },
+        ) {
+            calls.add(it)
+            "fresh result"
+        }
+
+        assertEquals(listOf(fresh), calls)
+        assertEquals(listOf(history, current.copy(parts = listOf(
+            UIMessagePart.Text("cached result"), UIMessagePart.Text("fresh result"), remote,
+        )), assistant, notice), result)
     }
 
     @Test
-    fun `mixed cache state returns only misses`() {
-        val messages = listOf(
-            userMessage(UIMessagePart.Image("file:///cached.png")),
-            userMessage(UIMessagePart.Image("file:///missing.png")),
-        )
-        val cached = setOf("file:///cached.png")
-        val result = selectUncachedImageUrls(messages) { url -> url in cached }
-        assertEquals(listOf("file:///missing.png"), result)
+    fun `failed OCR retains the current image`() = runTest {
+        val messages = listOf(userMessage(UIMessagePart.Image("file:///failed.png")))
+        val result = applyOcrToRequest(messages, cachedText = { null }) { null }
+        assertEquals(messages, result)
     }
 
-    @Test
-    fun `non-file urls are ignored`() {
-        val messages = listOf(
-            userMessage(UIMessagePart.Image("https://example.com/a.png")),
-            userMessage(UIMessagePart.Image("file:///local.png")),
-        )
-        val result = selectUncachedImageUrls(messages) { false }
-        assertEquals(listOf("file:///local.png"), result)
-    }
-
-    @Test
-    fun `empty message list returns empty`() {
-        val result = selectUncachedImageUrls(emptyList()) { false }
-        assertTrue(result.isEmpty())
-    }
     @Test
     fun `local OCR is opt in and survives settings serialization`() {
         val settings = Settings()

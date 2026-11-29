@@ -18,7 +18,6 @@ import com.clma.common.cache.LruCache
 import com.clma.common.cache.SingleFileCacheStore
 import com.clma.app.R
 import com.clma.app.data.datastore.ImageRecognitionMode
-import com.clma.app.data.datastore.SettingsStore
 import com.clma.app.data.datastore.findModelById
 import com.clma.app.data.datastore.findProvider
 import org.koin.core.component.KoinComponent
@@ -46,22 +45,23 @@ private const val TAG = "OcrTransformer"
 // sends /new — the symptom this bound exists to prevent.
 private const val OCR_TIMEOUT_MS = 60_000L
 
-/**
- * Which `file:` image urls in [messages] still need OCR, i.e. are not covered by
- * [isCached]. Pure so the "should we even show a status / do any work" decision can be
- * unit-tested without a real cache.
- */
-internal fun selectUncachedImageUrls(
+/** History can reuse cached descriptions, but only the latest real user message can start OCR. */
+internal suspend fun applyOcrToRequest(
     messages: List<UIMessage>,
-    isCached: (String) -> Boolean,
-): List<String> = messages
-    .asSequence()
-    .flatMap { it.parts.asSequence() }
-    .filterIsInstance<UIMessagePart.Image>()
-    .map { it.url }
-    .filter { it.startsWith("file:") }
-    .filterNot(isCached)
-    .toList()
+    cachedText: (UIMessagePart.Image) -> String?,
+    recognize: suspend (UIMessagePart.Image) -> String?,
+): List<UIMessage> {
+    val currentUserIndex = messages.indexOfLast { it.role == MessageRole.USER && !it.isSynthetic }
+    return messages.mapIndexed { index, message ->
+        val parts = message.parts.map { part ->
+            if (part !is UIMessagePart.Image || !part.url.startsWith("file:")) return@map part
+            val text = cachedText(part) ?: if (index == currentUserIndex) recognize(part) else null
+            // Keep the existing provider fallback for images without a description.
+            if (text != null) UIMessagePart.Text(text) else part
+        }
+        if (parts == message.parts) message else message.copy(parts = parts)
+    }
+}
 
 object OcrTransformer : InputMessageTransformer, KoinComponent {
     private val cache by lazy {
@@ -85,7 +85,7 @@ object OcrTransformer : InputMessageTransformer, KoinComponent {
         ctx: TransformerContext,
         messages: List<UIMessage>,
     ): List<UIMessage> {
-        val settings = get<SettingsStore>().settingsFlow.value
+        val settings = ctx.settings
         val shouldBypassOcr = when (settings.imageRecognitionMode) {
             ImageRecognitionMode.ALWAYS_VISION -> true
             ImageRecognitionMode.ALWAYS_OCR -> false
@@ -111,43 +111,21 @@ object OcrTransformer : InputMessageTransformer, KoinComponent {
         }
 
         return withContext(Dispatchers.IO) {
+            var recognizing = false
             try {
-                val uncachedUrls = selectUncachedImageUrls(messages) { cache.get(ocrCacheKey(it, settings)) != null }
-                if (uncachedUrls.isNotEmpty()) {
-                    val uncachedSet = uncachedUrls.toSet()
-                    val triggers = messages.flatMap { message ->
-                        message.parts
-                            .filterIsInstance<UIMessagePart.Image>()
-                            .filter { it.url in uncachedSet }
-                            .map { "${message.role}:${it.url}" }
-                    }
-                    Log.i(
-                        TAG,
-                        "transform: ${triggers.size} uncached image(s) trigger OCR: ${triggers.take(3)}"
-                    )
-                    ctx.processingStatus.value = ctx.context.getString(R.string.ocr_status_recognizing)
-                }
-                messages.map { message ->
-                    message.copy(
-                        parts = message.parts.map { part ->
-                            when {
-                                part is UIMessagePart.Image && part.url.startsWith("file:") -> {
-                                    val ocrText = performOcr(part)
-                                    // If OCR completely failed and didn't yield text, retain original image
-                                    if (ocrText != null) {
-                                        UIMessagePart.Text(ocrText)
-                                    } else {
-                                        part
-                                    }
-                                }
-
-                                else -> part
-                            }
+                applyOcrToRequest(
+                    messages = messages,
+                    cachedText = { cache.get(ocrCacheKey(it.url, settings)) },
+                    recognize = { part ->
+                        if (!recognizing) {
+                            ctx.processingStatus.value = ctx.context.getString(R.string.ocr_status_recognizing)
+                            recognizing = true
                         }
-                    )
-                }
+                        performOcr(part, settings)
+                    },
+                )
             } finally {
-                ctx.processingStatus.value = null
+                if (recognizing) ctx.processingStatus.value = null
             }
         }
     }
@@ -156,14 +134,8 @@ object OcrTransformer : InputMessageTransformer, KoinComponent {
      * Performs OCR on an image part. Returns OCR text wrapped in <image_file_ocr> tag,
      * or null if OCR failed/timed out so caller can decide fallback.
      */
-    suspend fun performOcr(part: UIMessagePart.Image): String? = runCatching {
-        val settings = get<SettingsStore>().settingsFlow.value
+    private suspend fun performOcr(part: UIMessagePart.Image, settings: Settings): String? = runCatching {
         val cacheKey = ocrCacheKey(part.url, settings)
-        cache.get(cacheKey)?.let { cachedResult ->
-            Log.i(TAG, "performOcr: Using cached result for ${part.url}")
-            return cachedResult
-        }
-
         val result = if (settings.useLocalOcr) {
             val installed = get<LocalRuntimePreferences>().installedModels(LocalRuntime.LlamaCpp)
             val entry = LlamaCppCatalog.ENTRIES.firstOrNull {
