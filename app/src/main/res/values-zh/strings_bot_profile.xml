@@ -1,0 +1,18 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<resources>
+  <string name="bot_profile_after">更改后</string>
+  <string name="bot_profile_approve">批准</string>
+  <string name="bot_profile_approved_version">已批准提案</string>
+  <string name="bot_profile_before">更改前</string>
+  <string name="bot_profile_description">描述</string>
+  <string name="bot_profile_dismiss">忽略</string>
+  <string name="bot_profile_history">历史记录</string>
+  <string name="bot_profile_history_empty">还没有记录任何更改。</string>
+  <string name="bot_profile_manual_version">手动编辑</string>
+  <string name="bot_profile_proposal">设定变更提案</string>
+  <string name="bot_profile_save_failed">无法保存更改。</string>
+  <string name="bot_profile_soul">角色设定</string>
+  <string name="bot_profile_stale">设定已更改。请让 Bot 重新提出变更。</string>
+  <string name="bot_profile_undo">撤销此更改</string>
+  <string name="bot_profile_undo_version">已撤销更改</string>
+</resources>
