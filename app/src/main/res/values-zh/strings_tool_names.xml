@@ -38,6 +38,10 @@
   <string name="tool_display_desc_conversation_attachment">列出当前对话中的上传附件及路径，供分片读取</string>
   <string name="tool_display_name_compact_context">压缩对话上下文</string>
   <string name="tool_display_desc_compact_context">把本对话较早的内容总结压缩</string>
+  <string name="tool_display_name_update_progress">更新进度卡片</string>
+  <string name="tool_display_desc_update_progress">整份覆盖本对话的简短进度卡片</string>
+  <string name="tool_display_name_handoff_conversation">交接新对话</string>
+  <string name="tool_display_desc_handoff_conversation">用新写的交接正文创建一个新对话</string>
   <string name="tool_display_name_check_token_usage">查看 Token 用量</string>
   <string name="tool_display_desc_check_token_usage">查看本对话已用 Token 并对比预算上限</string>
   <string name="tool_display_name_tool_search">搜索工具</string>

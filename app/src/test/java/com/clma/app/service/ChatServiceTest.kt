@@ -548,7 +548,8 @@ class ChatServiceTest {
         )
 
         assertEquals(2, compactionTailStartPreservingRecentTurns(messages.size, messages))
-        assertEquals(4, compactionTailStartPreservingRecentTurns(4, messages))
+        assertEquals(1, compactionTailStartPreservingRecentTurns(1, messages))
+        assertEquals(2, compactionTailStartPreservingRecentTurns(4, messages))
         assertEquals(
             messages.size,
             compactionTailStartPreservingRecentTurns(

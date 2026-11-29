@@ -35,6 +35,8 @@ object ToolDisplayNames {
         "conversation_image" to Res(R.string.tool_display_name_conversation_image, R.string.tool_display_desc_conversation_image),
         "conversation_attachment" to Res(R.string.tool_display_name_conversation_attachment, R.string.tool_display_desc_conversation_attachment),
         "compact_context" to Res(R.string.tool_display_name_compact_context, R.string.tool_display_desc_compact_context),
+        "update_progress" to Res(R.string.tool_display_name_update_progress, R.string.tool_display_desc_update_progress),
+        "handoff_conversation" to Res(R.string.tool_display_name_handoff_conversation, R.string.tool_display_desc_handoff_conversation),
         "bot_list" to Res(R.string.tool_display_name_bot_list, R.string.tool_display_desc_bot_list),
         "bot_create" to Res(R.string.tool_display_name_bot_create, R.string.tool_display_desc_bot_create),
         "bot_update_prompt" to Res(R.string.tool_display_name_bot_update_prompt, R.string.tool_display_desc_bot_update_prompt),
