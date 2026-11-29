@@ -21,6 +21,7 @@ internal fun MiuixPageScaffold(
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
+    snackbarHost: @Composable () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val scrollBehavior = MiuixScrollBehavior()
@@ -41,6 +42,7 @@ internal fun MiuixPageScaffold(
             )
         },
         bottomBar = bottomBar,
+        snackbarHost = snackbarHost,
         content = content,
     )
 }

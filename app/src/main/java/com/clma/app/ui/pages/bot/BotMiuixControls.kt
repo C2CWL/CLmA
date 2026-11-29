@@ -16,9 +16,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -104,6 +106,7 @@ internal fun BotTextField(
     maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     visualTransformation: VisualTransformation = VisualTransformation.None,
+    textStyle: TextStyle = MiuixTheme.textStyles.main,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         val colors = MiuixTheme.colorScheme
@@ -132,6 +135,7 @@ internal fun BotTextField(
             },
             keyboardOptions = keyboardOptions,
             visualTransformation = visualTransformation,
+            textStyle = textStyle,
             singleLine = singleLine,
             minLines = minLines,
             maxLines = maxLines,
@@ -197,6 +201,24 @@ internal fun BotMenu(
 }
 
 @Composable
-internal fun BotMenuItem(text: @Composable () -> Unit, onClick: () -> Unit) {
-    BasicComponent(onClick = onClick, role = Role.Button) { text() }
+internal fun BotMenuItem(
+    text: @Composable () -> Unit,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    BasicComponent(
+        modifier = if (enabled) Modifier else Modifier.semantics { disabled() },
+        onClick = onClick,
+        role = Role.Button,
+        enabled = enabled,
+    ) {
+        if (enabled) {
+            text()
+        } else {
+            CompositionLocalProvider(
+                LocalContentColor provides MiuixTheme.colorScheme.disabledOnSurface,
+                content = text,
+            )
+        }
+    }
 }

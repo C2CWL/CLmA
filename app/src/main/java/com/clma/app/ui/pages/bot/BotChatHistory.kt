@@ -15,9 +15,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -46,6 +43,7 @@ import com.clma.app.utils.FileOpenUtil
 import com.composables.icons.lucide.EllipsisVertical
 import com.composables.icons.lucide.Lucide
 import kotlin.uuid.Uuid
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
 
 private data class HistoryAttachment(val url: String, val name: String?, val mime: String)
 
@@ -91,35 +89,35 @@ internal fun BotHistoryMenu(
         IconButton(onClick = { showMenu = true }) {
             Icon(Lucide.EllipsisVertical, stringResource(R.string.accessibility_chat_options))
         }
-        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.bot_pinned_title)) },
+        BotMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+            BotMenuItem(
+                text = { MiuixText(stringResource(R.string.bot_pinned_title)) },
                 onClick = { showMenu = false; showPin = true },
             )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.bot_gallery_title)) },
+            BotMenuItem(
+                text = { MiuixText(stringResource(R.string.bot_gallery_title)) },
                 onClick = { showMenu = false; showGallery = true },
             )
         }
     }
     if (showPin) {
-        AlertDialog(
+        BotDialog(
             onDismissRequest = { showPin = false },
-            title = { Text(stringResource(R.string.bot_pinned_title)) },
+            title = stringResource(R.string.bot_pinned_title),
             text = {
                 if (pinnedMessages.isEmpty()) {
-                    Text(stringResource(R.string.bot_pinned_empty))
+                    MiuixText(stringResource(R.string.bot_pinned_empty))
                 } else {
                     LazyColumn(Modifier.heightIn(max = 420.dp)) {
                         items(pinnedMessages, key = { it.id.toString() }) { message ->
                             Column {
-                                Text(messagePreview(message), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                MiuixText(messagePreview(message), maxLines = 3, overflow = TextOverflow.Ellipsis)
                                 Row {
-                                    TextButton(onClick = { showPin = false; onJumpToMessage(message.id) }) {
-                                        Text(stringResource(R.string.bot_pinned_jump))
+                                    BotButton(onClick = { showPin = false; onJumpToMessage(message.id) }) {
+                                        MiuixText(stringResource(R.string.bot_pinned_jump))
                                     }
-                                    TextButton(onClick = { onUnpin(message.id) }) {
-                                        Text(stringResource(R.string.bot_pinned_remove))
+                                    BotButton(onClick = { onUnpin(message.id) }) {
+                                        MiuixText(stringResource(R.string.bot_pinned_remove))
                                     }
                                 }
                             }
@@ -128,7 +126,7 @@ internal fun BotHistoryMenu(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showPin = false }) { Text(stringResource(R.string.bot_history_close)) }
+                BotButton(onClick = { showPin = false }) { MiuixText(stringResource(R.string.bot_history_close)) }
             },
         )
     }
@@ -148,12 +146,12 @@ private fun BotAttachmentGallery(
                 .flatMap { message -> message.parts.historyAttachments().map { message.id to it } }
         }.distinctBy { (_, file) -> file.url }.toList()
     }
-    AlertDialog(
+    BotDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.bot_gallery_title)) },
+        title = stringResource(R.string.bot_gallery_title),
         text = {
             if (files.isEmpty()) {
-                Text(stringResource(R.string.bot_gallery_empty))
+                MiuixText(stringResource(R.string.bot_gallery_empty))
             } else {
                 LazyColumn(Modifier.heightIn(max = 420.dp)) {
                     items(files.size) { index ->
@@ -171,24 +169,24 @@ private fun BotAttachmentGallery(
                                         modifier = Modifier.fillMaxWidth().height(72.dp),
                                     )
                                 } else {
-                                    TextButton(onClick = {
+                                    BotButton(onClick = {
                                         FileOpenUtil.openUri(context, file.url.toUri(), file.mime).onFailure {
                                             Toast.makeText(context, R.string.attachment_open_failed, Toast.LENGTH_SHORT).show()
                                         }
                                     }) {
-                                        Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        MiuixText(name, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
                             }
-                            TextButton(onClick = { onDismiss(); onJumpToSource(messageId) }) {
-                                Text(stringResource(R.string.bot_unread_jump))
+                            BotButton(onClick = { onDismiss(); onJumpToSource(messageId) }) {
+                                MiuixText(stringResource(R.string.bot_unread_jump))
                             }
                         }
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.bot_history_close)) } },
+        confirmButton = { BotButton(onClick = onDismiss) { MiuixText(stringResource(R.string.bot_history_close)) } },
     )
 }
 

@@ -17,21 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -62,6 +47,7 @@ import com.clma.app.service.PendingToolInteractions
 import com.clma.app.ui.components.message.BotConfirmedToolCard
 import com.clma.app.ui.components.message.InteractiveToolCard
 import com.clma.app.ui.components.message.ToolApprovalForm
+import com.clma.app.ui.components.miuix.MiuixPageScaffold
 import com.clma.app.ui.context.LocalNavController
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
@@ -78,6 +64,14 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import kotlin.uuid.Uuid
+import top.yukonga.miuix.kmp.basic.Card as MiuixCard
+import top.yukonga.miuix.kmp.basic.CircularProgressIndicator as MiuixCircularProgressIndicator
+import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
+import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
+import top.yukonga.miuix.kmp.basic.SnackbarHost as MiuixSnackbarHost
+import top.yukonga.miuix.kmp.basic.SnackbarHostState as MiuixSnackbarHostState
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private enum class InboxTab(val label: Int) {
     ATTENTION(R.string.bot_inbox_attention),
@@ -89,7 +83,6 @@ private enum class InboxTab(val label: Int) {
     SNOOZED(R.string.bot_inbox_snoozed),
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun BotInboxPage(bots: Map<Uuid, String>) {
     val nav = LocalNavController.current
@@ -98,7 +91,7 @@ internal fun BotInboxPage(bots: Map<Uuid, String>) {
     val context = LocalContext.current
     val store = remember(context) { BotInboxStore(context) }
     val scope = rememberCoroutineScope()
-    val snackbar = remember { SnackbarHostState() }
+    val snackbar = remember { MiuixSnackbarHostState() }
     val saveError = stringResource(R.string.bot_settings_save_failed)
     val botIds = bots.keys
     var loadFailed by remember { mutableStateOf(false) }
@@ -129,18 +122,14 @@ internal fun BotInboxPage(bots: Map<Uuid, String>) {
     }
 
     var tab by rememberSaveable { mutableStateOf(InboxTab.ATTENTION) }
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.bot_inbox_title)) },
-                navigationIcon = {
-                    IconButton(onClick = { nav.popBackStack() }) {
-                        Icon(HugeIcons.ArrowLeft01, contentDescription = stringResource(R.string.back))
-                    }
-                },
-            )
+    MiuixPageScaffold(
+        title = stringResource(R.string.bot_inbox_title),
+        navigationIcon = {
+            MiuixIconButton(onClick = { nav.popBackStack() }) {
+                MiuixIcon(HugeIcons.ArrowLeft01, contentDescription = stringResource(R.string.back))
+            }
         },
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = { MiuixSnackbarHost(snackbar) },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             Row(
@@ -148,17 +137,17 @@ internal fun BotInboxPage(bots: Map<Uuid, String>) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 InboxTab.entries.forEach { item ->
-                    FilterChip(selected = tab == item, onClick = { tab = item }, label = { Text(stringResource(item.label)) })
+                    BotFilterButton(selected = tab == item, onClick = { tab = item }, label = { MiuixText(stringResource(item.label)) })
                 }
             }
             val current = inbox
             val saved = threads
             if (loadFailed) {
-                Text(stringResource(R.string.bot_inbox_load_error), Modifier.padding(20.dp))
+                MiuixText(stringResource(R.string.bot_inbox_load_error), Modifier.padding(20.dp))
                 return@Column
             }
             if (current == null || saved == null) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { MiuixCircularProgressIndicator() }
                 return@Column
             }
             val cards = saved.mapNotNull { thread ->
@@ -188,7 +177,7 @@ internal fun BotInboxPage(bots: Map<Uuid, String>) {
                 if (show) InboxCardItem(thread, snooze, followUp, pending) else null
             }
             if (cards.isEmpty()) {
-                Text(stringResource(R.string.bot_inbox_empty), Modifier.padding(20.dp))
+                MiuixText(stringResource(R.string.bot_inbox_empty), Modifier.padding(20.dp))
             }
             key(tab) {
                 LazyColumn(
@@ -252,16 +241,16 @@ private fun InboxCard(
     onResolve: () -> Unit,
 ) {
     val thread = item.thread
-    Card(Modifier.fillMaxWidth()) {
+    MiuixCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(thread.title.ifBlank { botName }, style = MaterialTheme.typography.titleMedium)
-            if (thread.title.isNotBlank()) Text(botName, style = MaterialTheme.typography.labelMedium)
+            MiuixText(thread.title.ifBlank { botName }, style = MiuixTheme.textStyles.headline2)
+            if (thread.title.isNotBlank()) MiuixText(botName, style = MiuixTheme.textStyles.footnote1)
             item.snooze?.let {
-                Text(it.untilMs?.let(::inboxTime) ?: stringResource(R.string.bot_inbox_until_activity))
+                MiuixText(it.untilMs?.let(::inboxTime) ?: stringResource(R.string.bot_inbox_until_activity))
             }
             item.followUp?.let {
-                Text(stringResource(R.string.bot_inbox_waiting_detail, it.person, it.subject))
-                Text(if (it.reminded) stringResource(R.string.bot_inbox_checked)
+                MiuixText(stringResource(R.string.bot_inbox_waiting_detail, it.person, it.subject))
+                MiuixText(if (it.reminded) stringResource(R.string.bot_inbox_checked)
                     else stringResource(R.string.bot_inbox_check_at, inboxTime(it.dueAt)))
             }
             item.pending.forEach { tool ->
@@ -301,12 +290,15 @@ private fun InboxCard(
                     }
                 }
             }
-            FlowRow {
-                TextButton(onClick = onOpen) { Text(stringResource(R.string.bot_inbox_open_chat)) }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                BotButton(onClick = onOpen) { MiuixText(stringResource(R.string.bot_inbox_open_chat)) }
                 if (item.snooze == null) SnoozeMenu(onSnooze)
-                else TextButton(onClick = onWake) { Text(stringResource(R.string.bot_inbox_wake)) }
+                else BotButton(onClick = onWake) { MiuixText(stringResource(R.string.bot_inbox_wake)) }
                 if (item.followUp != null) {
-                    TextButton(onClick = onResolve) { Text(stringResource(R.string.bot_inbox_resolve)) }
+                    BotButton(onClick = onResolve) { MiuixText(stringResource(R.string.bot_inbox_resolve)) }
                 }
             }
         }
@@ -318,17 +310,17 @@ private fun SnoozeMenu(onSnooze: (Long?) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     val context = LocalContext.current
     Box {
-        TextButton(onClick = { expanded = true }) { Text(stringResource(R.string.bot_inbox_snooze)) }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.bot_inbox_until_activity)) },
+        BotButton(onClick = { expanded = true }) { MiuixText(stringResource(R.string.bot_inbox_snooze)) }
+        BotMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            BotMenuItem(
+                text = { MiuixText(stringResource(R.string.bot_inbox_until_activity)) },
                 onClick = {
                     expanded = false
                     onSnooze(null)
                 },
             )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.bot_inbox_choose_time)) },
+            BotMenuItem(
+                text = { MiuixText(stringResource(R.string.bot_inbox_choose_time)) },
                 onClick = {
                     expanded = false
                     val default = LocalDateTime.now().plusHours(1)

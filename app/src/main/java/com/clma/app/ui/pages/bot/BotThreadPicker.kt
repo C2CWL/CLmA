@@ -9,12 +9,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +31,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import kotlin.uuid.Uuid
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
 
 @Composable
 internal fun BotThreadPicker(
@@ -78,33 +75,33 @@ internal fun BotThreadPicker(
     val selected = conversations.find { it.id == selectedId }
     if (showCreate) {
         var title by remember { mutableStateOf("") }
-        AlertDialog(
+        BotDialog(
             onDismissRequest = { if (!busy) showCreate = false },
-            title = { Text(newTitle) },
+            title = newTitle,
             text = {
                 Column {
-                    OutlinedTextField(
+                    BotTextField(
                         value = title,
                         onValueChange = { title = it.take(120) },
-                        label = { Text(stringResource(R.string.bot_threads_new_title)) },
-                        placeholder = { Text(newTitle) },
+                        label = stringResource(R.string.bot_threads_new_title),
+                        placeholder = newTitle,
                         singleLine = true,
                     )
                     if (failed) ThreadActionError()
                 }
             },
             confirmButton = {
-                TextButton(enabled = !busy && title.none(Char::isISOControl), onClick = {
+                BotButton(enabled = !busy && title.none(Char::isISOControl), onClick = {
                     perform {
                         val id = threads.create(botId, title.ifBlank { newTitle })
                         onDismiss()
                         onOpen(id)
                     }
-                }) { Text(stringResource(R.string.bot_threads_open)) }
+                }) { MiuixText(stringResource(R.string.bot_threads_open)) }
             },
             dismissButton = {
-                TextButton(enabled = !busy, onClick = { showCreate = false }) {
-                    Text(stringResource(R.string.cancel))
+                BotButton(enabled = !busy, onClick = { showCreate = false }) {
+                    MiuixText(stringResource(R.string.cancel))
                 }
             },
         )
@@ -112,80 +109,80 @@ internal fun BotThreadPicker(
         val existing = state.retentionDays[botId.toString()]
         var days by remember(existing) { mutableStateOf(existing?.toString().orEmpty()) }
         val valid = days.isEmpty() || days.toIntOrNull()?.let { it in 1..3650 } == true
-        AlertDialog(
+        BotDialog(
             onDismissRequest = { if (!busy) showRetention = false },
-            title = { Text(stringResource(R.string.bot_threads_retention)) },
+            title = stringResource(R.string.bot_threads_retention),
             text = {
                 Column {
-                    Text(stringResource(R.string.bot_threads_retention_help))
-                    OutlinedTextField(
+                    MiuixText(stringResource(R.string.bot_threads_retention_help))
+                    BotTextField(
                         value = days,
                         onValueChange = { days = it },
-                        label = { Text(stringResource(R.string.bot_threads_retention_days)) },
+                        label = stringResource(R.string.bot_threads_retention_days),
                         isError = !valid,
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     )
-                    if (!valid) Text(stringResource(R.string.bot_threads_retention_invalid))
+                    if (!valid) MiuixText(stringResource(R.string.bot_threads_retention_invalid))
                     if (failed) ThreadActionError()
                 }
             },
             confirmButton = {
-                TextButton(enabled = valid && !busy, onClick = {
+                BotButton(enabled = valid && !busy, onClick = {
                     perform {
                         threads.setRetention(botId, days.toIntOrNull())
                         showRetention = false
                     }
-                }) { Text(stringResource(R.string.bot_threads_save)) }
+                }) { MiuixText(stringResource(R.string.bot_threads_save)) }
             },
             dismissButton = {
-                TextButton(enabled = !busy, onClick = { showRetention = false }) {
-                    Text(stringResource(R.string.cancel))
+                BotButton(enabled = !busy, onClick = { showRetention = false }) {
+                    MiuixText(stringResource(R.string.cancel))
                 }
             },
         )
     } else if (selected != null) {
         val archived = state.isArchived(selected)
-        AlertDialog(
+        BotDialog(
             onDismissRequest = { if (!busy) selectedId = null },
-            title = { Text(selected.title.ifBlank { untitled }) },
+            title = selected.title.ifBlank { untitled },
             text = {
                 Column {
                     if (!archived && selected.id != main) {
-                        TextButton(enabled = !busy, onClick = {
+                        BotButton(enabled = !busy, onClick = {
                             perform {
                                 threads.setMain(botId, selected.id)
                                 selectedId = null
                             }
-                        }) { Text(stringResource(R.string.bot_threads_set_main)) }
+                        }) { MiuixText(stringResource(R.string.bot_threads_set_main)) }
                     }
-                    TextButton(enabled = !busy, onClick = {
+                    BotButton(enabled = !busy, onClick = {
                         perform {
                             threads.setArchived(botId, selected.id, !archived)
                             selectedId = null
                         }
                     }) {
-                        Text(stringResource(if (archived) R.string.bot_threads_restore else R.string.bot_threads_archive))
+                        MiuixText(stringResource(if (archived) R.string.bot_threads_restore else R.string.bot_threads_archive))
                     }
                     if (failed) ThreadActionError()
                 }
             },
             confirmButton = {
-                TextButton(enabled = !busy, onClick = {
+                BotButton(enabled = !busy, onClick = {
                     onDismiss()
                     if (selected.id != currentId) onOpen(selected.id)
-                }) { Text(stringResource(R.string.bot_threads_open)) }
+                }) { MiuixText(stringResource(R.string.bot_threads_open)) }
             },
             dismissButton = {
-                TextButton(enabled = !busy, onClick = { selectedId = null }) {
-                    Text(stringResource(R.string.back))
+                BotButton(enabled = !busy, onClick = { selectedId = null }) {
+                    MiuixText(stringResource(R.string.back))
                 }
             },
         )
     } else {
-        AlertDialog(
+        BotDialog(
             onDismissRequest = { if (!busy) onDismiss() },
-            title = { Text(stringResource(R.string.bot_threads_title)) },
+            title = stringResource(R.string.bot_threads_title),
             text = {
                 Column {
                     val ordered = conversations.sortedWith(
@@ -203,7 +200,7 @@ internal fun BotThreadPicker(
                             }
                             ListItem(
                                 headlineContent = {
-                                    TextButton(
+                                    BotButton(
                                         modifier = Modifier.fillMaxWidth(),
                                         enabled = !busy,
                                         onClick = {
@@ -211,34 +208,34 @@ internal fun BotThreadPicker(
                                             if (conversation.id != currentId) onOpen(conversation.id)
                                         },
                                     ) {
-                                        Text(conversation.title.ifBlank { untitled }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        MiuixText(conversation.title.ifBlank { untitled }, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                 },
-                                supportingContent = if (label == null) null else ({ Text(stringResource(label)) }),
+                                supportingContent = if (label == null) null else ({ MiuixText(stringResource(label)) }),
                                 trailingContent = {
-                                    TextButton(enabled = !busy, onClick = {
+                                    BotButton(enabled = !busy, onClick = {
                                         failed = false
                                         selectedId = conversation.id
-                                    }) { Text(stringResource(R.string.bot_threads_manage)) }
+                                    }) { MiuixText(stringResource(R.string.bot_threads_manage)) }
                                 },
                             )
                         }
                     }
-                    TextButton(enabled = !busy, onClick = {
+                    BotButton(enabled = !busy, onClick = {
                         failed = false
                         showRetention = true
-                    }) { Text(stringResource(R.string.bot_threads_retention)) }
+                    }) { MiuixText(stringResource(R.string.bot_threads_retention)) }
                     if (failed) ThreadActionError()
                 }
             },
             confirmButton = {
-                TextButton(enabled = !busy, onClick = {
+                BotButton(enabled = !busy, onClick = {
                     failed = false
                     showCreate = true
-                }) { Text(newTitle) }
+                }) { MiuixText(newTitle) }
             },
             dismissButton = {
-                TextButton(enabled = !busy, onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+                BotButton(enabled = !busy, onClick = onDismiss) { MiuixText(stringResource(R.string.cancel)) }
             },
         )
     }
@@ -246,5 +243,5 @@ internal fun BotThreadPicker(
 
 @Composable
 private fun ThreadActionError() {
-    Text(stringResource(R.string.bot_threads_action_error), color = MaterialTheme.colorScheme.error)
+    MiuixText(stringResource(R.string.bot_threads_action_error), color = MaterialTheme.colorScheme.error)
 }

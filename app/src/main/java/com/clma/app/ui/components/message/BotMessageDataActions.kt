@@ -38,6 +38,11 @@ import com.clma.app.data.botmode.data.BotDataSql
 import com.clma.app.data.botmode.data.BotDataTable
 import com.clma.app.data.model.Conversation
 import com.clma.app.ui.context.LocalSettings
+import com.clma.app.ui.pages.bot.BotButton
+import com.clma.app.ui.pages.bot.BotFilterButton
+import com.clma.app.ui.pages.bot.BotMenu
+import com.clma.app.ui.pages.bot.BotMenuItem
+import com.clma.app.ui.pages.bot.BotTextField
 import com.clma.app.ui.theme.LocalChatFontFamily
 import com.clma.app.ui.theme.rememberChatFontFamily
 import kotlinx.coroutines.CancellationException
@@ -45,6 +50,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import top.yukonga.miuix.kmp.basic.Surface as MiuixSurface
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 internal val LocalBotDataConversation = compositionLocalOf<Conversation?> { null }
 
@@ -176,31 +184,31 @@ private fun BotDataWorkbench(
     }
 
     Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+        MiuixSurface(Modifier.fillMaxSize(), color = MiuixTheme.colorScheme.surface) {
             ProvideTextStyle(MaterialTheme.typography.bodyMedium.copy(fontFamily = fontFamily)) {
                 Column(
                     Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(
+                        MiuixText(
                             stringResource(R.string.bot_data_title), Modifier.weight(1f),
                             style = MaterialTheme.typography.titleLarge, fontFamily = fontFamily,
                         )
-                        TextButton(onClick = dismiss) { Text(stringResource(R.string.bot_data_close), fontFamily = fontFamily) }
+                        BotButton(onClick = dismiss) { MiuixText(stringResource(R.string.bot_data_close), fontFamily = fontFamily) }
                     }
                     Row(
                         Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         if (botId != null) {
-                            TextButton(
+                            BotButton(
                                 enabled = running == null && !transferring && !loadingImports,
                                 onClick = {
                                     if (imports.size >= BotDataFiles.IMPORT_LIMIT) failure = importLimit
                                     else importFile.launch(arrayOf("*/*"))
                                 },
-                            ) { Text(stringResource(R.string.bot_data_import), fontFamily = fontFamily) }
+                            ) { MiuixText(stringResource(R.string.bot_data_import), fontFamily = fontFamily) }
                         }
                         if (active != null) BotDataPicker(
                             label = stringResource(R.string.bot_data_sources),
@@ -220,12 +228,12 @@ private fun BotDataWorkbench(
                         )
                         if (filtered != null) {
                             Box {
-                                TextButton(enabled = !transferring, onClick = { exportMenu = true }) {
-                                    Text(stringResource(R.string.bot_data_export), fontFamily = fontFamily)
+                                BotButton(enabled = !transferring, onClick = { exportMenu = true }) {
+                                    MiuixText(stringResource(R.string.bot_data_export), fontFamily = fontFamily)
                                 }
-                                DropdownMenu(exportMenu, { exportMenu = false }) {
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.bot_data_save_csv), fontFamily = fontFamily) },
+                                BotMenu(exportMenu, { exportMenu = false }) {
+                                    BotMenuItem(
+                                        text = { MiuixText(stringResource(R.string.bot_data_save_csv), fontFamily = fontFamily) },
                                         onClick = {
                                             exportMenu = false
                                             transfer(exportFailed) {
@@ -234,8 +242,8 @@ private fun BotDataWorkbench(
                                             }
                                         },
                                     )
-                                    DropdownMenuItem(
-                                        text = { Text(shareTitle, fontFamily = fontFamily) },
+                                    BotMenuItem(
+                                        text = { MiuixText(shareTitle, fontFamily = fontFamily) },
                                         onClick = {
                                             exportMenu = false
                                             transfer(exportFailed) {
@@ -253,8 +261,8 @@ private fun BotDataWorkbench(
                                             }
                                         },
                                     )
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.bot_data_copy_markdown), fontFamily = fontFamily) },
+                                    BotMenuItem(
+                                        text = { MiuixText(stringResource(R.string.bot_data_copy_markdown), fontFamily = fontFamily) },
                                         onClick = {
                                             exportMenu = false
                                             transfer(copyFailed) {
@@ -267,27 +275,27 @@ private fun BotDataWorkbench(
                             }
                         }
                     }
-                    failure?.let { Text(it, color = MaterialTheme.colorScheme.error, maxLines = 3) }
+                    failure?.let { MiuixText(it, color = MiuixTheme.colorScheme.error, fontFamily = fontFamily, maxLines = 3) }
                     if (active == null || filtered == null || table == null) {
-                        Text(stringResource(if (loadingImports || transferring) R.string.bot_data_loading else R.string.bot_data_empty))
+                        MiuixText(stringResource(if (loadingImports || transferring) R.string.bot_data_loading else R.string.bot_data_empty), fontFamily = fontFamily)
                     } else {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(!chart, { chart = false }, { Text(stringResource(R.string.bot_data_table), fontFamily = fontFamily) })
-                            FilterChip(chart, { chart = true }, { Text(stringResource(R.string.bot_data_chart), fontFamily = fontFamily) })
-                            FilterChip(showSql, { showSql = !showSql }, { Text(stringResource(R.string.bot_data_sql), fontFamily = fontFamily) })
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            BotFilterButton(!chart, { chart = false }, { MiuixText(stringResource(R.string.bot_data_table), fontFamily = fontFamily) })
+                            BotFilterButton(chart, { chart = true }, { MiuixText(stringResource(R.string.bot_data_chart), fontFamily = fontFamily) })
+                            BotFilterButton(showSql, { showSql = !showSql }, { MiuixText(stringResource(R.string.bot_data_sql), fontFamily = fontFamily) })
                         }
                         if (showSql) {
-                            OutlinedTextField(
+                            BotTextField(
                                 value = sql,
                                 onValueChange = { sql = it.take(8_000) },
-                                label = { Text(stringResource(R.string.bot_data_sql), fontFamily = fontFamily) },
-                                supportingText = { Text(stringResource(R.string.bot_data_sources_hint), fontFamily = fontFamily) },
+                                label = stringResource(R.string.bot_data_sql),
+                                supportingText = { MiuixText(stringResource(R.string.bot_data_sources_hint), fontFamily = fontFamily) },
                                 textStyle = editorStyle,
                                 modifier = Modifier.fillMaxWidth(),
                                 maxLines = 3,
                             )
                             Row {
-                                Button(
+                                BotButton(
                                     enabled = running == null && !loadingImports && !transferring && sql.isNotBlank(),
                                     onClick = {
                                         val statement = sql
@@ -308,31 +316,31 @@ private fun BotDataWorkbench(
                                             }
                                         }
                                     },
-                                ) { Text(stringResource(R.string.bot_data_run), fontFamily = fontFamily) }
+                                ) { MiuixText(stringResource(R.string.bot_data_run), fontFamily = fontFamily) }
                                 if (running != null) {
-                                    TextButton(onClick = { running?.cancel() }) {
-                                        Text(stringResource(R.string.bot_data_cancel), fontFamily = fontFamily)
+                                    BotButton(onClick = { running?.cancel() }) {
+                                        MiuixText(stringResource(R.string.bot_data_cancel), fontFamily = fontFamily)
                                     }
                                 } else if (result != null) {
-                                    TextButton(onClick = { result = null; failure = null }) {
-                                        Text(stringResource(R.string.bot_data_reset), fontFamily = fontFamily)
+                                    BotButton(onClick = { result = null; failure = null }) {
+                                        MiuixText(stringResource(R.string.bot_data_reset), fontFamily = fontFamily)
                                     }
                                 }
                             }
                         }
-                        OutlinedTextField(
+                        BotTextField(
                             value = filter,
                             onValueChange = { filter = it },
-                            label = { Text(stringResource(R.string.bot_data_filter), fontFamily = fontFamily) },
+                            label = stringResource(R.string.bot_data_filter),
                             textStyle = editorStyle,
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                         )
-                        Text(
+                        MiuixText(
                             stringResource(R.string.bot_data_counts, filtered.rows.size, table.rows.size, table.columns.size),
                             style = MaterialTheme.typography.bodySmall, fontFamily = fontFamily,
                         )
-                        if (table.truncated) Text(stringResource(R.string.bot_data_truncated))
+                        if (table.truncated) MiuixText(stringResource(R.string.bot_data_truncated), fontFamily = fontFamily)
                         CompositionLocalProvider(LocalChatFontFamily provides fontFamily) {
                             if (chart) BotDataChart(filtered.columns, filtered.rows, Modifier.weight(1f))
                             else BotDataGrid(filtered.columns, filtered.rows, Modifier.weight(1f))
@@ -355,14 +363,14 @@ internal fun BotDataPicker(
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        TextButton(enabled = enabled, onClick = { expanded = true }) {
-            Text("$label · ${options[current]}", Modifier.widthIn(max = 190.dp), fontFamily = fontFamily, maxLines = 1,
+        BotButton(enabled = enabled, onClick = { expanded = true }) {
+            MiuixText("$label · ${options[current]}", Modifier.widthIn(max = 190.dp), fontFamily = fontFamily, maxLines = 1,
                 overflow = TextOverflow.Ellipsis)
         }
-        DropdownMenu(expanded, { expanded = false }) {
+        BotMenu(expanded, { expanded = false }) {
             options.forEachIndexed { index, option ->
-                DropdownMenuItem(
-                    text = { Text(option, fontFamily = fontFamily) },
+                BotMenuItem(
+                    text = { MiuixText(option, fontFamily = fontFamily) },
                     onClick = { expanded = false; onSelect(index) },
                 )
             }

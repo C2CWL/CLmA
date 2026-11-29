@@ -11,11 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog as MaterialAlertDialog
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,6 +33,7 @@ import java.util.Currency
 import java.util.Date
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator as MiuixCircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 internal fun BotTraceDialog(
@@ -64,13 +60,13 @@ internal fun BotTraceDialog(
         val entries = runs
         when {
             run != null -> TraceWaterfall(run)
-            entries == null -> if (fromChat) CircularProgressIndicator() else MiuixCircularProgressIndicator()
-            entries.isEmpty() -> Text(stringResource(R.string.bot_doctor_runs_empty))
+            entries == null -> MiuixCircularProgressIndicator()
+            entries.isEmpty() -> MiuixText(stringResource(R.string.bot_doctor_runs_empty))
             else -> LazyColumn(Modifier.heightIn(max = 440.dp)) {
                 items(entries) { entry ->
                     val date = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.MEDIUM)
                         .format(Date(entry.startedAt))
-                    TraceAction(fromChat, stringResource(R.string.bot_doctor_run_summary, date, entry.spans.size)) {
+                    TraceAction(stringResource(R.string.bot_doctor_run_summary, date, entry.spans.size)) {
                         selected = entry
                     }
                 }
@@ -78,39 +74,25 @@ internal fun BotTraceDialog(
         }
     }
     val close: @Composable () -> Unit = {
-        TraceAction(fromChat, stringResource(R.string.bot_doctor_close), onDismiss)
+        TraceAction(stringResource(R.string.bot_doctor_close), onDismiss)
     }
     val back: @Composable () -> Unit = {
         if (run != null && (!fromChat || (runs?.size ?: 0) > 1)) {
-            TraceAction(fromChat, stringResource(R.string.bot_doctor_runs)) { selected = null }
+            TraceAction(stringResource(R.string.bot_doctor_runs)) { selected = null }
         }
     }
-    if (fromChat) {
-        MaterialAlertDialog(
-            onDismissRequest = onDismiss,
-            title = { Text(title) },
-            text = text,
-            confirmButton = close,
-            dismissButton = back,
-        )
-    } else {
-        BotDialog(
-            onDismissRequest = onDismiss,
-            title = title,
-            text = text,
-            confirmButton = close,
-            dismissButton = back,
-        )
-    }
+    BotDialog(
+        onDismissRequest = onDismiss,
+        title = title,
+        text = text,
+        confirmButton = close,
+        dismissButton = back,
+    )
 }
 
 @Composable
-private fun TraceAction(fromChat: Boolean, label: String, onClick: () -> Unit) {
-    if (fromChat) {
-        TextButton(onClick = onClick) { Text(label) }
-    } else {
-        BotButton(onClick = onClick) { MiuixText(label) }
-    }
+private fun TraceAction(label: String, onClick: () -> Unit) {
+    BotButton(onClick = onClick) { MiuixText(label) }
 }
 
 @Composable
@@ -130,14 +112,14 @@ private fun TraceWaterfall(run: BotTraceRun) {
             val label = if (span.model) span.name else {
                 ToolDisplayNames.resFor(span.name)?.let { stringResource(it.name) } ?: span.name
             }
-            val color = if (span.model) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary
-            val track = MaterialTheme.colorScheme.surfaceVariant
+            val color = if (span.model) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.secondary
+            val track = MiuixTheme.colorScheme.surfaceContainer
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
+                MiuixText(
                     stringResource(if (span.model) R.string.bot_doctor_model else R.string.bot_doctor_tool, label),
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MiuixTheme.textStyles.headline2,
                 )
-                Text(stringResource(R.string.bot_doctor_timing, span.offsetMs, span.durationMs))
+                MiuixText(stringResource(R.string.bot_doctor_timing, span.offsetMs, span.durationMs))
                 Canvas(Modifier.fillMaxWidth().height(6.dp)) {
                     drawRect(track)
                     val start = size.width * (span.offsetMs.toDouble() / horizon).toFloat()
@@ -148,7 +130,7 @@ private fun TraceWaterfall(run: BotTraceRun) {
                 if (span.model) {
                     val unavailable = stringResource(R.string.chat_message_turn_value_na)
                     val cost = span.costUsd?.let { priceFormat.format(it) } ?: unavailable
-                    Text(stringResource(
+                    MiuixText(stringResource(
                         R.string.bot_doctor_usage,
                         span.inputTokens?.toString() ?: unavailable,
                         span.outputTokens?.toString() ?: unavailable,
@@ -156,9 +138,9 @@ private fun TraceWaterfall(run: BotTraceRun) {
                     ))
                 }
                 if (span.interrupted) {
-                    Text(
+                    MiuixText(
                         stringResource(R.string.bot_doctor_interrupted),
-                        color = MaterialTheme.colorScheme.error,
+                        color = MiuixTheme.colorScheme.error,
                     )
                 }
             }

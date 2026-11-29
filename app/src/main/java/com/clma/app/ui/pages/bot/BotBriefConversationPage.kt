@@ -5,13 +5,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -21,14 +14,18 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.clma.app.R
 import com.clma.app.data.repository.ConversationRepository
+import com.clma.app.ui.components.miuix.MiuixPageScaffold
 import com.clma.app.ui.components.richtext.MarkdownBlock
 import com.clma.app.ui.context.LocalNavController
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.ArrowLeft01
 import org.koin.compose.koinInject
 import kotlin.uuid.Uuid
+import top.yukonga.miuix.kmp.basic.CircularProgressIndicator as MiuixCircularProgressIndicator
+import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
+import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun BotBriefConversationPage(botId: Uuid, conversationId: Uuid) {
     val nav = LocalNavController.current
@@ -38,22 +35,20 @@ internal fun BotBriefConversationPage(botId: Uuid, conversationId: Uuid) {
             ?.takeIf { it.assistantId == botId }
             ?.currentMessages?.firstOrNull()?.toText().orEmpty()
     }
-    Scaffold(topBar = {
-        TopAppBar(
-            title = { Text(stringResource(R.string.bot_brief_title)) },
-            navigationIcon = {
-                IconButton(onClick = { nav.popBackStack() }) {
-                    Icon(HugeIcons.ArrowLeft01, contentDescription = stringResource(R.string.back))
-                }
-            },
-        )
-    }) { padding ->
+    MiuixPageScaffold(
+        title = stringResource(R.string.bot_brief_title),
+        navigationIcon = {
+            MiuixIconButton(onClick = { nav.popBackStack() }) {
+                MiuixIcon(HugeIcons.ArrowLeft01, contentDescription = stringResource(R.string.back))
+            }
+        },
+    ) { padding ->
         val content = body
         when {
             content == null -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
+                MiuixCircularProgressIndicator()
             }
-            content.isEmpty() -> Text(
+            content.isEmpty() -> MiuixText(
                 stringResource(R.string.bot_brief_unavailable),
                 modifier = Modifier.padding(padding).padding(16.dp),
             )

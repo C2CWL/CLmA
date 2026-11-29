@@ -6,7 +6,10 @@ import com.clma.app.data.model.isBot
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.*
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -19,6 +22,7 @@ import com.clma.app.service.ChatService
 import com.clma.app.ui.pages.chat.botmode.BotAppPreview
 import org.koin.compose.koinInject
 import kotlin.uuid.Uuid
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
 
 @Composable
 internal fun BotAppsTab(
@@ -55,19 +59,19 @@ internal fun BotAppsTab(
     }
     entries?.firstOrNull { (bot, app) -> opened == (bot.id to app.id) }?.let { (bot, app) ->
         if (bots.none { it.isBot && it.id == bot.id }) return@let
-        AlertDialog(
+        BotDialog(
             onDismissRequest = { opened = null },
-            title = { Text(app.title) },
+            title = app.title,
             text = { Column { BotAppPreview(app, display) } },
             confirmButton = {
-                TextButton(onClick = {
+                BotButton(onClick = {
                     opened = null
                     onConversation(bot, app.conversation)
-                }) { Text(stringResource(R.string.bot_app_open_conversation)) }
+                }) { MiuixText(stringResource(R.string.bot_app_open_conversation)) }
             },
             dismissButton = {
-                TextButton(onClick = { opened = null }) {
-                    Text(stringResource(R.string.bot_app_close))
+                BotButton(onClick = { opened = null }) {
+                    MiuixText(stringResource(R.string.bot_app_close))
                 }
             },
         )

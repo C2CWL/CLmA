@@ -19,8 +19,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -237,40 +235,40 @@ private fun BotListRow(
                 }
             }
         }
-        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+        BotMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
             if (!item.isMain) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(if (row.pinned) R.string.bot_mode_menu_unpin else R.string.bot_mode_menu_pin)) },
+                BotMenuItem(
+                    text = { MiuixText(stringResource(if (row.pinned) R.string.bot_mode_menu_unpin else R.string.bot_mode_menu_pin)) },
                     onClick = { menuOpen = false; onTogglePin() },
                 )
             }
-            DropdownMenuItem(
+            BotMenuItem(
                 text = {
-                    Text(stringResource(if (row.unread > 0) R.string.bot_home_menu_mark_read else R.string.bot_home_menu_mark_unread))
+                    MiuixText(stringResource(if (row.unread > 0) R.string.bot_home_menu_mark_read else R.string.bot_home_menu_mark_unread))
                 },
                 enabled = row.unread > 0 || row.latestConversationId != null,
                 onClick = { menuOpen = false; onToggleUnread() },
             )
             if (!item.isMain) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.bot_home_menu_set_main)) },
+                BotMenuItem(
+                    text = { MiuixText(stringResource(R.string.bot_home_menu_set_main)) },
                     onClick = { menuOpen = false; onSetMain() },
                 )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.bot_mode_menu_hide)) },
+                BotMenuItem(
+                    text = { MiuixText(stringResource(R.string.bot_mode_menu_hide)) },
                     onClick = { menuOpen = false; onHide() },
                 )
             }
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.bot_mode_menu_detail)) },
+            BotMenuItem(
+                text = { MiuixText(stringResource(R.string.bot_mode_menu_detail)) },
                 onClick = { menuOpen = false; onDetail() },
             )
             // The current main bot cannot be deleted until another bot replaces it.
-            DropdownMenuItem(
+            BotMenuItem(
                 text = {
-                    Text(
+                    MiuixText(
                         stringResource(R.string.bot_home_menu_delete),
-                        color = if (item.isMain) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f) else MaterialTheme.colorScheme.error,
+                        color = if (item.isMain) MiuixTheme.colorScheme.disabledOnSurface else MiuixTheme.colorScheme.error,
                     )
                 },
                 enabled = !item.isMain,
