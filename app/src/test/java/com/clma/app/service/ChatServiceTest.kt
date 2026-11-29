@@ -535,4 +535,28 @@ class ChatServiceTest {
         // cannot pick up the turn after a local failure.
         assertSame(IllegalStateException::class.java, localFailure.cause!!.javaClass)
     }
+
+    @Test
+    fun `compaction boundary keeps the latest two user turns raw`() {
+        val messages = listOf(
+            UIMessage.user("old one"),
+            UIMessage.assistant("old answer"),
+            UIMessage.user("recent one"),
+            UIMessage.assistant("recent answer"),
+            UIMessage.user("latest"),
+            UIMessage.assistant("latest answer"),
+        )
+
+        assertEquals(2, compactionTailStartPreservingRecentTurns(messages.size, messages))
+        assertEquals(1, compactionTailStartPreservingRecentTurns(1, messages))
+        assertEquals(2, compactionTailStartPreservingRecentTurns(4, messages))
+        assertEquals(
+            messages.size,
+            compactionTailStartPreservingRecentTurns(
+                requestedTailStart = messages.size,
+                messages = messages,
+                allowCompactingRecentTurns = true,
+            ),
+        )
+    }
 }
