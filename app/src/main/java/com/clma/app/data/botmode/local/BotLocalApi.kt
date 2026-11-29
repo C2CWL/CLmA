@@ -28,7 +28,7 @@ import kotlinx.serialization.json.Json
 
 internal const val BOT_LOCAL_PORT = 18764
 private const val MAX_BODY_BYTES = 128 * 1024
-private const val MAX_MESSAGE_CHARS = 20_000
+internal const val MAX_MESSAGE_CHARS = 20_000
 
 @Serializable
 private data class BotApiMessage(val message: String)
@@ -38,6 +38,7 @@ internal data class BotApiResult(val status: String, val id: String? = null, val
 
 internal fun botLocalApi(runtime: BotLocalRuntime) = embeddedServer(CIO, host = "127.0.0.1", port = BOT_LOCAL_PORT) {
     routing {
+        botLocalMcpRoute(runtime)
         route("/v1/bots/{botId}/messages") {
             post {
                 val bot = call.parameters["botId"].orEmpty()
@@ -78,7 +79,7 @@ internal fun botLocalApi(runtime: BotLocalRuntime) = embeddedServer(CIO, host = 
     }
 }
 
-private fun ApplicationCall.bearer(): String =
+internal fun ApplicationCall.bearer(): String =
     request.headers[HttpHeaders.Authorization].orEmpty().removePrefix("Bearer ")
         .takeIf { request.headers[HttpHeaders.Authorization]?.startsWith("Bearer ") == true && it.length == 43 }
         .orEmpty()
@@ -89,7 +90,7 @@ private suspend fun ApplicationCall.answer(code: Int, value: BotApiResult) {
     respondText(Json.encodeToString(value), ContentType.Application.Json, HttpStatusCode.fromValue(code))
 }
 
-private suspend fun ApplicationCall.readBoundedBody(): ByteArray {
+internal suspend fun ApplicationCall.readBoundedBody(): ByteArray {
     val input = receiveChannel()
     val output = ByteArrayOutputStream()
     val chunk = ByteArray(4096)

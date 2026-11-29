@@ -3,7 +3,11 @@
 // (third_party/openmausbot/LICENSE). Modified: ported to Kotlin and changed for CLmA.
 package com.clma.app.ui.pages.bot.settings
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
+import android.os.PersistableBundle
+import android.text.format.DateFormat
 import android.provider.Settings
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -19,12 +23,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.clma.app.R
+import com.clma.app.data.ai.tools.ToolDisplayNames
+import com.clma.app.data.botmode.local.BOT_LOCAL_MCP_URL
 import com.clma.app.data.botmode.local.BOT_LOCAL_PORT
 import com.clma.app.data.botmode.local.BotLocalRule
 import com.clma.app.data.botmode.local.BotLocalRuntime
 import com.clma.app.ui.pages.bot.BotButton
 import com.clma.app.ui.pages.bot.BotCollapsibleGroup
 import com.clma.app.ui.pages.bot.BotTextField
+import java.util.Date
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -61,6 +68,9 @@ internal fun BotLocalSettings(botId: String) {
 
     BotCollapsibleGroup("bot_local", stringResource(R.string.bot_local_settings), initiallyExpanded = false) {
         if (failed || loadFailed) MiuixText(stringResource(R.string.bot_local_save_failed))
+        BotLocalMcpSettings(runtime, listening, busy, setEnabled = { enabled ->
+            update { runtime.setMcpEnabled(enabled) }
+        })
         if (configs == null) return@BotCollapsibleGroup
         MiuixText(stringResource(R.string.bot_local_api_title))
         MiuixText(stringResource(R.string.bot_local_api_description))
@@ -93,6 +103,68 @@ internal fun BotLocalSettings(botId: String) {
         NotificationRuleEditor(botId, config?.notificationRule, busy, onSave = { rule ->
             update { runtime.setRule(botId, rule) }
         })
+    }
+}
+
+@Composable
+private fun BotLocalMcpSettings(
+    runtime: BotLocalRuntime,
+    listening: Boolean,
+    busy: Boolean,
+    setEnabled: (Boolean) -> Unit,
+) {
+    val token by runtime.mcpToken.collectAsStateWithLifecycle()
+    val loadFailed by runtime.mcpLoadFailed.collectAsStateWithLifecycle()
+    val connections by runtime.mcp.connections.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val copyLabel = stringResource(R.string.bot_local_mcp_token)
+    var reveal by remember(token) { mutableStateOf(false) }
+    var copied by remember(token) { mutableStateOf(false) }
+
+    MiuixText(stringResource(R.string.bot_local_mcp_title))
+    MiuixText(stringResource(R.string.bot_local_mcp_description))
+    if (loadFailed) MiuixText(stringResource(R.string.bot_local_save_failed))
+    val key = token
+    if (key == null) {
+        BotButton(enabled = !busy, onClick = { setEnabled(true) }) {
+            MiuixText(stringResource(R.string.bot_local_mcp_enable))
+        }
+    } else {
+        if (!listening) MiuixText(stringResource(R.string.bot_local_mcp_bind_failed))
+        SelectionContainer { MiuixText(BOT_LOCAL_MCP_URL) }
+        MiuixText(stringResource(R.string.bot_local_mcp_instructions))
+        if (reveal) SelectionContainer { MiuixText(key) }
+        BotButton(onClick = { reveal = !reveal }) {
+            MiuixText(stringResource(if (reveal) R.string.bot_local_hide_key else R.string.bot_local_mcp_show))
+        }
+        BotButton(onClick = {
+            val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return@BotButton
+            val clip = ClipData.newPlainText(copyLabel, key)
+            clip.description.extras = PersistableBundle().apply {
+                putBoolean("android.content.extra.IS_SENSITIVE", true)
+            }
+            clipboard.setPrimaryClip(clip)
+            copied = true
+        }) {
+            MiuixText(stringResource(if (copied) R.string.bot_local_mcp_copied else R.string.bot_local_mcp_copy))
+        }
+        BotButton(enabled = !busy, onClick = { setEnabled(true) }) {
+            MiuixText(stringResource(R.string.bot_local_mcp_rotate))
+        }
+        BotButton(enabled = !busy, onClick = { setEnabled(false) }) {
+            MiuixText(stringResource(R.string.bot_local_mcp_disable))
+        }
+    }
+    MiuixText(stringResource(R.string.bot_local_mcp_connections))
+    if (connections.isEmpty()) MiuixText(stringResource(R.string.bot_local_mcp_no_connections))
+    for (entry in connections) {
+        val label = ToolDisplayNames.resFor(entry.operation)?.name ?: when (entry.operation) {
+            "initialize" -> R.string.bot_local_mcp_connected
+            else -> R.string.bot_local_mcp_discovered
+        }
+        val date = Date(entry.timeMillis)
+        val time = DateFormat.getDateFormat(context).format(date) + " " + DateFormat.getTimeFormat(context).format(date)
+        MiuixText(stringResource(R.string.bot_local_mcp_log_entry, time, stringResource(label)))
     }
 }
 
