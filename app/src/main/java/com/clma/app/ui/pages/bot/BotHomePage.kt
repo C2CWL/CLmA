@@ -98,11 +98,11 @@ fun BotHomePage(vm: BotHomeVM = koinViewModel()) {
                 MiuixIcon(Lucide.Mail, contentDescription = stringResource(R.string.bot_inbox_title))
             }
             MiuixIconButton(
-                onClick = { nav.navigate(Screen.Setting) },
+                onClick = { nav.navigate(Screen.BotSettings) },
                 minWidth = 48.dp,
                 minHeight = 48.dp,
             ) {
-                MiuixIcon(Lucide.LucideSettings, contentDescription = stringResource(R.string.settings))
+                MiuixIcon(Lucide.LucideSettings, contentDescription = stringResource(R.string.bot_settings_title))
             }
             if (tab == BotHomeTab.BOTS || tab == BotHomeTab.CHANNELS) {
                 val isBots = tab == BotHomeTab.BOTS
