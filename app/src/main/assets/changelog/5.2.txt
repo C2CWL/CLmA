@@ -1,0 +1,36 @@
+## CLmA 5.2
+
+- 移除 DSH 插件源并列出全部 APK asset
+- 跨对话保留插话撤销入口
+- 持久化提示词缓存诊断开关状态
+- 收紧 Bot 折叠分组标题字号
+- 增强 Bot 折叠分组卡片边界
+- 修复 Bot 内容过载时摘要不显示
+- 替换消息菜单中的 TextSelection 图标
+- 将 overscroll 规避收窄到聊天页
+- 修复纯文字追问触发历史图片 OCR
+- 主助手可读取普通助手配置
+- 主助手修改 Bot 设置需逐次审批
+- 压缩边界无法推进时跳过自动压缩
+- Bot 历史选项改用主题下拉菜单
+- 设置页 CardGroup 改用 Miuix Card 与 BasicComponent
+- 美化 ask_user 提问卡片
+- ask_user 问题文本改用 MarkdownBlock 渲染
+
+## Changes
+- Remove the DSH plugin source and list every APK asset.
+- Keep the steer-undo action across conversations.
+- Persist the prompt cache diagnostics toggle.
+- Use smaller titles for Bot collapsible groups.
+- Strengthen the borders of Bot collapsible cards.
+- Show Bot summaries inside overloaded content.
+- Replace the TextSelection icon in message menus.
+- Scope the overscroll workaround to chat pages.
+- Stop plain-text follow-ups from triggering OCR on old images.
+- Let the main assistant read regular assistant profiles.
+- Require per-step approval for main assistant Bot setting edits.
+- Skip automatic compaction when the boundary cannot advance.
+- Use themed dropdowns for Bot history options in dark mode.
+- Use Miuix cards and BasicComponent in settings CardGroups.
+- Polish the ask_user question card.
+- Render ask_user questions with MarkdownBlock.
