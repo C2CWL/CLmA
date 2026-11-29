@@ -291,6 +291,24 @@ private fun AutoCompactionSettingItem(
         )
         item(
             headlineContent = {
+                Text(stringResource(R.string.setting_conversation_progress))
+            },
+            supportingContent = {
+                Text(stringResource(R.string.setting_conversation_progress_desc))
+            },
+            trailingContent = {
+                Switch(
+                    checked = settings.enableConversationProgress,
+                    onCheckedChange = {
+                        vm.updateSettings { current ->
+                            current.copy(enableConversationProgress = it)
+                        }
+                    },
+                )
+            },
+        )
+        item(
+            headlineContent = {
                 Text(stringResource(R.string.setting_tomc_compaction_ledger))
             },
             supportingContent = {
