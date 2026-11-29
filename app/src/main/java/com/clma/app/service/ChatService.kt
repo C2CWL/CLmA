@@ -554,8 +554,14 @@ internal fun compactionTailStartPreservingRecentTurns(
     messages: List<UIMessage>,
     keepRecentMessages: Int = COMPACTION_TOOL_KEEP_RECENT_MESSAGES,
     allowCompactingRecentTurns: Boolean = false,
+    tokenBudgetEnforced: Boolean = false,
 ): Int {
-    if (allowCompactingRecentTurns) return requestedTailStart
+    // Automatic compaction already advanced this boundary until the raw tail fits its token
+    // budget. Clamping it back to a raw-message/tool-call floor would undo that work and leave
+    // the next request over the trigger again. The summary still receives the folded messages,
+    // the previous summary, and the deterministic tool execution ledger; manual compaction keeps
+    // the raw-retention floors unless the caller explicitly allows folding recent turns.
+    if (allowCompactingRecentTurns || tokenBudgetEnforced) return requestedTailStart
     val userTurnFloor = ContextCompactionPlanner.recentUserTurnsStartIndex(messages)
     val recentMessageFloor = (messages.size - keepRecentMessages.coerceAtLeast(0)).coerceAtLeast(0)
     return minOf(requestedTailStart, userTurnFloor, recentMessageFloor)
@@ -5643,6 +5649,7 @@ class ChatService(
                                 settings = settings,
                                 targetTokens = targetTokens,
                                 keepRecentToolCalls = 0,
+                                maxTailTokens = maxTailTokens,
                                 keepTrailingUserMessage = preSend,
                             ),
                         ) { newlyCreatedAutoCompaction = it } ?: firstView.compaction
@@ -5809,6 +5816,7 @@ class ChatService(
             requestedTailStart = toolTailStartIndex,
             messages = conversation.currentMessages,
             allowCompactingRecentTurns = allowCompactingRecentTurns,
+            tokenBudgetEnforced = maxTailTokens != null,
         )
         // Pre-send compaction: never fold the message the user is sending into the summary.
         val rawTailStartIndex = conversation.currentMessages.lastIndex
