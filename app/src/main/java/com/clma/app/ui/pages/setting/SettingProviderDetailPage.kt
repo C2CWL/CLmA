@@ -15,7 +15,7 @@ import me.rerere.hugeicons.stroke.Video01
 import me.rerere.hugeicons.stroke.Share01
 import me.rerere.hugeicons.stroke.Delete01
 import me.rerere.hugeicons.stroke.Tick02
-import me.rerere.hugeicons.stroke.TextSelection
+import me.rerere.hugeicons.stroke.CheckmarkSquare02
 import me.rerere.hugeicons.stroke.Cancel01
 import me.rerere.hugeicons.stroke.Settings03
 import androidx.compose.animation.AnimatedVisibility
@@ -279,7 +279,7 @@ fun SettingProviderDetailPage(id: Uuid, vm: SettingVM = koinViewModel()) {
                         } else {
                             IconButton(onClick = { modelSelectionMode = true }) {
                                 Icon(
-                                    HugeIcons.TextSelection,
+                                    HugeIcons.CheckmarkSquare02,
                                     stringResource(R.string.setting_provider_page_select_models)
                                 )
                             }
