@@ -1,0 +1,9 @@
+## CLmA 5.5
+
+- 修复普通助手每轮重写旧图片、打断提示缓存的问题
+- 统一设置页、子页和关于页的分组卡片样式
+
+## Changes
+
+- Age old classic-assistant images in batches of four.
+- Restyle settings, subpages, and About as grouped cards.
