@@ -128,6 +128,17 @@ data class Conversation(
     }
 }
 
+/**
+ * A sub-agent conversation promoted to a normal one. Only the two fields the engine uses to
+ * identify a delegated run are cleared: messages, folder, assistant and model are untouched.
+ * Keep this beside [Conversation] so the in-memory state and the single-statement DAO update
+ * have one documented shape to follow.
+ */
+fun Conversation.detachedFromParent(): Conversation = copy(
+    parentConversationId = null,
+    isDelegatedConversation = false,
+)
+
 @Serializable
 data class MessageNode(
     val id: Uuid = Uuid.random(),

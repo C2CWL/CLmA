@@ -287,6 +287,14 @@ class ChatDrawerVM(
         }
     }
 
+    /** 把子智能体会话从父对话中独立出来（清 parentConversationId + delegated 标记）。 */
+    fun detachSubAgentConversation(conversation: Conversation) {
+        if (conversation.parentConversationId == null && !conversation.isDelegatedConversation) return
+        viewModelScope.launch {
+            chatService.detachSubAgentConversation(conversation.id)
+        }
+    }
+
     fun moveConversationsToFolder(conversationIds: Collection<Uuid>, folderId: Uuid?) {
         if (conversationIds.isEmpty()) return
         viewModelScope.launch {

@@ -1,6 +1,7 @@
 package com.clma.app.ui.pages.chat
 
 import me.rerere.hugeicons.HugeIcons
+import me.rerere.hugeicons.stroke.ArrowRight01
 import me.rerere.hugeicons.stroke.Folder01
 import me.rerere.hugeicons.stroke.Forward02
 import me.rerere.hugeicons.stroke.Pin
@@ -93,6 +94,7 @@ fun ConversationList(
     onPin: (Conversation) -> Unit = {},
     onMoveToAssistant: (Conversation) -> Unit = {},
     onMoveToFolder: (Conversation) -> Unit = {},
+    onDetachSubAgent: (Conversation) -> Unit = {},
     onToggleSelect: (Conversation) -> Unit = {},
     onEnterSelection: (Conversation) -> Unit = {},
 ) {
@@ -179,6 +181,7 @@ fun ConversationList(
                             onPin = onPin,
                             onMoveToAssistant = onMoveToAssistant,
                             onMoveToFolder = onMoveToFolder,
+                            onDetachSubAgent = onDetachSubAgent,
                             onToggleSelect = onToggleSelect,
                             onEnterSelection = onEnterSelection,
                             modifier = Modifier
@@ -202,7 +205,8 @@ fun ConversationList(
                                         loading = child.id in conversationJobs, selectionMode = selectionMode,
                                         checked = child.id in selectedIds, onClick = onClick, onDelete = onDelete,
                                         onRename = onRename, onPin = onPin, onMoveToAssistant = onMoveToAssistant,
-                                        onMoveToFolder = onMoveToFolder, onToggleSelect = onToggleSelect,
+                                        onMoveToFolder = onMoveToFolder, onDetachSubAgent = onDetachSubAgent,
+                                        onToggleSelect = onToggleSelect,
                                         onEnterSelection = onEnterSelection, modifier = Modifier.padding(start = 20.dp),
                                     )
                                 }
@@ -278,6 +282,7 @@ private fun ConversationItem(
     onPin: (Conversation) -> Unit = {},
     onMoveToAssistant: (Conversation) -> Unit = {},
     onMoveToFolder: (Conversation) -> Unit = {},
+    onDetachSubAgent: (Conversation) -> Unit = {},
     onToggleSelect: (Conversation) -> Unit = {},
     onEnterSelection: (Conversation) -> Unit = {},
     onClick: (Conversation) -> Unit
@@ -405,7 +410,7 @@ private fun ConversationItem(
                 AppDropdownMenu(
                     expanded = showDropdownMenu,
                     onDismissRequest = { showDropdownMenu = false },
-                    items = listOf(
+                    items = listOfNotNull(
                         AppMenuEntry(
                             text = pinLabel,
                             icon = if (conversation.isPinned) HugeIcons.PinOff else HugeIcons.Pin,
@@ -426,6 +431,17 @@ private fun ConversationItem(
                             icon = HugeIcons.Folder01,
                             onClick = { onMoveToFolder(conversation) },
                         ),
+                        // A delegated child is the only row that carries sub-agent state — offer
+                        // the exit there, and not on ordinary conversations. An active run keeps
+                        // its own tool context, so do not rewrite its flags mid-generation.
+                        if (conversation.parentConversationId != null || conversation.isDelegatedConversation) {
+                            AppMenuEntry(
+                                text = stringResource(R.string.chat_page_detach_sub_agent),
+                                icon = HugeIcons.ArrowRight01,
+                                enabled = !loading,
+                                onClick = { onDetachSubAgent(conversation) },
+                            )
+                        } else null,
                         AppMenuEntry(
                             text = stringResource(R.string.chat_page_multi_select),
                             icon = HugeIcons.Tick02,
