@@ -28,6 +28,7 @@ import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,10 +44,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -56,7 +57,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.TextUnit
@@ -132,32 +132,35 @@ fun MarkdownNew(
     style: TextStyle = LocalTextStyle.current,
     onClickCitation: (String) -> Unit = {},
 ) {
-    var html by remember {
-        mutableStateOf(
-            value = generateMarkdownHtml(content),
-        )
-    }
+    val linkClick = rememberMarkdownLinkClickHandler()
+    CompositionLocalProvider(LocalMarkdownLinkClick provides linkClick) {
+        var html by remember {
+            mutableStateOf(
+                value = generateMarkdownHtml(content),
+            )
+        }
 
-    val updatedContent by rememberUpdatedState(content)
-    LaunchedEffect(Unit) {
-        snapshotFlow { updatedContent }
-            .distinctUntilChanged()
-            // UI 层已合并 token；解析只跳过积压值，不再叠加定时采样。
-            .conflate()
-            .mapLatest { generateMarkdownHtml(it) }
-            .catch { Log.e(TAG, "MarkdownNew: failed to generate markdown HTML", it) }
-            .flowOn(Dispatchers.Default)
-            .collect { html = it }
-    }
+        val updatedContent by rememberUpdatedState(content)
+        LaunchedEffect(Unit) {
+            snapshotFlow { updatedContent }
+                .distinctUntilChanged()
+                // UI 层已合并 token；解析只跳过积压值，不再叠加定时采样。
+                .conflate()
+                .mapLatest { generateMarkdownHtml(it) }
+                .catch { Log.e(TAG, "MarkdownNew: failed to generate markdown HTML", it) }
+                .flowOn(Dispatchers.Default)
+                .collect { html = it }
+        }
 
-    val document = remember(html) {
-        runCatching { Jsoup.parse(html) }.getOrElse { Jsoup.parse("") }
-    }
+        val document = remember(html) {
+            runCatching { Jsoup.parse(html) }.getOrElse { Jsoup.parse("") }
+        }
 
-    ProvideTextStyle(style) {
-        Column(modifier = modifier.padding(start = 4.dp)) {
-            document.body().childNodes().fastForEach { node ->
-                HtmlBodyNode(node = node, onClickCitation = onClickCitation)
+        ProvideTextStyle(style) {
+            Column(modifier = modifier.padding(start = 4.dp)) {
+                document.body().childNodes().fastForEach { node ->
+                    HtmlBodyNode(node = node, onClickCitation = onClickCitation)
+                }
             }
         }
     }
@@ -383,12 +386,19 @@ private fun HtmlParagraphContent(
         text to contents
     }
 
+    var textLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
     Text(
         text = annotatedString,
         inlineContent = inlineContents,
         softWrap = true,
         overflow = TextOverflow.Visible,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .selectableLinks(
+                { textLayoutResult },
+                annotatedString,
+                LocalMarkdownLinkClick.current,
+            ),
         style = textStyle.copy(
             lineHeight = if (hasInlineMath && enableLatexRendering)
                 TextUnit.Unspecified
@@ -396,6 +406,7 @@ private fun HtmlParagraphContent(
                 textStyle.lineHeight,
             textDirection = textDirection,
         ),
+        onTextLayout = { textLayoutResult = it },
     )
 }
 
@@ -747,10 +758,17 @@ private fun HtmlInlineGroup(nodes: List<Node>, onClickCitation: (String) -> Unit
     }
 
     if (annotatedString.isNotEmpty()) {
+        var textLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
         Text(
             text = annotatedString,
             inlineContent = inlineContents,
+            modifier = Modifier.selectableLinks(
+                { textLayoutResult },
+                annotatedString,
+                LocalMarkdownLinkClick.current,
+            ),
             style = LocalTextStyle.current.copy(textDirection = textDirection),
+            onTextLayout = { textLayoutResult = it },
         )
     }
 }
@@ -823,7 +841,17 @@ private fun HtmlInlineAsComposable(node: Node, onClickCitation: (String) -> Unit
                         }
                         text to contents
                     }
-                    Text(text = annotated, inlineContent = inlineContents)
+                    var textLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
+                    Text(
+                        text = annotated,
+                        inlineContent = inlineContents,
+                        modifier = Modifier.selectableLinks(
+                            { textLayoutResult },
+                            annotated,
+                            LocalMarkdownLinkClick.current,
+                        ),
+                        onTextLayout = { textLayoutResult = it },
+                    )
                 }
             }
         }
@@ -968,7 +996,7 @@ private fun AnnotatedString.Builder.appendHtmlInlineElement(
                         color = colorScheme.primary,
                         textDecoration = TextDecoration.Underline,
                     ).merge(cssStyle ?: SpanStyle())
-                    withLink(LinkAnnotation.Url(href)) {
+                    withSelectableLink(href) {
                         withStyle(linkStyle) {
                             recurseChildren(element, style.merge(linkStyle.asTextStyle()))
                         }
