@@ -447,9 +447,10 @@ class PromptInjectionTransformerTest {
         )
 
         assertEquals(2, result.size)
-        val systemText = getMessageText(result[0])
-        assertTrue(systemText.startsWith("Prepended content"))
-        assertTrue(systemText.contains("Original system prompt"))
+        // A one-part system prompt has no mutable slot yet. BEFORE content is inserted
+        // after the first part so the cached prefix stays byte-identical.
+        val systemParts = result[0].parts.filterIsInstance<UIMessagePart.Text>()
+        assertEquals(listOf("Original system prompt", "Prepended content"), systemParts.map { it.text })
     }
 
     @Test
@@ -1106,10 +1107,8 @@ class PromptInjectionTransformerTest {
         )
 
         assertEquals(3, result.size)
-        val systemText = getMessageText(result[0])
-        assertTrue(systemText.startsWith("Before"))
-        assertTrue(systemText.contains("System"))
-        assertTrue(systemText.endsWith("After"))
+        val systemParts = result[0].parts.filterIsInstance<UIMessagePart.Text>()
+        assertEquals(listOf("System", "Before\nAfter"), systemParts.map { it.text })
         assertEquals("Top", getMessageText(result[1]))
     }
 
