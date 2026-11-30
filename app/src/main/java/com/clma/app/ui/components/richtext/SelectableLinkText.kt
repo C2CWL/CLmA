@@ -1,6 +1,5 @@
 package com.clma.app.ui.components.richtext
 
-import android.widget.Toast
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
@@ -72,7 +71,7 @@ internal fun rememberMarkdownLinkClickHandler(): (String) -> Unit {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val workspaceResolver = LocalWorkspaceImageResolver.current
-    val toaster = runCatching { LocalToaster.current }.getOrNull()
+    val toaster = LocalToaster.current
 
     return remember(context, scope, workspaceResolver, toaster) {
         { raw ->
@@ -102,12 +101,10 @@ internal fun rememberMarkdownLinkClickHandler(): (String) -> Unit {
                         }
                     }
                     result.onFailure {
-                        val message = context.getString(R.string.attachment_open_failed)
-                        if (toaster != null) {
-                            toaster.show(message = message, type = ToastType.Error)
-                        } else {
-                            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-                        }
+                        toaster.show(
+                            message = context.getString(R.string.attachment_open_failed),
+                            type = ToastType.Error,
+                        )
                     }
                 }
             }
