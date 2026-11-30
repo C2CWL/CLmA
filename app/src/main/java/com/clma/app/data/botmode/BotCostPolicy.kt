@@ -26,7 +26,10 @@ import kotlin.uuid.Uuid
  *   in batches instead of one message per step. Each ageing step rewrites an earlier message,
  *   which invalidates the provider's prompt cache from that message on; batching makes that
  *   happen once every [IMAGE_AGING_BATCH] / [OBSERVATION_MASK_BATCH] items instead of every time,
- *   at the price of keeping up to batch-1 extra items verbatim.
+ *   at the price of keeping up to batch-1 extra items verbatim. Image ageing is batched for every
+ *   assistant: a classic chat that sends a screenshot each turn rewrites one old tool message per
+ *   request otherwise, and that drops the cached prefix each turn. Observation masking stays
+ *   per-item outside cost-saving mode.
  * - A stable `prompt_cache_key` per conversation, only for the official OpenAI API host (it is a
  *   routing hint there for models before GPT-5.6; other OpenAI-compatible hosts never get it).
  * - An idle pre-compaction that runs the same automatic compaction the next send would run anyway
@@ -40,7 +43,7 @@ object BotCostPolicy {
      */
     const val DEFAULT_TOOL_RESULT_MAX_TOKENS = 12_000
 
-    /** Old images are aged this many at a time (classic: 1). */
+    /** Old images are aged this many at a time, for every assistant. */
     const val IMAGE_AGING_BATCH = 4
 
     /** Old read-only tool outputs are masked this many at a time (classic: 1). */
@@ -77,7 +80,12 @@ object BotCostPolicy {
             assistant
         }
 
-    fun imageAgingBatch(assistant: Assistant?): Int = if (isActive(assistant)) IMAGE_AGING_BATCH else 1
+    /**
+     * Image-ageing batch for [assistant]. Always [IMAGE_AGING_BATCH]: ageing one image per request
+     * rewrites a message inside the cached prefix on every turn. The assistant is unused and kept
+     * so callers share one call site with [observationMaskBatch].
+     */
+    fun imageAgingBatch(assistant: Assistant?): Int = IMAGE_AGING_BATCH
 
     fun observationMaskBatch(assistant: Assistant?): Int =
         if (isActive(assistant)) OBSERVATION_MASK_BATCH else 1

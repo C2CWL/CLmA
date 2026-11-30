@@ -12,9 +12,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The pre-send estimate must not undercount what a Bot actually sends: Bot cost-saving keeps up to
- * batch-1 more old images (batch 4 -> 3) and tool outputs (batch 8 -> 7) than the classic sliding
- * window. Classic estimates must stay exactly as before.
+ * The pre-send estimate must not undercount what is actually sent. Image ageing is batched for
+ * every assistant (batch 4 keeps up to 3 extra old images), and a cost-saving Bot also keeps up to
+ * batch-1 extra tool outputs (batch 8 -> 7).
  */
 class BotPreSendEstimateTest {
     private val mb = 1024L * 1024
@@ -71,38 +71,44 @@ class BotPreSendEstimateTest {
     fun `bot policy uses the batches these tests assume`() {
         assertEquals(4, botImageBatch)
         assertEquals(8, botMaskBatch)
-        assertEquals(1, BotCostPolicy.imageAgingBatch(Assistant()))
+        // Image ageing is batched for every assistant; only observation masking stays per-item.
+        assertEquals(BotCostPolicy.IMAGE_AGING_BATCH, BotCostPolicy.imageAgingBatch(Assistant()))
+        assertEquals(1, BotCostPolicy.observationMaskBatch(Assistant()))
     }
 
     @Test
     fun `bot user images - three extra kept images are counted`() {
-        // 11 turns, keep 4: classic ages 7, a Bot ages 4 -> the Bot sends 3 more images.
+        // 11 turns, keep 4: per-image ageing drops 7, the batch drops 4 -> 3 more images stay.
         val turns = (1..11).map(::userImage)
         val sent = turns.ageOldUserImages(batch = botImageBatch)
         assertEquals(7, imageCount(sent))
         assertEquals(4, imageCount(turns.ageOldUserImages()))
 
         val botEstimate = PreSendContextGuard.estimateRequestBytes(turns, botImageBatch, fileSize)
-        val classicEstimate = PreSendContextGuard.estimateRequestBytes(turns, fileSize = fileSize)
+        // The default batch is the one every assistant sends with.
+        assertEquals(botEstimate, PreSendContextGuard.estimateRequestBytes(turns, fileSize = fileSize))
         assertEquals(PreSendContextGuard.rawRequestBytes(sent, fileSize), botEstimate)
         val extraPlaceholders = turns.ageOldUserImages().drop(4).take(3).sumOf { message ->
             message.parts.filterIsInstance<UIMessagePart.Text>().last().text.length.toLong()
         }
-        assertEquals(classicEstimate + 3 * imageBytes - extraPlaceholders, botEstimate)
+        val perImage = PreSendContextGuard.estimateRequestBytes(turns, 1, fileSize)
+        assertEquals(perImage + 3 * imageBytes - extraPlaceholders, botEstimate)
     }
 
     @Test
     fun `bot tool screenshots - three extra kept screenshots are counted`() {
-        // 9 screenshots, keep 2: classic ages 7, a Bot ages 4 -> the Bot sends 3 more.
+        // 9 screenshots, keep 2: per-image ageing drops 7, the batch drops 4 -> 3 more stay.
         val shots = (1..9).map(::screenshot)
         val sent = shots.ageOldToolImages(batch = botImageBatch)
         assertEquals(5, imageCount(sent))
         assertEquals(2, imageCount(shots.ageOldToolImages()))
 
         val botEstimate = PreSendContextGuard.estimateRequestBytes(shots, botImageBatch, fileSize)
-        val classicEstimate = PreSendContextGuard.estimateRequestBytes(shots, fileSize = fileSize)
+        // The default batch is the one every assistant sends with.
+        assertEquals(botEstimate, PreSendContextGuard.estimateRequestBytes(shots, fileSize = fileSize))
         assertEquals(PreSendContextGuard.rawRequestBytes(sent, fileSize), botEstimate)
-        assertTrue(botEstimate - classicEstimate >= 3 * (imageBytes - 200))
+        val perImage = PreSendContextGuard.estimateRequestBytes(shots, 1, fileSize)
+        assertTrue(botEstimate - perImage >= 3 * (imageBytes - 200))
     }
 
     @Test
@@ -149,19 +155,20 @@ class BotPreSendEstimateTest {
     @Test
     fun `byte limit sees the bot's extra images`() {
         val turns = (1..11).map(::userImage)
-        val classicBytes = PreSendContextGuard.estimateRequestBytes(turns, fileSize = fileSize)
+        val perImageBytes = PreSendContextGuard.estimateRequestBytes(turns, 1, fileSize)
         val botBytes = PreSendContextGuard.estimateRequestBytes(turns, botImageBatch, fileSize)
-        val limit = (classicBytes + botBytes) / 2
+        val limit = (perImageBytes + botBytes) / 2
 
-        val classic = PreSendContextGuard.decide(
+        val perImage = PreSendContextGuard.decide(
             messages = turns,
             autoCompactionEnabled = true,
             triggerTokens = Int.MAX_VALUE,
             hardLimitTokens = null,
             fileSize = fileSize,
             maxRequestBytes = limit,
+            imageAgingBatch = 1,
         )
-        assertEquals(PreSendContextDecision.Send, classic)
+        assertEquals(PreSendContextDecision.Send, perImage)
         val botDecision = PreSendContextGuard.decide(
             messages = turns,
             autoCompactionEnabled = true,
@@ -175,10 +182,14 @@ class BotPreSendEstimateTest {
     }
 
     @Test
-    fun `classic estimate is unchanged - default batch equals the old sliding window`() {
+    fun `default batch equals the batched window every assistant sends with`() {
         val history = (1..10).flatMap { listOf(userImage(it), screenshot(it)) }
+        val batched = PreSendContextGuard.rawRequestBytes(
+            history.ageOldToolImages(batch = botImageBatch).ageOldUserImages(batch = botImageBatch), fileSize,
+        )
+        assertEquals(batched, PreSendContextGuard.estimateRequestBytes(history, fileSize = fileSize))
+        // Batch 1 is the old per-image window and stays available for comparison.
         val oldBehaviour = PreSendContextGuard.rawRequestBytes(history.ageOldToolImages().ageOldUserImages(), fileSize)
-        assertEquals(oldBehaviour, PreSendContextGuard.estimateRequestBytes(history, fileSize = fileSize))
         assertEquals(oldBehaviour, PreSendContextGuard.estimateRequestBytes(history, 1, fileSize))
     }
 }
