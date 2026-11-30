@@ -1,0 +1,19 @@
+## CLmA 5.4
+
+- 统一安全卡片与询问卡片的样式
+- 支持复制安全结果的明文
+- 修复上下文预算提醒诱导压缩的问题
+- 新增普通助手迁移到 Bot 的入口
+- 移除 Bot 消息的表情回应
+- 新增子智能体会话独立出去的入口
+- 修复 Markdown 链接长按无法复制的问题
+
+## Changes
+
+- Match secret cards to the ask-user card style.
+- Allow copying a revealed secret value.
+- Stop the context reminder from suggesting compaction.
+- Add a classic-assistant migration entry to Bot mode.
+- Remove emoji reactions from Bot messages.
+- Add an action to detach a sub-agent chat.
+- Let Markdown links be long-pressed and copied.
