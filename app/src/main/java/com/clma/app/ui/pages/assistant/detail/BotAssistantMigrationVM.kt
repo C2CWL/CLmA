@@ -12,6 +12,7 @@ import com.clma.app.data.botmode.withBotMigrationEnabled
 import com.clma.app.data.datastore.SettingsStore
 import com.clma.app.data.model.Assistant
 import com.clma.app.data.model.Conversation
+import com.clma.app.data.model.isBot
 import com.clma.app.data.repository.ConversationRepository
 import com.clma.app.service.ChatService
 import kotlinx.coroutines.Dispatchers
