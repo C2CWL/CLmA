@@ -7,6 +7,7 @@ import com.clma.ai.registry.ModelRegistry
 import com.clma.ai.ui.UIMessage
 import com.clma.ai.ui.UIMessagePart
 import com.clma.ai.util.MediaLimits
+import com.clma.app.data.botmode.BotCostPolicy
 import kotlinx.datetime.LocalDateTime
 
 /** What to do with a new user turn before its request goes out. */
@@ -93,16 +94,15 @@ object PreSendContextGuard {
      * returns the size of a `file:` URL, or null when unknown.
      *
      * [imageAgingBatch] must be the batch the generation loop uses for this conversation
-     * ([com.clma.app.data.botmode.BotCostPolicy.imageAgingBatch]): a Bot keeps up to batch-1
-     * more old images than the classic sliding window, and counting with the classic window
-     * would underestimate them. 1 (the default) is the classic behaviour.
+     * ([com.clma.app.data.botmode.BotCostPolicy.imageAgingBatch]). The default matches it;
+     * counting with a smaller batch would miss images the request still sends.
      *
      * Tool outputs are counted in full (before the observation mask and the tool-result budget),
      * so the text side is an upper bound for every batch size.
      */
     fun estimateRequestBytes(
         messages: List<UIMessage>,
-        imageAgingBatch: Int = 1,
+        imageAgingBatch: Int = BotCostPolicy.IMAGE_AGING_BATCH,
         fileSize: (String) -> Long?,
     ): Long = rawRequestBytes(
         messages.ageOldToolImages(batch = imageAgingBatch).ageOldUserImages(batch = imageAgingBatch),
@@ -201,8 +201,8 @@ object PreSendContextGuard {
         // Byte-size checks run only when a file-size lookup is supplied.
         fileSize: ((String) -> Long?)? = null,
         maxRequestBytes: Long = defaultMaxRequestBytes(),
-        // Request-only image ageing batch of this conversation (Bot cost-saving); 1 = classic.
-        imageAgingBatch: Int = 1,
+        // Request-only image ageing batch of this conversation; defaults to the loop's batch.
+        imageAgingBatch: Int = BotCostPolicy.IMAGE_AGING_BATCH,
         onThresholdEstimate: ((Int, TokenUsage?) -> Unit)? = null,
     ): PreSendContextDecision {
         // Only a brand-new user turn; tool resumes / approvals keep the usage-driven path.
