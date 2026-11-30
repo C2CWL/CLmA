@@ -1,4 +1,4 @@
-// Adapted from OpenMausBot (https://github.com/milind-soni/OpenMausBot), src/components/Reactions.tsx, src/components/widget/WidgetMessage.tsx, src/components/widget/WidgetControls.tsx, src/components/widget/WidgetFields.tsx
+// Adapted from OpenMausBot (https://github.com/milind-soni/OpenMausBot), src/components/widget/WidgetMessage.tsx, src/components/widget/WidgetControls.tsx, src/components/widget/WidgetFields.tsx
 // Copyright 2026 Milind Soni and OpenMausBot contributors, Apache License 2.0 (third_party/openmausbot/LICENSE). Modified: ported to Kotlin and changed for CLmA.
 package com.clma.app.ui.pages.chat
 
@@ -39,8 +39,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.DpSize
@@ -52,7 +50,6 @@ import com.clma.app.data.botmode.BotChatWidget
 import com.clma.app.data.botmode.BotChatWidget.FieldType
 import com.clma.app.data.botmode.MAX_WIDGET_FIELD_LENGTH
 import com.clma.app.data.botmode.botChatWidget
-import com.clma.app.data.botmode.botReactionEmoji
 import com.clma.app.data.botmode.widgetDate
 import com.clma.app.data.botmode.widgetLink
 import com.clma.app.data.botmode.widgetReplyId
@@ -75,17 +72,11 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 
-private val reactionLabels = listOf(
-    R.string.bot_reaction_like, R.string.bot_reaction_dislike, R.string.bot_reaction_love,
-    R.string.bot_reaction_laugh, R.string.bot_reaction_celebrate, R.string.bot_reaction_looking,
-)
-
 @Composable
 internal fun BotChatMessageContent(
     message: UIMessage,
     conversation: Conversation,
     loading: Boolean,
-    onReaction: (Uuid, String) -> Unit,
     onWidgetResponse: (Uuid, String, String?, String?, JsonObject?) -> Boolean,
 ) {
     if (message.role != MessageRole.ASSISTANT || message.isSynthetic || message.parts.isEmpty()) return
@@ -110,24 +101,6 @@ internal fun BotChatMessageContent(
                         messages.none { row -> row.getTools().any { it.isPending } }
                     BotWidgetCard(widget, enabled, sent) { buttonId, date, values ->
                         onWidgetResponse(message.id, tool.toolCallId, buttonId, date, values)
-                    }
-                }
-            }
-            if (!loading || message.botReaction != null) {
-                val groupLabel = stringResource(R.string.bot_reactions)
-                Row(
-                    Modifier.horizontalScroll(rememberScrollState())
-                        .semantics { contentDescription = groupLabel },
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    botReactionEmoji.forEachIndexed { index, emoji ->
-                        val label = stringResource(reactionLabels[index])
-                        FilterChip(
-                            selected = message.botReaction == emoji,
-                            enabled = !loading,
-                            onClick = { onReaction(message.id, emoji) },
-                            label = { Text(emoji, Modifier.semantics { contentDescription = label }) },
-                        )
                     }
                 }
             }

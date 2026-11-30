@@ -279,9 +279,6 @@ class ChatVM(
     // 错误状态
     val errors: StateFlow<List<ChatError>> = chatService.errors
 
-    fun toggleBotReaction(messageId: Uuid, emoji: String) =
-        chatService.toggleBotReaction(_conversationId, messageId, emoji)
-
     fun submitBotWidget(
         messageId: Uuid,
         toolCallId: String,
