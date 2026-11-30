@@ -45,6 +45,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.clma.ai.provider.ModelType
 import com.clma.app.R
+import com.clma.app.Screen
+import com.dokar.sonner.ToastType
 import com.clma.app.ui.components.ui.AppDropdownMenu
 import com.clma.app.ui.components.ui.AppDropdownMenuItem
 import com.clma.app.data.db.entity.WorkspaceEntity
@@ -61,6 +63,8 @@ import com.clma.app.ui.components.ai.ReasoningButton
 import com.clma.app.data.datastore.supportsSpeedTier
 import com.clma.app.data.datastore.findModelById
 import com.clma.app.ui.components.nav.BackButton
+import com.clma.app.ui.context.LocalNavController
+import com.clma.app.ui.context.LocalToaster
 import com.clma.app.ui.components.ui.FormItem
 import com.clma.app.ui.components.ui.SettingSlider
 import com.clma.app.ui.components.ui.parseIntInRange
@@ -93,6 +97,10 @@ fun AssistantBasicPage(id: String) {
     val tags by vm.tags.collectAsStateWithLifecycle()
     val workspaces by vm.workspaces.collectAsStateWithLifecycle()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val navController = LocalNavController.current
+    val toaster = LocalToaster.current
+    val migrationVm: BotAssistantMigrationVM = koinViewModel()
+    val migrating by migrationVm.busy.collectAsStateWithLifecycle()
 
     Scaffold(
         topBar = {
@@ -117,6 +125,20 @@ fun AssistantBasicPage(id: String) {
             tags = tags,
             workspaces = workspaces,
             onUpdate = { vm.update(it) },
+            onMigrateToBot = {
+                migrationVm.startMigration(
+                    assistant = assistant,
+                    onReady = { botId, conversationId ->
+                        navController.clearAndNavigate(
+                            Screen.BotChat(botId = botId, conversationId = conversationId)
+                        )
+                    },
+                    onError = { message ->
+                        toaster.show(message = message, type = ToastType.Error)
+                    },
+                )
+            },
+            migrating = migrating,
             vm = vm
         )
     }
@@ -130,6 +152,8 @@ internal fun AssistantBasicContent(
     tags: List<DataTag>,
     workspaces: List<WorkspaceEntity>,
     onUpdate: (Assistant) -> Unit,
+    onMigrateToBot: () -> Unit,
+    migrating: Boolean,
     vm: AssistantDetailVM
 ) {
     Column(
@@ -255,6 +279,30 @@ internal fun AssistantBasicContent(
                     )
                 }
             )
+        }
+
+        if (!assistant.isBot) {
+            Card(
+                colors = CustomColors.cardColorsOnSurfaceContainer
+            ) {
+                FormItem(
+                    modifier = Modifier.padding(8.dp),
+                    label = {
+                        Text(stringResource(R.string.assistant_migrate_to_bot))
+                    },
+                    description = {
+                        Text(stringResource(R.string.assistant_migrate_to_bot_desc))
+                    },
+                    tail = {
+                        TextButton(
+                            enabled = !migrating,
+                            onClick = onMigrateToBot,
+                        ) {
+                            Text(stringResource(R.string.assistant_migrate_to_bot_action))
+                        }
+                    },
+                )
+            }
         }
 
         Card(
