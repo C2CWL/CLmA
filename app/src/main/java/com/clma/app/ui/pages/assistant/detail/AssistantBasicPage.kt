@@ -1,6 +1,5 @@
 package com.clma.app.ui.pages.assistant.detail
 
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,7 +34,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
@@ -48,6 +46,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.clma.ai.provider.ModelType
 import com.clma.app.R
 import com.clma.app.Screen
+import com.dokar.sonner.ToastType
 import com.clma.app.ui.components.ui.AppDropdownMenu
 import com.clma.app.ui.components.ui.AppDropdownMenuItem
 import com.clma.app.data.db.entity.WorkspaceEntity
@@ -65,6 +64,7 @@ import com.clma.app.data.datastore.supportsSpeedTier
 import com.clma.app.data.datastore.findModelById
 import com.clma.app.ui.components.nav.BackButton
 import com.clma.app.ui.context.LocalNavController
+import com.clma.app.ui.context.LocalToaster
 import com.clma.app.ui.components.ui.FormItem
 import com.clma.app.ui.components.ui.SettingSlider
 import com.clma.app.ui.components.ui.parseIntInRange
@@ -98,7 +98,7 @@ fun AssistantBasicPage(id: String) {
     val workspaces by vm.workspaces.collectAsStateWithLifecycle()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val navController = LocalNavController.current
-    val context = LocalContext.current
+    val toaster = LocalToaster.current
     val migrationVm: BotAssistantMigrationVM = koinViewModel()
     val migrating by migrationVm.busy.collectAsStateWithLifecycle()
 
@@ -134,7 +134,7 @@ fun AssistantBasicPage(id: String) {
                         )
                     },
                     onError = { message ->
-                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                        toaster.show(message = message, type = ToastType.Error)
                     },
                 )
             },

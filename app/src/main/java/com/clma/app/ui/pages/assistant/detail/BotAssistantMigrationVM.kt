@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.clma.ai.ui.UIMessagePart
 import com.clma.app.R
 import com.clma.app.data.botmode.BotAssistantMigration
+import com.clma.app.data.botmode.ensureBotLibrary
 import com.clma.app.data.botmode.mainBot
 import com.clma.app.data.botmode.withBotMigrationEnabled
 import com.clma.app.data.datastore.SettingsStore
@@ -29,6 +30,11 @@ private const val TAG = "BotAssistantMigrationVM"
  * Hands a classic assistant's migration brief to the current main Bot in a fresh top-level
  * conversation. A new conversation keeps the task out of any turn already in flight; the
  * main bot's write tools still ask for approval one call at a time.
+ *
+ * Order matters: the main bot is created and the task is handed over FIRST, and the switch
+ * to Bot mode happens last. A classic assistant page is not rendered while Bot mode is
+ * active (library isolation), so flipping the switch before the work is done would leave
+ * the user on an empty page if anything failed in between.
  */
 class BotAssistantMigrationVM(
     private val context: Context,
@@ -51,14 +57,10 @@ class BotAssistantMigrationVM(
                 check(!settings.init && settings.assistants.any { it.id == assistant.id && !it.isBot }) {
                     "classic assistant not available"
                 }
-                settingsStore.update { current ->
-                    current.withBotMigrationEnabled {
-                        Assistant(
-                            name = context.getString(R.string.bot_main_default_name),
-                            systemPrompt = context.getString(R.string.bot_main_default_prompt),
-                            enableMemory = true,
-                        )
-                    }
+                // 1. The main bot must exist before the task can be handed over. This only
+                // adds a bot to the library; the active library stays classic for now.
+                if (settingsStore.settingsFlow.value.mainBot() == null) {
+                    settingsStore.update { current -> current.ensureBotLibrary { newMainBot() } }
                 }
                 val main = settingsStore.settingsFlow.value.mainBot()
                     ?: error("no main bot after Bot library setup")
@@ -80,6 +82,9 @@ class BotAssistantMigrationVM(
                 conversationRepo.insertConversation(conversation)
                 chatService.initializeConversation(conversation.id, selectAssistant = false)
                 chatService.sendMessage(conversation.id, listOf(UIMessagePart.Text(task)))
+                // 2. The task is on its way; now switch to Bot mode so the user sees the
+                // approval cards and the result in the main bot's conversation.
+                settingsStore.update { current -> current.withBotMigrationEnabled { newMainBot() } }
                 withContext(Dispatchers.Main.immediate) {
                     onReady(main.id.toString(), conversation.id.toString())
                 }
@@ -94,4 +99,10 @@ class BotAssistantMigrationVM(
             }
         }
     }
+
+    private fun newMainBot(): Assistant = Assistant(
+        name = context.getString(R.string.bot_main_default_name),
+        systemPrompt = context.getString(R.string.bot_main_default_prompt),
+        enableMemory = true,
+    )
 }
