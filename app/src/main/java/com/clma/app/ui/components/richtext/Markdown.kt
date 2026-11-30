@@ -62,11 +62,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
@@ -74,7 +74,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Density
@@ -83,7 +82,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastForEach
-import androidx.core.net.toUri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.conflate
@@ -101,13 +99,9 @@ import com.clma.app.R
 import com.clma.app.data.datastore.Settings
 import com.clma.app.ui.components.table.DataTable
 import com.clma.app.ui.context.LocalSettings
-import com.clma.app.ui.context.LocalToaster
 import com.clma.app.ui.modifier.onClick
 import com.clma.app.ui.theme.JetbrainsMono
 import com.clma.app.utils.toDp
-import com.clma.app.utils.FileOpenUtil
-import com.dokar.sonner.ToastType
-import java.io.File
 import org.intellij.markdown.IElementType
 import org.intellij.markdown.MarkdownElementTypes
 import org.intellij.markdown.MarkdownTokenTypes
@@ -248,17 +242,20 @@ fun MarkdownBlock(
     style: TextStyle = LocalTextStyle.current,
     onClickCitation: (String) -> Unit = {}
 ) {
-    val split = remember(content) { streamingMarkdownSplit(content) }
-    if (split.prefix.isEmpty()) {
-        MarkdownParsed(content, modifier, style, onClickCitation, sampled = true)
-    } else {
-        ProvideTextStyle(style) {
-            Column(modifier.padding(horizontal = 4.dp)) {
-                MarkdownParsed(split.prefix, onClickCitation = onClickCitation, sampled = false, includeChrome = false)
-                androidx.compose.runtime.key(split.prefix) {
-                    if (split.tail.isNotEmpty()) {
-                        MarkdownParsed(split.tail, onClickCitation = onClickCitation,
-                            sampled = split.tail.length >= 2000, includeChrome = false)
+    val linkClick = rememberMarkdownLinkClickHandler()
+    CompositionLocalProvider(LocalMarkdownLinkClick provides linkClick) {
+        val split = remember(content) { streamingMarkdownSplit(content) }
+        if (split.prefix.isEmpty()) {
+            MarkdownParsed(content, modifier, style, onClickCitation, sampled = true)
+        } else {
+            ProvideTextStyle(style) {
+                Column(modifier.padding(horizontal = 4.dp)) {
+                    MarkdownParsed(split.prefix, onClickCitation = onClickCitation, sampled = false, includeChrome = false)
+                    androidx.compose.runtime.key(split.prefix) {
+                        if (split.tail.isNotEmpty()) {
+                            MarkdownParsed(split.tail, onClickCitation = onClickCitation,
+                                sampled = split.tail.length >= 2000, includeChrome = false)
+                        }
                     }
                 }
             }
@@ -485,58 +482,30 @@ private fun MarkdownNode(
             }
         }
 
-        // 链接
+        // 链接：用普通字符串注解而不是 LinkAnnotation，避免长按被链接点击吞掉导致无法复制。
         MarkdownElementTypes.INLINE_LINK -> {
             val linkText = node.findChildOfTypeRecursive(MarkdownElementTypes.LINK_TEXT)
                 ?.findChildOfTypeRecursive(GFMTokenTypes.GFM_AUTOLINK, MarkdownTokenTypes.TEXT)?.getTextInNode(content)
                 ?: ""
             val linkDest =
                 node.findChildOfTypeRecursive(MarkdownElementTypes.LINK_DESTINATION)?.getTextInNode(content) ?: ""
-            val context = LocalContext.current
-            val scope = rememberCoroutineScope()
-            val workspaceResolver = LocalWorkspaceImageResolver.current
-            val toaster = LocalToaster.current
+            val annotated = remember(linkText, linkDest) {
+                buildAnnotatedString {
+                    withSelectableLink(linkDest) { append(linkText) }
+                }
+            }
+            var textLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
             Text(
-                text = linkText,
+                text = annotated,
                 color = MaterialTheme.colorScheme.primary,
                 textDecoration = TextDecoration.Underline,
-                modifier = modifier.clickable {
-                    val dest = linkDest.trim()
-                    if (dest.isEmpty()) return@clickable
-                    scope.launch {
-                        // 工作区内的路径（/workspace/a.md、a.png、file:///workspace/...）先解析成宿主机文件，
-                        // 再走 FileProvider。直接 ACTION_VIEW(file://) 在 Android 7+ 会被拦，
-                        // 而且目标 App 也读不到 App 私有目录。
-                        val workspacePath = ChatImagePaths.workspacePathOf(dest)
-                        val result = runCatching {
-                            val hostFile = workspacePath
-                                ?.let { workspaceResolver?.resolve(it) }
-                                ?.let(::File)
-                            when {
-                                hostFile != null && hostFile.isFile ->
-                                    FileOpenUtil.open(context, hostFile).getOrThrow()
-
-                                workspacePath != null ->
-                                    error("工作区里找不到该文件：$workspacePath")
-
-                                else -> {
-                                    val uri = dest.toUri()
-                                    if (uri.scheme.isNullOrEmpty()) {
-                                        FileOpenUtil.open(context, File(dest)).getOrThrow()
-                                    } else {
-                                        FileOpenUtil.openUri(context, uri).getOrThrow()
-                                    }
-                                }
-                            }
-                        }
-                        result.onFailure {
-                            toaster.show(
-                                message = context.getString(R.string.attachment_open_failed),
-                                type = ToastType.Error,
-                            )
-                        }
-                    }
-                })
+                modifier = modifier.selectableLinks(
+                    { textLayoutResult },
+                    annotated,
+                    LocalMarkdownLinkClick.current,
+                ),
+                onTextLayout = { textLayoutResult = it },
+            )
         }
 
         // 加粗和斜体
@@ -885,16 +854,22 @@ private fun Paragraph(
                 }
             }
         }
+        var textLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
         Text(
             text = annotatedString,
-            modifier = Modifier,
+            modifier = Modifier.selectableLinks(
+                { textLayoutResult },
+                annotatedString,
+                LocalMarkdownLinkClick.current,
+            ),
             inlineContent = inlineContents,
             softWrap = true,
             overflow = TextOverflow.Visible,
             style = LocalTextStyle.current.copy(
                 lineHeight = if (hasInlineMath && enableLatexRendering) TextUnit.Unspecified else LocalTextStyle.current.lineHeight,
                 textDirection = textDirection,
-            )
+            ),
+            onTextLayout = { textLayoutResult = it },
         )
     }
 }
@@ -1075,8 +1050,14 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
             // lexer 的 \S 会把紧随 URL 的中文/中文标点吞进同一个 token，
             // 这里切出真正的 URL，其余部分按普通文本渲染，避免链接样式蔓延到正文。
             val (link, trailingText) = splitGfmAutoLink(node.getTextInNode(content))
-            withLink(LinkAnnotation.Url(link)) {
-                withStyle(SpanStyle(fontStyle = FontStyle.Italic)) {
+            withSelectableLink(link) {
+                withStyle(
+                    SpanStyle(
+                        color = colorScheme.primary,
+                        textDecoration = TextDecoration.Underline,
+                        fontStyle = FontStyle.Italic,
+                    )
+                ) {
                     append(link)
                 }
             }
@@ -1197,7 +1178,7 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
                     appendInlineContent("citation:$linkDest")
                 }
             } else {
-                withLink(LinkAnnotation.Url(linkDest)) {
+                withSelectableLink(linkDest) {
                     withStyle(
                         SpanStyle(
                             color = colorScheme.primary, textDecoration = TextDecoration.Underline
@@ -1212,9 +1193,16 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
         node.type == MarkdownElementTypes.AUTOLINK -> {
             val links = node.children.trim(MarkdownTokenTypes.LT, 1).trim(MarkdownTokenTypes.GT, 1)
             links.fastForEach { link ->
-                withLink(LinkAnnotation.Url(link.getTextInNode(content))) {
-                    withStyle(SpanStyle(fontStyle = FontStyle.Italic)) {
-                        append(link.getTextInNode(content))
+                val url = link.getTextInNode(content)
+                withSelectableLink(url) {
+                    withStyle(
+                        SpanStyle(
+                            color = colorScheme.primary,
+                            textDecoration = TextDecoration.Underline,
+                            fontStyle = FontStyle.Italic,
+                        )
+                    ) {
+                        append(url)
                     }
                 }
             }
