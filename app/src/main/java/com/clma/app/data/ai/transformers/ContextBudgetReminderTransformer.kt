@@ -3,43 +3,31 @@ package com.clma.app.data.ai.transformers
 import com.clma.ai.provider.CONTEXT_BUDGET_REMINDER_PREFIX
 import com.clma.ai.ui.UIMessage
 import com.clma.app.data.ai.ContextBudgetPlanner
-import com.clma.app.data.datastore.getEffectiveContextLength
 
 /**
- * 上下文预算提醒注入转换器
+ * 上下文预算提醒辅助函数
  *
- * 当本次请求的上下文估算值达到助手配置的提醒阈值时, 在请求末尾追加一条合成的
- * `<context_reminder>`, 让模型知道上下文快满了, 从而自行判断是否要调用 `compact_context`
- * 主动压缩。
+ * 当请求上下文估算值达到助手配置的提醒阈值时，在请求末尾追加一条合成的
+ * `<context_reminder>`，让模型知道上下文快满了。提醒只建议保持简洁并用进度卡片
+ * `update_progress` 保存当前进度，不提示调用 `compact_context`，也不要求写入长期记忆。
+ * 自动压缩仍由客户端自动执行，不因这条提醒改为手动触发。
  *
- * 注入方式参照 [TimeReminderTransformer](合成 user 消息)。只在助手启用了 `compact_context`
- * 工具 (`Assistant.enableCompactContextTool`) 时生效 —— 没有工具可调时提醒没有意义。
- *
- * 阈值是**每助手**的 `Assistant.contextBudgetReminderPercent`(占**有效模型窗口**的百分比, 默认
- * 70%)。它刻意**低于**自动压缩的默认阈值(80%): 提醒必须先于客户端的强制压缩到达, 模型才有机会
- * 自己决定是否需要压缩; 否则同一个阈值下客户端会抢先压缩, 提醒沦为多余动作。
- *
- * 窗口取自 `Settings.getEffectiveContextLength`(与自动压缩、压缩输入预算同一个解析器), 因为它才是
- * 「模型窗口」的唯一事实来源: 服务商公布的元数据(OpenRouter `context_length` / Gemini
- * `inputTokenLimit`)、用户显式声明的 token 上限、静态 `ModelRegistry` 条目, 依次兜底。窗口仍然
- * 完全未知时才不注入 —— 猜一个窗口会让提醒在错误的时机出现。
+ * 估算必须在工具输出落盘裁剪之后进行，否则会按未裁剪的旧工具输出数字误报。
+ * 注入方式参照 [TimeReminderTransformer]（合成 user 消息），放在请求末尾避免破坏缓存前缀。
  */
-object ContextBudgetReminderTransformer : InputMessageTransformer {
-    override suspend fun transform(
-        ctx: TransformerContext,
-        messages: List<UIMessage>,
-    ): List<UIMessage> {
-        if (!ctx.assistant.enableCompactContextTool) return messages
-        // The window comes from the same resolver the automatic compactor uses, so the reminder
-        // always fires before the client-side compaction that is supposed to be its fallback.
-        val contextLength = ctx.settings.getEffectiveContextLength(ctx.model) ?: return messages
-        val reminder = buildContextBudgetReminder(
-            messages = messages,
-            contextLength = contextLength,
-            reminderPercent = ctx.assistant.contextBudgetReminderPercent,
-        ) ?: return messages
-        return injectContextReminder(messages, reminder)
-    }
+internal fun applyContextBudgetReminderAfterProjection(
+    messages: List<UIMessage>,
+    enabled: Boolean,
+    contextLength: Int?,
+    reminderPercent: Int,
+): List<UIMessage> {
+    if (!enabled || contextLength == null) return messages
+    val reminder = buildContextBudgetReminder(
+        messages = messages,
+        contextLength = contextLength,
+        reminderPercent = reminderPercent,
+    ) ?: return messages
+    return injectContextReminder(messages, reminder)
 }
 
 /**
@@ -51,25 +39,27 @@ internal fun buildContextBudgetReminder(
     contextLength: Int,
     reminderPercent: Int,
 ): String? {
-    val plan = ContextBudgetPlanner.plan(
-        messages = messages,
-        contextLength = contextLength,
-        thresholdPercent = reminderPercent,
-    )
-    if (!plan.shouldCompact) return null
-    val percent = (plan.estimatedInputTokens.toLong() * 100L / contextLength).coerceIn(0L, 100L)
+    // Re-estimate the messages that are actually about to be sent. Provider usage belongs to the
+    // previous request and may still contain old, unprojected tool outputs; using it here makes
+    // the reminder report a stale number that no longer matches the request prefix.
+    val estimatedTokens = ContextBudgetPlanner.estimateContextTokens(messages)
+    val triggerTokens = contextLength.toLong() * reminderPercent.coerceIn(1, 100).toLong() / 100L
+    if (estimatedTokens < triggerTokens) return null
+    val percent = (estimatedTokens.toLong() * 100L / contextLength).coerceIn(0L, 100L)
     return buildString {
         append(CONTEXT_BUDGET_REMINDER_PREFIX)
-        append(plan.estimatedInputTokens)
+        append(estimatedTokens)
         append(" / ")
         append(contextLength)
-        append(" tokens (")
+        append(" estimated tokens (")
         append(percent)
         append("%) used, at or above the configured reminder threshold (~")
-        append(plan.triggerTokens)
+        append(triggerTokens)
         append(" tokens). ")
-        append("If you no longer need the exact wording of earlier turns, consider calling ")
-        append("compact_context to shrink the context; otherwise continue, but keep replies concise.")
+        append("Keep replies concise. If useful, call update_progress to record the current goal, ")
+        append("decisions, files, and next step in the progress card. Do not write long-term memory. ")
+        append("Do not call compact_context unless the user explicitly asks; automatic compaction ")
+        append("is handled by the app.")
         append("</context_reminder>")
     }
 }

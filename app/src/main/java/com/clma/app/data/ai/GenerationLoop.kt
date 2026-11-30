@@ -65,6 +65,7 @@ import com.clma.app.data.secrets.SecretVaultRegistry
 import com.clma.app.data.ai.limits.ConversationReasoningOverrides
 import com.clma.app.subagent.SubAgentRegistry
 import com.clma.app.subagent.SubAgentCompletionNotice
+import com.clma.app.data.ai.transformers.applyContextBudgetReminderAfterProjection
 import com.clma.app.data.ai.transformers.InputMessageTransformer
 import com.clma.app.data.ai.transformers.MessageTransformer
 import com.clma.app.data.ai.transformers.OutputMessageTransformer
@@ -2327,19 +2328,30 @@ class GenerationLoop(
         )
 
         fun projectRequest(request: List<UIMessage>): List<UIMessage> {
-            if (tools.none { it.name == "tool_output_read" }) return request
-            val inputBudget = MicroCompaction.inputBudget(settings.getEffectiveContextLength(model), assistant.maxTokens)
-            val outputDir = File(context.filesDir, FileFolders.TOOL_OUTPUTS)
-            val projected = outputProjection.project(request, inputBudget, isReadable = { File(outputDir, it).isFile }) { id, text ->
-                val safe = redactToolOutputValues(listOf(UIMessagePart.Text(text)))
-                    .filterIsInstance<UIMessagePart.Text>().joinToString("\n") { it.text }
-                spillToolOutput(id, safe)
+            val projectedMessages = if (tools.none { it.name == "tool_output_read" }) {
+                request
+            } else {
+                val inputBudget = MicroCompaction.inputBudget(settings.getEffectiveContextLength(model), assistant.maxTokens)
+                val outputDir = File(context.filesDir, FileFolders.TOOL_OUTPUTS)
+                val projected = outputProjection.project(request, inputBudget, isReadable = { File(outputDir, it).isFile }) { id, text ->
+                    val safe = redactToolOutputValues(listOf(UIMessagePart.Text(text)))
+                        .filterIsInstance<UIMessagePart.Text>().joinToString("\n") { it.text }
+                    spillToolOutput(id, safe)
+                }
+                if (projected.newResults > 0) {
+                    turnEvents.append(TurnEvent.CompactionStarted("tool_output_projection", request.size))
+                    turnEvents.append(TurnEvent.CompactionFinished(projected.messages.size))
+                }
+                projected.messages
             }
-            if (projected.newResults > 0) {
-                turnEvents.append(TurnEvent.CompactionStarted("tool_output_projection", request.size))
-                turnEvents.append(TurnEvent.CompactionFinished(projected.messages.size))
-            }
-            return projected.messages
+            // Estimate and inject after tool-output projection so the reminder reports the
+            // request that will actually be sent, not the stale raw tool outputs.
+            return applyContextBudgetReminderAfterProjection(
+                messages = projectedMessages,
+                enabled = assistant.enableCompactContextTool,
+                contextLength = settings.getEffectiveContextLength(model),
+                reminderPercent = assistant.contextBudgetReminderPercent,
+            )
         }
 
         val preStreamMessages = messages

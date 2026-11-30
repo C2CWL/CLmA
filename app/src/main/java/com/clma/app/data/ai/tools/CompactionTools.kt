@@ -67,18 +67,17 @@ fun buildCompactionTools(
         name = "compact_context",
         description = """
             Summarise this conversation's earlier history in place, so later turns carry less
-            context. Use it when the context has grown long and you are finished with the exact
-            wording of the earlier turns.
+            context. Call ONLY when the user explicitly asks to compress this conversation.
+            Do not call because of a context-size reminder: automatic compaction stays automatic
+            and is handled by the app.
 
             What happens: everything before a retained recent tail is replaced by a
             model-written summary. Original messages are NOT deleted — only what gets sent to
             the model is shortened. The shortened context takes effect from the NEXT turn; the
             turn you are currently in keeps the raw history either way.
 
-            Call it when:
-            - the context is dominated by very long tool outputs or old turns you are done with;
-            - you are about to start a long multi-step task and want headroom first;
-            - before calling it, ensure any durable conclusions, critical design decisions, or context worth preserving across future turns have been archived to cold memory via `memory_write`.
+            Before calling it, use update_progress to record the current progress card if useful.
+            Do not write long-term memory unless the user explicitly asks.
 
             Do not call it when:
             - the current task still depends on exact text from earlier turns (file paths, ids,
