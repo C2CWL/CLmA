@@ -1055,7 +1055,6 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
                     SpanStyle(
                         color = colorScheme.primary,
                         textDecoration = TextDecoration.Underline,
-                        fontStyle = FontStyle.Italic,
                     )
                 ) {
                     append(link)
@@ -1199,7 +1198,6 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
                         SpanStyle(
                             color = colorScheme.primary,
                             textDecoration = TextDecoration.Underline,
-                            fontStyle = FontStyle.Italic,
                         )
                     ) {
                         append(url)
