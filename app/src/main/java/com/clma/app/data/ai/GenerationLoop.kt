@@ -2278,6 +2278,12 @@ class GenerationLoop(
             )
             val systemParts = buildList {
                 if (stableSystem.isNotBlank()) add(UIMessagePart.Text(stableSystem))
+                // Middle slot, only when there is a real system prompt. Workspace reminders and
+                // BEFORE injections land here so they sit after OpenRouter's first-block
+                // breakpoint and before Claude's last-block breakpoint. Appending them to the
+                // stable part rewrites the cached prefix. An empty slot with no other text
+                // would invent a system message on requests that have none.
+                if (stableSystem.isNotBlank() || volatileSystem.isNotBlank()) add(UIMessagePart.Text(""))
                 if (volatileSystem.isNotBlank()) add(UIMessagePart.Text(volatileSystem))
             }
             if (systemParts.isNotEmpty()) {
