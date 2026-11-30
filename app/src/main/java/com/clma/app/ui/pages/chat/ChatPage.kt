@@ -741,7 +741,6 @@ internal fun ChatPageContent(
                                     message = message,
                                     conversation = conversation,
                                     loading = loadingJob != null,
-                                    onReaction = vm::toggleBotReaction,
                                     onWidgetResponse = vm::submitBotWidget,
                                 )
                             }

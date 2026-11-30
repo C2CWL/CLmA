@@ -77,8 +77,6 @@ import com.clma.app.data.botmode.memory.recordCompletedTurn
 import com.clma.app.data.botmode.BotPeerTools
 import com.clma.app.data.botmode.BOT_WIDGET_TOOL
 import com.clma.app.data.botmode.botChatWidget
-import com.clma.app.data.botmode.botReactionEmoji
-import com.clma.app.data.botmode.botReactionFeedback
 import com.clma.app.data.botmode.createBotWidgetTool
 import com.clma.app.data.botmode.widgetReplyId
 import com.clma.app.data.botmode.BotPeerToolPolicy
@@ -1780,39 +1778,6 @@ class ChatService(
             }
         }
         return answer.message.toText().trim().equals("YES", ignoreCase = true)
-    }
-
-    fun toggleBotReaction(conversationId: Uuid, messageId: Uuid, emoji: String) {
-        if (emoji !in botReactionEmoji) return
-        appScope.launch {
-            val session = getOrCreateSession(conversationId)
-            try {
-                persistenceMutexFor(conversationId).withLock {
-                    val updated = synchronized(session) {
-                        val current = session.state.value
-                        if (!isBotChat(current) || session.getJob() != null ||
-                            conversationId in deletedConversationIds || conversationId in messageDeleteBarriers
-                        ) return@synchronized null
-                        val messages = current.currentMessages
-                        val index = messages.indexOfFirst {
-                            it.id == messageId && it.role == MessageRole.ASSISTANT && !it.isSynthetic
-                        }
-                        if (index < 0) return@synchronized null
-                        val message = messages[index]
-                        val nextMessages = messages.toMutableList()
-                        nextMessages[index] = message.copy(botReaction = emoji.takeUnless { it == message.botReaction })
-                        current.updateCurrentMessages(nextMessages).also {
-                            updateConversation(conversationId, it, checkFiles = false)
-                        }
-                    } ?: return@withLock
-                    if (!updated.isTemporary) persistConversationSnapshot(conversationId, updated, updateSearchIndex = false)
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                addError(e, conversationId)
-            }
-        }
     }
 
     fun submitBotWidget(
@@ -4337,12 +4302,6 @@ class ChatService(
 
             if (reviewAnchor != null) botReviewAnchors.update { it + (conversationId to reviewAnchor) }
 
-            val reactionFeedback = if (assistant.isBot && surfaceAssistant.id == assistant.id &&
-                !BotPeerToolPolicy.isPeer(conversationId)
-            ) {
-                botReactionFeedback(messagesForGeneration)
-            } else null
-
             generationLoop.generateText(
                 settings = settings,
                 model = generationModel,
@@ -4368,7 +4327,7 @@ class ChatService(
                     }
                     listOfNotNull(
                         base, botBehaviorPrompt, sharedBotContext, profileAddendum, goalAddendum,
-                        botMemoryPrompt, threadNotesPrompt, reactionFeedback, workingContext, goalTurnAddendum,
+                        botMemoryPrompt, threadNotesPrompt, workingContext, goalTurnAddendum,
                     )
                         .takeIf { it.isNotEmpty() }?.joinToString("\n\n")
                 },
