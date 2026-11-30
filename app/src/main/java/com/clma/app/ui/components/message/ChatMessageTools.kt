@@ -612,10 +612,10 @@ private fun AskUserToolCard(
         tonalElevation = 1.dp,
     ) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(18.dp),
         ) {
             // Top-aligned, not centred: a single question is this title, and centring
             // parks the question-mark icon beside the second line. No line cap either -
@@ -956,42 +956,51 @@ private fun RequestSecretToolCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
         tonalElevation = 1.dp,
     ) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(18.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
+            ) {
                 if (loading) {
-                    DotLoading(size = 12.dp)
+                    DotLoading(
+                        modifier = Modifier.padding(top = 2.dp),
+                        size = 12.dp,
+                    )
                 } else {
                     Icon(
                         imageVector = HugeIcons.Lock,
                         contentDescription = null,
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier
+                            .padding(top = 2.dp)
+                            .size(16.dp),
                         tint = MaterialTheme.colorScheme.primary,
                     )
                 }
-                Text(
-                    text = stringResource(R.string.chat_message_tool_request_secret_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface,
+                MarkdownBlock(
+                    content = stringResource(R.string.chat_message_tool_request_secret_title),
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    ),
                     modifier = Modifier
                         .padding(start = 6.dp)
+                        .weight(1f)
                         .shimmer(isLoading = loading),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            Text(
-                text = prompt,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurface,
+            MarkdownBlock(
+                content = prompt,
+                style = MaterialTheme.typography.bodySmall.copy(
+                    color = MaterialTheme.colorScheme.onSurface,
+                ),
             )
             if (isPending && onToolAnswer != null) {
                 RequestSecretForm(
@@ -1117,9 +1126,9 @@ private fun RequestSecretForm(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onToolApproval != null) {
-            TextButton(
+            DialogSecondaryButton(
                 onClick = {
-                    if (inFlight) return@TextButton
+                    if (inFlight) return@DialogSecondaryButton
                     inFlight = true
                     value = ""
                     confirm = ""
@@ -1136,9 +1145,9 @@ private fun RequestSecretForm(
                 Text(stringResource(R.string.chat_interactive_card_cancel))
             }
         }
-        FilledTonalButton(
+        DialogPrimaryButton(
             onClick = {
-                if (inFlight) return@FilledTonalButton
+                if (inFlight) return@DialogPrimaryButton
                 when {
                     !nameValid -> errorText = "Invalid vault name"
                     value.isEmpty() -> errorText = "Value required"
@@ -1151,7 +1160,7 @@ private fun RequestSecretForm(
                         if (!ok) {
                             inFlight = false
                             errorText = "Failed to store secret"
-                            return@FilledTonalButton
+                            return@DialogPrimaryButton
                         }
                         val answerPayload = buildJsonObject {
                             put("stored", true)
@@ -1548,15 +1557,16 @@ fun ToolInteractionDialogHost(
                 securePolicy = if (active.toolName == ToolApprovalPolicy.REQUEST_SECRET_TOOL_NAME) {
                     SecureFlagPolicy.SecureOn
                 } else SecureFlagPolicy.Inherit,
+                usePlatformDefaultWidth = false,
             ),
         ) {
             Surface(
-                modifier = Modifier.widthIn(max = 680.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 shape = RoundedCornerShape(28.dp),
                 color = MiuixTheme.colorScheme.surfaceContainerHigh,
                 shadowElevation = 8.dp,
             ) {
-                Column(Modifier.fillMaxWidth().heightIn(max = 560.dp)
+                Column(Modifier.fillMaxWidth().heightIn(min = 360.dp, max = 720.dp)
                     .verticalScroll(rememberScrollState()).padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
