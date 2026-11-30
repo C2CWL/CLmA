@@ -3,6 +3,7 @@ package com.clma.app.di
 import com.clma.app.ui.pages.assistant.AssistantVM
 import org.koin.android.ext.koin.androidContext
 import com.clma.app.ui.pages.assistant.detail.AssistantDetailVM
+import com.clma.app.ui.pages.assistant.detail.BotAssistantMigrationVM
 import com.clma.app.ui.pages.backup.BackupVM
 import com.clma.app.ui.pages.chat.ChatDrawerVM
 import com.clma.app.ui.pages.bot.BotHomeVM
@@ -92,6 +93,7 @@ val viewModelModule = module {
         )
     }
     viewModelOf(::TranslatorVM)
+    viewModelOf(::BotAssistantMigrationVM)
     viewModel<ShareHandlerVM> {
         ShareHandlerVM(
             text = it.get(),
