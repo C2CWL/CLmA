@@ -47,7 +47,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
-import me.rerere.hugeicons.stroke.Lock
+import me.rerere.hugeicons.HugeIcons
 import org.koin.compose.koinInject
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -121,7 +121,7 @@ internal fun SecretResultCard(tool: UIMessagePart.Tool) {
                 verticalAlignment = Alignment.Top,
             ) {
                 Icon(
-                    imageVector = Lock,
+                    imageVector = HugeIcons.Lock,
                     contentDescription = null,
                     modifier = Modifier.padding(top = 2.dp).size(16.dp),
                     tint = MaterialTheme.colorScheme.primary,
@@ -177,7 +177,7 @@ internal fun SecretResultCard(tool: UIMessagePart.Tool) {
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            imageVector = Lock,
+                            imageVector = HugeIcons.Lock,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                             tint = MaterialTheme.colorScheme.primary,
