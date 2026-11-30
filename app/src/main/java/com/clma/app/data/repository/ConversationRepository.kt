@@ -663,6 +663,14 @@ class ConversationRepository(
     }
 
     /**
+     * 把子智能体会话独立出来：单条 SQL 清掉父对话关联与 delegated 标记，消息节点不动。
+     * 活跃会话的内存态由 ChatService 的 detachSubAgentConversation 同步，避免后续整对象保存覆盖。
+     */
+    suspend fun detachSubAgentConversation(conversationId: Uuid, clearFolder: Boolean = false) {
+        conversationDAO.detachSubAgentConversation(conversationId.toString(), clearFolder)
+    }
+
+    /**
      * 单列更新会话的文件夹归属，folderId 为 null 表示移出文件夹（未归类）。
      */
     suspend fun updateConversationFolderId(conversationId: Uuid, folderId: Uuid?) {

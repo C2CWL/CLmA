@@ -559,6 +559,9 @@ fun ChatDrawerContent(
                         batchMove = false
                         showMoveToFolderSheet = true
                     },
+                    onDetachSubAgent = {
+                        drawerVm.detachSubAgentConversation(it)
+                    },
                     selectionMode = selectionMode,
                     selectedIds = selectedIds,
                     onToggleSelect = { toggleSelected(it) },

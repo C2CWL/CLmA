@@ -128,6 +128,17 @@ data class Conversation(
     }
 }
 
+/**
+ * A sub-agent conversation promoted to a normal one. The parent link and delegated flag are
+ * always cleared; an archive folder is cleared only when [clearFolder] is set (a user-chosen
+ * folder is preserved). Messages, assistant, title and model are untouched.
+ */
+fun Conversation.detachedFromParent(clearFolder: Boolean = false): Conversation = copy(
+    parentConversationId = null,
+    isDelegatedConversation = false,
+    folderId = if (clearFolder) null else folderId,
+)
+
 @Serializable
 data class MessageNode(
     val id: Uuid = Uuid.random(),

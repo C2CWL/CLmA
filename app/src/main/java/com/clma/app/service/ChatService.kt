@@ -291,6 +291,7 @@ import com.clma.app.data.model.isBot
 import com.clma.app.data.botmode.BotCostPolicy
 import com.clma.app.data.model.Conversation
 import com.clma.app.data.model.ConversationCompaction
+import com.clma.app.data.model.detachedFromParent
 import com.clma.app.data.model.MessageNode
 import com.clma.app.data.model.AssistantAffectScope
 import com.clma.app.data.model.localFileUrls
@@ -6851,6 +6852,18 @@ class ChatService(
             }
         }
         AgentOverlay.updatePending(context, conversationId, session.state.value.currentMessages)
+    }
+
+    /**
+     * 让一条子智能体会话独立出来：内存态和数据库同时清掉父对话关联与 delegated 标记。
+     * 与 [moveConversationToFolder] 同理：若该会话有活跃 session，必须先同步内存态，否则后续整对象保存
+     * 会把旧 parentConversationId / isDelegatedConversation 写回去。消息节点不动。
+     */
+    suspend fun detachSubAgentConversation(conversationId: Uuid, clearFolder: Boolean = false) {
+        if (sessions.containsKey(conversationId)) {
+            updateConversationState(conversationId) { it.detachedFromParent(clearFolder) }
+        }
+        conversationRepo.detachSubAgentConversation(conversationId, clearFolder)
     }
 
     /**
