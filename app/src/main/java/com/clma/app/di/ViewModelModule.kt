@@ -93,7 +93,14 @@ val viewModelModule = module {
         )
     }
     viewModelOf(::TranslatorVM)
-    viewModelOf(::BotAssistantMigrationVM)
+    viewModel<BotAssistantMigrationVM> {
+        BotAssistantMigrationVM(
+            context = androidContext(),
+            settingsStore = get(),
+            conversationRepo = get(),
+            chatService = get(),
+        )
+    }
     viewModel<ShareHandlerVM> {
         ShareHandlerVM(
             text = it.get(),

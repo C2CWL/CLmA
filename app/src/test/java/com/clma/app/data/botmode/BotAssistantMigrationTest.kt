@@ -4,9 +4,9 @@ import com.clma.app.data.datastore.DisplaySetting
 import com.clma.app.data.datastore.Settings
 import com.clma.app.data.model.Assistant
 import com.clma.app.data.model.AssistantLibrary
+import com.clma.app.data.model.isBot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.uuid.Uuid
@@ -29,7 +29,10 @@ class BotAssistantMigrationTest {
         assertTrue(created.isBot)
         assertEquals(created.id, next.assistantId)
         assertEquals(listOf(classic), next.classicAssistants())
-        assertSame(next, next.withBotMigrationEnabled { error("main bot already exists") })
+        // Idempotent: the main bot already exists, so no second one is created.
+        val again = next.withBotMigrationEnabled { error("main bot already exists") }
+        assertEquals(1, again.botAssistants().size)
+        assertEquals(created.id, again.mainBot()?.id)
     }
 
     @Test

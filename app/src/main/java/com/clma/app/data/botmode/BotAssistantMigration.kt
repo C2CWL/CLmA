@@ -29,7 +29,11 @@ object BotAssistantMigration {
  * Switch to Bot mode for a migration, creating the main bot only when the library is empty.
  * The classic assistant is never modified or removed.
  */
-fun Settings.withBotMigrationEnabled(newMainBot: () -> Assistant): Settings =
-    ensureBotLibrary(newMainBot)
-        .copy(displaySetting = displaySetting.copy(botModeEnabled = true))
+fun Settings.withBotMigrationEnabled(newMainBot: () -> Assistant): Settings {
+    val withLibrary = ensureBotLibrary(newMainBot)
+    // Keep the pointer ensureBotLibrary may have just written: copying the ORIGINAL
+    // displaySetting here would drop a freshly created main bot's id.
+    return withLibrary
+        .copy(displaySetting = withLibrary.displaySetting.copy(botModeEnabled = true))
         .withAssistantInLibrary(botMode = true)
+}
