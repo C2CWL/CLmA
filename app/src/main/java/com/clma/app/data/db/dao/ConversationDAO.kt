@@ -111,11 +111,12 @@ interface ConversationDAO {
 
     /**
      * Make a sub-agent conversation independent: clear its parent link and delegated flag in one
-     * statement. A full entity update would rewrite every message node, so this is the only
-     * safe way to change these two flags.
+     * statement. A full entity update would rewrite every message node, so this is the only safe
+     * way to change these fields. When [clearFolder] is set, also clear an archive folder so the
+     * detached chat is not left hidden there; a folder the user chose is kept.
      */
-    @Query("UPDATE conversationentity SET parent_conversation_id = '', is_delegated_conversation = 0 WHERE id = :id")
-    suspend fun detachSubAgentConversation(id: String)
+    @Query("UPDATE conversationentity SET parent_conversation_id = '', is_delegated_conversation = 0, folder_id = CASE WHEN :clearFolder THEN '' ELSE folder_id END WHERE id = :id")
+    suspend fun detachSubAgentConversation(id: String, clearFolder: Boolean)
 
     /** Batch update folder_id for multiple conversations (empty [ids] is a no-op at the call site). */
     @Query("UPDATE conversationentity SET folder_id = :folderId WHERE id IN (:ids)")

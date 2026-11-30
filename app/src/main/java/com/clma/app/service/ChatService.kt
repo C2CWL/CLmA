@@ -6900,11 +6900,11 @@ class ChatService(
      * 与 [moveConversationToFolder] 同理：若该会话有活跃 session，必须先同步内存态，否则后续整对象保存
      * 会把旧 parentConversationId / isDelegatedConversation 写回去。消息节点不动。
      */
-    suspend fun detachSubAgentConversation(conversationId: Uuid) {
+    suspend fun detachSubAgentConversation(conversationId: Uuid, clearFolder: Boolean = false) {
         if (sessions.containsKey(conversationId)) {
-            updateConversationState(conversationId) { it.detachedFromParent() }
+            updateConversationState(conversationId) { it.detachedFromParent(clearFolder) }
         }
-        conversationRepo.detachSubAgentConversation(conversationId)
+        conversationRepo.detachSubAgentConversation(conversationId, clearFolder)
     }
 
     /**

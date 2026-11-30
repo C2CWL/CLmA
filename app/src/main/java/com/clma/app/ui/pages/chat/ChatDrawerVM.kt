@@ -287,11 +287,19 @@ class ChatDrawerVM(
         }
     }
 
-    /** 把子智能体会话从父对话中独立出来（清 parentConversationId + delegated 标记）。 */
+    /**
+     * 把子智能体会话从父对话中独立出来（清 parentConversationId + delegated 标记）。
+     * 若它还在助手的子智能体归档文件夹里，一并移出，否则独立后仍看不到它。
+     */
     fun detachSubAgentConversation(conversation: Conversation) {
         if (conversation.parentConversationId == null && !conversation.isDelegatedConversation) return
+        val archiveId = SubAgentArchiveRules.targetFolderId(
+            settingsStore.settingsFlow.value.subAgentArchiveFolders,
+            conversation.assistantId.toString(),
+        )?.let { runCatching { Uuid.parse(it) }.getOrNull() }
+        val clearFolder = archiveId != null && archiveId == conversation.folderId
         viewModelScope.launch {
-            chatService.detachSubAgentConversation(conversation.id)
+            chatService.detachSubAgentConversation(conversation.id, clearFolder)
         }
     }
 
