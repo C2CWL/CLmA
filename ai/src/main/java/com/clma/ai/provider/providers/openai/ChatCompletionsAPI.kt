@@ -892,6 +892,7 @@ class ChatCompletionsAPI(
             put("role", JsonPrimitive(message.role.name.lowercase()))
 
             val textParts = message.parts.filterIsInstance<UIMessagePart.Text>()
+                .filter { it.text.isNotEmpty() }
             val allText = message.parts.isNotEmpty() && message.parts.all { it is UIMessagePart.Text }
 
             if (message.role == MessageRole.SYSTEM && allText && openRouterCache && textParts.size >= 2) {

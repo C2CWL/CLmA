@@ -359,9 +359,9 @@ class PromptInjectionTransformerTest {
 
     @Test
     fun `injection preserves multi-part system message for prompt caching`() {
-        // The assistant builds the system message as [stable, volatile] text parts so
-        // OpenRouter can anchor a cache_control breakpoint on the stable block. Injection
-        // must not collapse those parts into one, or prompt caching silently breaks.
+        // The assistant builds the system message as [stable, mutable, volatile] so
+        // OpenRouter can anchor a cache_control breakpoint on the stable block. AFTER
+        // content stays on the last part; the empty mutable slot is left alone.
         val injectionId = Uuid.random()
         val injection = createModeInjection(
             id = injectionId,
@@ -374,6 +374,7 @@ class PromptInjectionTransformerTest {
                 role = MessageRole.SYSTEM,
                 parts = listOf(
                     UIMessagePart.Text("stable prefix"),
+                    UIMessagePart.Text(""),
                     UIMessagePart.Text("volatile suffix"),
                 )
             ),
@@ -388,9 +389,38 @@ class PromptInjectionTransformerTest {
         )
 
         val systemParts = result[0].parts.filterIsInstance<UIMessagePart.Text>()
+            .filter { it.text.isNotEmpty() }
         assertEquals(2, systemParts.size)
         assertEquals("stable prefix", systemParts[0].text)
         assertTrue(systemParts[1].text.endsWith("Appended content"))
+    }
+
+    @Test
+    fun `BEFORE injection writes the mutable slot and leaves the stable prefix`() {
+        val injectionId = Uuid.random()
+        val injection = createModeInjection(
+            id = injectionId,
+            position = InjectionPosition.BEFORE_SYSTEM_PROMPT,
+            content = "Prepended content"
+        )
+        val messages = listOf(
+            UIMessage(
+                role = MessageRole.SYSTEM,
+                parts = listOf(
+                    UIMessagePart.Text("stable prefix"),
+                    UIMessagePart.Text(""),
+                    UIMessagePart.Text("volatile suffix"),
+                )
+            )
+        )
+        val result = transformMessages(
+            messages = messages,
+            assistant = createAssistant(modeInjectionIds = setOf(injectionId)),
+            modeInjections = listOf(injection),
+            lorebooks = emptyList()
+        )
+        val systemParts = result[0].parts.filterIsInstance<UIMessagePart.Text>()
+        assertEquals(listOf("stable prefix", "Prepended content", "volatile suffix"), systemParts.map { it.text })
     }
     // endregion
 
@@ -417,9 +447,10 @@ class PromptInjectionTransformerTest {
         )
 
         assertEquals(2, result.size)
-        val systemText = getMessageText(result[0])
-        assertTrue(systemText.startsWith("Prepended content"))
-        assertTrue(systemText.contains("Original system prompt"))
+        // A one-part system prompt has no mutable slot yet. BEFORE content is inserted
+        // after the first part so the cached prefix stays byte-identical.
+        val systemParts = result[0].parts.filterIsInstance<UIMessagePart.Text>()
+        assertEquals(listOf("Original system prompt", "Prepended content"), systemParts.map { it.text })
     }
 
     @Test
@@ -1076,10 +1107,8 @@ class PromptInjectionTransformerTest {
         )
 
         assertEquals(3, result.size)
-        val systemText = getMessageText(result[0])
-        assertTrue(systemText.startsWith("Before"))
-        assertTrue(systemText.contains("System"))
-        assertTrue(systemText.endsWith("After"))
+        val systemParts = result[0].parts.filterIsInstance<UIMessagePart.Text>()
+        assertEquals(listOf("System", "Before\nAfter"), systemParts.map { it.text })
         assertEquals("Top", getMessageText(result[1]))
     }
 

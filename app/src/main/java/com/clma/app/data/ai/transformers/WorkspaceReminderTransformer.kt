@@ -52,12 +52,12 @@ class WorkspaceReminderTransformer(
             prompt += buildAgentsPrompt(readyWorkspace.id, ctx.workspaceCwd)
         }
 
-        // 追加到第一条 system 消息; 若不存在则插入一条
+        // 写到第一条 system 消息的可变槽，不改稳定前缀；没有 system 消息时才插入一条。
         val systemIndex = messages.indexOfFirst { it.role == MessageRole.SYSTEM }
         return if (systemIndex >= 0) {
             messages.toMutableList().apply {
                 this[systemIndex] = this[systemIndex]
-                    .appendText("\n\n$prompt")
+                    .writeMutableSystemSlot(prompt)
                     .copy(isSynthetic = true)
             }
         } else {
@@ -234,14 +234,29 @@ private fun buildWorkspaceUnboundPrompt(): String = buildString {
     append("</workspace-setup>")
 }
 
-private fun UIMessage.appendText(extra: String): UIMessage {
+/**
+ * 写入系统消息的可变槽：三段时是中间那一段（stable 与 volatile 之间），
+ * 两段时插到两者之间，一段时追加到后面。绝不改第一段，否则会改写缓存前缀。
+ */
+internal fun UIMessage.writeMutableSystemSlot(text: String): UIMessage {
     val updatedParts = parts.toMutableList()
-    val firstTextIndex = updatedParts.indexOfFirst { it is UIMessagePart.Text }
-    if (firstTextIndex >= 0) {
-        val text = updatedParts[firstTextIndex] as UIMessagePart.Text
-        updatedParts[firstTextIndex] = text.copy(text = text.text + extra)
-    } else {
-        updatedParts.add(UIMessagePart.Text(extra))
+    val textIndices = updatedParts.indices.filter { updatedParts[it] is UIMessagePart.Text }
+    when {
+        textIndices.size >= 3 -> {
+            val slot = textIndices[1]
+            val part = updatedParts[slot] as UIMessagePart.Text
+            // Prompt injection runs first and may already own this slot. Append instead of
+            // replacing, or a workspace reminder wipes the BEFORE content.
+            val merged = if (part.text.isEmpty()) text else part.text + "\n" + text
+            updatedParts[slot] = part.copy(text = merged)
+        }
+        textIndices.size == 2 -> {
+            updatedParts.add(textIndices[0] + 1, UIMessagePart.Text(text))
+        }
+        textIndices.size == 1 -> {
+            updatedParts.add(textIndices[0] + 1, UIMessagePart.Text(text))
+        }
+        else -> updatedParts.add(UIMessagePart.Text(text))
     }
     return copy(parts = updatedParts)
 }

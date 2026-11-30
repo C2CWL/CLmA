@@ -137,15 +137,14 @@ internal fun applyInjections(
         if (beforeContent.isNotEmpty() || afterContent.isNotEmpty()) {
             val systemMessage = result[systemIndex]
             // Preserve the system message's multi-part structure. The assistant builds it as
-            // [stable, volatile] Text parts so OpenRouter prompt caching can anchor a
-            // cache_control breakpoint on the stable block; collapsing everything into one
-            // part (the old behaviour) busted that cache whenever any injection fired.
-            // Prepend BEFORE content to the first text part, append AFTER content to the last.
+            // [stable, mutable, volatile] Text parts so OpenRouter prompt caching can anchor a
+            // cache_control breakpoint on the stable block. BEFORE content belongs in the
+            // mutable slot: prepending it to the stable block rewrites the cached prefix.
+            // AFTER content still appends to the last (volatile) block.
             val parts = systemMessage.parts.toMutableList()
-            val firstText = parts.indexOfFirst { it is UIMessagePart.Text }
-            val lastText = parts.indexOfLast { it is UIMessagePart.Text }
+            val textIndices = parts.indices.filter { parts[it] is UIMessagePart.Text }
 
-            if (firstText < 0) {
+            if (textIndices.isEmpty()) {
                 val combined = buildString {
                     if (beforeContent.isNotEmpty()) append(beforeContent)
                     if (afterContent.isNotEmpty()) {
@@ -156,10 +155,17 @@ internal fun applyInjections(
                 parts.add(0, UIMessagePart.Text(combined))
             } else {
                 if (beforeContent.isNotEmpty()) {
-                    val part = parts[firstText] as UIMessagePart.Text
-                    parts[firstText] = part.copy(text = beforeContent + "\n" + part.text)
+                    if (textIndices.size >= 3) {
+                        val slot = textIndices[1]
+                        val part = parts[slot] as UIMessagePart.Text
+                        val merged = if (part.text.isEmpty()) beforeContent else part.text + "\n" + beforeContent
+                        parts[slot] = part.copy(text = merged)
+                    } else {
+                        parts.add(textIndices[0] + 1, UIMessagePart.Text(beforeContent))
+                    }
                 }
                 if (afterContent.isNotEmpty()) {
+                    val lastText = parts.indexOfLast { it is UIMessagePart.Text }
                     val part = parts[lastText] as UIMessagePart.Text
                     parts[lastText] = part.copy(text = part.text + "\n" + afterContent)
                 }

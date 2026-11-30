@@ -531,7 +531,10 @@ class ClaudeProvider(private val client: OkHttpClient, context: Context? = null)
 
             // system prompt
             val systemMessage = messages.firstOrNull { it.role == MessageRole.SYSTEM }
-            val systemTextParts = systemMessage?.parts?.filterIsInstance<UIMessagePart.Text>().orEmpty()
+            val systemTextParts = systemMessage?.parts
+                ?.filterIsInstance<UIMessagePart.Text>()
+                .orEmpty()
+                .filter { it.text.isNotEmpty() }
             if (systemTextParts.isNotEmpty()) {
                 put("system", buildJsonArray {
                     systemTextParts.forEachIndexed { index, part ->

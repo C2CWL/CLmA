@@ -1,5 +1,8 @@
 package com.clma.app.data.ai.transformers
 
+import com.clma.ai.core.MessageRole
+import com.clma.ai.ui.UIMessage
+import com.clma.ai.ui.UIMessagePart
 import com.clma.app.data.db.entity.WorkspaceEntity
 import com.clma.workspace.WorkspaceShellStatus
 import org.junit.Assert.assertEquals
@@ -110,6 +113,50 @@ class WorkspaceReminderTransformerTest {
     @Test
     fun `os-release without name should return null`() {
         assertNull(parseOsReleaseName("ID=unknown\nnot a key value line\n"))
+    }
+
+    @Test
+    fun `mutable slot write leaves the stable prefix untouched`() {
+        val system = UIMessage(
+            role = MessageRole.SYSTEM,
+            parts = listOf(
+                UIMessagePart.Text("stable"),
+                UIMessagePart.Text(""),
+                UIMessagePart.Text("volatile"),
+            ),
+        )
+        val written = system.writeMutableSystemSlot("workspace reminder")
+        val texts = written.parts.filterIsInstance<UIMessagePart.Text>().map { it.text }
+        assertEquals(listOf("stable", "workspace reminder", "volatile"), texts)
+    }
+
+    @Test
+    fun `mutable slot write inserts between a two part system prompt`() {
+        val system = UIMessage(
+            role = MessageRole.SYSTEM,
+            parts = listOf(
+                UIMessagePart.Text("stable"),
+                UIMessagePart.Text("volatile"),
+            ),
+        )
+        val written = system.writeMutableSystemSlot("workspace reminder")
+        val texts = written.parts.filterIsInstance<UIMessagePart.Text>().map { it.text }
+        assertEquals(listOf("stable", "workspace reminder", "volatile"), texts)
+    }
+
+    @Test
+    fun `mutable slot write appends after content already in the slot`() {
+        val system = UIMessage(
+            role = MessageRole.SYSTEM,
+            parts = listOf(
+                UIMessagePart.Text("stable"),
+                UIMessagePart.Text("before injection"),
+                UIMessagePart.Text("volatile"),
+            ),
+        )
+        val written = system.writeMutableSystemSlot("workspace reminder")
+        val texts = written.parts.filterIsInstance<UIMessagePart.Text>().map { it.text }
+        assertEquals(listOf("stable", "before injection\nworkspace reminder", "volatile"), texts)
     }
 
     @Test
