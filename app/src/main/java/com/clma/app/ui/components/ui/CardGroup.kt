@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ListItemColors
 import androidx.compose.material3.LocalContentColor
@@ -27,12 +27,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastForEachIndexed
 import com.clma.app.ui.theme.CustomColors
+import com.clma.app.ui.theme.LocalDarkMode
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card as MiuixCard
+import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.HorizontalDivider as MiuixHorizontalDivider
 
 private val CardGroupCorner = 20.dp
@@ -108,20 +113,40 @@ private class CardGroupScopeImpl : CardGroupScope {
 private fun CardGroupListItem(item: CardGroupItem) {
     val trailing = item.trailingContent
     BasicComponent(
-        modifier = item.modifier.fillMaxWidth(),
+        modifier = item.modifier
+            .fillMaxWidth()
+            .heightIn(min = 72.dp),
         startAction = item.leadingContent,
         endActions = if (trailing != null) { { trailing() } } else null,
-        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         onClick = item.onClick,
     ) {
         // Miuix BasicComponent provides its own LocalContentColor, which does not reach the
-        // Material3 Text lambdas passed in from settings pages. In dark theme those lambdas fell
-        // back to near-black and became unreadable on the card, so pin the Material3 content color
-        // explicitly for the whole slot content.
+        // Material3 Text lambdas passed in from settings pages. Pin Material3 content colors
+        // and text styles explicitly so dark theme rows stay readable.
+        item.overlineContent?.let { overline ->
+            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) {
+                ProvideTextStyle(MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp)) {
+                    overline()
+                }
+            }
+        }
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-            item.overlineContent?.invoke()
-            item.headlineContent()
-            item.supportingContent?.invoke()
+            ProvideTextStyle(
+                MaterialTheme.typography.titleMedium.copy(
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+            ) {
+                item.headlineContent()
+            }
+        }
+        item.supportingContent?.let { supporting ->
+            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) {
+                ProvideTextStyle(MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp)) {
+                    supporting()
+                }
+            }
         }
     }
 }
@@ -155,6 +180,10 @@ fun CardGroup(
         MiuixCard(
             modifier = Modifier.fillMaxWidth(),
             cornerRadius = CardGroupCorner,
+            colors = CardDefaults.defaultColors(
+                color = if (LocalDarkMode.current) Color(0xFF1C1C1E) else Color(0xFFFFFFFF),
+                contentColor = if (LocalDarkMode.current) Color(0xFFE5E5EA) else Color(0xFF1C1C1E),
+            ),
         ) {
             // 圆角 / 分隔线只按「可见」项计算；隐藏项仍留在列表里，好让它带着收起动画离场。
             val count = scope.items.count { it.visible }
@@ -165,7 +194,7 @@ fun CardGroup(
                     Column {
                         if (itemVisibleIndex > 0) {
                             MiuixHorizontalDivider(
-                                modifier = Modifier.padding(start = 44.dp),
+                                modifier = Modifier.padding(start = 56.dp),
                             )
                         }
                         CardGroupListItem(item = item)
