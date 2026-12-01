@@ -57,6 +57,7 @@ import com.clma.ai.ui.UIMessagePart
 import com.clma.ai.ui.ToolApprovalState
 import com.clma.ai.ui.StreamChunk
 import com.clma.ai.ui.StreamChunkHandler
+import com.clma.ai.ui.TextDegenerationGuard
 import com.clma.ai.ui.handleTextGenerationResult
 import com.clma.ai.util.HttpException
 import com.clma.ai.util.isFatalForRetry
@@ -151,6 +152,14 @@ private val USER_CANCELLATION_MARKERS = listOf(
 // is permanently invalid.
 private val RETRYABLE_4XX_STATUS_CODES = setOf(408, 409, 425, 429)
 
+/**
+ * Hard cap on consecutive server-error (5xx) retries, independent of the user-facing
+ * maxStreamRetries. A gateway that keeps answering 503 to the identical request will
+ * not start working after more attempts; those retries only burn quota and leave the
+ * chat spinning. Three is enough to ride out a transient blip.
+ */
+private const val SERVER_ERROR_MAX_RETRIES = 3L
+
 private fun isCancellationFailure(failure: Throwable): Boolean =
     generateSequence(failure) { it.cause }
         .take(8)
@@ -178,6 +187,12 @@ internal fun shouldRetryGenerationStreamFailure(
     receivedMeaningfulOutput: Boolean,
 ): Boolean {
     if (receivedMeaningfulOutput || retryAttempt >= maxRetries.coerceAtLeast(0).toLong()) {
+        return false
+    }
+    // A persistent 5xx (e.g. repeated 503s to the same payload) is not fixed by
+    // retrying the identical request. Stop after a small bounded number instead of
+    // spinning through the user-configured limit and burning quota.
+    if (retryAttempt >= SERVER_ERROR_MAX_RETRIES && isServerErrorFailure(failure)) {
         return false
     }
     // Out of memory (anywhere in the cause chain) or a request refused as too large: the next
@@ -305,6 +320,16 @@ private fun isNonRetryableClientError(failure: Throwable): Boolean {
     return statusCode in 400..499 && statusCode !in RETRYABLE_4XX_STATUS_CODES
 }
 
+private fun isServerErrorFailure(failure: Throwable): Boolean {
+    val statusCode = generateSequence(failure) { it.cause }
+        .take(8)
+        .filterIsInstance<HttpException>()
+        .firstOrNull()
+        ?.statusCode
+        ?: return false
+    return statusCode in 500..599
+}
+
 // 429 is normally in RETRYABLE_4XX_STATUS_CODES because it usually signals ordinary rate
 // limiting, which is worth retrying. But a 429 that also carries a RESOURCE_EXHAUSTED marker
 // means the account is quota-blocked server-side (CCA returns this instantly): the same
@@ -418,6 +443,30 @@ private fun clearRetryStatus(processingStatus: MutableStateFlow<String?>) {
 // actual model output (text/reasoning/tool/image content, or annotations) count - the bare
 // Start/End markers and Usage/Finish bookkeeping chunks don't, mirroring the old
 // choice.delta/message.parts.isNotEmpty() check against the pre-refactor chunk shape.
+/** Internal signal used to unwind the stream collect when text degeneration is detected. */
+private class TextDegenerationAbort : RuntimeException("text degeneration detected")
+
+/**
+ * Drop the degenerate tail from the trailing assistant text part. Keeps the healthy
+ * prefix and leaves the message otherwise untouched so earlier output is preserved.
+ */
+private fun trimDegenerateAssistantTail(
+    messages: List<UIMessage>,
+    guard: TextDegenerationGuard,
+): List<UIMessage> {
+    val last = messages.lastOrNull()?.takeIf { it.role == MessageRole.ASSISTANT } ?: return messages
+    val cut = guard.degenerateTailLength()
+    if (cut <= 0) return messages
+    val updated = last.copy(
+        parts = last.parts.map { part ->
+            if (part is UIMessagePart.Text && part.text.length >= cut) {
+                part.copy(text = part.text.dropLast(cut).trimEnd())
+            } else part
+        },
+    )
+    return messages.dropLast(1) + updated
+}
+
 private fun isMeaningfulStreamChunk(chunk: StreamChunk): Boolean = when (chunk) {
     is StreamChunk.TextDelta,
     is StreamChunk.ReasoningDelta,
@@ -2432,6 +2481,11 @@ class GenerationLoop(
                     val attemptStartMessages = messages
                     try {
                     var streamChunkHandler = StreamChunkHandler(model)
+                    // Text-degeneration guard: a model stuck emitting a wall of `**`
+                    // (or any tiny repeated token) has no tool call for the loop guard to
+                    // catch, so it previously ran until the user stopped it by hand.
+                    val textGuard = TextDegenerationGuard()
+                    var textDegenerationDetected = false
                     // Stream-idle watchdog: lets the chat say "still working" vs "wedged"
                     // instead of counting seconds with no explanation (see StreamIdleNotifier).
                     val idleNotifier = StreamIdleNotifier()
@@ -2542,6 +2596,10 @@ class GenerationLoop(
                                             // per-attempt "did anything arrive" flag so onCompletion's transport-failure
                                             // check reflects this attempt, not a chunk seen in an earlier one.
                                             receivedAnyChunk = false
+                                            // A retried attempt starts fresh text; do not
+                                            // carry a stale degeneration verdict forward.
+                                            textGuard.reset()
+                                            textDegenerationDetected = false
                                             idleNotifier.onAttemptStart()
                                             // Drop the empty parts the failed attempt's Start markers left
                                             // behind, and the handler's id->index map that points at them.
@@ -2581,7 +2639,20 @@ class GenerationLoop(
                                             clearRetryStatus(processingStatus)
                                         }
                                         idleNotifier.onChunk(meaningful)
+                                        // Merge first, then guard: the trim length from the
+                                        // guard covers exactly the text already in the message.
                                         messages = streamChunkHandler.handle(messages, it)
+                                        // Plain-text degeneration has no tool call, so the
+                                        // tool loop guard cannot see it. If the tail collapses
+                                        // into `**`-style repeated short lines, stop feeding
+                                        // the stream instead of burning tokens until stopped.
+                                        if (it is StreamChunk.TextDelta && textGuard.observe(it.text)) {
+                                            textDegenerationDetected = true
+                                            Log.w(TAG, "streamText: text degeneration detected; stopping stream")
+                                            messages = trimDegenerateAssistantTail(messages, textGuard)
+                                            onUpdateMessages(messages)
+                                            throw TextDegenerationAbort()
+                                        }
                                         onUpdateMessages(messages)
                                     }
                                 } finally {
@@ -2612,6 +2683,13 @@ class GenerationLoop(
                         // plain reply never ends (and a tool-call reply never reaches the tool).
                         break
                     } catch (failure: Throwable) {
+                        if (textDegenerationDetected || failure is TextDegenerationAbort) {
+                            // Already trimmed to the last healthy text and logged; end the
+                            // turn here. No continuation/restart - those would ask the model
+                            // to keep going from a degenerate tail and amplify the loop.
+                            Log.w(TAG, "streamText: ending turn after text degeneration")
+                            break
+                        }
                         if (failure is SteerInterrupt) {
                             Log.i(TAG, "streamText: step #$stepIndex interrupted by user steer")
                             steered = true
