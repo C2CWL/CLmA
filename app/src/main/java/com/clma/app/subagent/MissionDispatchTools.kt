@@ -180,8 +180,10 @@ internal fun encodeMissionOutcomes(outcomes: List<MissionOutcome>, maxConcurrenc
     }.toString()
 
 /**
- * The batch dispatch tool. Registered under the same `SubAgents` toggle and the same
- * `SubAgentDispatchProfile` gate as `subagent_dispatch` — a `NEVER` profile registers neither.
+ * The batch dispatch tool. Registered under the same `SubAgents` toggle, the same headless /
+ * delegated-conversation exclusion and the same `SubAgentDispatchProfile` posture as
+ * `subagent_dispatch`. NEVER keeps both tools registered (it is an on-demand posture, not a
+ * capability kill switch) and its guidance restricts the batch to an explicit user request.
  */
 fun missionDispatchTool(
     engine: SubAgentEngine,
@@ -189,7 +191,16 @@ fun missionDispatchTool(
     definitions: List<AgentDefinition> = emptyList(),
 ): Tool {
     val enabledDefinitions = AgentDefinitionResolver.enabledDefinitions(definitions)
+    val liveProfile = SubAgentDispatchProfileRules.getLiveDispatchProfile()
     val description = buildString {
+        if (!SubAgentDispatchProfileRules.allowsProactiveDispatch(liveProfile)) {
+            append(
+                "RESTRICTION — the device owner selected the NEVER / on-demand dispatch posture. " +
+                    "Do NOT call this tool on your own initiative. You may dispatch only when " +
+                    "the user explicitly asks for sub-agents or parallel agents in the CURRENT " +
+                    "request, and only for exactly that work. Otherwise do all work inline.\n\n",
+            )
+        }
         append(
             """
                 Dispatch several focused sub-agents in ONE call — each gets a clean context, runs
@@ -219,9 +230,7 @@ fun missionDispatchTool(
         )
         appendLine()
         appendLine()
-        append(SubAgentDispatchProfileRules.dispatchGuidance(
-            SubAgentDispatchProfileRules.getLiveDispatchProfile()
-        ))
+        append(SubAgentDispatchProfileRules.dispatchGuidance(liveProfile))
         if (enabledDefinitions.isNotEmpty()) {
             appendLine()
             appendLine()

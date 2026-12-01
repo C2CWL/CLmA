@@ -11,7 +11,7 @@ class SubAgentDispatchProfileTest {
     fun `each profile gives a distinct delegation instruction`() {
         val guidance = SubAgentDispatchProfile.entries.map(SubAgentDispatchProfileRules::dispatchGuidance)
         assertEquals(5, guidance.toSet().size)
-        assertTrue(guidance[0].contains("disabled; do all work inline"))
+        assertTrue(guidance[0].contains("never delegate on your own initiative"))
         assertTrue(guidance[1].contains("work inline by default"))
         assertTrue(guidance[2].contains("proactively delegate"))
         assertTrue(guidance[3].contains("prefer parallel delegation"))
@@ -44,23 +44,65 @@ class SubAgentDispatchProfileTest {
     }
 
     @Test
-    fun `NEVER disables dispatch`() {
-        assertFalse(SubAgentDispatchProfileRules.isDispatchEnabled(SubAgentDispatchProfile.NEVER))
+    fun `NEVER forbids proactive delegation but is not a capability kill switch`() {
+        assertFalse(
+            "NEVER must forbid proactive delegation",
+            SubAgentDispatchProfileRules.allowsProactiveDispatch(SubAgentDispatchProfile.NEVER),
+        )
+        // The tools stay registered and the engine accepts a dispatch, so an explicit user
+        // request ("派个子代理去查") can actually be honoured. All-zero caps used to make that
+        // impossible: timeout clamped to 0s, max_trips clamped to 0, global cap of 0.
+        val c = SubAgentDispatchProfileRules.caps(SubAgentDispatchProfile.NEVER)
+        assertTrue("global cap must be usable", c.globalCap > 0)
+        assertTrue("per-assistant cap must be usable", c.perAssistantCap > 0)
+        assertTrue("slot wait must be usable", c.slotWaitMs > 0)
+        assertTrue("max trips ceiling must be usable", c.maxTripsCeiling > 0)
+        assertTrue("timeout ceiling must be usable", c.timeoutCeilingSec > 0)
     }
 
     @Test
-    fun `all non-NEVER profiles enable dispatch`() {
+    fun `NEVER guidance honours an explicit current-turn user request`() {
+        val guidance = SubAgentDispatchProfileRules.dispatchGuidance(SubAgentDispatchProfile.NEVER)
+        assertTrue(guidance.contains("user explicitly asks"))
+        assertTrue(guidance.contains("CURRENT"))
+        assertTrue(guidance.contains("do all work inline"))
+        assertTrue(guidance.contains("standard approval flow"))
+        // It must not contain the proactive-delegation boilerplate used by the other postures.
+        assertFalse(guidance.contains("proactively delegate"))
+        assertFalse(guidance.contains("Act on this selection"))
+    }
+
+    @Test
+    fun `all non-NEVER profiles allow proactive dispatch`() {
         SubAgentDispatchProfile.entries.filter { it != SubAgentDispatchProfile.NEVER }.forEach {
-            assertTrue("$it should enable dispatch", SubAgentDispatchProfileRules.isDispatchEnabled(it))
+            assertTrue(
+                "$it should allow proactive dispatch",
+                SubAgentDispatchProfileRules.allowsProactiveDispatch(it),
+            )
         }
     }
 
     @Test
-    fun `NEVER caps are all zero`() {
+    fun `NEVER caps are conservative but usable`() {
         val c = SubAgentDispatchProfileRules.caps(SubAgentDispatchProfile.NEVER)
-        assertEquals(0, c.globalCap)
-        assertEquals(0, c.perAssistantCap)
-        assertEquals(0L, c.slotWaitMs)
+        val normal = SubAgentDispatchProfileRules.caps(SubAgentDispatchProfile.NORMAL)
+        assertEquals(4, c.globalCap)
+        assertEquals(4, c.perAssistantCap)
+        assertEquals(30_000L, c.slotWaitMs)
+        assertEquals(8, c.maxTripsCeiling)
+        assertEquals(300, c.timeoutCeilingSec)
+        assertEquals(DescriptionTone.NEVER, c.descriptionTone)
+        assertTrue("NEVER must stay below NORMAL", c.globalCap < normal.globalCap)
+        assertTrue("NEVER must stay below NORMAL", c.timeoutCeilingSec < normal.timeoutCeilingSec)
+    }
+
+    @Test
+    fun `NEVER clamps are usable for an explicit dispatch`() {
+        assertEquals(8, SubAgentDispatchProfileRules.clampMaxTrips(SubAgentDispatchProfile.NEVER, 100))
+        assertEquals(300, SubAgentDispatchProfileRules.clampTimeout(SubAgentDispatchProfile.NEVER, 9999))
+        // 0 = unlimited (inherited from the parent assistant) must survive the clamp.
+        assertEquals(0, SubAgentDispatchProfileRules.clampMaxTrips(SubAgentDispatchProfile.NEVER, 0))
+        assertEquals(120, SubAgentDispatchProfileRules.clampTimeout(SubAgentDispatchProfile.NEVER, 120))
     }
 
     @Test
@@ -110,8 +152,9 @@ class SubAgentDispatchProfileTest {
     }
 
     @Test
-    fun `effectivePerAssistantCap returns 0 for NEVER`() {
-        assertEquals(0, SubAgentDispatchProfileRules.effectivePerAssistantCap(SubAgentDispatchProfile.NEVER, 5))
+    fun `effectivePerAssistantCap honours the NEVER ceiling`() {
+        assertEquals(4, SubAgentDispatchProfileRules.effectivePerAssistantCap(SubAgentDispatchProfile.NEVER, 5))
+        assertEquals(2, SubAgentDispatchProfileRules.effectivePerAssistantCap(SubAgentDispatchProfile.NEVER, 2))
     }
 
     @Test

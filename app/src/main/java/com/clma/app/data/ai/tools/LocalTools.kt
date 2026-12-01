@@ -1059,31 +1059,28 @@ class LocalTools(
             // blocking snapshot (this factory is not suspend), so the `agent` parameter and the
             // names it advertises always describe the current roster.
             val definitions = agentDefinitionRepository.snapshotBlocking()
-            // NEVER profile: dispatch tool is not registered (engine also refuses);
-            // list/get/cancel/create/update/delete stay so the user can still manage runs.
-            if (com.clma.app.subagent.SubAgentDispatchProfileRules
-                    .isDispatchEnabled(
-                        com.clma.app.subagent.SubAgentDispatchProfileRules.getLiveDispatchProfile()
-                    )
-            ) {
-                tools.add(
-                    com.clma.app.subagent.subagentDispatchTool(
-                        subAgentEngine,
-                        invocationContext,
-                        definitions,
-                    )
+            // Every posture keeps the dispatch tools registered. NEVER is a posture ("don't
+            // delegate unless the user explicitly asks"), not a capability kill switch: hiding
+            // the tools made an explicit "派个子代理去查" impossible to honour. The runtime
+            // policy line and the tool descriptions carry the NEVER restriction, and the engine
+            // applies the most conservative caps. Headless / delegated callers are still
+            // excluded by the outer condition above, so no unattended fan-out is introduced.
+            tools.add(
+                com.clma.app.subagent.subagentDispatchTool(
+                    subAgentEngine,
+                    invocationContext,
+                    definitions,
                 )
-                // Batch form of the same engine call: several tasks, one confirmation, results
-                // aggregated. Same gate and same profile as the single dispatch above — a NEVER
-                // profile registers neither.
-                tools.add(
-                    com.clma.app.subagent.missionDispatchTool(
-                        subAgentEngine,
-                        invocationContext,
-                        definitions,
-                    )
+            )
+            // Batch form of the same engine call: several tasks, one confirmation, results
+            // aggregated. Same posture and same profile as the single dispatch above.
+            tools.add(
+                com.clma.app.subagent.missionDispatchTool(
+                    subAgentEngine,
+                    invocationContext,
+                    definitions,
                 )
-            }
+            )
             tools.add(com.clma.app.subagent.subagentListTool(subAgentRegistry, definitions, invocationContext))
             // P2-06b — the roster write tools. Registered alongside the reads; each one prompts
             // per call and refuses outright in a headless conversation.

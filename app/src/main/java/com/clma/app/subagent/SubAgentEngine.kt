@@ -212,13 +212,16 @@ class SubAgentEngine(
         if (validation is SubAgentRequestValidator.Result.Reject) {
             return@withContext DispatchResult.Reject(validation.error, validation.detail)
         }
+        // NEVER used to be a hard `disabled_by_policy` rejection here. That made the posture a
+        // capability kill switch: even an explicit "派个子代理去查" from the user could not be
+        // honoured, because the tools were hidden as well. NEVER now means "no delegation on
+        // the model's own initiative" — the tools stay registered, the guidance restricts them
+        // to an explicit current-turn user request, and the standard approval flow still
+        // applies. The caps below are conservative (well below NORMAL), so an on-demand
+        // dispatch cannot fan out unchecked. Headless / delegated callers are still refused by the
+        // recursion guard above and by HeadlessToolApprovalPolicy, so no unattended fan-out is
+        // introduced by removing this gate.
         val profile = currentProfile()
-        if (!SubAgentDispatchProfileRules.isDispatchEnabled(profile)) {
-            return@withContext DispatchResult.Reject(
-                "disabled_by_policy",
-                "sub-agent dispatch is disabled (profile = $profile). Do all work inline.",
-            )
-        }
         // A dispatch that omits `max_trips` inherits the parent assistant's own step limit, so
         // the assistant-level setting — not a compiled-in constant — is what governs it. An
         // inherited 0 means unlimited and stays 0 through the clamp.
@@ -391,7 +394,6 @@ class SubAgentEngine(
 
     private suspend fun currentAssistantCap(parentAssistantId: String): Int {
         val profile = currentProfile()
-        if (!SubAgentDispatchProfileRules.isDispatchEnabled(profile)) return 0
         val profileCap = SubAgentDispatchProfileRules.caps(profile).perAssistantCap
         val asstUuid = runCatching { Uuid.parse(parentAssistantId) }.getOrNull() ?: return profileCap
         val settings = settingsStore.settingsFlow.first()
