@@ -44,7 +44,7 @@ internal object GenerationDiagnostics {
 
     enum class CompactionReason {
         TOKEN_THRESHOLD, BYTE_LIMIT, MEDIA_LIMIT, NO_THRESHOLD, NO_PROMPT_USAGE,
-        NO_NEW_USER_TURN, ESTIMATION_FAILED,
+        NO_NEW_USER_TURN, ESTIMATION_FAILED, ALREADY_COMPACTED_THIS_TURN,
     }
 
     fun compactionDecision(

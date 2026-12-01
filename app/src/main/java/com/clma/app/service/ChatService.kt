@@ -4131,6 +4131,10 @@ class ChatService(
 
             // start generating
             val session = getOrCreateSession(conversationId)
+            // One automatic rewrite per turn. A second summary in the same tool loop replaces
+            // the prefix the provider just cached, so the next steps pay a full cache miss.
+            // A real context-limit failure still compacts again (allowContextRetry).
+            var compactedAutomaticallyThisTurn = false
             var compactedMessageView = if (messageRange == null) {
                 prepareMessagesForGeneration(
                     conversation = conversation,
@@ -4139,6 +4143,9 @@ class ChatService(
                     model = model,
                     processingStatus = session.processingStatus,
                 ).also { view ->
+                    if (view.newlyCreatedAutoCompaction != null) {
+                        compactedAutomaticallyThisTurn = true
+                    }
                     // Pre-send compaction: show the card on the latest reply, like the
                     // context-limit retry path does.
                     view.newlyCreatedAutoCompaction?.let { compaction ->
@@ -4384,22 +4391,22 @@ class ChatService(
                                 ?.toLocalDateTime(TimeZone.currentSystemDefault()),
                         )
                         val triggerTokens = automaticCompactionTriggerTokens(settings, model)
-                        val shouldCompact = actualPromptTokens != null && triggerTokens != null &&
+                        val overThreshold = actualPromptTokens != null && triggerTokens != null &&
                             nextRequestTokens >= triggerTokens
+                        val shouldCompact = overThreshold && !compactedAutomaticallyThisTurn
                         GenerationDiagnostics.compactionDecision(
                             CompactionEntry.AFTER_TOOL, settings, triggerTokens, nextRequestTokens, usage,
                             shouldCompact,
                             reason = when {
                                 actualPromptTokens == null -> CompactionReason.NO_PROMPT_USAGE
                                 triggerTokens == null -> CompactionReason.NO_THRESHOLD
+                                compactedAutomaticallyThisTurn && overThreshold ->
+                                    CompactionReason.ALREADY_COMPACTED_THIS_TURN
                                 else -> CompactionReason.TOKEN_THRESHOLD
                             },
                             link = currentCoroutineContext()[GenerationDiagnosticStep],
                         )
-                        if (actualPromptTokens == null ||
-                            triggerTokens == null ||
-                            nextRequestTokens < triggerTokens
-                        ) {
+                        if (!shouldCompact) {
                             null
                         } else {
                             Log.i(
@@ -4417,6 +4424,7 @@ class ChatService(
                                 force = true,
                             )
                             compacted.newlyCreatedAutoCompaction?.let { compaction ->
+                                compactedAutomaticallyThisTurn = true
                                 generatedMessages.lastOrNull()
                                     ?.takeIf { it.role == MessageRole.ASSISTANT }
                                     ?.let { sourceMessage ->
