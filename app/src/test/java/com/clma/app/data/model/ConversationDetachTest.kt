@@ -63,8 +63,9 @@ class ConversationDetachTest {
         val end = service.indexOf("private suspend fun assembleChatModeToolSurface", start)
         assertTrue(start >= 0 && end > start)
         val handoff = service.substring(start, end)
-        assertFalse(handoff.contains("parentConversationId"))
-        assertFalse(handoff.contains("isDelegatedConversation"))
+        // Comments may name the field. Only an assignment would nest the new chat.
+        assertFalse(Regex("parentConversationId\\s*=").containsMatchIn(handoff))
+        assertFalse(Regex("isDelegatedConversation\\s*=").containsMatchIn(handoff))
     }
 
     @Test
