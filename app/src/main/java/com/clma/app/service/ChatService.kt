@@ -578,8 +578,10 @@ internal fun compactionTailStartPreservingRecentTurns(
 }
 
 /** Automatic compaction never folds the latest user turn, including all following tool calls. */
-internal fun automaticCompactionTailStart(requestedTailStart: Int, messages: List<UIMessage>): Int =
-    minOf(requestedTailStart, messages.indexOfLast { it.role == MessageRole.USER && !it.isSynthetic }.coerceAtLeast(0))
+internal fun automaticCompactionTailStart(requestedTailStart: Int, messages: List<UIMessage>): Int {
+    val currentTurn = messages.indexOfLast { it.role == MessageRole.USER && !it.isSynthetic }
+    return if (currentTurn < 0) requestedTailStart else minOf(requestedTailStart, currentTurn)
+}
 
 /**
  * Records [compaction] via [onCreated] only when it is non-null, then returns it unchanged.
