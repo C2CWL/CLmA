@@ -9,6 +9,7 @@ import com.clma.ai.provider.CustomHeader
 import com.clma.ai.provider.Model
 import com.clma.ai.provider.PromptCacheDiagnosticPurpose
 import com.clma.ai.provider.ProviderSetting
+import com.clma.ai.provider.TextGenerationResult
 import com.clma.ai.ui.UIMessage
 import com.clma.ai.ui.UIMessagePart
 import com.clma.app.data.ai.tools.shouldUseExternalWebSearch
@@ -32,6 +33,25 @@ import java.time.Instant
 import kotlin.uuid.Uuid
 
 class ChatServiceTest {
+    @Test
+    fun `compaction rejects partial text when provider reports an incomplete summary`() {
+        val result = TextGenerationResult(
+            id = "summary",
+            model = "fake",
+            message = UIMessage.user(" summary text "),
+        )
+        for (reason in listOf("length", "max_tokens", "MAX_TOKENS", "incomplete:max_output_tokens")) {
+            assertThrows(CompactionOutputTruncated::class.java) {
+                result.copy(finishReason = reason).requireCompleteCompactionText()
+            }
+        }
+        assertThrows(IllegalStateException::class.java) {
+            result.copy(finishReason = "incomplete").requireCompleteCompactionText()
+        }
+        assertEquals("summary text", result.copy(finishReason = "stop").requireCompleteCompactionText())
+        assertEquals("summary text", result.requireCompleteCompactionText())
+    }
+
     @Test
     fun `fork conversation inherits folder and workspace context`() {
         val source = Conversation(
@@ -555,16 +575,6 @@ class ChatServiceTest {
         // The 32-message floor governs on long histories.
         val longMessages = List(40) { UIMessage.user("u$it") }
         assertEquals(8, compactionTailStartPreservingRecentTurns(longMessages.size, longMessages))
-        // An automatic tail that was already advanced to fit its token budget must not be
-        // clamped back to the raw-retention floors; that would immediately retrigger compaction.
-        assertEquals(
-            longMessages.size - 1,
-            compactionTailStartPreservingRecentTurns(
-                requestedTailStart = longMessages.size - 1,
-                messages = longMessages,
-                tokenBudgetEnforced = true,
-            ),
-        )
         assertEquals(
             messages.size,
             compactionTailStartPreservingRecentTurns(
@@ -573,5 +583,19 @@ class ChatServiceTest {
                 allowCompactingRecentTurns = true,
             ),
         )
+        val currentTurn = listOf(
+            UIMessage.user("old"),
+            UIMessage.assistant("old answer"),
+            UIMessage.user("current"),
+            UIMessage.assistant("tool result"),
+        )
+        assertEquals(2, automaticCompactionTailStart(currentTurn.size, currentTurn))
+        assertEquals(0, automaticCompactionTailStart(0, currentTurn))
+        val synthetic = UIMessage(
+            role = MessageRole.USER,
+            parts = listOf(UIMessagePart.Text("scaffold")),
+            isSynthetic = true,
+        )
+        assertEquals(3, automaticCompactionTailStart(5, listOf(synthetic) + currentTurn))
     }
 }

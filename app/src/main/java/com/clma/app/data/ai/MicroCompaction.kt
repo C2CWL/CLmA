@@ -23,6 +23,7 @@ internal class MicroCompaction {
         messages: List<UIMessage>,
         inputBudget: Long?,
         isReadable: (String) -> Boolean = { true },
+        recoverFromOverflow: Boolean = false,
         spill: (String, String) -> String?,
     ): Projection {
         val slots = buildList {
@@ -33,7 +34,7 @@ internal class MicroCompaction {
                     }
                 }
             }
-        }.dropLast(KEEP_RECENT)
+        }.let { if (recoverFromOverflow) it else it.dropLast(KEEP_RECENT) }
         if (slots.isEmpty()) return Projection(messages, 0)
 
         val replacements = mutableMapOf<Int, MutableMap<Int, UIMessagePart.Tool>>()
@@ -56,8 +57,8 @@ internal class MicroCompaction {
             } else true
         }
         val projected = applyReplacements()
-        if (inputBudget == null || unprojected.isEmpty() ||
-            ContextBudgetPlanner.estimateContextTokens(projected).toLong() < inputBudget
+        if (unprojected.isEmpty() || (!recoverFromOverflow &&
+                (inputBudget == null || ContextBudgetPlanner.estimateContextTokens(projected).toLong() < inputBudget))
         ) return Projection(projected, 0)
 
         // Rewrite eligible history as one batch so that each result leaving the
@@ -69,7 +70,7 @@ internal class MicroCompaction {
             if (tokens < MIN_RESULT_TOKENS) continue
             val digest = digest(text)
             val file = spill("micro-$digest", text) ?: continue
-            val notice = "$TOOL_OUTPUT_PROJECTION_MARKER Older result (~$tokens tokens). " +
+            val notice = "$TOOL_OUTPUT_PROJECTION_MARKER Saved tool result (~$tokens tokens). " +
                 "Read its saved text with tool_output_read(file = \"$file\", offset = 1, limit = 200)."
             saved.put(slot.key, Saved(digest, file, notice))
             replace(slot, notice)

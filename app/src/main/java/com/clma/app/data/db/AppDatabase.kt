@@ -70,7 +70,7 @@ import com.clma.app.workflow.db.WorkflowRunEntity
         FolderEntity::class,
         ContextOperationLogEntity::class,
     ],
-    version = 38,
+    version = 39,
     autoMigrations = [
         // v38: conversation_progress — Migration_37_38 rebuilds the table with the foreign key
         // omitted by v37's hand-written CREATE TABLE; Room's open validation rejects v37 tables.

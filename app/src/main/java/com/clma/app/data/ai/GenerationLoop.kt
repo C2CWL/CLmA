@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import com.clma.app.service.AgentOverlay
+import com.clma.app.service.isContextLimitError
 import com.clma.app.service.RikkaAccessibilityService
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
@@ -61,6 +62,7 @@ import com.clma.ai.ui.TextDegenerationGuard
 import com.clma.ai.ui.handleTextGenerationResult
 import com.clma.ai.util.HttpException
 import com.clma.ai.util.isFatalForRetry
+import com.clma.ai.util.isRequestTooLarge
 import com.clma.ai.util.redactSecrets
 import com.clma.app.data.secrets.SecretVaultRegistry
 import com.clma.app.data.ai.limits.ConversationReasoningOverrides
@@ -101,6 +103,8 @@ import com.clma.app.data.usage.UsageRunContexts
 import com.clma.app.data.usage.UsagePurpose
 
 private const val TAG = "GenerationHandler"
+private class NoToolOutputRecovery : IllegalStateException()
+
 private const val MAX_TOOL_OUTPUT_CHARS = 32 * 1024
 private const val TOOL_OUTPUT_PREVIEW_CHARS = 4 * 1024
 private const val GENERATION_STREAM_RETRY_INITIAL_DELAY_MS = 750L
@@ -1191,7 +1195,7 @@ class GenerationLoop(
                         )
                     }
                     val repeatReminder = queuedRepeatReminders.maxByOrNull { it.ordinal }
-                    suspend fun requestModel() = generateInternal(
+                    suspend fun requestModel(recoverToolOutputs: Boolean = false) = generateInternal(
                         assistant = assistant,
                         settings = settings,
                         systemAddendum = if (finalSummaryStep) {
@@ -1251,16 +1255,27 @@ class GenerationLoop(
                         progressPrompt = progressPrompt,
                         turnEvents = turnEvents,
                         outputProjection = outputProjection,
+                        recoverToolOutputs = recoverToolOutputs,
                         trace = trace,
                     )
                     val beforeRequest = messages
                     steered = try {
                         requestModel()
                     } catch (failure: Exception) {
-                        if (messages != beforeRequest || videoBridge?.fallBackAfterSizeRejection(failure) != true) {
+                        if (failure is CancellationException || messages != beforeRequest) throw failure
+                        if (videoBridge?.fallBackAfterSizeRejection(failure) == true) {
+                            requestModel()
+                        } else if (toolsInternal.any { it.name == "tool_output_read" } &&
+                            (failure.isContextLimitError() || failure.isRequestTooLarge())
+                        ) {
+                            try {
+                                requestModel(recoverToolOutputs = true)
+                            } catch (_: NoToolOutputRecovery) {
+                                throw failure
+                            }
+                        } else {
                             throw failure
                         }
-                        requestModel()
                     }
                     if (!steered) delivery?.let { subAgentRegistry.acknowledge(it) }
                 } catch (t: Throwable) {
@@ -2255,6 +2270,7 @@ class GenerationLoop(
         injectedNotices: List<String> = emptyList(),
         turnEvents: TurnEventLog,
         outputProjection: MicroCompaction,
+        recoverToolOutputs: Boolean,
         trace: BotTurnTrace?,
         // 每个 stream chunk 到达时检查是否有待处理的用户插话（见 generateText 的同名参数）。
         hasPendingSteer: () -> Boolean = { false },
@@ -2388,11 +2404,16 @@ class GenerationLoop(
             } else {
                 val inputBudget = MicroCompaction.inputBudget(settings.getEffectiveContextLength(model), assistant.maxTokens)
                 val outputDir = File(context.filesDir, FileFolders.TOOL_OUTPUTS)
-                val projected = outputProjection.project(request, inputBudget, isReadable = { File(outputDir, it).isFile }) { id, text ->
+                val projected = outputProjection.project(
+                    request, inputBudget,
+                    isReadable = { File(outputDir, it).isFile },
+                    recoverFromOverflow = recoverToolOutputs,
+                ) { id, text ->
                     val safe = redactToolOutputValues(listOf(UIMessagePart.Text(text)))
                         .filterIsInstance<UIMessagePart.Text>().joinToString("\n") { it.text }
                     spillToolOutput(id, safe)
                 }
+                if (recoverToolOutputs && projected.newResults == 0) throw NoToolOutputRecovery()
                 if (projected.newResults > 0) {
                     turnEvents.append(TurnEvent.CompactionStarted("tool_output_projection", request.size))
                     turnEvents.append(TurnEvent.CompactionFinished(projected.messages.size))

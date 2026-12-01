@@ -1,7 +1,6 @@
 package com.clma.app.data.ai.tools
 
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 import java.io.File
 import java.io.FileNotFoundException
 
@@ -22,6 +21,7 @@ data class ToolOutputReadResult(
     val matched_total_lines: Int? = null,
     val truncated_by_max_chars: Boolean = false,
     val content: String,
+    val next_column: Int? = null,
 )
 
 /**
@@ -67,6 +67,7 @@ object ToolOutputReader {
      * Reads a sliced section of [fileName] in [outputDir].
      *
      * @param offset 1-based line offset
+     * @param column zero-based UTF-16 offset in the first matching line on this page
      * @param limit maximum number of lines to return (1..[MAX_LIMIT])
      * @param pattern optional regex or keyword substring to filter lines
      * @param maxChars maximum characters of output content (100..[HARD_MAX_CHARS])
@@ -78,6 +79,7 @@ object ToolOutputReader {
         limit: Int = DEFAULT_LIMIT,
         pattern: String? = null,
         maxChars: Int = DEFAULT_MAX_CHARS,
+        column: Int = 0,
     ): ToolOutputReadResult {
         val file = resolveSafeFile(outputDir, fileName)
         val safeOffset = offset.coerceAtLeast(1)
@@ -97,6 +99,7 @@ object ToolOutputReader {
         val linesToReturn = mutableListOf<String>()
         var accumulatedChars = 0
         var truncatedByChars = false
+        var nextColumn: Int? = null
 
         file.bufferedReader().useLines { lines ->
             lines.forEach { line ->
@@ -113,12 +116,25 @@ object ToolOutputReader {
                     matchedTotalLines++
                     val matchIndex = matchedTotalLines // 1-based index in matching sequence
                     if (matchIndex >= safeOffset && linesToReturn.size < safeLimit && !truncatedByChars) {
-                        val formatted = "$totalLines: $line"
-                        if (accumulatedChars + formatted.length + 1 > safeMaxChars && linesToReturn.isNotEmpty()) {
-                            truncatedByChars = true
+                        val start = if (matchIndex == safeOffset) column.coerceIn(0, line.length) else 0
+                        require(start == line.length || !line[start].isLowSurrogate()) {
+                            "Column must not split a Unicode character"
+                        }
+                        val prefix = "$totalLines: "
+                        val available = safeMaxChars - accumulatedChars - prefix.length
+                        if (line.length - start <= available) {
+                            linesToReturn.add(prefix + line.substring(start))
+                            accumulatedChars += prefix.length + line.length - start + 1
                         } else {
-                            linesToReturn.add(formatted)
-                            accumulatedChars += formatted.length + 1
+                            truncatedByChars = true
+                            // Keep normal line pagination when a page already has complete lines.
+                            // If the first line itself is too long, return a slice and resume it.
+                            if (linesToReturn.isEmpty()) {
+                                var end = start + available
+                                if (line[end].isLowSurrogate()) end--
+                                linesToReturn.add(prefix + line.substring(start, end))
+                                nextColumn = end
+                            }
                         }
                     }
                 }
@@ -127,12 +143,10 @@ object ToolOutputReader {
 
         val totalApplicable = if (pattern.isNullOrBlank()) totalLines else matchedTotalLines
         val returnedCount = linesToReturn.size
-        val hasMore = (safeOffset + returnedCount <= totalApplicable) && returnedCount > 0
-
-        val nextOffset = if (hasMore) {
-            safeOffset + returnedCount
-        } else {
-            null
+        val nextOffset = when {
+            nextColumn != null -> safeOffset
+            returnedCount > 0 && safeOffset.toLong() + returnedCount <= totalApplicable -> safeOffset + returnedCount
+            else -> null
         }
 
         return ToolOutputReadResult(
@@ -142,12 +156,13 @@ object ToolOutputReader {
             offset = safeOffset,
             limit = safeLimit,
             returned_lines = returnedCount,
-            has_more = hasMore,
+            has_more = nextOffset != null,
             next_offset = nextOffset,
             pattern = pattern?.ifBlank { null },
             matched_total_lines = if (pattern.isNullOrBlank()) null else matchedTotalLines,
             truncated_by_max_chars = truncatedByChars,
             content = linesToReturn.joinToString("\n"),
+            next_column = nextColumn,
         )
     }
 }

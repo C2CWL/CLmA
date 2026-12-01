@@ -7,6 +7,7 @@ import com.clma.app.data.model.Conversation
 import com.clma.app.data.model.ConversationCompaction
 import com.clma.app.data.model.MessageNode
 import com.clma.app.data.model.toMessageNode
+import java.security.MessageDigest
 import kotlin.time.toKotlinInstant
 import kotlin.uuid.Uuid
 
@@ -61,6 +62,11 @@ object ContextCompactionView {
             tailStartIndex != sourceEndIndex + 1 ||
             tailStartIndex !in 0..conversation.messageNodes.size
         ) {
+            return rawView(conversation)
+        }
+
+        val fingerprint = compaction.sourcePrefixFingerprint
+        if (fingerprint != null && fingerprint != sourcePrefixFingerprint(conversation.messageNodes, tailStartIndex)) {
             return rawView(conversation)
         }
 
@@ -169,6 +175,18 @@ object ContextCompactionView {
         compaction = null,
         rawTailStartIndex = 0,
     )
+
+    /** Hash only the ordered node and selected-message IDs, not the raw tail or UI metadata. */
+    internal fun sourcePrefixFingerprint(nodes: List<MessageNode>, endExclusive: Int): String? {
+        if (endExclusive !in 1..nodes.size) return null
+        val digest = MessageDigest.getInstance("SHA-256")
+        for (index in 0 until endExclusive) {
+            val node = nodes[index]
+            val selected = node.messages.getOrNull(node.selectIndex) ?: return null
+            digest.update("${node.id}:${selected.id}\n".encodeToByteArray())
+        }
+        return digest.digest().toHexString()
+    }
 
     /** (node id, selected message id) for every node up to and including the compaction's source-end node, or null if that node is absent. */
     fun compactedPrefixSignature(

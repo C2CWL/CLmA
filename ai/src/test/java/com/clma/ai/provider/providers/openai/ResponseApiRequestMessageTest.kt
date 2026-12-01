@@ -3,10 +3,13 @@ package com.clma.ai.provider.providers.openai
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import com.clma.ai.core.InputSchema
 import com.clma.ai.core.MessageRole
@@ -854,6 +857,26 @@ class ResponseApiRequestMessageTest {
             parameters = { InputSchema.Obj(properties = JsonObject(emptyMap())) },
             execute = { emptyList() }
         )
+    }
+
+
+    @Test
+    fun `incomplete max output tokens is distinct from a generic incomplete response`() {
+        val body = buildJsonObject {
+            put("id", "resp")
+            put("model", "gpt")
+            put("status", "incomplete")
+            put("incomplete_details", buildJsonObject { put("reason", "max_output_tokens") })
+            put("output", kotlinx.serialization.json.buildJsonArray {
+                add(buildJsonObject {
+                    put("type", "message")
+                    put("content", kotlinx.serialization.json.buildJsonArray {
+                        add(buildJsonObject { put("type", "output_text"); put("text", "partial") })
+                    })
+                })
+            })
+        }
+        assertEquals("incomplete:max_output_tokens", api.parseResponseOutput(body).finishReason)
     }
 
     private fun createExecutedTool(
