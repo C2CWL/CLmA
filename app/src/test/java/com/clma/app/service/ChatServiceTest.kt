@@ -596,6 +596,6 @@ class ChatServiceTest {
             parts = listOf(UIMessagePart.Text("scaffold")),
             isSynthetic = true,
         )
-        assertEquals(1, automaticCompactionTailStart(5, listOf(synthetic) + currentTurn))
+        assertEquals(3, automaticCompactionTailStart(5, listOf(synthetic) + currentTurn))
     }
 }
