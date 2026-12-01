@@ -40,10 +40,13 @@ class ChatServiceTest {
             model = "fake",
             message = UIMessage.user(" summary text "),
         )
-        for (reason in listOf("length", "max_tokens", "MAX_TOKENS", "incomplete", "incomplete:max_output_tokens")) {
-            assertThrows(IllegalStateException::class.java) {
+        for (reason in listOf("length", "max_tokens", "MAX_TOKENS", "incomplete:max_output_tokens")) {
+            assertThrows(CompactionOutputTruncated::class.java) {
                 result.copy(finishReason = reason).requireCompleteCompactionText()
             }
+        }
+        assertThrows(IllegalStateException::class.java) {
+            result.copy(finishReason = "incomplete").requireCompleteCompactionText()
         }
         assertEquals("summary text", result.copy(finishReason = "stop").requireCompleteCompactionText())
         assertEquals("summary text", result.requireCompleteCompactionText())
@@ -572,16 +575,6 @@ class ChatServiceTest {
         // The 32-message floor governs on long histories.
         val longMessages = List(40) { UIMessage.user("u$it") }
         assertEquals(8, compactionTailStartPreservingRecentTurns(longMessages.size, longMessages))
-        // An automatic tail that was already advanced to fit its token budget must not be
-        // clamped back to the raw-retention floors; that would immediately retrigger compaction.
-        assertEquals(
-            longMessages.size - 1,
-            compactionTailStartPreservingRecentTurns(
-                requestedTailStart = longMessages.size - 1,
-                messages = longMessages,
-                tokenBudgetEnforced = true,
-            ),
-        )
         assertEquals(
             messages.size,
             compactionTailStartPreservingRecentTurns(
@@ -590,5 +583,15 @@ class ChatServiceTest {
                 allowCompactingRecentTurns = true,
             ),
         )
+        val currentTurn = listOf(
+            UIMessage.user("old"),
+            UIMessage.assistant("old answer"),
+            UIMessage.user("current"),
+            UIMessage.assistant("tool result"),
+        )
+        assertEquals(2, automaticCompactionTailStart(currentTurn.size, currentTurn))
+        assertEquals(2, automaticCompactionTailStart(0, currentTurn))
+        val synthetic = UIMessage.user("scaffold").copy(isSynthetic = true)
+        assertEquals(0, automaticCompactionTailStart(4, listOf(synthetic) + currentTurn))
     }
 }

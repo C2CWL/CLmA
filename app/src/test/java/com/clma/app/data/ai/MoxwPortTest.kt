@@ -71,6 +71,15 @@ class MoxwPortTest {
         assertSame(original, restored.messages)
     }
 
+    @Test fun `overflow recovery spills every eligible result including the recent tail`() {
+        val original = (0..7).map(::toolResult)
+        val projection = MicroCompaction().project(original, inputBudget = null, recoverFromOverflow = true) { _, _ -> "saved.txt" }
+        assertEquals(8, projection.newResults)
+        assertTrue(projection.messages.all { message ->
+            (message.getTools().single().output.single() as UIMessagePart.Text).text.contains("saved.txt")
+        })
+    }
+
     @Test fun `input budget respects output allowance and unknown windows`() {
         assertNull(MicroCompaction.inputBudget(null, null))
         assertEquals(80_000L, MicroCompaction.inputBudget(100_000, null))

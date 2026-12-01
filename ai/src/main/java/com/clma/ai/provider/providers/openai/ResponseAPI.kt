@@ -928,6 +928,9 @@ class ResponseAPI(
             }
         }
 
+        val status = jsonObject["status"]?.jsonPrimitive?.contentOrNull
+        val incompleteReason = jsonObject["incomplete_details"]?.jsonObjectOrNull
+            ?.get("reason")?.jsonPrimitive?.contentOrNull
         return TextGenerationResult(
             id = jsonObject["id"]?.jsonPrimitive?.contentOrNull ?: "",
             model = jsonObject["model"]?.jsonPrimitive?.contentOrNull ?: "",
@@ -935,7 +938,7 @@ class ResponseAPI(
                 role = MessageRole.ASSISTANT,
                 parts = parts,
             ),
-            finishReason = jsonObject["status"]?.jsonPrimitive?.contentOrNull,
+            finishReason = if (status == "incomplete" && incompleteReason != null) "$status:$incompleteReason" else status,
             usage = parseTokenUsage(jsonObject["usage"]?.jsonObject)
         )
     }
