@@ -3472,7 +3472,11 @@ class ChatService(
                 messages = listOf(
                     com.clma.ai.ui.UIMessage.user(request.body).toMessageNode(),
                 ),
-            ).copy(title = request.title, parentConversationId = conversationId)
+            ).copy(title = request.title)
+            // A handoff is a new conversation of this assistant, not a sub-agent child.
+            // parentConversationId is what the drawer uses to nest a conversation under its
+            // parent, so leaving it unset keeps the new chat in the normal list. Only
+            // subagent_dispatch sets the parent link.
             conversationRepo.insertConversation(conversation)
             com.clma.app.data.ai.tools.handoffResultJson(
                 ok = true, conversationId = newId.toString(), note = "",
