@@ -231,4 +231,29 @@ class GenerationHandlerTransportRetryTest {
             )
         )
     }
+
+    @Test
+    fun `stops retrying a persistent 5xx after the hard cap even when maxRetries is higher`() {
+        for (statusCode in listOf(500, 503)) {
+            val failure = HttpException("server error", statusCode = statusCode)
+            assertTrue(
+                "status $statusCode should retry within the cap",
+                shouldRetryGenerationStreamFailure(
+                    failure = failure,
+                    retryAttempt = 2,
+                    maxRetries = 10,
+                    receivedMeaningfulOutput = false,
+                )
+            )
+            assertFalse(
+                "status $statusCode should stop after the hard cap",
+                shouldRetryGenerationStreamFailure(
+                    failure = failure,
+                    retryAttempt = 3,
+                    maxRetries = 10,
+                    receivedMeaningfulOutput = false,
+                )
+            )
+        }
+    }
 }
