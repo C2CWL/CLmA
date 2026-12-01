@@ -1,0 +1,27 @@
+## CLmA 5.6
+
+- 修复截断的对话摘要被当作完整摘要保存
+- 修复临时会话压缩后下一轮仍使用原文
+- 修复切换消息分支后继续套用旧摘要
+- 修复超长工具输出按字符分页时截断首行
+- 新增摘要被截断后的分段重试，失败时保留旧摘要
+- 优化自动压缩，保留当前用户消息及其后续工具结果
+- 优化上下文超限后的工具结果落盘重试
+- 优化同一轮工具循环，只自动压缩一次
+- 修复工作区提醒写入缓存系统前缀
+- 修复连续星号导致的刷屏式文本退化
+- 优化持续服务端错误的重试上限
+
+## Changes
+
+- Reject truncated conversation summaries instead of storing them
+- Keep temporary-chat summaries available for the next turn
+- Stop applying a summary after its message branch changes
+- Page oversized tool-output lines without dropping the first line
+- Retry truncated summaries in smaller pieces before replacing one
+- Keep the current user turn raw during automatic compaction
+- Spill oversized tool results before retrying a context overflow
+- Run automatic compaction once per tool-loop turn
+- Keep workspace reminders outside the cached system prefix
+- Stop repeated asterisks from degrading into screen-filling text
+- Cap retries for sustained server errors
