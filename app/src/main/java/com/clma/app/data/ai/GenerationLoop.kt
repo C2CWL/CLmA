@@ -2479,13 +2479,13 @@ class GenerationLoop(
                     })
                     aiLoggingManager.recordGeneration(params, attemptMessages, stream = true, memoryPrompt = inspectionMemoryPrompt)
                     val attemptStartMessages = messages
-                    try {
-                    var streamChunkHandler = StreamChunkHandler(model)
                     // Text-degeneration guard: a model stuck emitting a wall of `**`
                     // (or any tiny repeated token) has no tool call for the loop guard to
                     // catch, so it previously ran until the user stopped it by hand.
                     val textGuard = TextDegenerationGuard()
                     var textDegenerationDetected = false
+                    try {
+                    var streamChunkHandler = StreamChunkHandler(model)
                     // Stream-idle watchdog: lets the chat say "still working" vs "wedged"
                     // instead of counting seconds with no explanation (see StreamIdleNotifier).
                     val idleNotifier = StreamIdleNotifier()

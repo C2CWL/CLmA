@@ -19,7 +19,7 @@ package com.clma.ai.ui
  *
  * Pure JVM/Kotlin, no Android dependency, so it is unit-testable in :ai.
  */
-internal class TextDegenerationGuard {
+class TextDegenerationGuard {
     private val tail = StringBuilder()
     private var tripped = false
     // Char offset in the accumulated tail where the degenerate run begins.
@@ -61,16 +61,16 @@ internal class TextDegenerationGuard {
     }
 
     companion object {
-        internal const val REPEATED_LINE_THRESHOLD = 8
-        internal const val SHORT_LINE_MAX_LENGTH = 8
-        internal const val SINGLE_CHAR_RUN_THRESHOLD = 64
+        const val REPEATED_LINE_THRESHOLD = 8
+        const val SHORT_LINE_MAX_LENGTH = 8
+        const val SINGLE_CHAR_RUN_THRESHOLD = 64
         private const val TAIL_WINDOW_CHARS = 4096
 
         /**
          * Returns the char offset in [text] where the degenerate tail starts,
          * or -1 when the tail is healthy.
          */
-        internal fun degenerateTailCutOffset(text: CharSequence): Int {
+        fun degenerateTailCutOffset(text: CharSequence): Int {
             if (text.isEmpty()) return -1
             val flat = text.toString()
             var end = flat.length
@@ -85,15 +85,15 @@ internal class TextDegenerationGuard {
                 val lineStart = if (newline >= 0) newline + 1 else 0
                 val line = flat.substring(lineStart, end).trim()
                 if (line.isEmpty()) {
-                    end = if (newline >= 0) {
-                        if (newline > 0 && flat[newline - 1] == '\r') newline - 1 else newline
-                    } else 0
+                    end = if (newline >= 0) newline else 0
                     continue
                 }
                 if (isSingleCharRun(line)) return lineStart
                 if (line.length <= SHORT_LINE_MAX_LENGTH) {
                     if (previous != null && line == previous) {
                         consecutive++
+                        // Keep pushing the run start toward the earliest matching line.
+                        runStart = lineStart
                     } else {
                         consecutive = 1
                         previous = line
@@ -104,9 +104,7 @@ internal class TextDegenerationGuard {
                     // A long, non-degenerate line ends the tail run.
                     break
                 }
-                end = if (newline >= 0) {
-                    if (newline > 0 && flat[newline - 1] == '\r') newline - 1 else newline
-                } else 0
+                end = if (newline >= 0) newline else 0
             }
             return -1
         }
