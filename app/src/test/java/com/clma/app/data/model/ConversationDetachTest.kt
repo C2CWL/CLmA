@@ -54,6 +54,20 @@ class ConversationDetachTest {
     }
 
     @Test
+    fun `handoff does not store the source conversation as a parent`() {
+        val service = listOf(
+            File("app/src/main/java/com/clma/app/service/ChatService.kt"),
+            File("src/main/java/com/clma/app/service/ChatService.kt"),
+        ).first { it.isFile }.readText()
+        val start = service.indexOf("private suspend fun handoffConversationFromTool")
+        val end = service.indexOf("private suspend fun assembleChatModeToolSurface", start)
+        assertTrue(start >= 0 && end > start)
+        val handoff = service.substring(start, end)
+        assertFalse(handoff.contains("parentConversationId"))
+        assertFalse(handoff.contains("isDelegatedConversation"))
+    }
+
+    @Test
     fun `DAO detaches in one statement and clears an archive folder when asked`() {
         val dao = listOf(
             File("app/src/main/java/com/clma/app/data/db/dao/ConversationDAO.kt"),
