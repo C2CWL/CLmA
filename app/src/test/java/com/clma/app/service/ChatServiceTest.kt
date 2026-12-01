@@ -9,6 +9,7 @@ import com.clma.ai.provider.CustomHeader
 import com.clma.ai.provider.Model
 import com.clma.ai.provider.PromptCacheDiagnosticPurpose
 import com.clma.ai.provider.ProviderSetting
+import com.clma.ai.provider.TextGenerationResult
 import com.clma.ai.ui.UIMessage
 import com.clma.ai.ui.UIMessagePart
 import com.clma.app.data.ai.tools.shouldUseExternalWebSearch
@@ -32,6 +33,22 @@ import java.time.Instant
 import kotlin.uuid.Uuid
 
 class ChatServiceTest {
+    @Test
+    fun `compaction rejects partial text when provider reports an incomplete summary`() {
+        val result = TextGenerationResult(
+            id = "summary",
+            model = "fake",
+            message = UIMessage.user(" summary text "),
+        )
+        for (reason in listOf("length", "max_tokens", "MAX_TOKENS", "incomplete", "incomplete:max_output_tokens")) {
+            assertThrows(IllegalStateException::class.java) {
+                result.copy(finishReason = reason).requireCompleteCompactionText()
+            }
+        }
+        assertEquals("summary text", result.copy(finishReason = "stop").requireCompleteCompactionText())
+        assertEquals("summary text", result.requireCompleteCompactionText())
+    }
+
     @Test
     fun `fork conversation inherits folder and workspace context`() {
         val source = Conversation(

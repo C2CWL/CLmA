@@ -354,6 +354,7 @@ class ConversationRepository(
                 isAuto = entity.isAuto,
                 sourceTokenEstimate = entity.sourceTokenEstimate,
                 createdAt = Instant.ofEpochMilli(entity.createdAt),
+                sourcePrefixFingerprint = entity.sourcePrefixFingerprint,
             )
         }
 
@@ -373,6 +374,7 @@ class ConversationRepository(
                 isAuto = compaction.isAuto,
                 sourceTokenEstimate = compaction.sourceTokenEstimate,
                 createdAt = compaction.createdAt.toEpochMilli(),
+                sourcePrefixFingerprint = compaction.sourcePrefixFingerprint,
             )
         )
         logContextOperation(

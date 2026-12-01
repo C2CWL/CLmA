@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.clma.app.data.model.Conversation
+import com.clma.app.data.model.ConversationCompaction
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.uuid.Uuid
 
@@ -30,6 +31,9 @@ class ConversationSession(
     // 会话状态
     val state = MutableStateFlow(initial)
     val messageQueue = MessageQueue()
+
+    @Volatile
+    internal var temporaryCompaction: ConversationCompaction? = null
 
     // 从队列取出到写入会话历史之间，附件仍需作为有效引用保留。
     @Volatile

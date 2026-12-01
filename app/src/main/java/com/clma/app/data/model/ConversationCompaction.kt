@@ -12,4 +12,5 @@ data class ConversationCompaction(
     val isAuto: Boolean,
     val sourceTokenEstimate: Int,
     val createdAt: Instant,
+    val sourcePrefixFingerprint: String? = null,
 )

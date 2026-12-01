@@ -33,4 +33,6 @@ data class ConversationCompactionEntity(
     val sourceTokenEstimate: Int,
     @ColumnInfo("created_at")
     val createdAt: Long,
+    @ColumnInfo("source_prefix_fingerprint")
+    val sourcePrefixFingerprint: String? = null,
 )

@@ -26,6 +26,7 @@ fun createToolOutputReadTool(context: Context): Tool {
             Read, slice, or filter a long tool output that was spilled to disk under `tool_outputs/`.
             When earlier tool results say "Output was truncated and saved to: /tool_outputs/...", use this tool
             to inspect specific line ranges, search for patterns/errors, or read subsequent chunks without blowing up the context window.
+            Continue with next_offset and, when present, next_column; keep the same pattern.
         """.trimIndent(),
         parameters = {
             InputSchema.Obj(
@@ -37,6 +38,10 @@ fun createToolOutputReadTool(context: Context): Tool {
                     put("offset", buildJsonObject {
                         put("type", "integer")
                         put("description", "1-based line number to start reading from. Defaults to 1.")
+                    })
+                    put("column", buildJsonObject {
+                        put("type", "integer")
+                        put("description", "Zero-based UTF-16 offset in the first matching line. Use next_column from the previous page (default: 0).")
                     })
                     put("limit", buildJsonObject {
                         put("type", "integer")
@@ -82,6 +87,7 @@ fun createToolOutputReadTool(context: Context): Tool {
                     limit = limit,
                     pattern = pattern,
                     maxChars = maxChars,
+                    column = json["column"]?.jsonPrimitive?.intOrNull ?: 0,
                 )
                 listOf(UIMessagePart.Text(Json.encodeToString(ToolOutputReadResult.serializer(), result)))
             } catch (e: Exception) {

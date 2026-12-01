@@ -150,6 +150,7 @@ import com.clma.ai.provider.ModelAbility
 import com.clma.ai.provider.PromptCacheDiagnosticPurpose
 import com.clma.ai.provider.ProviderManager
 import com.clma.ai.provider.TextGenerationParams
+import com.clma.ai.provider.TextGenerationResult
 import com.clma.ai.ui.ToolApprovalState
 import com.clma.ai.ui.UIMessage
 import com.clma.ai.ui.UIMessagePart
@@ -386,6 +387,17 @@ internal fun compactionTextGenerationParams(
     sessionId = conversationId.toString(),
     promptCacheDiagnosticPurpose = PromptCacheDiagnosticPurpose.COMPACTION,
 )
+
+/** Reject explicit provider truncation/refusal before it can enter map/reduce or storage. */
+internal fun TextGenerationResult.requireCompleteCompactionText(): String {
+    val reason = finishReason?.trim()?.lowercase()?.substringBefore(':')
+    when (reason) {
+        "length", "max_tokens", "max_output_tokens", "model_length", "model_context_window_exceeded",
+        "incomplete", "content_filter", "safety", "blocked", "refusal", "failed", "cancelled",
+        "tool_calls", "tool_use", "pause_turn" -> error("Compression model did not finish the summary ($finishReason)")
+    }
+    return message.toText().trim().ifBlank { error("Failed to generate compressed summary") }
+}
 
 /**
  * Resolve the compression model's usable context ceiling. Shares one window with the reminder and
@@ -4156,9 +4168,8 @@ class ChatService(
             } else {
                 // Regenerating an assistant message: request the compacted view clipped to this
                 // range so the request matches what a normal turn would have sent, instead of
-                // the full raw history (RC1). loadCompactedMessageView resolves and, if stale,
-                // clears the stored compaction exactly as the normal path does - reused here
-                // rather than duplicated.
+                // the full raw history (RC1). loadCompactedMessageView validates the stored
+                // compaction exactly as on the normal path.
                 ContextCompactionView.buildForRange(
                     conversation = conversation,
                     compaction = loadCompactedMessageView(conversation).compaction,
@@ -4379,7 +4390,7 @@ class ChatService(
                         val nextRequestTokens = ContextBudgetPlanner.estimateInputTokens(
                             generatedMessages,
                             { usage = it },
-                            conversationRepo.getCompaction(conversationId)?.createdAt
+                            storedCompaction(conversation)?.createdAt
                                 ?.toKotlinInstant()
                                 ?.toLocalDateTime(TimeZone.currentSystemDefault()),
                         )
@@ -5708,25 +5719,13 @@ class ChatService(
         }
     }
 
-    private suspend fun loadCompactedMessageView(conversation: Conversation): CompactedMessageView {
-        val compaction = conversationRepo.getCompaction(conversation.id)
-            ?: return CompactedMessageView(
-                messages = conversation.currentMessages,
-                compaction = null,
-                rawTailStartIndex = 0,
-            )
-        val view = ContextCompactionView.build(conversation, compaction)
-        if (view.compaction == null) {
-            Log.w(
-                TAG,
-                "Compaction for ${conversation.id} no longer resolves " +
-                    "(sourceEnd=${compaction.sourceEndNodeId}, tailStart=${compaction.tailStartNodeId}, " +
-                    "nodes=${conversation.messageNodes.size}); clearing",
-            )
-            conversationRepo.clearCompaction(conversation.id)
-        }
-        return view
-    }
+    private suspend fun storedCompaction(conversation: Conversation): ConversationCompaction? =
+        if (conversation.isTemporary) sessions[conversation.id]?.temporaryCompaction
+        else conversationRepo.getCompaction(conversation.id)
+
+    private suspend fun loadCompactedMessageView(conversation: Conversation): CompactedMessageView =
+        // A stale snapshot can fail validation against a newer summary. Do not delete on read.
+        ContextCompactionView.build(conversation, storedCompaction(conversation))
 
     /**
      * Drops the stored compaction only when [after] no longer carries the compacted prefix
@@ -5738,11 +5737,15 @@ class ChatService(
         after: List<MessageNode>,
         reason: String,
     ) {
-        val compaction = conversationRepo.getCompaction(conversationId) ?: return
+        val session = sessions[conversationId]
+        val temporary = session?.state?.value?.isTemporary == true
+        val compaction = if (temporary) session?.temporaryCompaction else conversationRepo.getCompaction(conversationId)
+        if (compaction == null) return
         if (ContextCompactionView.compactedPrefixUnchanged(compaction, before, after)) return
         Log.i(TAG, "Clearing compaction for $conversationId: compacted prefix changed ($reason)")
         clearAutoCompactionFailure(conversationId)
-        conversationRepo.clearCompaction(conversationId)
+        if (temporary) session?.temporaryCompaction = null
+        else conversationRepo.clearCompaction(conversationId)
     }
 
     /**
@@ -5955,18 +5958,20 @@ class ChatService(
         targetTokens: Int,
         keepRecentMessages: Int = 32,
     ): Deferred<Result<Unit>> = appScope.async {
-        compressConversation(
-            conversationId = conversationId,
-            conversation = conversation,
-            additionalPrompt = additionalPrompt,
-            targetTokens = targetTokens,
-            keepRecentMessages = keepRecentMessages,
-        ).onFailure {
-            addError(
-                it,
+        getOrCreateSession(conversationId).withRefSuspend {
+            compressConversation(
                 conversationId = conversationId,
-                title = context.getString(R.string.error_title_compress_conversation),
-            )
+                conversation = conversation,
+                additionalPrompt = additionalPrompt,
+                targetTokens = targetTokens,
+                keepRecentMessages = keepRecentMessages,
+            ).onFailure {
+                addError(
+                    it,
+                    conversationId = conversationId,
+                    title = context.getString(R.string.error_title_compress_conversation),
+                )
+            }
         }
     }
 
@@ -6083,10 +6088,9 @@ class ChatService(
         }
 
         val latest = getConversationFlow(conversationId).value
-        val tokensAfter = ContextBudgetPlanner.estimateContextTokens(
-            loadCompactedMessageView(latest).messages,
-        )
-        val summaryChars = conversationRepo.getCompaction(conversationId)?.summary?.length ?: 0
+        val viewAfter = loadCompactedMessageView(latest)
+        val tokensAfter = ContextBudgetPlanner.estimateContextTokens(viewAfter.messages)
+        val summaryChars = viewAfter.compaction?.summary?.length ?: 0
         Log.i(
             TAG,
             "compact_context: $conversationId ${tokensBefore} -> ${tokensAfter} estimated tokens, " +
@@ -6145,13 +6149,14 @@ class ChatService(
     ): ConversationCompaction {
         val link = currentCoroutineContext()[GenerationDiagnosticStep]
         val started = SystemClock.elapsedRealtime()
+        val session = getOrCreateSession(conversation.id)
         val before = ContextBudgetPlanner.estimateContextTokens(
             ContextCompactionView.build(conversation, previousCompaction).messages,
         )
         GenerationDiagnostics.compaction(link, isAuto, before, null, 0, "start")
         val result = try {
             generateAndStoreCompactionImpl(
-                conversation, settings, messagesToCompress, previousCompaction,
+                session, conversation, settings, messagesToCompress, previousCompaction,
                 rawTailStartIndex, additionalPrompt, targetTokens, isAuto,
             )
         } catch (e: Exception) {
@@ -6161,7 +6166,7 @@ class ChatService(
                 if (cancelled) "cancelled" else "failure",
             )
             attachCompactionStatus(
-                conversation.id,
+                session,
                 ContextCompactionPresentation.createFailureTool(isAuto, before, cancelled),
             )
             if (!cancelled && settings.compactionEngine == CompactionEngine.LOCAL) {
@@ -6175,11 +6180,14 @@ class ChatService(
         GenerationDiagnostics.compaction(
             link, isAuto, before, after, SystemClock.elapsedRealtime() - started, "success",
         )
-        attachCompactionStatus(conversation.id, ContextCompactionPresentation.createTool(result, before, after))
+        attachCompactionStatus(session, ContextCompactionPresentation.createTool(result, before, after))
         return result
     }
 
-    private suspend fun attachCompactionStatus(conversationId: Uuid, tool: UIMessagePart.Tool) {
+    private suspend fun attachCompactionStatus(session: ConversationSession, tool: UIMessagePart.Tool) {
+        val conversationId = session.id
+        // A temporary chat may have been discarded while the model request was in flight.
+        if (sessions[conversationId] !== session) return
         updateConversationState(conversationId) { current ->
             val source = current.currentMessages.lastOrNull { it.role == MessageRole.ASSISTANT }
             if (source != null) {
@@ -6191,6 +6199,7 @@ class ChatService(
                 ).toMessageNode())
             }
         }
+        if (session.state.value.isTemporary) return
         markStreamingPersistence(conversationId)
         // Manual, idle and cancelled compactions do not necessarily emit another stream chunk.
         withContext(NonCancellable) {
@@ -6199,6 +6208,7 @@ class ChatService(
     }
 
     private suspend fun generateAndStoreCompactionImpl(
+        session: ConversationSession,
         conversation: Conversation,
         settings: Settings,
         messagesToCompress: List<UIMessage>,
@@ -6215,6 +6225,19 @@ class ChatService(
         require(messagesToCompress.isNotEmpty()) { "No messages selected for compression" }
         require(rawTailStartIndex in 1..conversation.messageNodes.size) {
             "Invalid compaction boundary"
+        }
+
+        val fingerprint = checkNotNull(
+            ContextCompactionView.sourcePrefixFingerprint(conversation.messageNodes, rawTailStartIndex),
+        )
+        suspend fun store(compaction: ConversationCompaction) {
+            val latest = session.state.value
+            val latestFingerprint = ContextCompactionView.sourcePrefixFingerprint(latest.messageNodes, rawTailStartIndex)
+            check(sessions[conversation.id] === session && fingerprint == latestFingerprint) {
+                "Conversation changed while context was being compressed"
+            }
+            if (conversation.isTemporary) session.temporaryCompaction = compaction
+            else conversationRepo.upsertCompaction(compaction)
         }
 
         // Compile from original messages, not a summary of a summary. Only the active branch's
@@ -6241,11 +6264,6 @@ class ChatService(
             check(evidence != null && evidence.kept > 0) {
                 "No complete source record fits the TOMC budget. Increase the target tokens."
             }
-            val boundary = conversation.messageNodes.take(rawTailStartIndex).map { it.id to it.currentMessage.id }
-            check(boundary == getConversationFlow(conversation.id).value.messageNodes
-                .take(rawTailStartIndex).map { it.id to it.currentMessage.id }) {
-                "Conversation changed while context was being compressed"
-            }
             val result = ConversationCompaction(
                 conversationId = conversation.id,
                 summary = "$COMPACTION_SUMMARY_HEADER\n\n${evidence.text}",
@@ -6258,8 +6276,9 @@ class ChatService(
                     conversation.currentMessages.take(rawTailStartIndex)
                 ),
                 createdAt = Instant.now(),
+                sourcePrefixFingerprint = fingerprint,
             )
-            if (!conversation.isTemporary) conversationRepo.upsertCompaction(result)
+            store(result)
             return@withTimeout result
         }
         val model = if (compactionAssistant?.isBot == true) {
@@ -6447,9 +6466,10 @@ class ChatService(
                     summaries += compressSources(half, halfTargetTokens)
                 }
                 return if (summaries.size > 1) {
-                    runCatching {
+                    try {
                         compressSources(summaries, requestedTargetTokens)
-                    }.getOrElse {
+                    } catch (e: Exception) {
+                        if (e is CancellationException || !(e.isContextLimitError() || e.isRequestTooLarge())) throw e
                         summaries.joinToString("\n\n")
                     }
                 } else {
@@ -6457,9 +6477,7 @@ class ChatService(
                 }
             }
 
-            val modelText = result.message.toText().trim()
-                .takeIf { it.isNotBlank() }
-                ?: throw IllegalStateException("Failed to generate compressed summary")
+            val modelText = result.requireCompleteCompactionText()
             return if (tomcLedgerEnabled) TomcSummaryLedger.sanitize(modelText) else modelText
         }
 
@@ -6584,16 +6602,6 @@ class ChatService(
         } else {
             null
         }
-        val expectedBoundary = conversation.messageNodes
-            .take(rawTailStartIndex)
-            .map { node -> node.id to node.currentMessage.id }
-        val latestBoundary = getConversationFlow(conversation.id).value.messageNodes
-            .take(rawTailStartIndex)
-            .map { node -> node.id to node.currentMessage.id }
-        check(expectedBoundary == latestBoundary) {
-            "Conversation changed while context was being compressed"
-        }
-
         val formattedSummary = finalSummary?.let { summaryText ->
             if (summaryText.startsWith(COMPACTION_SUMMARY_HEADER)) {
                 summaryText
@@ -6623,10 +6631,9 @@ class ChatService(
             isAuto = isAuto,
             sourceTokenEstimate = ContextBudgetPlanner.estimateInputTokens(messagesToCompress),
             createdAt = Instant.now(),
+            sourcePrefixFingerprint = fingerprint,
         )
-        if (!conversation.isTemporary) {
-            conversationRepo.upsertCompaction(compaction)
-        }
+        store(compaction)
         compaction
     }
 

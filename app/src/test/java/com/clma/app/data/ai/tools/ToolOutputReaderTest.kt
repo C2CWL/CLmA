@@ -142,6 +142,36 @@ class ToolOutputReaderTest {
     }
 
     @Test
+    fun `read can page through an oversized matching line without splitting Unicode`() {
+        val dir = tempFolder.newFolder("outputs")
+        val line = "match" + "A".repeat(91) + "😀" + "B".repeat(130)
+        File(dir, "output.txt").writeText("skip\n$line\nmatch next")
+
+        var page = ToolOutputReader.read(dir, "output.txt", limit = 1, pattern = "match", maxChars = 100)
+        assertEquals(1, page.next_offset)
+        assertEquals(96, page.next_column)
+        val chunks = StringBuilder()
+        repeat(3) { index ->
+            assertTrue(page.content.length <= 100)
+            assertTrue(page.content.startsWith("2: "))
+            chunks.append(page.content.removePrefix("2: "))
+            if (index == 2) {
+                assertNull(page.next_column)
+                return@repeat
+            }
+            val column = checkNotNull(page.next_column)
+            assertTrue(page.truncated_by_max_chars)
+            page = ToolOutputReader.read(dir, "output.txt", offset = page.next_offset!!,
+                limit = 1, pattern = "match", maxChars = 100, column = column)
+        }
+        assertEquals(line, chunks.toString())
+        assertEquals(2, page.next_offset)
+        val next = ToolOutputReader.read(dir, "output.txt", offset = page.next_offset!!, pattern = "match")
+        assertEquals("3: match next", next.content)
+        assertFalse(next.has_more)
+    }
+
+    @Test
     fun `read respects maxChars budget and marks truncated`() {
         val dir = tempFolder.newFolder("outputs")
         val file = File(dir, "long_lines.txt")

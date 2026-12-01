@@ -16,6 +16,31 @@ import kotlin.uuid.Uuid
 
 class ContextCompactionViewTest {
     @Test
+    fun `reloaded compaction rejects stale branch even when boundary nodes still exist`() {
+        val prefix = MessageNode(messages = listOf(UIMessage.user("old"), UIMessage.user("new")))
+        val tail = MessageNode(messages = listOf(UIMessage.user("tail")))
+        val conversation = Conversation(assistantId = Uuid.random(), messageNodes = listOf(prefix, tail))
+        val compaction = ConversationCompaction(
+            conversationId = conversation.id,
+            summary = "old branch summary",
+            tailStartNodeId = tail.id,
+            sourceEndNodeId = prefix.id,
+            summaryModelId = Uuid.random(),
+            isAuto = false,
+            sourceTokenEstimate = 100,
+            createdAt = Instant.EPOCH,
+            sourcePrefixFingerprint = checkNotNull(ContextCompactionView.sourcePrefixFingerprint(conversation.messageNodes, 1)),
+        )
+        assertSame(compaction, ContextCompactionView.build(conversation, compaction).compaction)
+        val branched = conversation.copy(messageNodes = listOf(prefix.copy(selectIndex = 1), tail))
+        val view = ContextCompactionView.build(branched, compaction)
+        assertEquals(null, view.compaction)
+        assertEquals(listOf("new", "tail"), view.messages.map { it.toText() })
+        val appended = conversation.copy(messageNodes = conversation.messageNodes + UIMessage.user("next").toMessageNode())
+        assertSame(compaction, ContextCompactionView.build(appended, compaction).compaction)
+    }
+
+    @Test
     fun `compacted view preserves original nodes and replaces only model prefix`() {
         val nodes = listOf("one", "two", "three", "four").map { text ->
             MessageNode(messages = listOf(UIMessage.user(text)))
