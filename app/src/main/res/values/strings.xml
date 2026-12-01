@@ -2633,7 +2633,7 @@ HARDLINE protections still apply: rm -rf /, mkfs, shutdown / reboot, dd to block
   <string name="setting_page_sub_agents">Sub-agent profiles</string>
   <string name="setting_page_sub_agents_desc">Named model + system prompt presets subagent_dispatch can dispatch to by name.</string>
   <string name="setting_sub_agents_dispatch_profile_title">Dispatch posture</string>
-  <string name="setting_sub_agents_dispatch_profile_desc">Controls how aggressively the model delegates work to sub-agents.</string>
+  <string name="setting_sub_agents_dispatch_profile_desc">Controls how aggressively the model delegates work to sub-agents. Never: the model does not delegate on its own, but an explicit request for a sub-agent in the current message is still honoured with one focused dispatch; the usual confirmation card still applies.</string>
   <string name="setting_sub_agents_profile_never">Never</string>
   <string name="setting_sub_agents_profile_assist">Assist</string>
   <string name="setting_sub_agents_profile_normal">Normal</string>

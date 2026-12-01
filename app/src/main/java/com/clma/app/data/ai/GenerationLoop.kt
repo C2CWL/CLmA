@@ -2288,15 +2288,37 @@ class GenerationLoop(
                 availableDispatchNames += name
             }
         }
-        val dispatchProfile = if (availableDispatchNames.isNotEmpty()) settings.subAgentDispatchProfile
-            else com.clma.app.subagent.SubAgentDispatchProfile.NEVER
-        val dispatchLine = com.clma.app.subagent.SubAgentDispatchProfileRules.dispatchGuidance(dispatchProfile) +
-            if (tools.any { it.name == "tool_search" } &&
-                dispatchProfile != com.clma.app.subagent.SubAgentDispatchProfile.NEVER
-            ) " Discover and open the dispatch tools with tool_search/tool_open if not attached yet."
-            else ""
+        // A conversation with no dispatch tools at all (headless cron / workflow / delegated
+        // sub-agent, or an assistant with the Sub-agents group switched off) must be told the
+        // capability is unavailable — not that an explicit user request could enable it.
+        val dispatchProfile = settings.subAgentDispatchProfile
+        val dispatchLine = if (availableDispatchNames.isNotEmpty()) {
+            // Every posture registers the dispatch tools now, so the tool-discovery hint must be
+            // available under NEVER too — otherwise an explicit user request could not find them
+            // when the assistant uses on-demand tool loading. Under NEVER the hint is explicitly
+            // gated on the user having asked, so it never becomes a nudge to delegate proactively.
+            val hint = if (tools.any { it.name == "tool_search" }) {
+                if (com.clma.app.subagent.SubAgentDispatchProfileRules
+                        .allowsProactiveDispatch(dispatchProfile)
+                ) {
+                    " Discover and open the dispatch tools with tool_search/tool_open if not attached yet."
+                } else {
+                    " If the user explicitly asks for a sub-agent, open subagent_dispatch or " +
+                        "mission_dispatch with tool_search/tool_open first."
+                }
+            } else ""
+            com.clma.app.subagent.SubAgentDispatchProfileRules.dispatchGuidance(dispatchProfile) + hint
+        } else {
+            "Sub-agent dispatch: UNAVAILABLE — the dispatch tools are not exposed in this " +
+                "conversation. Do all work inline."
+        }
         val approvalLines = mutableListOf<String>()
-        if (dispatchProfile != com.clma.app.subagent.SubAgentDispatchProfile.NEVER) {
+        // NEVER keeps "Call directly; do not request an extra conversational confirmation"
+        // out of the policy: under an on-demand posture that sentence would read as a nudge
+        // to delegate. The tools still carry their own approval requirement.
+        if (availableDispatchNames.isNotEmpty() &&
+            com.clma.app.subagent.SubAgentDispatchProfileRules.allowsProactiveDispatch(dispatchProfile)
+        ) {
             for (name in availableDispatchNames) {
                 val approval = if (isToolAutoApproved(name)) "auto-approved by current policy"
                     else "app confirmation required on submission"

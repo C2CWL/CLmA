@@ -41,6 +41,29 @@ class RuntimePolicyPromptTest {
     }
 
     @Test
+    fun `policy header explicitly admits owner-defined exceptions`() {
+        val s = RuntimePolicyPrompt.render("a", "b", 90)
+        assertTrue("exception clause", s.contains("except"))
+        assertTrue(s.contains("explicitly grants an exception"))
+    }
+
+    @Test
+    fun `NEVER guidance in the policy keeps the explicit-request exception visible`() {
+        val guidance = com.clma.app.subagent.SubAgentDispatchProfileRules.dispatchGuidance(
+            com.clma.app.subagent.SubAgentDispatchProfile.NEVER,
+        )
+        val policy = RuntimePolicyPrompt.render("", guidance, 60)
+        val (stable, volatile) = SystemPromptBuilder().buildSections(
+            assistantPrompt = "assistant",
+            policyPrompt = policy,
+        )
+        assertFalse(stable.contains("user explicitly asks"))
+        assertTrue(volatile.contains("never delegate on your own initiative"))
+        assertTrue(volatile.contains("user explicitly asks"))
+        assertTrue(volatile.contains("do all work inline"))
+    }
+
+    @Test
     fun `blank dispatch line is omitted`() {
         val s = RuntimePolicyPrompt.render("approval line", "", 90)
         assertFalse("no dispatch marker", s.contains("Sub-agent"))

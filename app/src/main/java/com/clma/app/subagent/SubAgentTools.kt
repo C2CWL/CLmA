@@ -44,7 +44,19 @@ fun subagentDispatchTool(
     definitions: List<AgentDefinition> = emptyList(),
 ): Tool {
     val enabledDefinitions = AgentDefinitionResolver.enabledDefinitions(definitions)
+    val liveProfile = SubAgentDispatchProfileRules.getLiveDispatchProfile()
     val description = buildString {
+        // Lead with the NEVER restriction so it cannot be missed behind the generic "use when
+        // the task is independent" wording below. The posture's full guidance is appended at
+        // the end of this description as well.
+        if (!SubAgentDispatchProfileRules.allowsProactiveDispatch(liveProfile)) {
+            append(
+                "RESTRICTION — the device owner selected the NEVER / on-demand dispatch posture. " +
+                    "Do NOT call this tool on your own initiative. You may dispatch only when " +
+                    "the user explicitly asks for a sub-agent or delegation in the CURRENT " +
+                    "request, and only for exactly that work. Otherwise do all work inline.\n\n",
+            )
+        }
         append(
             """
                 Dispatch a focused sub-agent — a clean-context LLM run that returns a concise
@@ -81,9 +93,7 @@ fun subagentDispatchTool(
         )
         appendLine()
         appendLine()
-        append(SubAgentDispatchProfileRules.dispatchGuidance(
-            SubAgentDispatchProfileRules.getLiveDispatchProfile()
-        ))
+        append(SubAgentDispatchProfileRules.dispatchGuidance(liveProfile))
         if (enabledDefinitions.isNotEmpty()) {
             appendLine()
             appendLine()

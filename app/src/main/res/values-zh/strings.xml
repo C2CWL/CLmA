@@ -2581,7 +2581,7 @@ HARDLINE 保护仍然生效：rm -rf /、mkfs、shutdown / reboot、向块设备
   <string name="setting_page_sub_agents">子智能体配置</string>
   <string name="setting_page_sub_agents_desc">具名的模型 + 系统提示词预设，subagent_dispatch 可按名称派发到这些预设。</string>
   <string name="setting_sub_agents_dispatch_profile_title">派发姿态</string>
-  <string name="setting_sub_agents_dispatch_profile_desc">控制模型将工作委托给子代理的积极程度。</string>
+  <string name="setting_sub_agents_dispatch_profile_desc">控制模型将工作委托给子代理的积极程度。选「绝不」时模型不会自行派发，但你在当前消息里明确要求子代理时仍可按需派发一次，且照常需要确认。</string>
   <string name="setting_sub_agents_profile_never">绝不</string>
   <string name="setting_sub_agents_profile_assist">辅助</string>
   <string name="setting_sub_agents_profile_normal">常规</string>
