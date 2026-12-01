@@ -591,7 +591,11 @@ class ChatServiceTest {
         )
         assertEquals(2, automaticCompactionTailStart(currentTurn.size, currentTurn))
         assertEquals(0, automaticCompactionTailStart(0, currentTurn))
-        val synthetic = UIMessage.user("scaffold").copy(isSynthetic = true)
+        val synthetic = UIMessage(
+            role = MessageRole.USER,
+            parts = listOf(UIMessagePart.Text("scaffold")),
+            isSynthetic = true,
+        )
         assertEquals(1, automaticCompactionTailStart(5, listOf(synthetic) + currentTurn))
     }
 }
