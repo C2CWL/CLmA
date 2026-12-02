@@ -90,6 +90,7 @@ import com.clma.app.data.datastore.SettingsStore
 import com.clma.app.data.datastore.findModelById
 import com.clma.app.data.datastore.findProvider
 import com.clma.app.ui.components.ui.AutoAIIcon
+import com.clma.app.ui.components.ui.consumeSheetTopOverscroll
 import com.clma.app.ui.components.ui.Tag
 import com.clma.app.ui.components.ui.TagType
 import com.clma.app.ui.components.ui.icons.HeartIcon
@@ -489,7 +490,8 @@ private fun ColumnScope.ModelList(
         contentPadding = PaddingValues(8.dp),
         modifier = Modifier
             .weight(1f)
-            .fillMaxWidth(),
+            .fillMaxWidth()
+            .consumeSheetTopOverscroll(lazyListState),
     ) {
         if (providers.isEmpty()) {
             item {
