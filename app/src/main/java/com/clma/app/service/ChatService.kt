@@ -706,7 +706,7 @@ internal class AuxJobRegistry {
         jobs.containsKey(conversationId to kind)
 }
 
-class ChatService(
+internal class ChatService(
     private val context: Application,
     private val appScope: AppScope,
     private val appEventBus: AppEventBus,
@@ -5064,7 +5064,7 @@ class ChatService(
             )
             return emptyList()
         }
-        return createWorkspaceTools(workspaceId, workspaceRepository, cwd) { cloudTextMasking.maskToolText(it) } { cloudTextMasking.maskToolText(it) }
+        return createWorkspaceTools(workspaceId, workspaceRepository, cwd) { cloudTextMasking.maskToolText(it) }
     }
 
     private fun assistantColdMemoryDirectory(assistant: Assistant): Pair<File, String>? {

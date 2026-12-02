@@ -25,10 +25,11 @@ internal class CloudTextMaskingSession(
                     withTimeoutOrNull(5_000) { settingsStore.settingsFlow.first { !it.init } }
                         ?: throw IOException("Privacy settings unavailable; request not sent")
                 }
+            val conversation = currentUsageCallContext()?.conversationId
             if (!settings.cloudTextMasking) {
                 null
             } else {
-                CloudTextMasker(currentUsageCallContext()?.conversationId ?: "request", settings.cloudMaskRules, key)
+                CloudTextMasker(conversation ?: "request", settings.cloudMaskRules, key)
             }
         },
         contacts = contacts,
@@ -45,7 +46,7 @@ internal class CloudTextMaskingSession(
         return masker.mask(text).also { record(masker) }
     }
 
-    private fun record(masker: CloudTextMasker) {
+    private suspend fun record(masker: CloudTextMasker) {
         val conversation = currentUsageCallContext()?.conversationId ?: return
         contacts.record(conversation, masker.contactAliases())
     }

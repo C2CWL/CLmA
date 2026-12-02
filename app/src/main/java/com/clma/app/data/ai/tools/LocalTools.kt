@@ -351,7 +351,7 @@ private val STANDARD_ERROR_KEYS = setOf("error", "detail", "reason", "recovery",
 // error and the isolated worker thread is left to wind down on its own.
 private const val EVAL_JS_TIMEOUT_MS = 5_000L
 
-class LocalTools(
+internal class LocalTools(
     private val botProfileStore: com.clma.app.data.botmode.settings.BotProfileStore,
     private val context: Context,
     private val cloudTextMasking: CloudTextMaskingSession,

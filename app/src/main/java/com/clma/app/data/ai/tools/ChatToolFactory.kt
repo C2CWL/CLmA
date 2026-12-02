@@ -39,7 +39,7 @@ class InvalidMcpServerNamesException(val names: List<String>) :
     IllegalStateException("Invalid MCP server names: ${names.joinToString(", ")}")
 
 /** Creates the complete tool set for one generation run, including approval resumption. */
-class ChatToolFactory(
+internal class ChatToolFactory(
     private val json: Json,
     private val memoryRepository: MemoryRepository,
     private val conversationRepository: ConversationRepository,
