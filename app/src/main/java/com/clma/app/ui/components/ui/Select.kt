@@ -71,11 +71,12 @@ fun <T> Select(
             shape = RoundedCornerShape(50),
             modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
         ) {
+            // menuAnchor already toggles `expanded` in the Initial pass. Adding another
+            // clickable here makes an open menu collapse and immediately reopen.
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(4.dp))
-                    .clickable { expanded = true }
                     .padding(vertical = 8.dp, horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
