@@ -8,7 +8,8 @@ package com.clma.app.data.ai
  *
  * Ordering is **stable-first**: the assistant prompt and tool prompts (byte-identical turn
  * to turn) come first, then the volatile sections (memory, per-call
- * addendum) that change between turns. This lets prompt caching work: auto-caching
+ * addendum) that change between turns. The progress card is not one of those sections:
+ * it is appended after the conversation history so an update cannot split the cached prefix. This lets prompt caching work: auto-caching
  * providers (OpenAI/DeepSeek/Grok/Gemini) reuse the stable byte-prefix, and OpenRouter's
  * explicit cache_control breakpoint is placed at the stable/volatile boundary (see
  * ChatCompletionsAPI). Volatile text in the prefix busts the cache every turn, which is
@@ -26,7 +27,8 @@ class SystemPromptBuilder {
      * Returns the system prompt split into `(stable, volatile)`.
      * - stable: assistant prompt + tool cost guidance + tool prompts.
      * - volatile: memory + per-call addendum + policy.
-     * Either may be blank.
+     * Either may be blank. The progress card is intentionally absent: callers append it after
+     * history through [com.clma.app.data.ai.transformers.injectProgressCard].
      */
     fun buildSections(
         assistantPrompt: String,
@@ -34,7 +36,6 @@ class SystemPromptBuilder {
         toolPrompts: List<String> = emptyList(),
         systemAddendum: String? = null,
         policyPrompt: String = "",
-        progressPrompt: String = "",
     ): Pair<String, String> {
         val stable = buildString {
             if (assistantPrompt.isNotBlank()) {
@@ -57,7 +58,6 @@ class SystemPromptBuilder {
             val hasReference =
                 memoryPrompt.isNotBlank() ||
                     !systemAddendum.isNullOrBlank() ||
-                    progressPrompt.isNotBlank() ||
                     policyPrompt.isNotBlank()
             if (hasReference) {
                 appendLine(REFERENCE_NOTICE)
@@ -66,10 +66,6 @@ class SystemPromptBuilder {
             if (!systemAddendum.isNullOrBlank()) {
                 if (isNotEmpty()) appendLine()
                 append(systemAddendum)
-            }
-            if (progressPrompt.isNotBlank()) {
-                if (isNotEmpty()) appendLine()
-                append(progressPrompt)
             }
             if (policyPrompt.isNotBlank()) {
                 if (isNotEmpty()) appendLine()
@@ -88,10 +84,9 @@ class SystemPromptBuilder {
         toolPrompts: List<String> = emptyList(),
         systemAddendum: String? = null,
         policyPrompt: String = "",
-        progressPrompt: String = "",
     ): String {
         val (stable, volatile) = buildSections(
-            assistantPrompt, memoryPrompt, toolPrompts, systemAddendum, policyPrompt, progressPrompt
+            assistantPrompt, memoryPrompt, toolPrompts, systemAddendum, policyPrompt
         )
         return listOf(stable, volatile).filter { it.isNotBlank() }.joinToString("\n")
     }
