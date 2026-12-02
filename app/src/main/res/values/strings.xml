@@ -3344,6 +3344,12 @@ HARDLINE protections still apply: rm -rf /, mkfs, shutdown / reboot, dd to block
   <string name="chat_subagent_children">%1$s Sub-agents (%2$d)</string>
 
   <!-- Runtime Timezone Settings -->
+  <string name="setting_cloud_text_masking">Mask sensitive text sent to models</string>
+  <string name="setting_cloud_text_masking_desc">Mask email addresses, mainland China mobile numbers and common credentials in messages and local tool text sent to network models. Replies and tool arguments are not restored. This does not cover attachments or provider-specific fields.</string>
+  <string name="setting_cloud_text_masking_preview">Try masking on this device</string>
+  <string name="setting_cloud_text_masking_preview_desc">CLmA does not send or save what you enter here. Preview placeholders differ from those in actual requests.</string>
+  <string name="setting_cloud_text_masking_sample">Sample text</string>
+  <string name="setting_cloud_text_masking_preview_empty">The masked text will appear here.</string>
   <string name="setting_runtime_timezone_title">App Timezone</string>
   <string name="setting_runtime_timezone_desc">Fixes system timezone drift caused by VPN/proxy. Affects scheduled tasks, prompt time injection, and time tools.</string>
   <string name="setting_runtime_timezone_follow_system">Follow system</string>

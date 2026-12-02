@@ -5,6 +5,8 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.http.HttpHeaders
 import io.pebbletemplates.pebble.PebbleEngine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import com.clma.ai.provider.ProviderManager
 import com.clma.common.http.AcceptLanguageBuilder
@@ -12,6 +14,8 @@ import com.clma.app.BuildConfig
 import com.clma.app.AppScope
 import com.clma.app.data.ai.AIRequestInterceptor
 import com.clma.app.data.ai.RequestLoggingInterceptor
+import com.clma.app.data.ai.privacy.CloudTextMaskingKey
+import com.clma.app.data.ai.privacy.decorateForCloudTextMasking
 import com.clma.app.data.ai.transformers.AssistantTemplateLoader
 import com.clma.app.data.ai.GenerationLoop
 import com.clma.app.data.ai.TranslationHandler
@@ -50,6 +54,7 @@ import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import org.koin.dsl.module
 import org.koin.core.qualifier.named
+import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
@@ -390,11 +395,25 @@ val dataSourceModule = module {
         val codexRepository: CodexAccountRepository = get()
         val json: Json = get()
         val usageLedger: UsageLedger = get()
+        val maskingKey = CloudTextMaskingKey(context = get())
         ProviderManager(client = get(), context = get()).also { pm ->
             // P2-11c2 - every provider handed out gets wrapped, so each model round trip
             // writes one ledger row. Installed on the raw accessor so both getProvider and
             // getProviderByType are covered exactly once.
-            pm.providerDecorator = { provider -> decorateForUsage(provider, usageLedger) }
+            pm.providerDecorator = { provider ->
+                decorateForCloudTextMasking(
+                    provider = decorateForUsage(provider, usageLedger),
+                    enabled = {
+                        val current = settingsStore.settingsFlow.value
+                        val settings = if (!current.init) current else {
+                            withTimeoutOrNull(5_000) { settingsStore.settingsFlow.first { !it.init } }
+                                ?: throw IOException("Privacy settings unavailable; request not sent")
+                        }
+                        settings.cloudTextMasking
+                    },
+                    key = { maskingKey.key },
+                )
+            }
             pm.registerProvider(
                 "local_llamacpp",
                 get<com.clma.llamacpp.LlamaCppProvider>(),

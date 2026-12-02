@@ -83,7 +83,7 @@ internal fun AILogging.retainedFor(level: AiLogLevel, contextInspectionEnabled: 
 private const val MAX_LOGS = 32
 
 class AILoggingManager internal constructor(
-    settings: StateFlow<Settings>,
+    private val settings: StateFlow<Settings>,
     private val updateSettings: suspend ((Settings) -> Settings) -> Unit,
     appScope: CoroutineScope,
 ) {
@@ -98,19 +98,23 @@ class AILoggingManager internal constructor(
 
     private val contextInspectionEnabled = MutableStateFlow(settings.value.contextInspectionEnabled)
 
+    // The inspector sees original messages, before the network provider wrapper.
+    private fun previewSafeLevel(level: AiLogLevel, snapshot: Settings): AiLogLevel =
+        if (level == AiLogLevel.DEBUG && (snapshot.init || snapshot.cloudTextMasking)) AiLogLevel.INFO else level
+
     init {
         appScope.launch {
             settings
-                .map { it.aiLogLevel to it.contextInspectionEnabled }
+                .map { Triple(it.aiLogLevel, it.contextInspectionEnabled, previewSafeLevel(it.aiLogLevel, it)) }
                 .distinctUntilChanged()
-                .collect { (level, inspectionEnabled) ->
+                .collect { (level, inspectionEnabled, retentionLevel) ->
                     synchronized(retentionLock) {
                         logLevel.value = level
                         contextInspectionEnabled.value = inspectionEnabled
                         logs.value = if (level == AiLogLevel.OFF) {
                             emptyList()
                         } else {
-                            logs.value.map { it.retainedFor(level, inspectionEnabled) }
+                            logs.value.map { it.retainedFor(retentionLevel, inspectionEnabled) }
                         }
                     }
                 }
@@ -142,7 +146,7 @@ class AILoggingManager internal constructor(
         val inspection = if (contextInspectionEnabled.value) runCatching {
             ContextInspection.capture(
                 requestMessages, params.tools, memoryPrompt,
-                includePreviews = logLevel.value == AiLogLevel.DEBUG,
+                includePreviews = previewSafeLevel(logLevel.value, settings.value) == AiLogLevel.DEBUG,
             )
         }.getOrNull() else null
         addLog(AILogging.Generation(
@@ -162,7 +166,8 @@ class AILoggingManager internal constructor(
                     is AILogging.Generation -> entry.copy(context = entry.context?.withoutPreviews())
                 }
             }
-            logs.value = (older + log.retainedFor(level, contextInspectionEnabled.value)).takeLast(MAX_LOGS)
+            val retained = log.retainedFor(previewSafeLevel(level, settings.value), contextInspectionEnabled.value)
+            logs.value = (older + retained).takeLast(MAX_LOGS)
         }
     }
 

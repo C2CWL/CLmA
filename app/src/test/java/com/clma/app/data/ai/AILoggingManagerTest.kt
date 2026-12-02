@@ -105,6 +105,23 @@ class AILoggingManagerTest {
     }
 
     @Test
+    fun `cloud masking suppresses original prompt previews without hiding inspection sizes`() = runBlocking {
+        manager.setContextInspectionEnabled(true)
+        val input = listOf(UIMessage.user("sample@example.test"))
+        manager.recordGeneration(params, input, false, "memory")
+        val before = manager.getLogs().value.single() as AILogging.Generation
+        assertTrue(requireNotNull(before.context).sections.any { it.preview != null })
+        settings.value = settings.value.copy(cloudTextMasking = true)
+        val retained = manager.getLogs().value.single() as AILogging.Generation
+        assertTrue(requireNotNull(retained.context).sections.all { it.preview == null })
+        manager.recordGeneration(params, input, true, "memory")
+        val log = manager.getLogs().value.last() as AILogging.Generation
+        val after = requireNotNull(log.context)
+        assertTrue(after.sections.all { it.preview == null })
+        assertTrue(after.utf8Bytes > 0)
+    }
+
+    @Test
     fun `restored enabled setting is observed and external disable removes inspections`() {
         val restored = MutableStateFlow(Settings(aiLogLevel = AiLogLevel.DEBUG, contextInspectionEnabled = true))
         val restoredManager = AILoggingManager(restored, { restored.value = it(restored.value) }, scope)

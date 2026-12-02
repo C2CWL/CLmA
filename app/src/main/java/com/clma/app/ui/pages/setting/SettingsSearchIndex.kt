@@ -305,6 +305,7 @@ val settingsSearchPages: List<SettingsSearchPageSpec> = listOf(
             row(R.string.setting_model_page_auto_compaction_keep_tool_calls),
             row(R.string.setting_model_page_context_compaction_target, R.string.setting_model_page_context_compaction_target_desc),
             row(R.string.setting_model_page_prompt_compress, null, R.string.setting_model_page_compress_prompt_vars),
+            row(R.string.setting_cloud_text_masking, R.string.setting_cloud_text_masking_desc, R.string.setting_cloud_text_masking_preview),
         ),
     ),
     SettingsSearchPageSpec(
