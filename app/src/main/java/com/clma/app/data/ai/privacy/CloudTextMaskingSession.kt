@@ -15,7 +15,7 @@ class CloudTextMaskingSession internal constructor(
     private val maskerForRequest: suspend () -> CloudTextMasker?,
     private val contacts: ChatContactAliases,
 ) {
-    constructor(settingsStore: SettingsStore, key: () -> SecretKey, contacts: ChatContactAliases) : this(
+    internal constructor(settingsStore: SettingsStore, key: () -> SecretKey, contacts: ChatContactAliases) : this(
         maskerForRequest = {
             val current = settingsStore.settingsFlow.value
             val settings =
