@@ -68,3 +68,14 @@ internal fun buildContextBudgetReminder(
 // so a new estimate does not invalidate the cached prefix before the last user message.
 internal fun injectContextReminder(messages: List<UIMessage>, reminder: String): List<UIMessage> =
     messages + UIMessage.user(reminder).copy(isSynthetic = true)
+
+/**
+ * The progress card is rewritten whenever the model updates it. Appending it after history keeps
+ * that rewrite out of the cached prefix; the note inside the card already says it is not evidence
+ * and loses to tool results and the current conversation.
+ */
+internal fun injectProgressCard(messages: List<UIMessage>, progressPrompt: String): List<UIMessage> {
+    val text = progressPrompt.trim()
+    if (text.isEmpty()) return messages
+    return messages + UIMessage.user(text).copy(isSynthetic = true)
+}
