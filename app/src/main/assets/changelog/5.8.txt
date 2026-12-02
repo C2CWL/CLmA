@@ -1,0 +1,7 @@
+## CLmA 5.8
+
+- 修复模型面板顶部手势改动导致的滑动异常
+
+## Changes
+
+- Fix scrolling regressions caused by the model sheet gesture change.
