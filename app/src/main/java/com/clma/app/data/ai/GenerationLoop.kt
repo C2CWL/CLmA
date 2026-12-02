@@ -69,6 +69,7 @@ import com.clma.app.data.ai.limits.ConversationReasoningOverrides
 import com.clma.app.subagent.SubAgentRegistry
 import com.clma.app.subagent.SubAgentCompletionNotice
 import com.clma.app.data.ai.transformers.applyContextBudgetReminderAfterProjection
+import com.clma.app.data.ai.transformers.injectProgressCard
 import com.clma.app.data.ai.transformers.InputMessageTransformer
 import com.clma.app.data.ai.transformers.MessageTransformer
 import com.clma.app.data.ai.transformers.OutputMessageTransformer
@@ -2361,7 +2362,6 @@ class GenerationLoop(
                 toolPrompts = toolPrompts,
                 systemAddendum = systemAddendum,
                 policyPrompt = runtimePolicy,
-                progressPrompt = progressPrompt,
             )
             val systemParts = buildList {
                 if (stableSystem.isNotBlank()) add(UIMessagePart.Text(stableSystem))
@@ -2444,8 +2444,9 @@ class GenerationLoop(
             }
             // Estimate and inject after tool-output projection so the reminder reports the
             // request that will actually be sent, not the stale raw tool outputs.
+            val withProgress = injectProgressCard(projectedMessages, progressPrompt)
             return applyContextBudgetReminderAfterProjection(
-                messages = projectedMessages,
+                messages = withProgress,
                 enabled = assistant.enableCompactContextTool,
                 contextLength = settings.getEffectiveContextLength(model),
                 reminderPercent = assistant.contextBudgetReminderPercent,
