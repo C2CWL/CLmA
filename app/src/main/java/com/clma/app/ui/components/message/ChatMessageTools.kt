@@ -2,9 +2,11 @@ package com.clma.app.ui.components.message
 
 import com.clma.app.data.botmode.settings.canGrantForBot
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.clickable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.key
@@ -30,7 +32,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -51,6 +52,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -567,6 +571,58 @@ fun ChainOfThoughtScope.ChatMessageToolStep(
     }
 }
 
+@Composable
+private fun AskUserOptionChip(
+    label: String,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier
+            .semantics { selected = isSelected }
+            .clickable(role = Role.Checkbox, onClick = onClick),
+        shape = RoundedCornerShape(16.dp),
+        color = if (isSelected) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+        },
+        contentColor = if (isSelected) {
+            MaterialTheme.colorScheme.onPrimary
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        border = BorderStroke(
+            width = if (isSelected) 1.5.dp else 1.dp,
+            color = if (isSelected) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+            },
+        ),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (isSelected) {
+                Icon(
+                    imageVector = HugeIcons.Tick01,
+                    contentDescription = null,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AskUserToolCard(
@@ -671,12 +727,14 @@ private fun AskUserToolCard(
                             ) {
                                 q.options.forEach { option ->
                                     val selectedOptions = multiAnswers[q.id] ?: emptySet()
-                                    FilterChip(
-                                        selected = if (q.selectionType == "multi") {
-                                            option in selectedOptions
-                                        } else {
-                                            answers[q.id] == option
-                                        },
+                                    val isSelected = if (q.selectionType == "multi") {
+                                        option in selectedOptions
+                                    } else {
+                                        answers[q.id] == option
+                                    }
+                                    AskUserOptionChip(
+                                        label = option,
+                                        isSelected = isSelected,
                                         onClick = {
                                             if (q.selectionType == "multi") {
                                                 multiAnswers[q.id] = if (option in selectedOptions) {
@@ -687,12 +745,6 @@ private fun AskUserToolCard(
                                             } else {
                                                 answers[q.id] = option
                                             }
-                                        },
-                                        label = {
-                                            Text(
-                                                text = option,
-                                                style = MaterialTheme.typography.labelSmall,
-                                            )
                                         },
                                     )
                                 }
