@@ -160,10 +160,7 @@ class CloudTextMaskingTest {
         val rules = CloudTextMaskingRules(categories = setOf(CloudMaskCategory.ID, CloudMaskCategory.BANK_CARD, CloudMaskCategory.LANDLINE))
         val masker = CloudTextMasker("chat", rules) { key }
         // Invented region and sequence; only exercises the documented format and check digit.
-        val prefix = "99000020000229001"
-        val weights = listOf(7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2)
-        val checksum = "10X98765432"[prefix.zip(weights).sumOf { (ch, w) -> (ch - '0') * w } % 11]
-        val id = "$prefix$checksum"
+        val id = "99000020000229001X"
         val masked = masker.mask("身份$id，卡4111111111111111，电话010-55550100，邮箱sample@example.test")
         assertTrue(masked.contains("[CLMA_ID_"))
         assertTrue(masked.contains("[CLMA_BANK_CARD_"))
