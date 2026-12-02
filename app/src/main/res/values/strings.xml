@@ -3345,7 +3345,7 @@ HARDLINE protections still apply: rm -rf /, mkfs, shutdown / reboot, dd to block
 
   <!-- Runtime Timezone Settings -->
   <string name="setting_cloud_text_masking">Mask sensitive text sent to models</string>
-  <string name="setting_cloud_text_masking_desc">Mask selected identifiers in messages and local tool text before sending them to a network model. Attachments and provider-specific fields are not checked.</string>
+  <string name="setting_cloud_text_masking_desc">Mask selected identifiers in messages and local tool text before sending them to a network model. Document text sent with a message is checked. Binary attachments, images, and provider-specific fields are not.</string>
   <string name="setting_cloud_text_masking_preview">Try masking on this device</string>
   <string name="setting_cloud_text_masking_preview_desc">CLmA does not send or save what you enter here. Preview placeholders differ from those in actual requests.</string>
   <string name="setting_cloud_text_masking_sample">Sample text</string>

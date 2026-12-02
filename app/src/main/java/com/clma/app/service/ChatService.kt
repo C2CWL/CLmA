@@ -301,6 +301,7 @@ import com.clma.app.data.model.toMessageNode
 import com.clma.app.data.repository.ConversationRepository
 import com.clma.app.data.repository.FolderRepository
 import com.clma.app.data.repository.MemoryRepository
+import com.clma.app.data.ai.privacy.CloudTextMaskingSession
 import com.clma.app.data.repository.WorkspaceRepository
 import com.clma.workspace.WorkspaceShellStatus
 import com.clma.app.web.BadRequestException
@@ -723,6 +724,7 @@ class ChatService(
     private val skillManager: SkillManager,
     private val toolApprovalPreferences: com.clma.app.data.preferences.ToolApprovalPreferences,
     private val workspaceRepository: WorkspaceRepository,
+    private val cloudTextMasking: CloudTextMaskingSession,
     private val folderRepository: FolderRepository,
     private val botModeSettingsStore: BotModeSettingsStore,
     private val botProfileStore: BotProfileStore,
@@ -5062,7 +5064,7 @@ class ChatService(
             )
             return emptyList()
         }
-        return createWorkspaceTools(workspaceId, workspaceRepository, cwd)
+        return createWorkspaceTools(workspaceId, workspaceRepository, cwd) { cloudTextMasking.maskToolText(it) } { cloudTextMasking.maskToolText(it) }
     }
 
     private fun assistantColdMemoryDirectory(assistant: Assistant): Pair<File, String>? {

@@ -1,0 +1,52 @@
+package com.clma.app.data.ai.privacy
+
+import com.clma.ai.ui.UIMessage
+import com.clma.app.data.datastore.SettingsStore
+import com.clma.app.data.usage.currentUsageCallContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
+import javax.crypto.SecretKey
+
+/** Shared by the model wrapper and text-reading tools. A null masker means masking is off. */
+internal class CloudTextMaskingSession(
+    private val maskerForRequest: suspend () -> CloudTextMasker?,
+    private val contacts: ChatContactAliases,
+) {
+    constructor(settingsStore: SettingsStore, key: () -> SecretKey, contacts: ChatContactAliases) : this(
+        maskerForRequest = {
+            val current = settingsStore.settingsFlow.value
+            val settings =
+                if (!current.init) {
+                    current
+                } else {
+                    withTimeoutOrNull(5_000) { settingsStore.settingsFlow.first { !it.init } }
+                        ?: throw IOException("Privacy settings unavailable; request not sent")
+                }
+            if (!settings.cloudTextMasking) {
+                null
+            } else {
+                CloudTextMasker(currentUsageCallContext()?.conversationId ?: "request", settings.cloudMaskRules, key)
+            }
+        },
+        contacts = contacts,
+    )
+
+    suspend fun maskMessages(messages: List<UIMessage>): List<UIMessage> =
+        withContext(Dispatchers.IO) {
+            val masker = maskerForRequest() ?: return@withContext messages
+            masker.messages(messages).also { record(masker) }
+        }
+
+    suspend fun maskToolText(text: String): String {
+        val masker = maskerForRequest() ?: return text
+        return masker.mask(text).also { record(masker) }
+    }
+
+    private fun record(masker: CloudTextMasker) {
+        val conversation = currentUsageCallContext()?.conversationId ?: return
+        contacts.record(conversation, masker.contactAliases())
+    }
+}
