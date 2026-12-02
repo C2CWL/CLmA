@@ -706,7 +706,7 @@ internal class AuxJobRegistry {
         jobs.containsKey(conversationId to kind)
 }
 
-internal class ChatService(
+class ChatService(
     private val context: Application,
     private val appScope: AppScope,
     private val appEventBus: AppEventBus,
