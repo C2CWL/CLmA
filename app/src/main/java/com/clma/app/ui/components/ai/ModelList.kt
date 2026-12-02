@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -43,6 +44,7 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -90,6 +92,8 @@ import com.clma.app.data.datastore.SettingsStore
 import com.clma.app.data.datastore.findModelById
 import com.clma.app.data.datastore.findProvider
 import com.clma.app.ui.components.ui.AutoAIIcon
+import com.clma.app.ui.components.ui.consumeListTopOverscroll
+import com.clma.app.ui.components.ui.preventSheetDismissWhenListAtTop
 import com.clma.app.ui.components.ui.Tag
 import com.clma.app.ui.components.ui.TagType
 import com.clma.app.ui.components.ui.icons.HeartIcon
@@ -286,6 +290,7 @@ fun ModelListSheet(
         initialValue = SheetValue.Hidden,
         enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
     )
+    var listState by remember { mutableStateOf<LazyListState?>(null) }
 
     fun dismiss() {
         coroutineScope.launch {
@@ -295,6 +300,7 @@ fun ModelListSheet(
     }
 
     ModalBottomSheet(
+        modifier = Modifier.preventSheetDismissWhenListAtTop(listState),
         onDismissRequest = {
             state.close()
         },
@@ -320,7 +326,8 @@ fun ModelListSheet(
                 },
                 onDismiss = {
                     dismiss()
-                }
+                },
+                onListState = { listState = it },
             )
         }
     }
@@ -332,7 +339,8 @@ private fun ColumnScope.ModelList(
     providers: List<ProviderSetting>,
     modelType: ModelType,
     onSelect: (Model) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onListState: (LazyListState) -> Unit,
 ) {
     val coroutineScope = rememberCoroutineScope()
     val settingsStore = koinInject<SettingsStore>()
@@ -407,6 +415,7 @@ private fun ColumnScope.ModelList(
     val lazyListState = rememberLazyListState(
         initialFirstVisibleItemIndex = selectedModelPosition
     )
+    SideEffect { onListState(lazyListState) }
     val reorderableState = rememberReorderableLazyListState(lazyListState) { from, to ->
         // 计算favorite models在列表中的位置偏移
         var favoriteStartIndex = 0
@@ -489,7 +498,8 @@ private fun ColumnScope.ModelList(
         contentPadding = PaddingValues(8.dp),
         modifier = Modifier
             .weight(1f)
-            .fillMaxWidth(),
+            .fillMaxWidth()
+            .consumeListTopOverscroll(lazyListState),
     ) {
         if (providers.isEmpty()) {
             item {
