@@ -47,6 +47,7 @@ class ChatToolFactory(
     private val mcpManager: McpManager,
     private val skillManager: SkillManager,
     private val workspaceRepository: WorkspaceRepository,
+    private val cloudTextMasking: com.clma.app.data.ai.privacy.CloudTextMaskingSession,
     private val pluginRepository: PluginRepository,
 ) {
     suspend fun createTools(
@@ -160,6 +161,6 @@ class ChatToolFactory(
             )
             return emptyList()
         }
-        return createWorkspaceTools(workspaceId, workspaceRepository, cwd)
+        return createWorkspaceTools(workspaceId, workspaceRepository, cwd) { cloudTextMasking.maskToolText(it) }
     }
 }

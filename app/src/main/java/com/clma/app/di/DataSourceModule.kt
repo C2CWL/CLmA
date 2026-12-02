@@ -5,8 +5,6 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.http.HttpHeaders
 import io.pebbletemplates.pebble.PebbleEngine
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import com.clma.ai.provider.ProviderManager
 import com.clma.common.http.AcceptLanguageBuilder
@@ -16,6 +14,7 @@ import com.clma.app.data.ai.AIRequestInterceptor
 import com.clma.app.data.ai.RequestLoggingInterceptor
 import com.clma.app.data.ai.privacy.ChatContactAliases
 import com.clma.app.data.ai.privacy.CloudTextMaskingKey
+import com.clma.app.data.ai.privacy.CloudTextMaskingSession
 import com.clma.app.data.ai.privacy.decorateForCloudTextMasking
 import com.clma.app.data.ai.transformers.AssistantTemplateLoader
 import com.clma.app.data.ai.GenerationLoop
@@ -55,7 +54,6 @@ import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import org.koin.dsl.module
 import org.koin.core.qualifier.named
-import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
@@ -392,14 +390,14 @@ val dataSourceModule = module {
     }
 
     single { ChatContactAliases() }
+    single { CloudTextMaskingKey(get()) }
+    single { CloudTextMaskingSession(get(), { get<CloudTextMaskingKey>().key }, get()) }
 
     single {
         val settingsStore: com.clma.app.data.datastore.SettingsStore = get()
-        val contacts: ChatContactAliases = get()
         val codexRepository: CodexAccountRepository = get()
         val json: Json = get()
         val usageLedger: UsageLedger = get()
-        val maskingKey = CloudTextMaskingKey(context = get())
         ProviderManager(client = get(), context = get()).also { pm ->
             // P2-11c2 - every provider handed out gets wrapped, so each model round trip
             // writes one ledger row. Installed on the raw accessor so both getProvider and
@@ -407,16 +405,7 @@ val dataSourceModule = module {
             pm.providerDecorator = { provider ->
                 decorateForCloudTextMasking(
                     provider = decorateForUsage(provider, usageLedger),
-                    activeRules = {
-                        val current = settingsStore.settingsFlow.value
-                        val settings = if (!current.init) current else {
-                            withTimeoutOrNull(5_000) { settingsStore.settingsFlow.first { !it.init } }
-                                ?: throw IOException("Privacy settings unavailable; request not sent")
-                        }
-                        settings.cloudMaskRules.takeIf { settings.cloudTextMasking }
-                    },
-                    key = { maskingKey.key },
-                    contacts = contacts,
+                    session = get(),
                 )
             }
             pm.registerProvider(

@@ -55,6 +55,7 @@ suspend fun createWorkspaceTools(
     workspaceId: String?,
     workspaceRepository: WorkspaceRepository,
     cwd: String? = null,
+    maskText: suspend (String) -> String = { it },
 ): List<Tool> {
     if (workspaceId.isNullOrBlank()) return emptyList()
     val approvalOverrides = workspaceRepository.getById(workspaceId)?.toolApprovalOverrides().orEmpty()
@@ -63,7 +64,7 @@ suspend fun createWorkspaceTools(
     val shellCwd = cwd?.removePrefix("/workspace/")?.removePrefix("/workspace")
 
     return listOf(
-        createReadFileTool(workspaceId, ::needsApproval, workspaceRepository),
+        createReadFileTool(workspaceId, ::needsApproval, workspaceRepository, maskText),
         createWriteFileTool(workspaceId, ::needsApproval, workspaceRepository),
         createEditFileTool(workspaceId, ::needsApproval, workspaceRepository),
         createCreateFolderTool(workspaceId, ::needsApproval, workspaceRepository),
@@ -86,6 +87,7 @@ private fun createReadFileTool(
     workspaceId: String,
     needsApproval: (String) -> Boolean,
     workspaceRepository: WorkspaceRepository,
+    maskText: suspend (String) -> String,
 ) = Tool(
     name = "workspace_read_file",
     description = """
@@ -132,7 +134,7 @@ private fun createReadFileTool(
                 UIMessagePart.Text(
                     buildJsonObject {
                         put("path", path)
-                        put("text", page.text)
+                        put("text", maskText(page.text))
                         put("total_lines", page.totalLines)
                         if (page.paged) {
                             put("offset", page.startLine)

@@ -3092,7 +3092,7 @@ HARDLINE 保护仍然生效：rm -rf /、mkfs、shutdown / reboot、向块设备
 
   <!-- Runtime Timezone Settings -->
   <string name="setting_cloud_text_masking">模型请求文本脱敏</string>
-  <string name="setting_cloud_text_masking_desc">发送给网络模型前，对消息和本地工具文本按所选规则脱敏。不处理附件和供应商专用字段。</string>
+  <string name="setting_cloud_text_masking_desc">发送给网络模型前，对消息和本地工具文本按所选规则脱敏。随消息发送的文档文本会检查；二进制附件、图片和供应商专用字段不处理。</string>
   <string name="setting_cloud_text_masking_preview">在本机预览脱敏</string>
   <string name="setting_cloud_text_masking_preview_desc">CLmA 不会发送或保存这里输入的内容；预览与实际请求使用不同的占位符。</string>
   <string name="setting_cloud_text_masking_sample">测试文本</string>

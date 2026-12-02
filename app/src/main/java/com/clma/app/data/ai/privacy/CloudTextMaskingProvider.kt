@@ -8,17 +8,13 @@ import com.clma.ai.provider.TextGenerationParams
 import com.clma.ai.provider.TextGenerationResult
 import com.clma.ai.ui.StreamChunk
 import com.clma.ai.ui.UIMessage
-import com.clma.app.data.usage.currentUsageCallContext
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.security.SecureRandom
 import javax.crypto.SecretKey
 import javax.crypto.spec.SecretKeySpec
-import kotlin.uuid.Uuid
 
 /** The key is device-local. No plaintext or placeholder mappings are written to disk. */
 internal class CloudTextMaskingKey(
@@ -51,9 +47,7 @@ internal class CloudTextMaskingKey(
 /** Only message payloads are projected, not authentication, tool schemas, or protocol parameters. */
 internal class CloudTextMaskingProvider<T : ProviderSetting>(
     private val delegate: Provider<T>,
-    private val activeRules: suspend () -> CloudTextMaskingRules?,
-    private val key: () -> SecretKey,
-    private val contacts: ChatContactAliases = ChatContactAliases(),
+    private val session: CloudTextMaskingSession,
 ) : Provider<T> by delegate {
     override suspend fun generateText(
         providerSetting: T,
@@ -73,22 +67,12 @@ internal class CloudTextMaskingProvider<T : ProviderSetting>(
         params: TextGenerationParams,
     ): List<UIMessage> {
         if (provider is ProviderSetting.LlamaCppLocal) return messages
-        val rules = activeRules() ?: return messages
-        val conversation = currentUsageCallContext()?.conversationId
-        val scope = conversation ?: params.sessionId ?: Uuid.random().toString()
-        return withContext(Dispatchers.IO) {
-            val masker = CloudTextMasker("${provider.id}:$scope", rules, key)
-            masker.messages(messages).also {
-                if (conversation != null) contacts.record(conversation, masker.contactAliases())
-            }
-        }
+        return session.maskMessages(messages)
     }
 }
 
 @Suppress("UNCHECKED_CAST")
 internal fun decorateForCloudTextMasking(
     provider: Provider<*>,
-    activeRules: suspend () -> CloudTextMaskingRules?,
-    key: () -> SecretKey,
-    contacts: ChatContactAliases,
-): Provider<*> = CloudTextMaskingProvider(provider as Provider<ProviderSetting>, activeRules, key, contacts)
+    session: CloudTextMaskingSession,
+): Provider<*> = CloudTextMaskingProvider(provider as Provider<ProviderSetting>, session)

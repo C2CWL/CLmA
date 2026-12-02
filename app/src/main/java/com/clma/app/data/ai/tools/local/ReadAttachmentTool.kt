@@ -3,6 +3,7 @@ package com.clma.app.data.ai.tools.local
 import android.content.Context
 import com.clma.ai.core.InputSchema
 import com.clma.ai.core.Tool
+import com.clma.app.data.ai.privacy.CloudTextMaskingSession
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -17,7 +18,10 @@ import java.io.File
 import java.io.RandomAccessFile
 import java.util.Base64
 
-fun readAttachmentTool(context: Context): Tool =
+fun readAttachmentTool(
+    context: Context,
+    maskText: suspend (String) -> String = { it },
+): Tool =
     Tool(
         name = "read_attachment",
         description =
@@ -79,7 +83,7 @@ fun readAttachmentTool(context: Context): Tool =
                                         args["column"]?.jsonPrimitive?.intOrNull ?: 0,
                                         (args["limit"]?.jsonPrimitive?.intOrNull ?: 500).coerceIn(1, 2000),
                                     )
-                                put("text", page.text)
+                                put("text", maskText(page.text))
                                 put("truncated", page.nextOffset != null)
                                 page.nextOffset?.let { put("next_offset", it) }
                                 page.nextColumn?.let { put("next_column", it) }

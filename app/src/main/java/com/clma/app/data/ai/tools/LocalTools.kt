@@ -34,6 +34,7 @@ import com.clma.ai.core.InputSchema
 import com.clma.ai.core.Tool
 import com.clma.ai.ui.UIMessagePart
 import com.clma.app.data.ai.InstanceRuntimeSnapshot
+import com.clma.app.data.ai.privacy.CloudTextMaskingSession
 import com.clma.app.data.ai.tools.local.BiometricResultBuffer
 import com.clma.app.data.ai.tools.local.CameraResultBuffer
 import com.clma.app.data.ai.tools.local.InteractiveToolStreamer
@@ -353,6 +354,7 @@ private const val EVAL_JS_TIMEOUT_MS = 5_000L
 class LocalTools(
     private val botProfileStore: com.clma.app.data.botmode.settings.BotProfileStore,
     private val context: Context,
+    private val cloudTextMasking: CloudTextMaskingSession,
     private val usageRecordDao: com.clma.app.data.usage.UsageRecordDao,
     private val agentRunRepository: com.clma.app.data.agentrun.AgentRunRepository,
     private val eventBus: AppEventBus,
@@ -793,7 +795,7 @@ class LocalTools(
         filterUnavailable: Boolean = true,
     ): List<Tool> {
         val tools = mutableListOf<Tool>()
-        tools.add(com.clma.app.data.ai.tools.local.readAttachmentTool(context))
+        tools.add(com.clma.app.data.ai.tools.local.readAttachmentTool(context) { cloudTextMasking.maskToolText(it) })
         if (!invocationContext.isHeadless) {
             val callerWorkspaceId = invocationContext.callerAssistantId?.let { callerId ->
                 settingsStore.settingsFlow.value.assistants.find { it.id.toString() == callerId }?.workspaceId?.toString()

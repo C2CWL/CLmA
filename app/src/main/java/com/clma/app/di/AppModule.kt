@@ -167,6 +167,7 @@ val appModule = module {
             usageRecordDao = get(),
             agentRunRepository = get(),
             context = get(),
+            cloudTextMasking = get(),
             eventBus = get(),
             cameraResultBuffer = get(),
             biometricResultBuffer = get(),
@@ -284,6 +285,7 @@ val appModule = module {
             mcpManager = get(),
             skillManager = get(),
             workspaceRepository = get(),
+            cloudTextMasking = get(),
             pluginRepository = get(),
         )
     }
@@ -315,6 +317,7 @@ val appModule = module {
             usageRecordDao = get(),
             ttsManager = get(),
             workspaceRepository = get(),
+            cloudTextMasking = get(),
             folderRepository = get(),
         )
     }
