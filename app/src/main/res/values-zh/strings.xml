@@ -3092,11 +3092,25 @@ HARDLINE 保护仍然生效：rm -rf /、mkfs、shutdown / reboot、向块设备
 
   <!-- Runtime Timezone Settings -->
   <string name="setting_cloud_text_masking">模型请求文本脱敏</string>
-  <string name="setting_cloud_text_masking_desc">发送给网络模型前，遮盖消息和本地工具文本中的邮箱、中国大陆手机号和常见凭据。不在回复或工具参数里还原，不处理附件和供应商专用字段。</string>
+  <string name="setting_cloud_text_masking_desc">发送给网络模型前，对消息和本地工具文本按所选规则脱敏。不处理附件和供应商专用字段。</string>
   <string name="setting_cloud_text_masking_preview">在本机预览脱敏</string>
   <string name="setting_cloud_text_masking_preview_desc">CLmA 不会发送或保存这里输入的内容；预览与实际请求使用不同的占位符。</string>
   <string name="setting_cloud_text_masking_sample">测试文本</string>
   <string name="setting_cloud_text_masking_preview_empty">脱敏结果会显示在这里。</string>
+  <string name="setting_cloud_masking_rules">脱敏规则</string>
+  <string name="setting_cloud_masking_rules_desc">选择内置类别，或添加自定义正则。</string>
+  <string name="setting_cloud_masking_restore">在聊天中还原邮箱和手机号</string>
+  <string name="setting_cloud_masking_restore_desc">仅还原回复中可见的正文，工具参数、链接地址和已保存的消息仍使用占位符。还原映射只暂存于内存。</string>
+  <string name="setting_cloud_masking_patterns">自定义正则</string>
+  <string name="setting_cloud_masking_patterns_desc">每行一条，最多 12 条。使用 RE2，不支持环视和反向引用。</string>
+  <string name="setting_cloud_masking_pattern_error">第 %1$d 行规则无效或超出长度限制。</string>
+  <string name="setting_cloud_masking_preview_error">无法预览此文本的脱敏结果。</string>
+  <string name="setting_cloud_masking_credentials">常见凭据</string>
+  <string name="setting_cloud_masking_email">邮箱</string>
+  <string name="setting_cloud_masking_phone">中国大陆手机号</string>
+  <string name="setting_cloud_masking_id">中国大陆身份证号</string>
+  <string name="setting_cloud_masking_card">银行卡号</string>
+  <string name="setting_cloud_masking_landline">中国大陆座机号</string>
   <string name="setting_runtime_timezone_title">应用时区</string>
   <string name="setting_runtime_timezone_desc">解决开启代理/梯子导致系统时区漂移的问题。影响定时任务、提示词时间注入和时间工具。</string>
   <string name="setting_runtime_timezone_follow_system">跟随系统</string>

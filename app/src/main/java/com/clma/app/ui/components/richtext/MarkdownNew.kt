@@ -198,7 +198,7 @@ private fun HtmlBodyNode(node: Node, onClickCitation: (String) -> Unit) {
         is Element -> HtmlBlockElement(element = node, onClickCitation = onClickCitation)
         is TextNode -> {
             val text = node.text().trim()
-            if (text.isNotEmpty()) Text(text = text)
+            if (text.isNotEmpty()) Text(text = text.restoreChatContacts(LocalChatContactAliases.current))
         }
     }
 }
@@ -386,9 +386,11 @@ private fun HtmlParagraphContent(
         text to contents
     }
 
+    val aliases = LocalChatContactAliases.current
+    val visible = remember(annotatedString, aliases) { annotatedString.restoreChatContacts(aliases) }
     var textLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
     Text(
-        text = annotatedString,
+        text = visible,
         inlineContent = inlineContents,
         softWrap = true,
         overflow = TextOverflow.Visible,
@@ -396,7 +398,7 @@ private fun HtmlParagraphContent(
             .fillMaxWidth()
             .selectableLinks(
                 { textLayoutResult },
-                annotatedString,
+                visible,
                 LocalMarkdownLinkClick.current,
             ),
         style = textStyle.copy(
@@ -672,7 +674,7 @@ private fun HtmlDetails(element: Element, onClickCitation: (String) -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(text = if (expanded) "▼ " else "▶ ")
-            Text(text = summaryText, fontWeight = FontWeight.Medium)
+            Text(text = summaryText.restoreChatContacts(LocalChatContactAliases.current), fontWeight = FontWeight.Medium)
         }
         if (expanded) {
             Column(modifier = Modifier.padding(start = 16.dp)) {
@@ -758,13 +760,15 @@ private fun HtmlInlineGroup(nodes: List<Node>, onClickCitation: (String) -> Unit
     }
 
     if (annotatedString.isNotEmpty()) {
+        val aliases = LocalChatContactAliases.current
+        val visible = remember(annotatedString, aliases) { annotatedString.restoreChatContacts(aliases) }
         var textLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
         Text(
-            text = annotatedString,
+            text = visible,
             inlineContent = inlineContents,
             modifier = Modifier.selectableLinks(
                 { textLayoutResult },
-                annotatedString,
+                visible,
                 LocalMarkdownLinkClick.current,
             ),
             style = LocalTextStyle.current.copy(textDirection = textDirection),
@@ -784,7 +788,7 @@ private fun HtmlInlineAsComposable(node: Node, onClickCitation: (String) -> Unit
     when (node) {
         is TextNode -> {
             val text = node.text()
-            if (text.isNotEmpty()) Text(text = text)
+            if (text.isNotEmpty()) Text(text = text.restoreChatContacts(LocalChatContactAliases.current))
         }
 
         is Element -> {
@@ -841,13 +845,15 @@ private fun HtmlInlineAsComposable(node: Node, onClickCitation: (String) -> Unit
                         }
                         text to contents
                     }
+                    val aliases = LocalChatContactAliases.current
+                    val visible = remember(annotated, aliases) { annotated.restoreChatContacts(aliases) }
                     var textLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
                     Text(
-                        text = annotated,
+                        text = visible,
                         inlineContent = inlineContents,
                         modifier = Modifier.selectableLinks(
                             { textLayoutResult },
-                            annotated,
+                            visible,
                             LocalMarkdownLinkClick.current,
                         ),
                         onTextLayout = { textLayoutResult = it },

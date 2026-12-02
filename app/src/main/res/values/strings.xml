@@ -3345,11 +3345,25 @@ HARDLINE protections still apply: rm -rf /, mkfs, shutdown / reboot, dd to block
 
   <!-- Runtime Timezone Settings -->
   <string name="setting_cloud_text_masking">Mask sensitive text sent to models</string>
-  <string name="setting_cloud_text_masking_desc">Mask email addresses, mainland China mobile numbers and common credentials in messages and local tool text sent to network models. Replies and tool arguments are not restored. This does not cover attachments or provider-specific fields.</string>
+  <string name="setting_cloud_text_masking_desc">Mask selected identifiers in messages and local tool text before sending them to a network model. Attachments and provider-specific fields are not checked.</string>
   <string name="setting_cloud_text_masking_preview">Try masking on this device</string>
   <string name="setting_cloud_text_masking_preview_desc">CLmA does not send or save what you enter here. Preview placeholders differ from those in actual requests.</string>
   <string name="setting_cloud_text_masking_sample">Sample text</string>
   <string name="setting_cloud_text_masking_preview_empty">The masked text will appear here.</string>
+  <string name="setting_cloud_masking_rules">Masking rules</string>
+  <string name="setting_cloud_masking_rules_desc">Choose built-in categories or add your own patterns.</string>
+  <string name="setting_cloud_masking_restore">Show original email addresses and mobile numbers in chat</string>
+  <string name="setting_cloud_masking_restore_desc">Only in the reply text shown here. Tool arguments, links, and stored messages keep their placeholders. Display aliases are temporary.</string>
+  <string name="setting_cloud_masking_patterns">Custom regular expressions</string>
+  <string name="setting_cloud_masking_patterns_desc">One RE2 pattern per line, up to 12. Lookaround and backreferences are not supported.</string>
+  <string name="setting_cloud_masking_pattern_error">Invalid or too long: rule on line %1$d.</string>
+  <string name="setting_cloud_masking_preview_error">Could not mask the sample.</string>
+  <string name="setting_cloud_masking_credentials">Common credentials</string>
+  <string name="setting_cloud_masking_email">Email addresses</string>
+  <string name="setting_cloud_masking_phone">Mainland China mobile numbers</string>
+  <string name="setting_cloud_masking_id">Mainland China ID numbers</string>
+  <string name="setting_cloud_masking_card">Bank card numbers</string>
+  <string name="setting_cloud_masking_landline">Mainland China landline numbers</string>
   <string name="setting_runtime_timezone_title">App Timezone</string>
   <string name="setting_runtime_timezone_desc">Fixes system timezone drift caused by VPN/proxy. Affects scheduled tasks, prompt time injection, and time tools.</string>
   <string name="setting_runtime_timezone_follow_system">Follow system</string>

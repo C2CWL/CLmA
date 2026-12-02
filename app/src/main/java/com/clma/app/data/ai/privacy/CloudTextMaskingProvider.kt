@@ -51,8 +51,9 @@ internal class CloudTextMaskingKey(
 /** Only message payloads are projected, not authentication, tool schemas, or protocol parameters. */
 internal class CloudTextMaskingProvider<T : ProviderSetting>(
     private val delegate: Provider<T>,
-    private val enabled: suspend () -> Boolean,
+    private val activeRules: suspend () -> CloudTextMaskingRules?,
     private val key: () -> SecretKey,
+    private val contacts: ChatContactAliases = ChatContactAliases(),
 ) : Provider<T> by delegate {
     override suspend fun generateText(
         providerSetting: T,
@@ -71,15 +72,23 @@ internal class CloudTextMaskingProvider<T : ProviderSetting>(
         messages: List<UIMessage>,
         params: TextGenerationParams,
     ): List<UIMessage> {
-        if (provider is ProviderSetting.LlamaCppLocal || !enabled()) return messages
-        val scope = currentUsageCallContext()?.conversationId ?: params.sessionId ?: Uuid.random().toString()
-        return withContext(Dispatchers.IO) { CloudTextMasker("${provider.id}:$scope", key).messages(messages) }
+        if (provider is ProviderSetting.LlamaCppLocal) return messages
+        val rules = activeRules() ?: return messages
+        val conversation = currentUsageCallContext()?.conversationId
+        val scope = conversation ?: params.sessionId ?: Uuid.random().toString()
+        return withContext(Dispatchers.IO) {
+            val masker = CloudTextMasker("${provider.id}:$scope", rules, key)
+            masker.messages(messages).also {
+                if (conversation != null) contacts.record(conversation, masker.contactAliases())
+            }
+        }
     }
 }
 
 @Suppress("UNCHECKED_CAST")
 internal fun decorateForCloudTextMasking(
     provider: Provider<*>,
-    enabled: suspend () -> Boolean,
+    activeRules: suspend () -> CloudTextMaskingRules?,
     key: () -> SecretKey,
-): Provider<*> = CloudTextMaskingProvider(provider as Provider<ProviderSetting>, enabled, key)
+    contacts: ChatContactAliases,
+): Provider<*> = CloudTextMaskingProvider(provider as Provider<ProviderSetting>, activeRules, key, contacts)

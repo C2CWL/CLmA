@@ -17,6 +17,7 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
 import io.pebbletemplates.pebble.PebbleEngine
 import kotlinx.coroutines.delay
@@ -43,6 +44,8 @@ import com.clma.ai.registry.ModelRegistry
 import com.clma.app.data.botmode.queue.ChannelResponder
 import com.clma.app.data.botmode.queue.DEFAULT_CHANNEL_TIMEOUT_MINUTES
 import com.clma.app.AppScope
+import com.clma.app.data.ai.privacy.CloudMaskCategory
+import com.clma.app.data.ai.privacy.CloudTextMaskingRules
 import com.clma.app.data.ai.AssistantResolver
 import com.clma.app.data.ai.ContextWindowResolver
 import com.clma.app.data.ai.mcp.McpServerConfig
@@ -300,6 +303,9 @@ class SettingsStore(
         val ENABLE_WEB_FETCH_TOOLS = booleanPreferencesKey("enable_web_fetch_tools")
         val PARSE_TEXT_TOOL_CALLS = booleanPreferencesKey("parse_text_tool_calls")
         val CLOUD_TEXT_MASKING = booleanPreferencesKey("cloud_text_masking")
+        val CLOUD_MASK_CATEGORIES = stringSetPreferencesKey("cloud_mask_categories")
+        val CLOUD_MASK_CUSTOM_PATTERNS = stringPreferencesKey("cloud_mask_custom_patterns")
+        val CLOUD_MASK_SHOW_CONTACTS = booleanPreferencesKey("cloud_mask_show_contacts")
 
         // MCP
         val MCP_SERVERS = stringPreferencesKey("mcp_servers")
@@ -454,6 +460,9 @@ class SettingsStore(
                 preferences[ENABLE_WEB_FETCH_TOOLS] = settings.enableWebFetchTools
                 preferences[PARSE_TEXT_TOOL_CALLS] = settings.parseTextToolCalls
                 preferences[CLOUD_TEXT_MASKING] = settings.cloudTextMasking
+                preferences[CLOUD_MASK_CATEGORIES] = settings.cloudMaskRules.categories.map { it.name }.toSet()
+                preferences[CLOUD_MASK_CUSTOM_PATTERNS] = settings.cloudMaskRules.customPatterns
+                preferences[CLOUD_MASK_SHOW_CONTACTS] = settings.cloudMaskRules.showContactsInChat
 
                 preferences[MCP_SERVERS] = JsonInstant.encodeToString(settings.mcpServers)
                 preferences[WEBDAV_CONFIG] = JsonInstant.encodeToString(settings.webDavConfig)
@@ -660,6 +669,13 @@ class SettingsStore(
                 enableWebFetchTools = preferences[ENABLE_WEB_FETCH_TOOLS] != false,
                 parseTextToolCalls = preferences[PARSE_TEXT_TOOL_CALLS] != false,
                 cloudTextMasking = preferences[CLOUD_TEXT_MASKING] == true,
+                cloudMaskRules = CloudTextMaskingRules(
+                    categories = preferences[CLOUD_MASK_CATEGORIES]?.let { names ->
+                        CloudMaskCategory.entries.filter { it.name in names }.toSet()
+                    } ?: CloudMaskCategory.defaults,
+                    customPatterns = preferences[CLOUD_MASK_CUSTOM_PATTERNS].orEmpty(),
+                    showContactsInChat = preferences[CLOUD_MASK_SHOW_CONTACTS] != false,
+                ),
                 mcpServers = preferences[MCP_SERVERS]?.let { raw ->
                     runCatching { JsonInstant.decodeFromString<List<McpServerConfig>>(raw) }.getOrElse {
                         Log.w(TAG, "Failed to decode mcpServers, using default", it)
@@ -1248,6 +1264,7 @@ data class Settings(
      */
     val parseTextToolCalls: Boolean = true,
     val cloudTextMasking: Boolean = false,
+    val cloudMaskRules: CloudTextMaskingRules = CloudTextMaskingRules(),
     val mcpServers: List<McpServerConfig> = emptyList(),
     val webDavConfig: WebDavConfig = WebDavConfig(),
     val s3Config: S3Config = S3Config(),

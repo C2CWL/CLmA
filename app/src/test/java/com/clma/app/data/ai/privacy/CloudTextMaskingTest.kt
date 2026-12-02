@@ -13,6 +13,7 @@ import com.clma.ai.ui.UIMessagePart
 import com.clma.app.data.datastore.Settings
 import com.clma.app.data.usage.UsageCallContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
@@ -76,7 +77,7 @@ class CloudTextMaskingTest {
         val masked = masker.messages(listOf(UIMessage.system(email), original))
         val token = masker.mask(email)
         assertEquals(token, masked[0].toText())
-        assertEquals(token, masked[1].toText())
+        assertEquals(token, (masked[1].parts.first() as UIMessagePart.Text).text)
         assertSame(signed, masked[1].parts[1])
         val projected = masked[1].getTools().single()
         assertEquals("c1", projected.toolCallId)
@@ -89,7 +90,7 @@ class CloudTextMaskingTest {
             Json.parseToJsonElement((projected.output.first() as UIMessagePart.Text).text),
         )
         assertSame(image, projected.output[1])
-        assertEquals(email, original.toText())
+        assertEquals(email, (original.parts.first() as UIMessagePart.Text).text)
         assertEquals(tool, original.getTools().single())
     }
 
@@ -97,13 +98,13 @@ class CloudTextMaskingTest {
     fun `streaming and non streaming send the same scoped placeholder without restoring outputs`() =
         runBlocking {
             val provider = RecordingProvider()
-            val wrapper = CloudTextMaskingProvider(provider, { true }, { key })
+            val wrapper = CloudTextMaskingProvider(provider, { CloudTextMaskingRules() }, { key })
             val messages = listOf(UIMessage.user("sample@example.test"))
             withContext(UsageCallContext(conversationId = "chat-a")) {
                 val result = wrapper.generateText(network, messages, params)
                 val token = provider.messages.single().toText()
                 assertTrue(token.startsWith("[CLMA_EMAIL_"))
-                assertEquals(token, result.message.toText())
+                assertEquals(token, (result.message.parts.first() as UIMessagePart.Text).text)
                 assertEquals(
                     """{"to":"$token"}""",
                     result.message
@@ -125,7 +126,7 @@ class CloudTextMaskingTest {
             assertFalse(Settings().cloudTextMasking)
             val provider = RecordingProvider()
             val messages = listOf(UIMessage.user("sample@example.test"))
-            CloudTextMaskingProvider(provider, { false }, { error("not needed") }).generateText(network, messages, params)
+            CloudTextMaskingProvider(provider, { null }, { error("not needed") }).generateText(network, messages, params)
             assertSame(messages, provider.messages)
             CloudTextMaskingProvider(provider, { error("local path must not read settings") }, { error("not needed") })
                 .streamText(ProviderSetting.LlamaCppLocal(), messages, params)
@@ -137,7 +138,7 @@ class CloudTextMaskingTest {
     fun `masking failure does not send the original message`() =
         runBlocking {
             val provider = RecordingProvider()
-            val wrapper = CloudTextMaskingProvider(provider, { true }, { throw IOException("key unavailable") })
+            val wrapper = CloudTextMaskingProvider(provider, { CloudTextMaskingRules() }, { throw IOException("key unavailable") })
             val messages = listOf(UIMessage.user("sample@example.test"))
             for (stream in listOf(false, true)) {
                 try {
@@ -152,6 +153,72 @@ class CloudTextMaskingTest {
                 }
             }
             assertEquals(0, provider.calls)
+        }
+
+    @Test
+    fun `opt in rules detect only valid identifiers and do not provide a display mapping`() {
+        val rules = CloudTextMaskingRules(categories = setOf(CloudMaskCategory.ID, CloudMaskCategory.BANK_CARD, CloudMaskCategory.LANDLINE))
+        val masker = CloudTextMasker("chat", rules) { key }
+        // Invented region and sequence; only exercises the documented format and check digit.
+        val prefix = "99000020000229001"
+        val weights = listOf(7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2)
+        val checksum = "10X98765432"[prefix.zip(weights).sumOf { (ch, w) -> (ch - '0') * w } % 11]
+        val id = "$prefix$checksum"
+        val masked = masker.mask("身份$id，卡4111111111111111，电话010-55550100，邮箱sample@example.test")
+        assertTrue(masked.contains("[CLMA_ID_"))
+        assertTrue(masked.contains("[CLMA_BANK_CARD_"))
+        assertTrue(masked.contains("[CLMA_LANDLINE_"))
+        assertTrue(masked.endsWith("sample@example.test"))
+        assertTrue(masker.contactAliases().isEmpty())
+        assertEquals("4111111111111112", masker.mask("4111111111111112"))
+        val invalidDate = id.replace("20000229", "20010229")
+        assertEquals(invalidDate, masker.mask(invalidDate))
+    }
+
+    @Test
+    fun `custom and overlapping matches are redacted without reversible values`() {
+        val rules = CloudTextMaskingRules(customPatterns = "CASE-[0-9]{4}\nexample\\.test\n^$")
+        val masker = CloudTextMasker("chat", rules) { key }
+        val masked = masker.mask("CASE-1234 sample@example.test")
+        assertEquals("[CLMA_CUSTOM] [CLMA_CUSTOM]", masked)
+        assertEquals(masked, masker.mask(masked))
+        assertTrue(masker.contactAliases().isEmpty())
+        assertEquals("", masker.mask(""))
+        val onlyContact = CloudTextMasker("chat", CloudTextMaskingRules(showContactsInChat = false)) { key }
+        assertTrue(onlyContact.mask("sample@example.test").startsWith("[CLMA_EMAIL_"))
+        assertTrue(onlyContact.contactAliases().isEmpty())
+    }
+
+    @Test
+    fun `invalid configured regex fails before the provider sees messages`() =
+        runBlocking {
+            val provider = RecordingProvider()
+            val invalid = CloudTextMaskingRules(customPatterns = "CASE-[0-9]+\n(?<=prefix)secret")
+            val wrapper = CloudTextMaskingProvider(provider, { invalid }, { key })
+            try {
+                wrapper.streamText(network, listOf(UIMessage.user("fixture")), params).toList()
+                fail("Expected a rejected rule")
+            } catch (error: InvalidCloudMaskPattern) {
+                assertEquals(2, error.line)
+            }
+            assertEquals(0, provider.calls)
+        }
+
+    @Test
+    fun `provider records only contact aliases for the active conversation`() =
+        runBlocking {
+            val provider = RecordingProvider()
+            val aliases = ChatContactAliases()
+            val wrapper = CloudTextMaskingProvider(provider, { CloudTextMaskingRules() }, { key }, aliases)
+            val email = "sample@example.test"
+            val request = listOf(UIMessage.user("$email sk-${"A".repeat(24)}"))
+            withContext(UsageCallContext(conversationId = "chat-a")) {
+                wrapper.streamText(network, request, params).toList()
+            }
+            val output = aliases.observe("chat-a").first()
+            assertEquals(listOf(email), output.values.toList())
+            assertTrue(output.keys.single() in provider.messages.single().toText())
+            assertTrue(aliases.observe("chat-b").first().isEmpty())
         }
 
     private class RecordingProvider : Provider<ProviderSetting> {

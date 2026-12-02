@@ -29,6 +29,7 @@ import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -107,6 +108,7 @@ import com.clma.app.data.model.MessageNode
 import com.clma.app.data.usage.TurnFooter
 import com.clma.app.data.model.isBot
 import com.clma.app.data.model.replaceRegexes
+import com.clma.app.ui.components.richtext.LocalChatContactAliases
 import com.clma.app.ui.components.richtext.MarkdownBlock
 import com.clma.app.ui.components.richtext.ProvideWorkspaceImageResolver
 import com.clma.app.ui.components.richtext.ZoomableAsyncImage
@@ -173,6 +175,7 @@ fun ChatMessage(
     turnFooter: TurnFooter? = null,
     // Chat page haze state; the usage line blurs the wallpaper source under its pill.
     hazeState: HazeState? = null,
+    contactAliases: Map<String, String> = emptyMap(),
 ) {
     // node.selectIndex can be stale (e.g. after a branch/message was removed) or the
     // node can be empty; degrade to the last message, or render nothing, instead of
@@ -254,6 +257,7 @@ fun ChatMessage(
                 MessagePartsBlock(
                     assistant = assistant,
                     role = message.role,
+                    contactAliases = contactAliases,
                     parts = message.parts,
                     annotations = message.annotations,
                     loading = loading,
@@ -456,6 +460,7 @@ private fun MessagePartsBlock(
     model: Model?,
     parts: List<UIMessagePart>,
     annotations: List<UIMessageAnnotation>,
+    contactAliases: Map<String, String>,
     loading: Boolean,
     generationActive: Boolean = loading,
     onToolApproval: ((toolCallId: String, approved: Boolean, reason: String, scope: com.clma.app.service.ChatService.ApprovalScope, toolName: String) -> Unit)? = null,
@@ -692,42 +697,45 @@ private fun MessagePartsBlock(
                                     ),
                                     showAssistantBubble = showAssistantBubble,
                                 )
-                                if (showAssistantBubble || onPhoto) {
-                                    Surface(
-                                        // 流式期间关掉高度动画：内容每个 token 都在长，
-                                        // 动画每帧都要重测+插值，和自动跟随滚动抢帧。
-                                        modifier = if (loading) Modifier else Modifier.animateContentSize(),
-                                        shape = RoundedCornerShape(16.dp),
-                                        color = if (showAssistantBubble) {
-                                            MaterialTheme.colorScheme.surfaceContainerHigh.copy(
-                                                alpha = settings.displaySetting.bubbleOpacity,
-                                            )
-                                        } else {
-                                            MaterialTheme.colorScheme.surface.copy(alpha = PHOTO_TEXT_PLATE_ALPHA)
-                                        },
-                                    ) {
-                                        Column(modifier = Modifier.padding(8.dp)) {
-                                            MarkdownBlock(
-                                                content = part.text.replaceRegexes(
-                                                    assistant = assistant,
-                                                    scope = AssistantAffectScope.ASSISTANT,
-                                                    visual = true,
-                                                ),
-                                                onClickCitation = handleClickCitation,
-                                            )
+                                val aliases = if (role == MessageRole.ASSISTANT) contactAliases else emptyMap()
+                                CompositionLocalProvider(LocalChatContactAliases provides aliases) {
+                                    if (showAssistantBubble || onPhoto) {
+                                        Surface(
+                                            // 流式期间关掉高度动画：内容每个 token 都在长，
+                                            // 动画每帧都要重测+插值，和自动跟随滚动抢帧。
+                                            modifier = if (loading) Modifier else Modifier.animateContentSize(),
+                                            shape = RoundedCornerShape(16.dp),
+                                            color = if (showAssistantBubble) {
+                                                MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+                                                    alpha = settings.displaySetting.bubbleOpacity,
+                                                )
+                                            } else {
+                                                MaterialTheme.colorScheme.surface.copy(alpha = PHOTO_TEXT_PLATE_ALPHA)
+                                            },
+                                        ) {
+                                            Column(modifier = Modifier.padding(8.dp)) {
+                                                MarkdownBlock(
+                                                    content = part.text.replaceRegexes(
+                                                        assistant = assistant,
+                                                        scope = AssistantAffectScope.ASSISTANT,
+                                                        visual = true,
+                                                    ),
+                                                    onClickCitation = handleClickCitation,
+                                                )
+                                            }
                                         }
+                                    } else {
+                                        MarkdownBlock(
+                                            content = part.text.replaceRegexes(
+                                                assistant = assistant,
+                                                scope = AssistantAffectScope.ASSISTANT,
+                                                visual = true,
+                                            ),
+                                            onClickCitation = handleClickCitation,
+                                            // 同上：流式中不做高度动画，结束后恢复。
+                                            modifier = if (loading) Modifier else Modifier.animateContentSize()
+                                        )
                                     }
-                                } else {
-                                    MarkdownBlock(
-                                        content = part.text.replaceRegexes(
-                                            assistant = assistant,
-                                            scope = AssistantAffectScope.ASSISTANT,
-                                            visual = true,
-                                        ),
-                                        onClickCitation = handleClickCitation,
-                                        // 同上：流式中不做高度动画，结束后恢复。
-                                        modifier = if (loading) Modifier else Modifier.animateContentSize()
-                                    )
                                 }
                             }
                         }
