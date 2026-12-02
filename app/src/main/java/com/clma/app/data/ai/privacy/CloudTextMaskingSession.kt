@@ -11,7 +11,7 @@ import java.io.IOException
 import javax.crypto.SecretKey
 
 /** Shared by the model wrapper and text-reading tools. A null masker means masking is off. */
-class CloudTextMaskingSession(
+class CloudTextMaskingSession internal constructor(
     private val maskerForRequest: suspend () -> CloudTextMasker?,
     private val contacts: ChatContactAliases,
 ) {
