@@ -361,6 +361,7 @@ dependencies {
     implementation(libs.sqlite.android)
 
     implementation(libs.jsoup)
+    implementation(libs.re2j)
     // kotlinx.coroutines.tasks.await for Task<*> (was previously transitive via Firebase)
 
     // AndroidX Biometric (BiometricPrompt)

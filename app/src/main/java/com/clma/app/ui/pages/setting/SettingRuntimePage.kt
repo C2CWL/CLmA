@@ -82,6 +82,9 @@ fun SettingRuntimePage(vm: SettingVM = koinViewModel()) {
         item {
             AutoCompactionSettingItem(settings = settings, vm = vm)
         }
+        item {
+            CloudTextMaskingSetting(settings = settings, vm = vm)
+        }
     }
 }
 

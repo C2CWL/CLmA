@@ -5,12 +5,14 @@ import com.clma.app.ui.motion.Motion
 import android.os.SystemClock
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import org.koin.compose.koinInject
 
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Tick01
 import me.rerere.hugeicons.stroke.CursorPointer01
 import me.rerere.hugeicons.stroke.Search01
 import me.rerere.hugeicons.stroke.Cancel01
+import com.clma.app.data.ai.privacy.ChatContactAliases
 import com.clma.app.data.usage.TurnFooter
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -56,6 +58,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -84,6 +87,7 @@ import androidx.compose.ui.zIndex
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.launch
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.clma.ai.ui.UIMessage
 import com.clma.app.ui.pages.chat.botmode.BotAppCards
 import com.clma.app.R
@@ -254,6 +258,10 @@ private fun ChatListNormal(
     val scope = rememberCoroutineScope()
     val loadingState by rememberUpdatedState(loading)
     val conversationUpdated by rememberUpdatedState(conversation)
+    val aliasesStore = koinInject<ChatContactAliases>()
+    val aliasFlow = remember(aliasesStore, conversation.id) { aliasesStore.observe(conversation.id.toString()) }
+    val aliases by key(conversation.id) { aliasFlow.collectAsStateWithLifecycle(initialValue = emptyMap()) }
+    val visibleContacts = if (settings.cloudTextMasking && settings.cloudMaskRules.showContactsInChat) aliases else emptyMap()
     val density = LocalDensity.current
     val activity = LocalContext.current as? com.clma.app.RouteActivity
 
@@ -444,6 +452,7 @@ private fun ChatListNormal(
                         ChatMessage(
                             node = node,
                             displayMessage = group.displayMessage,
+                            contactAliases = visibleContacts,
                             turnFooter = turnFooters[group.displayMessage.id.toString()],
                             hazeState = hazeState,
                             model = node.currentMessage.modelId?.let(modelById::get),

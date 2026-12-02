@@ -494,14 +494,16 @@ private fun MarkdownNode(
                     withSelectableLink(linkDest) { append(linkText) }
                 }
             }
+            val aliases = LocalChatContactAliases.current
+            val visible = remember(annotated, aliases) { annotated.restoreChatContacts(aliases) }
             var textLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
             Text(
-                text = annotated,
+                text = visible,
                 color = MaterialTheme.colorScheme.primary,
                 textDecoration = TextDecoration.Underline,
                 modifier = modifier.selectableLinks(
                     { textLayoutResult },
-                    annotated,
+                    visible,
                     LocalMarkdownLinkClick.current,
                 ),
                 onTextLayout = { textLayoutResult = it },
@@ -532,7 +534,8 @@ private fun MarkdownNode(
         // GFM 特殊元素
         GFMElementTypes.STRIKETHROUGH -> {
             Text(
-                text = node.getTextInNode(content), textDecoration = TextDecoration.LineThrough, modifier = modifier
+                text = node.getTextInNode(content).restoreChatContacts(LocalChatContactAliases.current),
+                textDecoration = TextDecoration.LineThrough, modifier = modifier
             )
         }
 
@@ -651,7 +654,7 @@ private fun MarkdownNode(
         }
 
         MarkdownTokenTypes.TEXT -> {
-            val text = HtmlEntities.decode(node.getTextInNode(content))
+            val text = HtmlEntities.decode(node.getTextInNode(content)).restoreChatContacts(LocalChatContactAliases.current)
             Text(
                 text = text,
                 modifier = modifier,
@@ -854,12 +857,14 @@ private fun Paragraph(
                 }
             }
         }
+        val aliases = LocalChatContactAliases.current
+        val visible = remember(annotatedString, aliases) { annotatedString.restoreChatContacts(aliases) }
         var textLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
         Text(
-            text = annotatedString,
+            text = visible,
             modifier = Modifier.selectableLinks(
                 { textLayoutResult },
-                annotatedString,
+                visible,
                 LocalMarkdownLinkClick.current,
             ),
             inlineContent = inlineContents,

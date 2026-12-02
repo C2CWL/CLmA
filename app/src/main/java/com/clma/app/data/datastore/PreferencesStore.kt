@@ -43,6 +43,7 @@ import com.clma.ai.registry.ModelRegistry
 import com.clma.app.data.botmode.queue.ChannelResponder
 import com.clma.app.data.botmode.queue.DEFAULT_CHANNEL_TIMEOUT_MINUTES
 import com.clma.app.AppScope
+import com.clma.app.data.ai.privacy.CloudTextMaskingRules
 import com.clma.app.data.ai.AssistantResolver
 import com.clma.app.data.ai.ContextWindowResolver
 import com.clma.app.data.ai.mcp.McpServerConfig
@@ -299,6 +300,8 @@ class SettingsStore(
         val SEARCH_SELECTED = intPreferencesKey("search_selected")
         val ENABLE_WEB_FETCH_TOOLS = booleanPreferencesKey("enable_web_fetch_tools")
         val PARSE_TEXT_TOOL_CALLS = booleanPreferencesKey("parse_text_tool_calls")
+        val CLOUD_TEXT_MASKING = booleanPreferencesKey("cloud_text_masking")
+        val CLOUD_MASK_RULES = stringPreferencesKey("cloud_mask_rules")
 
         // MCP
         val MCP_SERVERS = stringPreferencesKey("mcp_servers")
@@ -452,6 +455,8 @@ class SettingsStore(
                     settings.searchServiceSelected.coerceIn(0, maxOf(0, settings.searchServices.size - 1))
                 preferences[ENABLE_WEB_FETCH_TOOLS] = settings.enableWebFetchTools
                 preferences[PARSE_TEXT_TOOL_CALLS] = settings.parseTextToolCalls
+                preferences[CLOUD_TEXT_MASKING] = settings.cloudTextMasking
+                preferences[CLOUD_MASK_RULES] = JsonInstant.encodeToString(settings.cloudMaskRules)
 
                 preferences[MCP_SERVERS] = JsonInstant.encodeToString(settings.mcpServers)
                 preferences[WEBDAV_CONFIG] = JsonInstant.encodeToString(settings.webDavConfig)
@@ -657,6 +662,10 @@ class SettingsStore(
                 searchServiceSelected = preferences[SEARCH_SELECTED] ?: 0,
                 enableWebFetchTools = preferences[ENABLE_WEB_FETCH_TOOLS] != false,
                 parseTextToolCalls = preferences[PARSE_TEXT_TOOL_CALLS] != false,
+                cloudTextMasking = preferences[CLOUD_TEXT_MASKING] == true,
+                cloudMaskRules = preferences[CLOUD_MASK_RULES]?.let { raw ->
+                    JsonInstant.decodeFromString<CloudTextMaskingRules>(raw)
+                } ?: CloudTextMaskingRules(),
                 mcpServers = preferences[MCP_SERVERS]?.let { raw ->
                     runCatching { JsonInstant.decodeFromString<List<McpServerConfig>>(raw) }.getOrElse {
                         Log.w(TAG, "Failed to decode mcpServers, using default", it)
@@ -1244,6 +1253,8 @@ data class Settings(
      * hatch for anyone whose model legitimately writes that markup in prose.
      */
     val parseTextToolCalls: Boolean = true,
+    val cloudTextMasking: Boolean = false,
+    val cloudMaskRules: CloudTextMaskingRules = CloudTextMaskingRules(),
     val mcpServers: List<McpServerConfig> = emptyList(),
     val webDavConfig: WebDavConfig = WebDavConfig(),
     val s3Config: S3Config = S3Config(),
