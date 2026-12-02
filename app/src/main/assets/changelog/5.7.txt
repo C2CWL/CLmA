@@ -1,0 +1,9 @@
+## CLmA 5.7
+
+- 设置页下拉点击收起后不再立即弹开
+- 模型列表快速滚到顶部时不再误收起面板
+
+## Changes
+
+- Settings dropdown no longer reopens right after collapsing.
+- Model picker sheet stays open when the list is flung to the top.
