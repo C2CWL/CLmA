@@ -235,7 +235,7 @@ class CloudTextMaskingTest {
                     .values
                     .toList(),
             )
-            assertEquals("sample@example.test", session.maskToolText("sample@example.test"))
+            assertEquals("sample@example.test", testSession(null).maskToolText("sample@example.test"))
         }
 
     private fun testSession(
