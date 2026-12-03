@@ -57,6 +57,7 @@ object ToolSurfaceResolver {
         // P2-02 - the per-tool deny-list rides along with the option list it refines.
         disabledToolNames = assistant.disabledLocalTools,
         enabledSshHosts = assistant.enabledSshHosts,
+        mediaReading = assistant.mediaReading,
     )
 
     /**
@@ -86,6 +87,7 @@ object ToolSurfaceResolver {
                 invocationContext = context.copy(callerAssistantId = assistant.id.toString()),
                 disabledToolNames = assistant.disabledLocalTools,
                 enabledSshHosts = assistant.enabledSshHosts,
+                mediaReading = assistant.mediaReading,
             ),
         )
     }

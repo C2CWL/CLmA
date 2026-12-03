@@ -1,6 +1,7 @@
 package com.clma.app.data.ai.tools
 
 import com.clma.app.data.model.isBot
+import com.clma.app.data.model.MediaReadingSettings
 import com.clma.app.data.botmode.activeLibraryIsBot
 import com.clma.app.data.botmode.libraryScope
 import com.clma.app.data.botmode.libraryScopeOf
@@ -793,6 +794,7 @@ class LocalTools(
         disabledToolNames: Set<String> = emptySet(),
         enabledSshHosts: Set<String> = emptySet(),
         filterUnavailable: Boolean = true,
+        mediaReading: MediaReadingSettings = MediaReadingSettings(),
     ): List<Tool> {
         val tools = mutableListOf<Tool>()
         tools.add(com.clma.app.data.ai.tools.local.readAttachmentTool(context) { cloudTextMasking.maskToolText(it) })
@@ -1006,7 +1008,9 @@ class LocalTools(
             tools.add(notificationStatusTool())
         }
         if (options.contains(LocalToolOption.LocalVision)) {
-            tools.add(com.clma.app.data.ai.tools.local.recognizeLocalMediaTool(context, localVisionProvider, localRuntimePreferences))
+            tools.add(com.clma.app.data.ai.tools.local.recognizeLocalMediaTool(
+                context, localVisionProvider, localRuntimePreferences, mediaReading,
+            ))
         }
         if (options.contains(LocalToolOption.Files)) {
             tools.add(listFilesTool())

@@ -589,7 +589,7 @@
   <string name="tool_display_name_deliver_file">交付文件</string>
   <string name="tool_display_desc_deliver_file">在聊天中附加可分享的文件，并可选导出到下载目录</string>
   <string name="tool_display_name_recognize_local_media">本地媒体识别</string>
-  <string name="tool_display_desc_recognize_local_media">离线识别本地图片或视频稀疏关键帧，每次调用后释放模型</string>
+  <string name="tool_display_desc_recognize_local_media">离线识别本地图片和视频画面，完成后释放视觉模型</string>
   <string name="tool_display_name_board_list">列出看板任务</string>
   <string name="tool_display_desc_board_list">列出团队任务、Bot ID 和任务分配权限</string>
   <string name="tool_display_name_board_get">查看看板任务</string>

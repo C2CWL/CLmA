@@ -50,7 +50,6 @@ import com.clma.ai.provider.Modality
 import com.clma.ai.provider.ProviderSetting
 import com.clma.ai.provider.TextGenerationParams
 import com.clma.ai.provider.providers.openai.PromptCacheDiagnostics
-import com.clma.ai.provider.providers.openai.supportsResponseAudioVideo
 import com.clma.ai.provider.providers.openai.ResponseStreamErrorException
 import com.clma.ai.registry.ModelRegistry
 import com.clma.ai.ui.UIMessage
@@ -75,6 +74,7 @@ import com.clma.app.data.ai.transformers.MessageTransformer
 import com.clma.app.data.ai.transformers.OutputMessageTransformer
 import com.clma.app.data.ai.transformers.VideoAttachmentTransformer
 import com.clma.app.data.ai.transformers.VideoFrameBridgeTransformer
+import com.clma.app.data.ai.transformers.supportsVideoTranscription
 import com.clma.app.data.files.FileFolders
 import com.clma.app.data.ai.transformers.onGenerationFinish
 import com.clma.app.data.ai.transformers.transforms
@@ -87,13 +87,13 @@ import com.clma.app.data.ai.tools.buildMemoryTools
 import com.clma.app.data.ai.tools.truncateToolResult
 import com.clma.app.data.datastore.NetworkSetting
 import com.clma.app.data.datastore.Settings
+import com.clma.app.data.datastore.findModelById
 import com.clma.app.data.datastore.findProvider
 import com.clma.app.data.datastore.getEffectiveContextLength
 import com.clma.app.data.model.Assistant
 import com.clma.app.data.botmode.BotCostPolicy
 import com.clma.app.data.model.AssistantMemory
 import com.clma.app.data.repository.MemoryRepository
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.File
 import java.io.IOException
 import kotlin.time.Clock
@@ -1031,34 +1031,59 @@ class GenerationLoop(
         turnEvents.append(TurnEvent.Started(diagnosticRun.toString()))
         var answerFinished = false
         val videoBridge = if (VideoAttachmentTransformer in inputTransformers) {
-            val supportsAudio = Modality.AUDIO in model.inputModalities && when (provider) {
-                is ProviderSetting.Google, is ProviderSetting.GeminiOAuth -> true
-                is ProviderSetting.OpenAI -> !provider.useResponseApi || supportsResponseAudioVideo(
-                    provider.baseUrl, provider.baseUrl.toHttpUrlOrNull()?.host.orEmpty(), model.modelId,
-                )
-                else -> false
-            }
-            val transcribe: (suspend (UIMessagePart.Audio) -> String)? = if (supportsAudio) {
-                { audio ->
-                    providerImpl.generateText(
-                        providerSetting = provider,
-                        messages = listOf(UIMessage(
-                            role = MessageRole.USER,
-                            parts = listOf(UIMessagePart.Text(VideoFrameBridgeTransformer.SPEECH_PROMPT), audio),
-                        )),
+            suspend fun readMedia(
+                targetModel: Model,
+                targetProvider: ProviderSetting,
+                parts: List<UIMessagePart>,
+            ): String {
+                val attribution = conversationId?.let { UsageRunContexts.get(it.toString()) }
+                return withContext(
+                    UsageCallContext(
+                        purpose = attribution?.purpose ?: UsagePurpose.TOOL_LOOP,
+                        conversationId = conversationId?.toString(),
+                        assistantId = assistant.id.toString(),
+                        runId = attribution?.runId,
+                        parentRunId = attribution?.parentRunId,
+                    ),
+                ) {
+                    providerManager.getProviderByType(targetProvider).generateText(
+                        providerSetting = targetProvider,
+                        messages = listOf(UIMessage(role = MessageRole.USER, parts = parts)),
                         params = TextGenerationParams(
-                            model = model.copy(tools = emptySet()),
+                            model = targetModel.copy(tools = emptySet()),
                             maxTokens = 1024,
-                            customHeaders = model.customHeaders,
-                            customBody = model.customBodies,
+                            customHeaders = targetModel.customHeaders,
+                            customBody = targetModel.customBodies,
                         ),
                     ).message.parts.filterIsInstance<UIMessagePart.Text>().joinToString("\n") { it.text }
                 }
+            }
+
+            val audioModelId = assistant.mediaReading.audioModelId
+            val audioModel = if (audioModelId == null) model else settings.findModelById(audioModelId)
+            val audioProvider = audioModel?.findProvider(settings.providers)
+            val transcribe: (suspend (UIMessagePart.Audio) -> String)? = if (
+                audioModel != null && audioProvider != null && audioProvider.enabled &&
+                supportsVideoTranscription(audioProvider, audioModel)
+            ) {
+                { audio ->
+                    readMedia(audioModel, audioProvider, listOf(UIMessagePart.Text(VideoFrameBridgeTransformer.SPEECH_PROMPT), audio))
+                }
+            } else null
+            val visionModel = settings.findModelById(assistant.mediaReading.videoVisionModelId)
+            val visionProvider = visionModel?.findProvider(settings.providers)
+            val describe: (suspend (List<UIMessagePart>) -> String)? = if (
+                visionModel != null && Modality.IMAGE in visionModel.inputModalities &&
+                visionProvider != null && visionProvider.enabled && visionProvider !is ProviderSetting.LlamaCppLocal
+            ) {
+                { parts -> readMedia(visionModel, visionProvider, parts) }
             } else null
             val detailName = VideoFrameBridgeTransformer.DETAIL_TOOL
             val allowDetail = detailName !in assistant.disabledLocalTools &&
                 (allowedToolNames == null || detailName in allowedToolNames)
-            VideoFrameBridgeTransformer(context, provider, model, allowDetail, transcribe)
+            VideoFrameBridgeTransformer(
+                context, provider, model, allowDetail, transcribe, assistant.mediaReading, describe,
+            )
         } else null
         val turnInputTransformers = inputTransformers.map {
             if (it === VideoAttachmentTransformer && videoBridge != null) videoBridge else it
@@ -1264,7 +1289,7 @@ class GenerationLoop(
                         requestModel()
                     } catch (failure: Exception) {
                         if (failure is CancellationException || messages != beforeRequest) throw failure
-                        if (videoBridge?.fallBackAfterSizeRejection(failure) == true) {
+                        if (videoBridge?.fallBackAfterVideoRejection(failure) == true) {
                             requestModel()
                         } else if (toolsInternal.any { it.name == "tool_output_read" } &&
                             (failure.isContextLimitError() || failure.isRequestTooLarge())

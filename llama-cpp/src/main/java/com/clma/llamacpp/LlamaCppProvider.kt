@@ -14,7 +14,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import com.clma.ai.core.MessageRole
 import com.clma.ai.provider.ImageGenerationParams
 import com.clma.ai.provider.Model
@@ -154,14 +154,9 @@ class LlamaCppProvider(
                 if (visionOnly) mutableVisionStatus.value = LocalVisionStatus.Recognizing
                 // Bound the whole recognition, including native encode. Cancellation also sets the
                 // native flag; release below still waits for that native work to leave safely.
-                try {
-                    withTimeout(10 * 60 * 1000L) {
-                        generateFromLoadedModel(runtime, expanded, params, projector, ::materializeImage)
-                    }
-                } catch (timeout: kotlinx.coroutines.TimeoutCancellationException) {
-                    runtime.cancelGeneration()
-                    throw IllegalStateException("Local recognition exceeded 10 minutes and was stopped", timeout)
-                }
+                withTimeoutOrNull(10 * 60 * 1000L) {
+                    generateFromLoadedModel(runtime, expanded, params, projector, ::materializeImage)
+                } ?: error("Local recognition exceeded 10 minutes and was stopped")
             } finally {
                 try {
                     if (visionOnly) {
@@ -223,23 +218,29 @@ class LlamaCppProvider(
             .firstNotNullOfOrNull { name -> File(directory, name).takeIf { it.isFile }?.absolutePath }
     }
 
-    /** Preserve original pixels and normalize EXIF, using a lossless temporary PNG for mtmd. */
+    /** Bound large decodes and normalize EXIF before handing a lossless PNG to mtmd. */
     private fun materializeImage(url: String): File {
         val uri = android.net.Uri.parse(url)
         require(uri.scheme == "content" || uri.scheme == "file" || uri.scheme == null) {
             "Local vision requires a local attachment; download remote images first"
         }
         require(android.os.Build.VERSION.SDK_INT >= 28) { "Local image decoding requires Android 9 or newer" }
-        val bytes = if (uri.scheme == "content") {
-            context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+        val source = if (uri.scheme == "content") {
+            android.graphics.ImageDecoder.createSource(context.contentResolver, uri)
         } else {
-            File(if (uri.scheme == "file") requireNotNull(uri.path) else url).takeIf { it.isFile }?.readBytes()
+            android.graphics.ImageDecoder.createSource(File(if (uri.scheme == "file") requireNotNull(uri.path) else url))
         }
-        val imageBytes = bytes?.takeIf { it.isNotEmpty() }
-            ?: throw IllegalArgumentException("Cannot open local image")
-        val source = android.graphics.ImageDecoder.createSource(java.nio.ByteBuffer.wrap(imageBytes))
-        val bitmap = android.graphics.ImageDecoder.decodeBitmap(source) { decoder, _, _ ->
+        val bitmap = android.graphics.ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
             decoder.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+            val width = info.size.width
+            val height = info.size.height
+            val edge = maxOf(width, height)
+            if (edge > 2048) {
+                decoder.setTargetSize(
+                    (width.toLong() * 2048 / edge).toInt().coerceAtLeast(1),
+                    (height.toLong() * 2048 / edge).toInt().coerceAtLeast(1),
+                )
+            }
         }
         val target = File.createTempFile("vision-", ".png", context.cacheDir)
         try {

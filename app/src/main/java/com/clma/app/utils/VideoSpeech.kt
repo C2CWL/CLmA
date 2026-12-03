@@ -13,14 +13,15 @@ import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-/** Decode at most the first minute of the video soundtrack to mono PCM WAV. */
+/** Decode a bounded time window of the video soundtrack to mono PCM WAV. */
 internal object VideoSpeech {
-    private const val MAX_DURATION_US = 60_000_000L
+    const val SEGMENT_US = 15_000_000L
     private const val MAX_PCM_BYTES = 6_000_000
     private const val CODEC_TIMEOUT_US = 10_000L
     private const val WAV_HEADER_SIZE = 44
 
-    suspend fun extractAudio(context: Context, url: String, output: File): Boolean {
+    suspend fun extractAudio(context: Context, url: String, output: File, range: LongRange): Boolean {
+        require(!range.isEmpty() && range.first >= 0 && range.last - range.first < SEGMENT_US)
         val extractor = MediaExtractor()
         try {
             val uri = Uri.parse(url)
@@ -34,12 +35,13 @@ internal object VideoSpeech {
                 extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
             } ?: return false
             extractor.selectTrack(track)
+            if (range.first > 0) extractor.seekTo(range.first, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
             val format = extractor.getTrackFormat(track)
             val decoder = MediaCodec.createDecoderByType(requireNotNull(format.getString(MediaFormat.KEY_MIME)))
             try {
                 decoder.configure(format, null, null, 0)
                 decoder.start()
-                return RandomAccessFile(output, "rw").use { decode(extractor, decoder, it) }
+                return RandomAccessFile(output, "rw").use { decode(extractor, decoder, it, range) }
             } finally {
                 runCatching { decoder.release() }
             }
@@ -48,9 +50,14 @@ internal object VideoSpeech {
         }
     }
 
-    private suspend fun decode(extractor: MediaExtractor, decoder: MediaCodec, output: RandomAccessFile): Boolean {
-        val firstTime = extractor.sampleTime
-        if (firstTime < 0) return false
+    private suspend fun decode(
+        extractor: MediaExtractor,
+        decoder: MediaCodec,
+        output: RandomAccessFile,
+        range: LongRange,
+    ): Boolean {
+        if (extractor.sampleTime < 0) return false
+        output.setLength(0)
         output.seek(WAV_HEADER_SIZE.toLong())
         val info = MediaCodec.BufferInfo()
         var inputEnded = false
@@ -65,7 +72,7 @@ internal object VideoSpeech {
                 if (index >= 0) {
                     val input = requireNotNull(decoder.getInputBuffer(index))
                     val timestamp = extractor.sampleTime
-                    val size = if (timestamp in firstTime until firstTime + MAX_DURATION_US) {
+                    val size = if (timestamp in 0..range.last) {
                         input.clear()
                         extractor.readSampleData(input, 0)
                     } else -1
@@ -73,7 +80,7 @@ internal object VideoSpeech {
                     if (inputEnded) {
                         decoder.queueInputBuffer(index, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                     } else {
-                        decoder.queueInputBuffer(index, 0, size, timestamp - firstTime, 0)
+                        decoder.queueInputBuffer(index, 0, size, timestamp, 0)
                         extractor.advance()
                     }
                 }
@@ -95,7 +102,17 @@ internal object VideoSpeech {
                 val pcm = requireNotNull(decoder.getOutputBuffer(index)).order(ByteOrder.LITTLE_ENDIAN)
                 pcm.limit(info.offset + info.size)
                 pcm.position(info.offset)
-                val byteLimit = minOf(MAX_PCM_BYTES, sampleRate * 2 * 60)
+                val frameBytes = channels * 2
+                val availableSamples = pcm.remaining() / frameBytes
+                val timestamp = info.presentationTimeUs
+                val from = ((range.first - timestamp).coerceIn(0, SEGMENT_US) * rate + 999_999) / 1_000_000
+                val until = ((range.last + 1 - timestamp).coerceIn(0, SEGMENT_US) * rate + 999_999) / 1_000_000
+                val startSample = minOf(from.toInt(), availableSamples)
+                val endSample = minOf(until.toInt(), availableSamples)
+                if (endSample <= startSample) continue
+                pcm.limit(info.offset + endSample * frameBytes)
+                pcm.position(info.offset + startSample * frameBytes)
+                val byteLimit = MAX_PCM_BYTES
                 while (pcm.remaining() >= channels * 2 && bytesWritten < byteLimit) {
                     val samples = minOf(pcm.remaining() / (channels * 2), mono.size / 2, (byteLimit - bytesWritten) / 2)
                     for (sample in 0 until samples) {
