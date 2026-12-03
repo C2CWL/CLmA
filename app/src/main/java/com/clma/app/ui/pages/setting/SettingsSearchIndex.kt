@@ -494,6 +494,11 @@ val settingsSearchPages: List<SettingsSearchPageSpec> = listOf(
             row(R.string.virtual_display_show_preview),
             row(R.string.virtual_display_hide_preview),
             row(R.string.virtual_display_stop),
+            row(R.string.virtual_display_close_all),
+            row(R.string.virtual_display_width),
+            row(R.string.virtual_display_height),
+            row(R.string.virtual_display_density),
+            row(R.string.virtual_display_enable_notifications),
         ),
     ),
     SettingsSearchPageSpec(

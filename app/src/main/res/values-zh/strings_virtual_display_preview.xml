@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
   <!-- Floating live preview of a virtual display, shown while the agent drives it. -->
-  <string name="virtual_display_preview_title">虚拟屏 %1$d×%2$d</string>
-  <string name="virtual_display_preview_close">关闭预览</string>
+  <string name="virtual_display_preview_title">#%1$d 运行中</string>
+  <string name="virtual_display_preview_close">预览和虚拟屏操作</string>
   <string name="virtual_display_preview_shrink">缩小预览</string>
   <string name="virtual_display_preview_enlarge">放大预览</string>
-  <string name="virtual_display_preview_scale_hint">双指缩放预览，不改变虚拟屏分辨率</string>
+  <string name="virtual_display_preview_scale_hint">用 − 和 + 调整预览大小。</string>
   <string name="virtual_display_manage_title">虚拟屏管理</string>
-  <string name="virtual_display_manage_description">创建 720×1280、320 DPI 的虚拟屏。运行应用通常需要 Shizuku 或 Root。隐藏预览不会停止虚拟屏；关闭虚拟屏会中断任务，可能丢失未保存状态。关闭后可重新创建，但不会恢复原会话。</string>
+  <string name="virtual_display_manage_description">最多同时运行四个虚拟屏，共用像素预算。普通私有屏可能无法启动其他应用、不可调整大小的界面或只允许在主屏运行的界面。受保护内容可能显示为黑色。找不到键盘或系统弹窗时，请检查主屏。隐藏预览后任务继续运行，关闭虚拟屏会结束其中的任务。</string>
   <string name="virtual_display_create_manual">创建虚拟屏</string>
   <string name="virtual_display_none">当前没有运行中的虚拟屏</string>
   <string name="virtual_display_display_info">虚拟屏 #%1$d · %2$d×%3$d · %4$d DPI</string>

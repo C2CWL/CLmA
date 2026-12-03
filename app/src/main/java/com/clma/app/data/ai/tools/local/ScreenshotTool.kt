@@ -251,7 +251,8 @@ private fun captureVirtualDisplay(
     val bitmap = VirtualDisplayController.captureFrame(displayId)
         ?: return buildJsonObject {
             put("error", "screenshot_unavailable")
-            put("reason", "no_frame")
+            put("reason", if (VirtualDisplayController.contains(displayId)) "no_frame" else "display_closed")
+            put("recovery", "If the display was closed or the app restarted, create a new display and use its returned ID.")
             put("detail", "Virtual display has not rendered a frame yet. The display may be empty or the target app has not drawn anything. Retry after a short delay or after an interaction (tap/swipe/key).")
         }
 
@@ -260,6 +261,10 @@ private fun captureVirtualDisplay(
     val displayName = "Screenshot_${timestamp}_display${displayId}.png"
 
     val modelBitmap = downscaleForModel(bitmap, MODEL_MAX_DIM)
+    val frameWidth = bitmap.width
+    val frameHeight = bitmap.height
+    val imageWidth = modelBitmap.width
+    val imageHeight = modelBitmap.height
     // NOTE: keep the original bitmap alive for the gallery full-resolution copy below.
 
     val pngBytes: ByteArray? = try {
@@ -324,6 +329,21 @@ private fun captureVirtualDisplay(
         put("success", true)
         put("file_path", cacheFile.absolutePath)
         put("display_id", displayId)
+        put("frame_width", frameWidth)
+        put("frame_height", frameHeight)
+        put("image_width", imageWidth)
+        put("image_height", imageHeight)
+        if (frameWidth != imageWidth || frameHeight != imageHeight) {
+            put("image_to_frame_scale_x", screenshotToDisplayScale(frameWidth, imageWidth))
+            put("image_to_frame_scale_y", screenshotToDisplayScale(frameHeight, imageHeight))
+            put("coordinates", "Multiply image coordinates by the corresponding image_to_frame_scale before input.")
+        }
+        RikkaAccessibilityService.instance?.let { svc ->
+            mainDisplayInterruption(svc)?.let { interruption ->
+                put("main_display_interruption", interruption)
+                put("main_display_hint", "A keyboard or permission window is visible on the main screen. Check with the user if the virtual task is waiting.")
+            }
+        }
         if (keep) put("kept", true)
         if (galleryPath != null) {
             put("gallery_path", galleryPath)

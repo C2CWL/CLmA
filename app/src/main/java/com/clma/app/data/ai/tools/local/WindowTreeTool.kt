@@ -90,17 +90,7 @@ internal fun findRootOnDisplay(
     svc: RikkaAccessibilityService,
     displayId: Int,
 ): AccessibilityNodeInfo? {
-    val windows = try {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            svc.windowsOnAllDisplays.get(displayId).orEmpty()
-        } else if (displayId == 0) {
-            svc.windows
-        } else {
-            emptyList()
-        }
-    } catch (t: Throwable) {
-        null
-    } ?: return null
+    val windows = windowsForDisplay(svc, displayId)
     // Pick the topmost application-type window on the target display.
     // Application windows have type 1 (TYPE_APPLICATION); system windows (status bar,
     // IME) are skipped so the model sees the app content.
@@ -110,6 +100,32 @@ internal fun findRootOnDisplay(
         .asSequence()
         .mapNotNull { it.root }
         .firstOrNull()
+}
+
+private fun windowsForDisplay(svc: RikkaAccessibilityService, displayId: Int): List<AccessibilityWindowInfo> {
+    return try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            svc.windowsOnAllDisplays.get(displayId).orEmpty()
+        } else if (displayId == 0) {
+            svc.windows
+        } else {
+            emptyList()
+        }
+    } catch (t: Throwable) {
+        emptyList()
+    }
+}
+
+internal fun mainDisplayInterruption(svc: RikkaAccessibilityService): String? {
+    val windows = windowsForDisplay(svc, 0)
+    return when {
+        windows.any {
+            it.type == AccessibilityWindowInfo.TYPE_APPLICATION &&
+                isPermissionControllerPackage(it.root?.packageName?.toString())
+        } -> "permission_controller"
+        windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD } -> "keyboard"
+        else -> null
+    }
 }
 
 /** API-safe wrapper for AccessibilityWindowInfo.getDisplayId (added in API 33). */
@@ -186,6 +202,10 @@ fun readWindowTreeTool(
                     )
                     return@withService buildJsonObject {
                         put("error", "no_window_on_display")
+                        mainDisplayInterruption(svc)?.let { interruption ->
+                            put("main_display_interruption", interruption)
+                            put("hint", "An input or permission window is visible on the main screen. Ask the user to check if it belongs to this task.")
+                        }
                         put("display_id", displayId)
                         put("detail", "No accessibility window found on this display. The target app may not have drawn yet, or the accessibility API may not expose windows from app-created virtual displays on this device. Try take_screenshot(display_id=$displayId) for visual inspection instead.")
                         put("nodes", buildJsonArray { })

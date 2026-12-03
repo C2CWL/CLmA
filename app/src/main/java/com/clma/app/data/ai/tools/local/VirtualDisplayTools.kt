@@ -4,9 +4,9 @@ import android.content.Context
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import com.clma.app.virtualdisplay.VirtualDisplayLauncher
 import com.clma.app.virtualdisplay.VirtualDisplayUnicodeInput
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
@@ -17,12 +17,16 @@ import kotlinx.serialization.json.putJsonArray
 import com.clma.ai.core.InputSchema
 import com.clma.ai.core.Tool
 import com.clma.ai.ui.UIMessagePart
+import com.clma.app.browser.amCommandSucceeded
 import com.clma.app.shizuku.ShizukuManager
 
 // Pure helpers (validateCreateParams, build*Command) live in VirtualDisplayRules.kt
 // so they can be unit-tested without Android dependencies.
 
 private const val SHELL_TIMEOUT_MS = 10_000
+private const val LOCAL_DISPLAY_LIMITATIONS =
+    "Private display. Android may refuse third-party or non-resizable activities and features that " +
+        "require the default display. Secure content can appear black. Launch and input need suitable privileges."
 
 /** Wraps a Shizuku exec result into a tool result (list of UIMessagePart.Text). */
 private fun shizukuResultToParts(result: JsonObject): List<UIMessagePart.Text> =
@@ -52,6 +56,7 @@ fun virtualDisplayCreateTool(context: Context): Tool = Tool(
         foreground. Returns the display_id — use it with virtual_display_launch, _tap, _swipe,
         _key, _text, and take_screenshot(display_id=N). Resolution is 16-aligned internally.
         Width/height in pixels, density in DPI (default 320). Max 4096 per side.
+        At most four displays may share a budget of 8,388,608 aligned pixels.
     """.trimIndent().replace("\n", " "),
     parameters = {
         InputSchema.Obj(
@@ -73,21 +78,30 @@ fun virtualDisplayCreateTool(context: Context): Tool = Tool(
         )
     },
     execute = { input ->
-        val width = input.jsonObject["width"]?.jsonPrimitive?.intOrNull
-        val height = input.jsonObject["height"]?.jsonPrimitive?.intOrNull
-        val density = input.jsonObject["density"]?.jsonPrimitive?.intOrNull
-        if (width == null || height == null) {
+        val width = (input.jsonObject["width"] as? JsonPrimitive)?.intOrNull
+        val height = (input.jsonObject["height"] as? JsonPrimitive)?.intOrNull
+        val density = (input.jsonObject["density"] as? JsonPrimitive)?.intOrNull
+        if (width == null || height == null || ("density" in input.jsonObject && density == null)) {
             return@Tool listOf(UIMessagePart.Text(
-                buildJsonObject { put("error", "width and height are required") }.toString()
+                buildJsonObject { put("error", "width and height must be integers; density must be an integer when supplied") }.toString()
             ))
         }
-        when (val result = VirtualDisplayController.create(context, width, height, density ?: 320)) {
+        when (val result = withContext(Dispatchers.IO) {
+            VirtualDisplayController.create(
+                context, width, height, density ?: 320, owner = VirtualDisplayController.Owner.TOOL,
+            )
+        }) {
             is VirtualDisplayController.Result.Ok -> listOf(UIMessagePart.Text(
                 buildJsonObject {
                     put("display_id", result.value)
-                    put("width", (width + 15) and 15.inv())
-                    put("height", (height + 15) and 15.inv())
+                    put("width", alignDisplaySide(width))
+                    put("height", alignDisplaySide(height))
                     put("density", density ?: 320)
+                    val info = VirtualDisplayController.list().firstOrNull { it.displayId == result.value }
+                    if (info != null) {
+                        put("privileged", info.privileged)
+                        if (!info.privileged) put("limitations", LOCAL_DISPLAY_LIMITATIONS)
+                    }
                     put("hint", "Use take_screenshot(display_id=${result.value}) or read_window_tree(display_id=${result.value}) to capture / inspect this display")
                 }.toString()
             ))
@@ -122,11 +136,15 @@ fun virtualDisplayDestroyTool(): Tool = Tool(
                 buildJsonObject { put("error", "display_id is required") }.toString()
             ))
         }
-        val destroyed = VirtualDisplayController.destroy(displayId)
+        val destroyed = withContext(Dispatchers.IO) { VirtualDisplayController.destroy(displayId) }
         listOf(UIMessagePart.Text(
             buildJsonObject {
                 put("success", destroyed)
-                if (!destroyed) put("reason", "display not found (already destroyed or never created)")
+                if (!destroyed) {
+                    val stillRunning = VirtualDisplayController.contains(displayId)
+                    put("reason", if (stillRunning) "release_failed" else "display_not_found")
+                    put("recovery", if (stillRunning) "Retry closing the display." else "Create a new display and use its returned ID.")
+                }
             }.toString()
         ))
     }
@@ -145,6 +163,7 @@ fun virtualDisplayListTool(): Tool = Tool(
         listOf(UIMessagePart.Text(
             buildJsonObject {
                 put("count", list.size)
+                put("recovery", "Display IDs are session-scoped. After app or service restart, create a new display and use its returned ID.")
                 putJsonArray("displays") {
                     list.forEach { info ->
                         add(buildJsonObject {
@@ -153,6 +172,12 @@ fun virtualDisplayListTool(): Tool = Tool(
                             put("width", info.width)
                             put("height", info.height)
                             put("density", info.densityDpi)
+                            put("privileged", info.privileged)
+                            put("owner", info.owner.name.lowercase())
+                            if (!info.privileged) put("limitations", LOCAL_DISPLAY_LIMITATIONS)
+                            putJsonArray("launched_apps") {
+                                info.launchedApps.forEach { add(JsonPrimitive(it)) }
+                            }
                         })
                     }
                 }
@@ -167,9 +192,9 @@ fun virtualDisplayLaunchTool(context: Context): Tool = Tool(
         Launch an app on a virtual display. Requires Shizuku (shell UID) to run `am start
         --display`. Use the package_name from list_installed_apps; activity is optional — when
         omitted the app's launcher activity is resolved. The task is always started as a new
-        task, so the display actually renders: if the app is already running on another
-        display it is force-stopped first (unsaved state is lost) and the result carries
-        force_stopped=true.
+        task. If Android reuses a task, launch may force-stop the package and retry
+        (unsaved state is lost). The result carries force_stopped=true when this happens.
+        CLmA and packages tracked on another managed display are excluded from that retry.
     """.trimIndent().replace("\n", " "),
     parameters = {
         InputSchema.Obj(
@@ -230,13 +255,36 @@ fun virtualDisplayLaunchTool(context: Context): Tool = Tool(
         // instance and the task lands on the virtual display paused / not visible, so it never
         // renders and the a11y tree is empty. force-stop + retry is the only reliable fix.
         if (wasDeliveredToRunningInstance(result.stdoutOf())) {
+            val otherDisplayUsesPackage = VirtualDisplayController.list().any {
+                it.displayId != displayId && pkg in it.launchedApps
+            }
+            if (pkg == context.packageName || otherDisplayUsesPackage) {
+                return@Tool shizukuResultToParts(buildJsonObject {
+                    put("error", "existing_task_conflict")
+                    put("detail", "Android reused an existing task. Retrying with a package force-stop could interrupt CLmA or another managed display.")
+                })
+            }
+            if (!VirtualDisplayController.contains(displayId)) {
+                return@Tool shizukuResultToParts(buildJsonObject {
+                    put("error", "display_not_found")
+                    put("recovery", "Create a new virtual display and use its returned ID.")
+                })
+            }
             ShizukuManager.exec(context, buildForceStopCommand(pkg), SHELL_TIMEOUT_MS)
             delay(400)
             result = ShizukuManager.exec(context, cmd, SHELL_TIMEOUT_MS)
             forceStopped = true
         }
+        val output = result.stdoutOf() + "\n" + result["stderr"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val accepted = amCommandSucceeded(result) && !wasDeliveredToRunningInstance(output) &&
+            output.lineSequence().none { it.trimStart().startsWith("Error", ignoreCase = true) }
+        if (accepted) VirtualDisplayController.recordLaunch(displayId, pkg)
         val merged = buildJsonObject {
             result.forEach { (key, value) -> put(key, value) }
+            if (!accepted && "error" !in result) put("error", classifyDisplayLaunchFailure(output))
+            if (accepted) {
+                put("hint", "Launch accepted. Verify the target display using screenshot or window tree. Android may show permission dialogs or the keyboard on the main screen; ask the user to check if the task is waiting.")
+            }
             if (forceStopped) {
                 put("force_stopped", true)
                 put(
@@ -286,8 +334,15 @@ fun virtualDisplayTapTool(context: Context): Tool = Tool(
         }
         if (!VirtualDisplayController.contains(displayId)) {
             return@Tool listOf(UIMessagePart.Text(
-                buildJsonObject { put("error", "display_not_found") }.toString()
+                buildJsonObject {
+                    put("error", "display_not_found")
+                    put("recovery", "Create a new virtual display and use its returned ID.")
+                }.toString()
             ))
+        }
+        val info = VirtualDisplayController.list().firstOrNull { it.displayId == displayId }
+        if (info == null || x !in 0 until info.width || y !in 0 until info.height) {
+            return@Tool shizukuResultToParts(buildJsonObject { put("error", "coordinates_out_of_bounds") })
         }
         val cmd = buildTapCommand(displayId, x, y)
         val result = ShizukuManager.exec(context, cmd, SHELL_TIMEOUT_MS)
@@ -346,7 +401,10 @@ fun virtualDisplaySwipeTool(context: Context): Tool = Tool(
         }
         if (!VirtualDisplayController.contains(displayId)) {
             return@Tool listOf(UIMessagePart.Text(
-                buildJsonObject { put("error", "display_not_found") }.toString()
+                buildJsonObject {
+                    put("error", "display_not_found")
+                    put("recovery", "Create a new virtual display and use its returned ID.")
+                }.toString()
             ))
         }
         val mode = input.jsonObject["mode"]?.jsonPrimitive?.contentOrNull ?: "precise"
@@ -362,7 +420,7 @@ fun virtualDisplaySwipeTool(context: Context): Tool = Tool(
             val cmd = buildSwipeCommand(displayId, x1, y1, x2, y2, (durationMs ?: 300).coerceIn(50, 3000))
             return@Tool shizukuResultToParts(ShizukuManager.exec(context, cmd, SHELL_TIMEOUT_MS))
         }
-        val service = VirtualDisplayLauncher.currentService()
+        val service = VirtualDisplayController.serviceFor(displayId)
             ?: return@Tool shizukuResultToParts(buildJsonObject {
                 put("error", "precise_swipe_unavailable")
                 put("detail", "Requires a running privileged VD service. No gesture sent; do not retry as fling for precise positioning.")
@@ -414,7 +472,10 @@ fun virtualDisplayKeyTool(context: Context): Tool = Tool(
         }
         if (!VirtualDisplayController.contains(displayId)) {
             return@Tool listOf(UIMessagePart.Text(
-                buildJsonObject { put("error", "display_not_found") }.toString()
+                buildJsonObject {
+                    put("error", "display_not_found")
+                    put("recovery", "Create a new virtual display and use its returned ID.")
+                }.toString()
             ))
         }
         val cmd = buildKeyCommand(displayId, keycode)
@@ -458,7 +519,10 @@ fun virtualDisplayTextTool(context: Context): Tool = Tool(
         }
         if (!VirtualDisplayController.contains(displayId)) {
             return@Tool listOf(UIMessagePart.Text(
-                buildJsonObject { put("error", "display_not_found") }.toString()
+                buildJsonObject {
+                    put("error", "display_not_found")
+                    put("recovery", "Create a new virtual display and use its returned ID.")
+                }.toString()
             ))
         }
         if (text.isEmpty()) {

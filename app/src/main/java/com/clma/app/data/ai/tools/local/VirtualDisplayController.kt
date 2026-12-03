@@ -9,12 +9,17 @@ import android.media.Image
 import android.media.ImageReader
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
 import com.clma.app.service.VirtualDisplayPreviewWindow
+import com.clma.app.virtualdisplay.IVirtualDisplayService
+import com.clma.app.virtualdisplay.VirtualDisplayLauncher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import com.clma.app.virtualdisplay.VirtualDisplayLauncher
+import kotlinx.coroutines.launch
 
 /**
  * Manages virtual display lifecycle, delegating to a privileged daemon process via Shizuku/Root
@@ -50,6 +55,22 @@ object VirtualDisplayController {
 
     /** Lock for [displays]. */
     private val lock = Any()
+    private val lifecycleLock = Any()
+    private var displayManager: DisplayManager? = null
+    private val cleanupScope = CoroutineScope(Dispatchers.IO)
+
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) = Unit
+        override fun onDisplayChanged(displayId: Int) = Unit
+
+        override fun onDisplayRemoved(displayId: Int) {
+            cleanupScope.launch {
+                synchronized(lifecycleLock) {
+                    if (displayManager?.getDisplay(displayId) == null) destroy(displayId)
+                }
+            }
+        }
+    }
 
     /** Drains ImageReader callbacks off the main thread. */
     private val frameHandler: Handler by lazy {
@@ -58,7 +79,7 @@ object VirtualDisplayController {
     }
 
     private sealed class DisplayEntry {
-        abstract val info: DisplayInfo
+        abstract var info: DisplayInfo
         abstract val imageReader: ImageReader
 
         /** Guards [latestImage] and [seq]; every pixel copy happens inside it. */
@@ -66,18 +87,20 @@ object VirtualDisplayController {
 
         /** Newest latched frame. Closed on swap, on destroy, or when the entry is replaced. */
         var latestImage: Image? = null
+        var closed = false
 
         /** Bumped whenever a new frame is latched, so the preview can skip unchanged frames. */
         @Volatile
         var seq: Long = 0L
 
         data class Privileged(
-            override val info: DisplayInfo,
+            override var info: DisplayInfo,
             override val imageReader: ImageReader,
+            val service: IVirtualDisplayService,
         ) : DisplayEntry()
 
         data class Local(
-            override val info: DisplayInfo,
+            override var info: DisplayInfo,
             override val imageReader: ImageReader,
             val display: VirtualDisplay,
         ) : DisplayEntry()
@@ -96,15 +119,33 @@ object VirtualDisplayController {
         height: Int,
         densityDpi: Int,
         showPreview: Boolean = true,
-    ): Result<Int> {
-        if (width < 1 || height < 1) {
-            return Result.Error("invalid_dimensions", "width and height must be >= 1")
+        owner: Owner = Owner.MANUAL,
+    ): Result<Int> = synchronized(lifecycleLock) {
+        if (validateCreateParams(width, height, densityDpi) == null) {
+            return@synchronized Result.Error(
+                "invalid_spec",
+                "Width and height must be 1–4096, and density must be 1–640 DPI.",
+            )
         }
-        if (densityDpi < 1 || densityDpi > 640) {
-            return Result.Error("invalid_density", "density must be between 1 and 640")
+        val alignedW = alignDisplaySide(width)
+        val alignedH = alignDisplaySide(height)
+        val existing = list()
+        val capacityError = displayCapacityError(
+            existing.map { it.width * it.height },
+            alignedW * alignedH,
+        )
+        if (capacityError != null) {
+            return@synchronized Result.Error(
+                capacityError,
+                "Close a display or choose a smaller resolution (maximum 4 displays and 8,388,608 total pixels).",
+            )
         }
-        val alignedW = (width + 15) and 15.inv()
-        val alignedH = (height + 15) and 15.inv()
+        val dm = context.applicationContext.getSystemService(DisplayManager::class.java)
+            ?: return@synchronized Result.Error("display_manager_unavailable", "Android DisplayManager is unavailable.")
+        if (displayManager == null) {
+            dm.registerDisplayListener(displayListener, frameHandler)
+            displayManager = dm
+        }
         val name = "CLmA-VD-${System.currentTimeMillis()}"
 
         // 1. Try the privileged virtual display service via Shizuku/Root first. Our own reader is
@@ -119,10 +160,10 @@ object VirtualDisplayController {
                 throw t
             }
             if (displayId > 0) {
-                val info = DisplayInfo(displayId, name, alignedW, alignedH, densityDpi)
-                register(displayId, DisplayEntry.Privileged(info, reader), context, showPreview)
+                val info = DisplayInfo(displayId, name, alignedW, alignedH, densityDpi, true, owner)
+                register(displayId, DisplayEntry.Privileged(info, reader, service), context, showPreview)
                 Log.i(TAG, "Created privileged virtual display id=$displayId ${alignedW}x${alignedH} density=$densityDpi")
-                return Result.Ok(displayId)
+                return@synchronized Result.Ok(displayId)
             }
             runCatching { reader.close() }
             Log.w(TAG, "createDisplay returned invalid displayId: $displayId")
@@ -131,8 +172,7 @@ object VirtualDisplayController {
         }
 
         // 2. Fall back to a local unprivileged VirtualDisplay in the app process.
-        return try {
-            val dm = context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+        try {
             val reader = newReader(alignedW, alignedH)
             val display = try {
                 createLocalVirtualDisplay(dm, name, alignedW, alignedH, densityDpi, reader.surface)
@@ -141,7 +181,7 @@ object VirtualDisplayController {
                 throw t
             }
             val id = display.display.displayId
-            val info = DisplayInfo(id, name, alignedW, alignedH, densityDpi)
+            val info = DisplayInfo(id, name, alignedW, alignedH, densityDpi, false, owner)
             register(id, DisplayEntry.Local(info, reader, display), context, showPreview)
             Log.i(TAG, "Created local fallback virtual display id=$id ${alignedW}x${alignedH} density=$densityDpi")
             Result.Ok(id)
@@ -160,7 +200,13 @@ object VirtualDisplayController {
         context: Context,
         showPreview: Boolean,
     ) {
-        attachFrameListener(entry)
+        try {
+            attachFrameListener(entry)
+        } catch (failure: Exception) {
+            releaseDisplay(entry)
+            closeEntry(entry)
+            throw failure
+        }
         synchronized(lock) {
             displays[displayId] = entry
             _activeDisplays.value = displays.values.map { it.info }
@@ -181,6 +227,10 @@ object VirtualDisplayController {
                 ?: return@setOnImageAvailableListener
             val previous: Image?
             synchronized(entry.frameLock) {
+                if (entry.closed) {
+                    image.close()
+                    return@setOnImageAvailableListener
+                }
                 previous = entry.latestImage
                 entry.latestImage = image
                 entry.seq++
@@ -193,35 +243,35 @@ object VirtualDisplayController {
     /**
      * Destroy a virtual display by id. Returns true if found and destroyed.
      */
-    fun destroy(displayId: Int): Boolean {
-        val entry = synchronized(lock) {
-            displays.remove(displayId).also {
-                _activeDisplays.value = displays.values.map { it.info }
-            }
-        } ?: return false
-        // Close the preview first so it stops polling before the reader goes away.
-        VirtualDisplayPreviewWindow.hideIfShowing(displayId)
-        return when (entry) {
-            is DisplayEntry.Privileged -> {
-                VirtualDisplayLauncher.currentService()?.let { svc ->
-                    runCatching { svc.releaseDisplay(displayId) }
-                }
-                closeEntry(entry)
-                Log.i(TAG, "Destroyed privileged virtual display id=$displayId")
-                true
-            }
-            is DisplayEntry.Local -> {
-                runCatching { entry.display.release() }
-                closeEntry(entry)
-                Log.i(TAG, "Destroyed local virtual display id=$displayId")
-                true
-            }
+    fun destroy(displayId: Int): Boolean = synchronized(lifecycleLock) {
+        val entry = entryFor(displayId) ?: return@synchronized false
+        val released = releaseDisplay(entry)
+        val stillPresent = !released && displayManager?.getDisplay(displayId) != null
+        if (!canForgetDisplay(released, stillPresent)) return@synchronized false
+        synchronized(lock) {
+            displays.remove(displayId)
+            _activeDisplays.value = displays.values.map { it.info }
         }
+        VirtualDisplayPreviewWindow.hideIfShowing(displayId)
+        closeEntry(entry)
+        true
     }
+
+    private fun releaseDisplay(entry: DisplayEntry): Boolean {
+        val displayId = entry.info.displayId
+        return when (entry) {
+            is DisplayEntry.Privileged -> runCatching { entry.service.releaseDisplay(displayId) }
+            is DisplayEntry.Local -> runCatching { entry.display.release() }
+        }.onFailure { Log.w(TAG, "Display $displayId release failed", it) }.isSuccess
+    }
+
+    internal fun serviceFor(displayId: Int): IVirtualDisplayService? =
+        (entryFor(displayId) as? DisplayEntry.Privileged)?.service
 
     private fun closeEntry(entry: DisplayEntry) {
         runCatching { entry.imageReader.setOnImageAvailableListener(null, null) }
         synchronized(entry.frameLock) {
+            entry.closed = true
             runCatching { entry.latestImage?.close() }
             entry.latestImage = null
             entry.seq++
@@ -229,14 +279,15 @@ object VirtualDisplayController {
         runCatching { entry.imageReader.close() }
     }
 
-    /** Destroy all displays. Called on process teardown. */
-    fun destroyAll() {
-        val ids = synchronized(lock) { displays.keys.toList() }
-        ids.forEach { id ->
-            runCatching { destroy(id) }
-        }
-        VirtualDisplayLauncher.currentService()?.let { svc ->
-            runCatching { svc.destroy() }
+    fun destroyAll(): Boolean = synchronized(lifecycleLock) {
+        list().map { destroy(it.displayId) }.all { it }
+    }
+
+    fun recordLaunch(displayId: Int, packageName: String) {
+        synchronized(lock) {
+            val entry = displays[displayId] ?: return
+            entry.info = entry.info.copy(launchedApps = entry.info.launchedApps + packageName)
+            _activeDisplays.value = displays.values.map { it.info }
         }
     }
 
@@ -325,13 +376,20 @@ object VirtualDisplayController {
                 val height = image.height
                 val bufferWidth = bufferWidthOf(image)
                 val padded = Bitmap.createBitmap(bufferWidth, height, Bitmap.Config.ARGB_8888)
-                val buffer = plane.buffer
-                buffer.rewind()
-                padded.copyPixelsFromBuffer(buffer)
-                if (bufferWidth != width) {
-                    Bitmap.createBitmap(padded, 0, 0, width, height).also { padded.recycle() }
-                } else {
-                    padded
+                try {
+                    val buffer = plane.buffer
+                    buffer.rewind()
+                    padded.copyPixelsFromBuffer(buffer)
+                    if (bufferWidth == width) {
+                        padded
+                    } else {
+                        Bitmap.createBitmap(padded, 0, 0, width, height).also {
+                            if (it !== padded) padded.recycle()
+                        }
+                    }
+                } catch (failure: Throwable) {
+                    padded.recycle()
+                    throw failure
                 }
             } catch (t: Throwable) {
                 Log.w(TAG, "captureFrame failed: ${t.message}")
@@ -378,7 +436,13 @@ object VirtualDisplayController {
         val width: Int,
         val height: Int,
         val densityDpi: Int,
+        val privileged: Boolean,
+        val owner: Owner,
+        val createdAtMs: Long = SystemClock.elapsedRealtime(),
+        val launchedApps: Set<String> = emptySet(),
     )
+
+    enum class Owner { MANUAL, TOOL, BOT, BROWSER }
 
     /** Newest frame geometry; [bufferWidth] may exceed [width] because of row padding. */
     data class FrameSpec(

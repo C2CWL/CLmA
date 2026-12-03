@@ -107,3 +107,35 @@ internal fun buildTextCommand(displayId: Int, text: String): String {
     val escaped = text.replace("'", "'\\''")
     return "input -d $displayId text '$escaped'"
 }
+
+internal fun alignDisplaySide(side: Int): Int = (side + 15) and 15.inv()
+
+internal fun displayCapacityError(existingPixels: List<Int>, requestedPixels: Int): String? = when {
+    existingPixels.size >= 4 -> "display_limit"
+    existingPixels.sumOf { it.toLong() } + requestedPixels > 8_388_608 -> "pixel_budget_exceeded"
+    else -> null
+}
+
+internal fun classifyDisplayLaunchFailure(output: String): String {
+    val message = output.lowercase()
+    return when {
+        "unable to resolve" in message || "does not exist" in message -> "activity_not_found"
+        "not resizeable" in message || "not resizable" in message -> "activity_not_resizable"
+        "invalid display" in message || "display is removed" in message -> "display_not_found"
+        "permission denial" in message || "securityexception" in message || "not allowed" in message ->
+            "display_launch_denied"
+        else -> "launch_failed"
+    }
+}
+
+internal fun clampPreviewOffset(offset: Int, screenSize: Int, overlaySize: Int): Int =
+    offset.coerceIn(0, (screenSize - overlaySize).coerceAtLeast(0))
+
+internal fun isPermissionControllerPackage(packageName: String?): Boolean =
+    packageName == "com.android.permissioncontroller" || packageName == "com.google.android.permissioncontroller"
+
+internal fun screenshotToDisplayScale(frameSize: Int, imageSize: Int): Double =
+    frameSize.toDouble() / imageSize
+
+internal fun canForgetDisplay(releaseSucceeded: Boolean, systemStillHasDisplay: Boolean): Boolean =
+    releaseSucceeded || !systemStillHasDisplay

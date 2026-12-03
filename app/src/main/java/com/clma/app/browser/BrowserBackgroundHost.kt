@@ -60,6 +60,9 @@ object BrowserBackgroundHost {
         val cmd = buildBrowserLaunchCommand(context.packageName, displayId, url, conversationId)
         Log.i(TAG, "launching background browser on display $displayId: $cmd")
         val result = ShizukuManager.exec(context, cmd, SHELL_TIMEOUT_MS)
+        if (amCommandSucceeded(result)) {
+            VirtualDisplayController.recordLaunch(displayId, context.packageName)
+        }
         result to displayId
     }
 
@@ -67,20 +70,20 @@ object BrowserBackgroundHost {
      * Get-or-create the browser's dedicated virtual display, sized to the default display's
      * real metrics so pages render at a believable phone viewport. Returns null on failure.
      */
-    private suspend fun ensureDisplay(context: Context): Int? = withContext(Dispatchers.IO) {
-        synchronized(lock) {
-            val current = browserDisplayId
-            if (current != null && VirtualDisplayController.contains(current)) {
-                return@withContext current
-            }
+    private fun ensureDisplay(context: Context): Int? = synchronized(lock) {
+        val current = browserDisplayId
+        if (current != null && VirtualDisplayController.contains(current)) {
+            return@synchronized current
         }
-        val (w, h, dpi) = defaultDisplaySize(context) ?: return@withContext null
+        val (w, h, dpi) = defaultDisplaySize(context) ?: return@synchronized null
         // No live preview here: the browser runs unattended, and a floating window popping up
         // over the chat is noise — the agent already reports what it read.
-        val result = VirtualDisplayController.create(context, w, h, dpi, showPreview = false)
+        val result = VirtualDisplayController.create(
+            context, w, h, dpi, showPreview = false, owner = VirtualDisplayController.Owner.BROWSER,
+        )
         when (result) {
             is VirtualDisplayController.Result.Ok -> {
-                synchronized(lock) { browserDisplayId = result.value }
+                browserDisplayId = result.value
                 Log.i(TAG, "created browser virtual display id=${result.value} ${w}x${h} dpi=$dpi")
                 result.value
             }

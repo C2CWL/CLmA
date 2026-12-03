@@ -137,6 +137,7 @@ fun BotTaskProgressSheet(
                                         height = 1280,
                                         densityDpi = 320,
                                         showPreview = true,
+                                        owner = VirtualDisplayController.Owner.BOT,
                                     )
                                 }
                                 vdBusy = false
