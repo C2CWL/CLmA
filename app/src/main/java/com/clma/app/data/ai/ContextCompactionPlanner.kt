@@ -1,5 +1,6 @@
 package com.clma.app.data.ai
 
+import com.clma.app.data.ai.compaction.tomc.TomcAgentCompiler
 import com.clma.ai.core.MessageRole
 import com.clma.ai.ui.UIMessage
 import com.clma.ai.ui.UIMessagePart
@@ -165,6 +166,23 @@ internal object ContextCompactionPlanner {
         append("]:\n")
         message.parts.forEach { appendPartForSummary(it) }
     }.trim()
+
+    /** Preserve flattened source line numbers while keeping tool output and reasoning out of STATE. */
+    internal fun tomcSource(message: UIMessage): TomcAgentCompiler.Source {
+        val stateLines = mutableSetOf<Int>()
+        val text = buildString {
+            appendLine("[${message.role.name}]:")
+            var line = 2
+            for (part in message.parts) {
+                val start = length
+                appendPartForSummary(part)
+                val newlines = (start until length).count { this[it] == '\n' }
+                if (part is UIMessagePart.Text) stateLines.addAll(line until line + newlines)
+                line += newlines
+            }
+        }.trim()
+        return TomcAgentCompiler.Source(message.id.toString(), message.role.name.lowercase(), text, stateLines)
+    }
 
     /**
      * Source representation used only for map requests. Tool names, inputs and every tool part

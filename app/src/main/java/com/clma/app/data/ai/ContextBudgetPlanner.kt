@@ -66,6 +66,9 @@ object ContextBudgetPlanner {
     private const val MESSAGE_OVERHEAD_TOKENS = 8
     private const val MEDIA_PART_TOKENS = 1_024
 
+    internal fun inputCapacity(contextLength: Int, reservedTokens: Int): Int =
+        (contextLength.toLong() - reservedTokens.coerceAtLeast(0)).coerceAtLeast(1L).toInt()
+
     fun plan(
         messages: List<UIMessage>,
         contextLength: Int,
@@ -75,8 +78,7 @@ object ContextBudgetPlanner {
     ): ContextBudgetPlan {
         require(contextLength > 0) { "contextLength must be positive" }
         val normalizedThreshold = thresholdPercent.coerceIn(5, 95)
-        val safeInputBudget = (contextLength.toLong() - reservedTokens.coerceAtLeast(0).toLong())
-            .coerceAtLeast(1L)
+        val safeInputBudget = inputCapacity(contextLength, reservedTokens)
         val configuredTriggerTokens = thresholdTokensK?.let { tokensK ->
             (tokensK.toLong().coerceAtLeast(1L) * 1_000L)
                 .coerceAtMost(Int.MAX_VALUE.toLong())
@@ -85,9 +87,7 @@ object ContextBudgetPlanner {
             .coerceAtLeast(1L)
             .coerceAtMost(Int.MAX_VALUE.toLong())
             .toInt()
-        val triggerTokens = minOf(configuredTriggerTokens.toLong(), safeInputBudget)
-            .coerceAtMost(Int.MAX_VALUE.toLong())
-            .toInt()
+        val triggerTokens = minOf(configuredTriggerTokens, safeInputBudget)
         val estimatedInputTokens = estimateInputTokens(messages)
         return ContextBudgetPlan(
             estimatedInputTokens = estimatedInputTokens,
@@ -149,6 +149,28 @@ object ContextBudgetPlanner {
         .sumOf(::estimateMessageTokens)
         .coerceAtMost(Int.MAX_VALUE.toLong())
         .toInt()
+
+    /** The input transformers and tool-output projection have already run. */
+    @Suppress("DEPRECATION")
+    internal fun estimateProjectedTokens(
+        messages: List<UIMessage>,
+        replayedReasoningTokens: (UIMessagePart.Reasoning) -> Long = { 0L },
+    ): Long {
+        fun partTokens(part: UIMessagePart): Long = when (part) {
+            is UIMessagePart.Reasoning -> replayedReasoningTokens(part)
+            is UIMessagePart.Document, UIMessagePart.Search -> 0L
+            is UIMessagePart.Tool -> if (ContextCompactionPresentation.isDisplayTool(part)) {
+                0L
+            } else {
+                estimateTextTokens(part.toolName) + estimateTextTokens(part.input) + part.output.sumOf(::partTokens)
+            }
+            else -> estimatePartTokens(part)
+        }
+        return messages.sumOf { message ->
+            val content = message.parts.sumOf(::partTokens)
+            if (content > 0) content + MESSAGE_OVERHEAD_TOKENS else 0L
+        }
+    }
 
     fun estimateMessageTokens(message: UIMessage): Long {
         // After DocumentAsPromptTransformer has run, the document text already sits in a Text
