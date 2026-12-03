@@ -589,7 +589,7 @@
   <string name="tool_display_name_deliver_file">Deliver file</string>
   <string name="tool_display_desc_deliver_file">Attaches a shareable file to chat and optionally exports to Downloads</string>
   <string name="tool_display_name_recognize_local_media">Recognize local media</string>
-  <string name="tool_display_desc_recognize_local_media">Recognizes local images or sparse video keyframes offline and releases the model after each call</string>
+  <string name="tool_display_desc_recognize_local_media">Reads local images and samples video scenes offline, then releases the visual model</string>
   <string name="tool_display_name_board_list">List board tasks</string>
   <string name="tool_display_desc_board_list">Lists team tasks, Bot IDs and assignment permissions</string>
   <string name="tool_display_name_board_get">View board task</string>

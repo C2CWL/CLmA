@@ -1,5 +1,8 @@
 package com.clma.app.utils
 
+import java.util.Locale
+import kotlin.math.abs
+
 internal object VideoSampling {
     const val MAX_FRAMES = 12
     const val DETAIL_FRAMES = 6
@@ -31,27 +34,58 @@ internal object VideoSampling {
         }.distinct()
     }
 
-    private fun channelDifference(a: Int, b: Int, shift: Int): Int =
-        kotlin.math.abs(((a shr shift) and 255) - ((b shr shift) and 255))
-
-    /** Keep temporal coverage while giving transitions more weight than unchanged stretches. */
-    fun select(samples: List<Sample>, limit: Int): List<Long> {
-        if (samples.isEmpty() || limit <= 0) return emptyList()
-        val changes = samples.zipWithNext { previous, next ->
-            previous.colors.indices.sumOf { index ->
-                val a = previous.colors[index]
-                val b = next.colors[index]
-                channelDifference(a, b, 0) + channelDifference(a, b, 8) + channelDifference(a, b, 16)
-            }.toDouble() / (previous.colors.size * 3)
-        }
-        val count = minOf(limit, 1 + changes.count { it >= 5.0 }, samples.size)
-        val selected = mutableSetOf(0)
-        while (selected.size < count) {
-            val next = samples.indices.filterNot { it in selected }.maxBy { index ->
-                val distance = selected.minOf { kotlin.math.abs(it - index) }
-                val change = maxOf(changes.getOrElse(index - 1) { 0.0 }, changes.getOrElse(index) { 0.0 })
-                distance.toDouble() / samples.size + change / 40.0
+    /** Half-open windows. Sample evenly across long videos when the budget cannot cover them. */
+    fun segments(startUs: Long, endUs: Long, windowUs: Long, limit: Int): List<LongRange> {
+        if (startUs < 0 || endUs <= startUs || windowUs <= 0 || limit <= 0) return emptyList()
+        val duration = endUs - startUs
+        val needed = 1 + (duration - 1) / windowUs
+        val count = minOf(needed, limit.toLong()).toInt()
+        if (needed <= limit) {
+            return List(count) { index ->
+                val start = startUs + index * windowUs
+                start until (start + minOf(windowUs, endUs - start))
             }
+        }
+        val lastStart = endUs - minOf(windowUs, duration)
+        return times(startUs..lastStart, count).map { start ->
+            start until (start + minOf(windowUs, endUs - start))
+        }
+    }
+
+    fun timestamp(timeUs: Long): String {
+        val ms = timeUs / 1_000
+        return String.format(Locale.ROOT, "%02d:%02d:%02d.%03d", ms / 3_600_000, ms / 60_000 % 60, ms / 1_000 % 60, ms % 1_000)
+    }
+
+    private fun channelDifference(a: Int, b: Int, shift: Int): Int =
+        abs(((a shr shift) and 255) - ((b shr shift) and 255))
+
+    private fun difference(a: Sample, b: Sample): Double = a.colors.indices.sumOf { index ->
+        val first = a.colors[index]
+        val second = b.colors[index]
+        channelDifference(first, second, 0) + channelDifference(first, second, 8) + channelDifference(first, second, 16)
+    }.toDouble() / (a.colors.size * 3)
+
+    /** Prefer cuts and temporal coverage, then suppress visually similar stills. */
+    fun select(
+        samples: List<Sample>,
+        limit: Int,
+        sceneThreshold: Int = 12,
+        similarityThreshold: Int = 4,
+    ): List<Long> {
+        if (samples.isEmpty() || limit <= 0) return emptyList()
+        val changes = samples.zipWithNext { previous, next -> difference(previous, next) }
+        val selected = mutableListOf(0)
+        val candidates = samples.indices.drop(1).toMutableList()
+        while (selected.size < limit && candidates.isNotEmpty()) {
+            candidates.removeAll { candidate -> difference(samples[candidate], samples[selected.last()]) <= similarityThreshold }
+            val next = candidates.maxByOrNull { index ->
+                val distance = selected.minOf { abs(it - index) }
+                val change = changes[index - 1]
+                val sceneBonus = if (change >= sceneThreshold) 1.0 else 0.0
+                distance.toDouble() / samples.size + sceneBonus + change / 255.0
+            } ?: break
+            candidates.remove(next)
             selected += next
         }
         return selected.sorted().map { samples[it].timeUs }

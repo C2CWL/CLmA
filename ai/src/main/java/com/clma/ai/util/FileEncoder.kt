@@ -71,21 +71,15 @@ fun UIMessagePart.Image.encodeBase64(withPrefix: Boolean = true): Result<Encoded
                 path = file.absolutePath,
                 length = file.length(),
                 lastModified = file.lastModified(),
-                params = "image|$mimeType|$withPrefix|$DEFAULT_IMAGE_MAX_DIMENSION",
+                params = "image-original|$mimeType|$DEFAULT_IMAGE_MAX_DIMENSION",
             )
-            EncodedMediaCache.images.get(cacheKey)?.let { cached ->
-                return@runCatching EncodedImage(
-                    base64 = cached,
-                    mimeType = if (mimeType == "image/gif") mimeType else "image/jpeg",
-                )
+            val dataUrl = EncodedMediaCache.images.get(cacheKey) ?: run {
+                val (encoded, outputMimeType) = file.compressAndEncode(mimeType)
+                "data:$outputMimeType;base64,$encoded".also { EncodedMediaCache.images.put(cacheKey, it) }
             }
-            // 统一进行压缩处理
-            val (encoded, outputMimeType) = file.compressAndEncode(mimeType)
-            val base64 = if (withPrefix) "data:$outputMimeType;base64,$encoded" else encoded
-            EncodedMediaCache.images.put(cacheKey, base64)
             EncodedImage(
-                base64 = base64,
-                mimeType = outputMimeType
+                base64 = if (withPrefix) dataUrl else dataUrl.substringAfter(","),
+                mimeType = dataUrl.substringAfter("data:").substringBefore(";"),
             )
         }
 
@@ -297,6 +291,7 @@ fun UIMessagePart.Audio.encodeBase64(withPrefix: Boolean = true): Result<String>
  * (vision APIs downscale to ~1.5-3K internally anyway) while bounding the size.
  */
 internal const val DEFAULT_IMAGE_MAX_DIMENSION = 4096
+private const val KEEP_ORIGINAL_IMAGE_BYTES = 2L * 1024 * 1024
 
 /** Refuses to base64 a video/audio file above [MediaLimits.MAX_INLINE_MEDIA_BYTES] into memory. */
 private fun File.requireInlineMediaSize() {
@@ -320,6 +315,14 @@ private fun File.compressAndEncode(
         inJustDecodeBounds = true
     }
     BitmapFactory.decodeFile(absolutePath, options)
+
+    val pixels = options.outWidth.toLong() * options.outHeight
+    if (mimeType in setOf("image/jpeg", "image/png") && length() in 1L..KEEP_ORIGINAL_IMAGE_BYTES &&
+        options.outWidth in 1..maxDimension && options.outHeight in 1..maxDimension &&
+        pixels <= maxPixels && readExifOrientation() in setOf(ExifInterface.ORIENTATION_UNDEFINED, ExifInterface.ORIENTATION_NORMAL)
+    ) {
+        return encodeToBase64Streaming() to mimeType
+    }
 
     options.inSampleSize = calculateImageInSampleSize(
         width = options.outWidth,
@@ -348,16 +351,15 @@ private fun File.compressAndEncode(
     }
 }
 
-private fun File.normalizeByExif(bitmap: Bitmap): Bitmap {
-    val orientation = runCatching {
-        ExifInterface(absolutePath).getAttributeInt(
-            ExifInterface.TAG_ORIENTATION,
-            ExifInterface.ORIENTATION_NORMAL
-        )
-    }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
-    val transform = mapExifOrientationToTransform(orientation)
-    return applyExifTransform(bitmap, transform)
-}
+private fun File.readExifOrientation(): Int = runCatching {
+    ExifInterface(absolutePath).getAttributeInt(
+        ExifInterface.TAG_ORIENTATION,
+        ExifInterface.ORIENTATION_NORMAL,
+    )
+}.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+
+private fun File.normalizeByExif(bitmap: Bitmap): Bitmap =
+    applyExifTransform(bitmap, mapExifOrientationToTransform(readExifOrientation()))
 
 private fun applyExifTransform(bitmap: Bitmap, transform: ExifTransformType): Bitmap {
     if (transform == ExifTransformType.NONE) return bitmap

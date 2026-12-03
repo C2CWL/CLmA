@@ -35,10 +35,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.ArrowDown01
 import me.rerere.hugeicons.stroke.ArrowUp01
+import com.clma.ai.provider.ProviderSetting
 import com.clma.app.R
 import com.clma.app.data.agentdef.LocalToolGroups
 import com.clma.app.data.ai.tools.LocalToolOption
 import com.clma.app.data.ai.tools.LocalTools
+import com.clma.app.data.ai.tools.local.LOCAL_VISION_TOOL
 import com.clma.app.data.model.Assistant
 import com.clma.app.ui.components.nav.BackButton
 import com.clma.app.ui.components.ui.CardGroup
@@ -56,6 +58,7 @@ fun AssistantLocalToolPage(id: String) {
         }
     )
     val assistant by vm.assistant.collectAsStateWithLifecycle()
+    val settings by vm.settings.collectAsStateWithLifecycle()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     Scaffold(
@@ -77,6 +80,7 @@ fun AssistantLocalToolPage(id: String) {
         AssistantLocalToolContent(
             modifier = Modifier.padding(innerPadding),
             assistant = assistant,
+            providers = settings.providers,
             // Transform-based path for every control on this page. Each tap runs inside
             // SettingsStore.update's mutex against the genuinely-current Assistant, so rapid taps
             // all serialise against the actual current state instead of whatever stale snapshot
@@ -102,6 +106,7 @@ fun AssistantLocalToolPage(id: String) {
 private fun AssistantLocalToolContent(
     modifier: Modifier = Modifier,
     assistant: Assistant,
+    providers: List<ProviderSetting>,
     onUpdateAssistant: ((Assistant) -> Assistant) -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -142,7 +147,7 @@ private fun AssistantLocalToolContent(
         onUpdateAssistant { current ->
             current.copy(
                 disabledLocalTools = if (enabled && option == LocalToolOption.LocalVision) {
-                    current.disabledLocalTools - "recognize_local_media"
+                    current.disabledLocalTools - LOCAL_VISION_TOOL
                 } else current.disabledLocalTools,
                 localTools = if (enabled) {
                     (current.localTools + option).distinct()
@@ -215,7 +220,7 @@ private fun AssistantLocalToolContent(
         } else CardGroup {
             visibleGroups.forEach { option ->
                 val enabled = option in enabledGroups &&
-                    (option != LocalToolOption.LocalVision || "recognize_local_media" !in disabledTools)
+                    (option != LocalToolOption.LocalVision || LOCAL_VISION_TOOL !in disabledTools)
                 val available = option != LocalToolOption.Nfc || hasNfc
                 val tools = groupTools[option].orEmpty()
                 val offCount = tools.count { it in disabledTools }
@@ -299,6 +304,19 @@ private fun AssistantLocalToolContent(
                     }
                 }
             }
+        }
+        if (!searching || LocalToolOption.LocalVision in visibleGroups) {
+            MediaReadingControls(
+                settings = assistant.mediaReading,
+                providers = providers,
+                localVisionEnabled = LocalToolOption.LocalVision in enabledGroups &&
+                    LOCAL_VISION_TOOL !in disabledTools,
+                onUpdate = { transform ->
+                    onUpdateAssistant { current ->
+                        current.copy(mediaReading = transform(current.mediaReading).bounded())
+                    }
+                },
+            )
         }
     }
 }

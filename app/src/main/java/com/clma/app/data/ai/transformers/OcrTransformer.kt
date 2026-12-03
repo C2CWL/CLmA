@@ -33,7 +33,13 @@ import com.clma.locallm.LocalRuntimePreferences
 /** Keep results separate when the backend, model or prompt changes. */
 internal fun ocrCacheKey(url: String, settings: Settings): String {
     val backend = if (settings.useLocalOcr) "local-qwen3-vl" else "provider:${settings.ocrModelId}"
-    val bytes = "$backend\n${settings.ocrPrompt}\n$url".toByteArray(Charsets.UTF_8)
+    val version = if (url.startsWith("file:")) {
+        // URI paths can be reused when an attachment is replaced.
+        runCatching {
+            java.net.URI(url).path?.let(::File)?.let { "${it.length()}:${it.lastModified()}" }
+        }.getOrNull().orEmpty()
+    } else ""
+    val bytes = "$backend\n${settings.ocrPrompt}\n$url\n$version".toByteArray(Charsets.UTF_8)
     return MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 }
 
@@ -49,12 +55,13 @@ private const val OCR_TIMEOUT_MS = 60_000L
 internal suspend fun applyOcrToRequest(
     messages: List<UIMessage>,
     cachedText: (UIMessagePart.Image) -> String?,
+    supportsSource: (String) -> Boolean = { it.startsWith("file:") },
     recognize: suspend (UIMessagePart.Image) -> String?,
 ): List<UIMessage> {
     val currentUserIndex = messages.indexOfLast { it.role == MessageRole.USER && !it.isSynthetic }
     return messages.mapIndexed { index, message ->
         val parts = message.parts.map { part ->
-            if (part !is UIMessagePart.Image || !part.url.startsWith("file:")) return@map part
+            if (part !is UIMessagePart.Image || !supportsSource(part.url)) return@map part
             val text = cachedText(part) ?: if (index == currentUserIndex) recognize(part) else null
             // Keep the existing provider fallback for images without a description.
             if (text != null) UIMessagePart.Text(text) else part
@@ -96,8 +103,11 @@ object OcrTransformer : InputMessageTransformer, KoinComponent {
             return messages
         }
 
+        val supportsSource: (String) -> Boolean = { url ->
+            url.startsWith("file:") || settings.useLocalOcr && url.startsWith("content:")
+        }
         val hasImages = messages.any { message ->
-            message.parts.any { it is UIMessagePart.Image && it.url.startsWith("file:") }
+            message.parts.any { it is UIMessagePart.Image && supportsSource(it.url) }
         }
         if (!hasImages) return messages
 
@@ -105,7 +115,7 @@ object OcrTransformer : InputMessageTransformer, KoinComponent {
         // directly (or fallback) rather than obliterating user images into "[Image]" placeholder.
         val ocrModel = settings.findModelById(settings.ocrModelId)
         val ocrProvider = ocrModel?.findProvider(settings.providers)
-        if (!settings.useLocalOcr && (ocrModel == null || ocrProvider == null)) {
+        if (!settings.useLocalOcr && (ocrModel == null || Modality.IMAGE !in ocrModel.inputModalities || ocrProvider?.enabled != true)) {
             Log.w(TAG, "transform: OCR model or provider not configured, bypassing OCR to preserve image")
             return messages
         }
@@ -115,7 +125,8 @@ object OcrTransformer : InputMessageTransformer, KoinComponent {
             try {
                 applyOcrToRequest(
                     messages = messages,
-                    cachedText = { cache.get(ocrCacheKey(it.url, settings)) },
+                    cachedText = { if (it.url.startsWith("file:")) cache.get(ocrCacheKey(it.url, settings)) else null },
+                    supportsSource = supportsSource,
                     recognize = { part ->
                         if (!recognizing) {
                             ctx.processingStatus.value = ctx.context.getString(R.string.ocr_status_recognizing)
@@ -188,7 +199,7 @@ object OcrTransformer : InputMessageTransformer, KoinComponent {
         """.trimIndent()
 
         // Cache the result
-        cache.put(cacheKey, ocrResult)
+        if (part.url.startsWith("file:")) cache.put(cacheKey, ocrResult)
         return ocrResult
     }.getOrElse {
         // Let a real cancellation (e.g. the user's /stop) propagate instead of swallowing
