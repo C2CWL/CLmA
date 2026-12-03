@@ -12,6 +12,34 @@ private const val MAX_PAGES = 300
 object PdfParser {
     fun parserPdf(file: File): String = parserPdf(file, Int.MAX_VALUE)
 
+    fun pageCount(file: File): Int = withPdf(file) { it.countPages() }
+
+    fun readPage(file: File, pageNumber: Int, offset: Int, maxChars: Int): String = withPdf(file) { document ->
+        require(pageNumber in 1..document.countPages()) { "Page is outside the PDF" }
+        val page = document.loadPage(pageNumber - 1)
+        try {
+            val text = page.toStructuredText()
+            try {
+                val content = text.asText()
+                val start = offset.coerceIn(0, content.length)
+                content.substring(start, start + minOf(maxChars, content.length - start))
+            } finally {
+                text.destroy()
+            }
+        } finally {
+            page.destroy()
+        }
+    }
+
+    private inline fun <T> withPdf(file: File, read: (PDFDocument) -> T): T {
+        val document = PDFDocument.openDocument(file.absolutePath).asPDF()
+        try {
+            return read(document)
+        } finally {
+            document.destroy()
+        }
+    }
+
     private fun appendBounded(out: StringBuilder, limit: Int, text: String) {
         val room = limit - out.length
         if (room <= 0 || text.isEmpty()) return

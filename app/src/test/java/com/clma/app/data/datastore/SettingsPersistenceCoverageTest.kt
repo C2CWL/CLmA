@@ -49,6 +49,7 @@ class SettingsPersistenceCoverageTest {
         "selectedTTSProviderId" to "selected_tts_provider",
         "defaultTTSPlaybackSpeed" to "default_tts_playback_speed",
         "selectedASRProviderId" to "selected_asr_provider",
+        "attachmentInlineLimitKiB" to "attachment_inline_limit_kib",
     )
 
     /** `init` is a `@Transient` marker for [Settings.dummy]; it is never written to disk. */

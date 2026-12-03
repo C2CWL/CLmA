@@ -1,6 +1,15 @@
 package com.clma.app.data.ai.document
 
 import com.clma.app.data.ai.ContextBudgetPlanner
+import java.io.File
+
+internal const val DEFAULT_ATTACHMENT_INLINE_LIMIT_KIB = 8
+
+internal fun exceedsAttachmentInlineLimit(bytes: Long, inlineLimitKiB: Int): Boolean =
+    bytes > inlineLimitKiB.coerceAtLeast(0) * 1_024L
+
+internal fun isOnDemandAttachment(file: File, inlineLimitKiB: Int): Boolean =
+    file.isFile && exceedsAttachmentInlineLimit(file.length(), inlineLimitKiB)
 
 /**
  * Decides how much of each attached document can be inlined into a request.
