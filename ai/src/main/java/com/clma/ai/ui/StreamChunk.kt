@@ -144,7 +144,11 @@ sealed class StreamChunk {
 
     @Serializable
     @SerialName("usage")
-    data class Usage(val usage: TokenUsage) : StreamChunk()
+    data class Usage(
+        val usage: TokenUsage,
+        /** Usage for the original input when the provider continues internally. */
+        val initialRequestUsage: TokenUsage? = usage,
+    ) : StreamChunk()
 
     @Serializable
     @SerialName("finish")

@@ -3,6 +3,7 @@ package com.clma.app.data.ai
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import com.clma.ai.ui.UIMessage
+import com.clma.ai.ui.UIMessagePart
 import com.clma.app.data.model.Conversation
 import com.clma.app.data.model.ConversationCompaction
 import com.clma.app.data.model.MessageNode
@@ -23,10 +24,8 @@ object ContextCompactionView {
     /**
      * Builds the synthetic summary message with an identity stable across every request built
      * from the same [compaction], instead of the fresh random id / wall-clock createdAt that
-     * `UIMessage.user()` defaults to. `TimeReminderTransformer` injects a time reminder before
-     * the first user message of a request; with a per-request identity here, that first message
-     * - and so the whole request prefix - would change on every request, defeating provider
-     * prompt caching after compaction (RC3).
+     * `UIMessage.user()` defaults to. The original summary timestamp also gives request
+     * transformers a stable input.
      */
     internal fun summaryMessage(compaction: ConversationCompaction): UIMessage =
         UIMessage.user(compaction.summary).copy(
@@ -66,7 +65,10 @@ object ContextCompactionView {
         }
 
         val fingerprint = compaction.sourcePrefixFingerprint
-        if (fingerprint != null && fingerprint != sourcePrefixFingerprint(conversation.messageNodes, tailStartIndex)) {
+        if (fingerprint != null && fingerprint != sourcePrefixFingerprint(
+                conversation.messageNodes, tailStartIndex, includeContent = fingerprint.startsWith(CONTENT_FINGERPRINT_PREFIX),
+            )
+        ) {
             return rawView(conversation)
         }
 
@@ -176,16 +178,47 @@ object ContextCompactionView {
         rawTailStartIndex = 0,
     )
 
-    /** Hash only the ordered node and selected-message IDs, not the raw tail or UI metadata. */
-    internal fun sourcePrefixFingerprint(nodes: List<MessageNode>, endExclusive: Int): String? {
+    private const val CONTENT_FINGERPRINT_PREFIX = "v2:"
+
+    /** Older records used ordered IDs only. New records also identify the flattened source. */
+    internal fun sourcePrefixFingerprint(
+        nodes: List<MessageNode>,
+        endExclusive: Int,
+        includeContent: Boolean = true,
+    ): String? {
         if (endExclusive !in 1..nodes.size) return null
         val digest = MessageDigest.getInstance("SHA-256")
         for (index in 0 until endExclusive) {
             val node = nodes[index]
             val selected = node.messages.getOrNull(node.selectIndex) ?: return null
             digest.update("${node.id}:${selected.id}\n".encodeToByteArray())
+            if (includeContent) {
+                val text = sourceContent(selected).encodeToByteArray()
+                digest.update("${text.size}:".encodeToByteArray())
+                digest.update(text)
+            }
         }
-        return digest.digest().toHexString()
+        val prefix = if (includeContent) CONTENT_FINGERPRINT_PREFIX else ""
+        return prefix + digest.digest().toHexString()
+    }
+
+    private fun sourceContent(message: UIMessage): String = buildString {
+        append(ContextCompactionPlanner.sourceText(message))
+        fun appendAttachment(part: UIMessagePart) {
+            val url = when (part) {
+                is UIMessagePart.Image -> part.url
+                is UIMessagePart.Video -> part.url
+                is UIMessagePart.Audio -> part.url
+                is UIMessagePart.Document -> part.url
+                is UIMessagePart.Tool -> {
+                    if (!ContextCompactionPresentation.isDisplayTool(part)) part.output.forEach(::appendAttachment)
+                    null
+                }
+                else -> null
+            }
+            if (url != null) append("\n${url.length}:$url")
+        }
+        message.parts.forEach(::appendAttachment)
     }
 
     /** (node id, selected message id) for every node up to and including the compaction's source-end node, or null if that node is absent. */
@@ -205,6 +238,12 @@ object ContextCompactionView {
         after: List<MessageNode>,
     ): Boolean {
         val expected = compactedPrefixSignature(before, compaction) ?: return false
-        return compactedPrefixSignature(after, compaction) == expected
+        if (compactedPrefixSignature(after, compaction) != expected) return false
+        return expected.indices.all { i ->
+            val previous = before[i].currentMessage
+            val next = after[i].currentMessage
+            previous.parts == next.parts && previous.role == next.role ||
+                sourceContent(previous) == sourceContent(next)
+        }
     }
 }
