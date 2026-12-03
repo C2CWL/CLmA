@@ -1,6 +1,48 @@
 package com.clma.ai.provider.providers.openai
 
 import android.util.Log
+import com.clma.ai.core.MessageRole
+import com.clma.ai.core.ReasoningLevel
+import com.clma.ai.core.TokenUsage
+import com.clma.ai.provider.BuiltInTools
+import com.clma.ai.provider.Modality
+import com.clma.ai.provider.Model
+import com.clma.ai.provider.ModelAbility
+import com.clma.ai.provider.ProviderSetting
+import com.clma.ai.provider.TextGenerationParams
+import com.clma.ai.provider.TextGenerationResult
+import com.clma.ai.provider.providers.PartGroup
+import com.clma.ai.provider.providers.groupPartsByToolBoundary
+import com.clma.ai.provider.stream.SseEvent
+import com.clma.ai.registry.ModelRegistry
+import com.clma.ai.ui.OpenAIReasoningMetadata
+import com.clma.ai.ui.ReasoningType
+import com.clma.ai.ui.ServerToolMetadata
+import com.clma.ai.ui.ServerToolProtocol
+import com.clma.ai.ui.ServerToolStatus
+import com.clma.ai.ui.StreamChunk
+import com.clma.ai.ui.UIMessage
+import com.clma.ai.ui.UIMessagePart
+import com.clma.ai.ui.metadataAs
+import com.clma.ai.ui.toMetadata
+import com.clma.ai.util.HttpFailureMetadata
+import com.clma.ai.util.KeyRoulette
+import com.clma.ai.util.RequestTooLargeException
+import com.clma.ai.util.configureReferHeaders
+import com.clma.ai.util.configureSessionHeaders
+import com.clma.ai.util.encodeBase64
+import com.clma.ai.util.json
+import com.clma.ai.util.mergeCustomBody
+import com.clma.ai.util.mergeCustomHeaders
+import com.clma.ai.util.parseErrorDetail
+import com.clma.ai.util.quotaException
+import com.clma.ai.util.stringSafe
+import com.clma.ai.util.toHeaders
+import com.clma.ai.util.toJsonRequestBody
+import com.clma.ai.util.withHttpFailureMetadata
+import com.clma.common.http.await
+import com.clma.common.http.jsonObjectOrNull
+import com.clma.common.http.jsonPrimitiveOrNull
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -26,53 +68,9 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
-import com.clma.ai.core.MessageRole
-import com.clma.ai.core.ReasoningLevel
-import com.clma.ai.core.TokenUsage
-import com.clma.ai.provider.BuiltInTools
-import com.clma.ai.provider.Modality
-import com.clma.ai.provider.Model
-import com.clma.ai.provider.ModelAbility
-import com.clma.ai.provider.ProviderSetting
-import com.clma.ai.provider.TextGenerationResult
-import com.clma.ai.provider.TextGenerationParams
-import com.clma.ai.provider.stream.SseEvent
-import com.clma.ai.provider.providers.PartGroup
-import com.clma.ai.provider.providers.groupPartsByToolBoundary
-import com.clma.ai.registry.ModelRegistry
-import com.clma.ai.ui.StreamChunk
-import com.clma.ai.ui.OpenAIReasoningMetadata
-import com.clma.ai.ui.ReasoningType
-import com.clma.ai.ui.ServerToolMetadata
-import com.clma.ai.ui.ServerToolProtocol
-import com.clma.ai.ui.ServerToolStatus
-import com.clma.ai.ui.UIMessage
-import com.clma.ai.ui.UIMessagePart
-import com.clma.ai.ui.metadataAs
-import com.clma.ai.ui.toMetadata
-import com.clma.ai.util.HttpFailureMetadata
-import com.clma.ai.util.quotaException
-import com.clma.ai.util.withHttpFailureMetadata
-import com.clma.ai.util.KeyRoulette
-import com.clma.ai.util.configureReferHeaders
-import com.clma.ai.util.configureSessionHeaders
-import com.clma.ai.util.RequestTooLargeException
-import com.clma.ai.util.encodeBase64
-import com.clma.ai.util.json
-import com.clma.ai.util.mergeCustomBody
-import com.clma.ai.util.mergeCustomHeaders
-import com.clma.ai.util.parseErrorDetail
-import com.clma.ai.util.redactSecrets
-import com.clma.ai.util.stringSafe
-import com.clma.ai.util.toHeaders
-import com.clma.common.android.Logging
-import com.clma.common.http.await
-import com.clma.common.http.jsonObjectOrNull
-import com.clma.common.http.jsonPrimitiveOrNull
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import com.clma.ai.util.toJsonRequestBody
 import okhttp3.Response
 import okhttp3.sse.EventSource
 import okhttp3.sse.EventSourceListener
@@ -226,10 +224,6 @@ class ResponseAPI(
             .configureSessionHeaders(providerSetting.baseUrl, params.sessionId)
             .build()
 
-        if (Logging.isDebugLoggingEnabled()) {
-            Log.i(TAG, "generateText: ${json.encodeToString(redactSecrets(requestBody))}")
-        }
-
         // await() waits for the response headers; reading the body can still block.
         client.newCall(request).await().use { response ->
             if (!response.isSuccessful) {
@@ -241,7 +235,7 @@ class ResponseAPI(
             }
 
             val bodyStr = response.body.string()
-            Log.i(TAG, "generateText: $bodyStr")
+            Log.i(TAG, "generateText: response_chars=${bodyStr.length}")
             val bodyJson = json.parseToJsonElement(bodyStr).jsonObject
             parseResponseOutput(bodyJson)
         }
@@ -270,10 +264,6 @@ class ResponseAPI(
             .configureSessionHeaders(providerSetting.baseUrl, params.sessionId)
             .build()
 
-        if (Logging.isDebugLoggingEnabled()) {
-            Log.i(TAG, "streamText: ${json.encodeToString(redactSecrets(requestBody))}")
-        }
-
         val completionReceived = AtomicBoolean(false)
         val canceledByCollector = AtomicBoolean(false)
         val receivedMeaningfulOutput = AtomicBoolean(false)
@@ -295,7 +285,6 @@ class ResponseAPI(
                 type: String?,
                 data: String
             ) {
-                Log.d(TAG, "onEvent: $id/$type $data")
                 if (data.trim() == "[DONE]") {
                     try {
                         sendChunks(decoder.accept(SseEvent(id = id, event = type, data = data)).chunks)
@@ -364,13 +353,13 @@ class ResponseAPI(
                     "Response stream failed${response?.code?.let { " (HTTP $it)" }.orEmpty()}"
                 )
 
-                Log.w(TAG, "onFailure: ${t?.javaClass?.name} ${t?.message} / $response", t)
+                Log.w(TAG, "onFailure: type=${t?.javaClass?.simpleName} status=${response?.code}")
 
                 val bodyRaw = response?.body?.stringSafe()
                 try {
                     if (!bodyRaw.isNullOrBlank()) {
                         val bodyElement = Json.parseToJsonElement(bodyRaw)
-                        Log.d(TAG, "onFailure: error body $bodyElement")
+                        Log.d(TAG, "onFailure: parsed error response")
                         val detail = bodyElement.parseErrorDetail()
                         val code = (bodyElement as? JsonObject)?.responseErrorText("code")
                         exception = if (code != null && !detail.message.orEmpty().contains(code, ignoreCase = true)) {
@@ -378,10 +367,10 @@ class ResponseAPI(
                         } else {
                             detail
                         }
-                        Log.i(TAG, "onFailure: $exception")
+                        Log.i(TAG, "onFailure: provider error")
                     }
-                } catch (e: Throwable) {
-                    Log.w(TAG, "onFailure: failed to parse from $bodyRaw", e)
+                } catch (_: Throwable) {
+                    Log.w(TAG, "onFailure: malformed error body, chars=${bodyRaw.orEmpty().length}")
                 }
                 exception = response?.quotaException(exception.message.orEmpty(), bodyRaw) ?: exception
                 if (receivedMeaningfulOutput.get()) {

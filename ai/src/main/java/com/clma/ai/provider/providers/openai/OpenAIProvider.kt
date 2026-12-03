@@ -1,35 +1,17 @@
 package com.clma.ai.provider.providers.openai
 
-import com.clma.ai.util.withHttpFailureMetadata
 import android.content.Context
-import android.util.Log
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.withContext
-import kotlin.coroutines.cancellation.CancellationException
-import kotlinx.serialization.json.add
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.put
-import kotlinx.serialization.json.putJsonArray
 import com.clma.ai.provider.ImageEditParams
 import com.clma.ai.provider.ImageGenerationParams
-import com.clma.ai.provider.Model
 import com.clma.ai.provider.Modality
+import com.clma.ai.provider.Model
 import com.clma.ai.provider.Provider
 import com.clma.ai.provider.ProviderSetting
-import com.clma.ai.provider.TextGenerationResult
 import com.clma.ai.provider.TextGenerationParams
+import com.clma.ai.provider.TextGenerationResult
 import com.clma.ai.provider.VideoGenerationParams
+import com.clma.ai.provider.buildBalanceRequest
+import com.clma.ai.provider.formatBalanceResponse
 import com.clma.ai.registry.ModelRegistry
 import com.clma.ai.ui.ImageAspectRatio
 import com.clma.ai.ui.ImageGenerationItem
@@ -42,20 +24,35 @@ import com.clma.ai.util.json
 import com.clma.ai.util.mergeCustomBody
 import com.clma.ai.util.mergeCustomHeaders
 import com.clma.ai.util.toHeaders
+import com.clma.ai.util.withHttpFailureMetadata
 import com.clma.common.http.await
-import com.clma.ai.provider.buildBalanceRequest
-import com.clma.ai.provider.formatBalanceResponse
-import okhttp3.MultipartBody
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
-
-private const val TAG = "OpenAIProvider"
 
 // Same shape as ClaudeProvider.MINIMAX_FALLBACK_MODELS — see comment there for
 // why a fallback is needed (Minimax's /v1/models returns `{"object":"","data":null}`
@@ -265,8 +262,6 @@ class OpenAIProvider(
             }
                 .mergeCustomBody(params.customBody)
         )
-
-        Log.i(TAG, "generateImage: $requestBody")
 
         val request = Request.Builder()
             .url("${providerSetting.baseUrl}/images/generations")

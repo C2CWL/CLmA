@@ -1,11 +1,14 @@
 package com.clma.app.data.ai
 
+import com.clma.common.android.LogCorrelation
 import com.clma.common.android.Logging
-import java.io.IOException
-import java.lang.reflect.Proxy
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import okhttp3.Call
 import okhttp3.Interceptor
 import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.RequestBody
@@ -22,6 +25,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
+import java.io.IOException
+import java.lang.reflect.Proxy
+import kotlin.uuid.Uuid
 
 /**
  * The interceptor runs on OkHttp dispatcher threads, where any non-IOException kills the
@@ -35,10 +41,12 @@ class RequestLoggingInterceptorTest {
     fun setUp() {
         Logging.clear()
         Logging.setRequestLoggingEnabled(true)
+        Logging.setFullContentEnabled(false)
     }
 
     @After
     fun tearDown() {
+        Logging.setFullContentEnabled(false)
         Logging.setRequestLoggingEnabled(true)
         Logging.clear()
     }
@@ -69,14 +77,19 @@ class RequestLoggingInterceptorTest {
         .post(body)
         .build()
 
-    /** Minimal Interceptor.Chain: only request() and proceed() are used by the interceptor. */
-    private fun chain(request: Request, proceed: (Request) -> Response): Interceptor.Chain =
+    /** Minimal chain with a real call so the correlation listener can run. */
+    private fun chain(
+        request: Request,
+        call: Call = OkHttpClient().newCall(request),
+        proceed: (Request) -> Response,
+    ): Interceptor.Chain =
         Proxy.newProxyInstance(
             Interceptor.Chain::class.java.classLoader,
             arrayOf(Interceptor.Chain::class.java),
         ) { _, method, args ->
             when (method.name) {
                 "request" -> request
+                "call" -> call
                 "proceed" -> proceed(args!![0] as Request)
                 else -> throw UnsupportedOperationException(method.name)
             }
@@ -91,6 +104,98 @@ class RequestLoggingInterceptorTest {
         .build()
 
     @Test
+    fun `HTTP entries keep the caller correlation across the dispatcher boundary`() = runBlocking {
+        val client = OkHttpClient.Builder()
+            .eventListenerFactory(RequestLoggingInterceptor.correlationListener)
+            .build()
+        val request = post("""{"a":1}""".toRequestBody(json))
+        val correlation = LogCorrelation(Uuid.random())
+        val call = withContext(Logging.correlationContext(correlation)) { client.newCall(request) }
+
+        RequestLoggingInterceptor().intercept(chain(request, call, ::ok))
+
+        val entry = Logging.getRequestLogs().single()
+        assertEquals(correlation, entry.correlation)
+        assertEquals(7L, entry.requestBytes)
+        assertNull(entry.requestBody)
+    }
+
+    @Test
+    fun `response preview follows caller reads and is cleared when capture turns off`() {
+        Logging.setFullContentEnabled(true)
+        val request = post("""{"a":1}""".toRequestBody(json))
+        val original = """{"text":"hello test@example.org +1 (415) 555-2671 sk-123456789secret","access_token":"private"}"""
+        val response = RequestLoggingInterceptor().intercept(chain(request) {
+            ok(it).newBuilder().body(original.toResponseBody(json)).build()
+        })
+        assertNull(Logging.getRequestLogs().single().responseBody)
+        assertEquals(original, response.body.string())
+        val preview = Logging.getRequestLogs().single().responseBody.orEmpty()
+        assertTrue(preview.contains("hello"))
+        listOf("test@example.org", "555-2671", "sk-123456789secret", "private").forEach {
+            assertFalse(preview.contains(it))
+        }
+        Logging.setFullContentEnabled(false)
+        assertNull(Logging.getRequestLogs().single().responseBody)
+    }
+
+    @Test
+    fun `a pending preview is discarded when capture turns off`() {
+        Logging.setFullContentEnabled(true)
+        val request = post("""{"a":1}""".toRequestBody(json))
+        val original = """{"text":"response after capture turns off"}"""
+        val response = RequestLoggingInterceptor().intercept(chain(request) {
+            ok(it).newBuilder().body(original.toResponseBody(json)).build()
+        })
+        Logging.setFullContentEnabled(false)
+        Logging.setFullContentEnabled(true)
+        assertEquals(original, response.body.string())
+        assertNull(Logging.getRequestLogs().single().responseBody)
+    }
+
+    @Test
+    fun `oauth exchanges keep correlation and omit credential bodies`() = runBlocking {
+        Logging.setFullContentEnabled(true)
+        val request = post("""{"a":1}""".toRequestBody(json)).newBuilder().oauthRequest().build()
+        val client = OkHttpClient.Builder().eventListenerFactory(RequestLoggingInterceptor.correlationListener).build()
+        val correlation = LogCorrelation(Uuid.random())
+        val call = withContext(Logging.correlationContext(correlation)) { client.newCall(request) }
+        val response = RequestLoggingInterceptor().intercept(chain(request, call, ::ok))
+        assertEquals("{}", response.body.string())
+        val entry = Logging.getRequestLogs().single()
+        assertEquals(correlation, entry.correlation)
+        assertNull(entry.requestBody)
+        assertNull(entry.responseBody)
+    }
+
+    @Test
+    fun `streamed previews retain complete event metrics and mask split strings`() {
+        Logging.setFullContentEnabled(true)
+        val request = post("""{"stream":true}""".toRequestBody(json))
+        val events = """data: {"delta":"test@","count":7}""" + "\n\n" +
+            """data: {"delta":"example.org"}""" + "\n\ndata: incomplete"
+        val response = RequestLoggingInterceptor().intercept(chain(request) {
+            ok(it).newBuilder().body(events.toResponseBody("text/event-stream".toMediaType())).build()
+        })
+        assertEquals(events, response.body.string())
+        val preview = Logging.getRequestLogs().single().responseBody.orEmpty()
+        assertTrue(preview.contains("\"count\":7"))
+        listOf("test@", "example.org", "incomplete").forEach { assertFalse(preview.contains(it)) }
+    }
+
+    @Test
+    fun `oversized response reaches the caller without being retained`() {
+        Logging.setFullContentEnabled(true)
+        val request = post("""{"a":1}""".toRequestBody(json))
+        val original = "\"" + "x".repeat(RequestLoggingInterceptor.MAX_CAPTURED_BODY_BYTES.toInt()) + "\""
+        val response = RequestLoggingInterceptor().intercept(chain(request) {
+            ok(it).newBuilder().body(original.toResponseBody(json)).build()
+        })
+        assertEquals(original, response.body.string())
+        assertEquals("[Incomplete or oversized response omitted]", Logging.getRequestLogs().single().responseBody)
+    }
+
+    @Test
     fun `small body is captured`() {
         val request = post("""{"hello":"world"}""".toRequestBody(json))
         assertEquals("""{"hello":"world"}""", RequestLoggingInterceptor.captureRequestBody(request))
@@ -98,10 +203,11 @@ class RequestLoggingInterceptorTest {
 
     @Test
     fun `oversized body is not copied and a placeholder is stored`() {
+        Logging.setFullContentEnabled(true)
         val body = HugeBody(10L * 1024 * 1024)
         val request = post(body)
 
-        val response = RequestLoggingInterceptor().intercept(chain(request, ::ok))
+        val response = RequestLoggingInterceptor().intercept(chain(request, proceed = ::ok))
 
         assertEquals(200, response.code)
         assertFalse(body.written)
@@ -121,7 +227,7 @@ class RequestLoggingInterceptorTest {
         Logging.setRequestLoggingEnabled(false)
         val request = post("""{"a":1}""".toRequestBody(json))
 
-        RequestLoggingInterceptor().intercept(chain(request, ::ok))
+        RequestLoggingInterceptor().intercept(chain(request, proceed = ::ok))
 
         assertTrue(Logging.getRequestLogs().isEmpty())
     }

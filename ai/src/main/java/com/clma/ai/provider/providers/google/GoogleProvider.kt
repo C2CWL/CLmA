@@ -2,6 +2,55 @@ package com.clma.ai.provider.providers.google
 
 import android.content.Context
 import android.util.Log
+import com.clma.ai.core.MessageRole
+import com.clma.ai.core.ReasoningLevel
+import com.clma.ai.core.TokenUsage
+import com.clma.ai.provider.BuiltInTools
+import com.clma.ai.provider.ImageGenerationParams
+import com.clma.ai.provider.Modality
+import com.clma.ai.provider.Model
+import com.clma.ai.provider.ModelAbility
+import com.clma.ai.provider.ModelType
+import com.clma.ai.provider.Provider
+import com.clma.ai.provider.ProviderSetting
+import com.clma.ai.provider.TextGenerationParams
+import com.clma.ai.provider.TextGenerationResult
+import com.clma.ai.provider.providers.PartGroup
+import com.clma.ai.provider.providers.google.vertex.ServiceAccountTokenProvider
+import com.clma.ai.provider.providers.groupPartsByToolBoundary
+import com.clma.ai.provider.providers.openai.OpenAIMultimodalParts
+import com.clma.ai.provider.stream.SseEvent
+import com.clma.ai.registry.ModelRegistry
+import com.clma.ai.ui.GoogleThoughtMetadata
+import com.clma.ai.ui.ImageAspectRatio
+import com.clma.ai.ui.ImageGenerationItem
+import com.clma.ai.ui.MessageChunk
+import com.clma.ai.ui.ServerToolMetadata
+import com.clma.ai.ui.ServerToolProtocol
+import com.clma.ai.ui.ServerToolStatus
+import com.clma.ai.ui.StreamChunk
+import com.clma.ai.ui.UIMessage
+import com.clma.ai.ui.UIMessageAnnotation
+import com.clma.ai.ui.UIMessageChoice
+import com.clma.ai.ui.UIMessagePart
+import com.clma.ai.ui.metadataAs
+import com.clma.ai.ui.toMetadata
+import com.clma.ai.util.KeyRoulette
+import com.clma.ai.util.RequestTooLargeException
+import com.clma.ai.util.configureReferHeaders
+import com.clma.ai.util.configureSessionHeaders
+import com.clma.ai.util.encodeBase64
+import com.clma.ai.util.json
+import com.clma.ai.util.mergeCustomBody
+import com.clma.ai.util.mergeCustomHeaders
+import com.clma.ai.util.quotaException
+import com.clma.ai.util.sanitizeForGeminiSchema
+import com.clma.ai.util.stringSafe
+import com.clma.ai.util.toHeaders
+import com.clma.ai.util.toJsonRequestBody
+import com.clma.ai.util.withHttpFailureMetadata
+import com.clma.common.http.await
+import com.clma.common.http.jsonPrimitiveOrNull
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
@@ -9,8 +58,8 @@ import kotlinx.coroutines.channels.onFailure
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.callbackFlow
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonArrayBuilder
@@ -28,63 +77,12 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
-import com.clma.ai.core.MessageRole
-import com.clma.ai.core.ReasoningLevel
-import com.clma.ai.core.TokenUsage
-import com.clma.ai.provider.BuiltInTools
-import com.clma.ai.provider.ImageGenerationParams
-import com.clma.ai.ui.ImageAspectRatio
-import com.clma.ai.ui.ImageGenerationItem
-import com.clma.ai.provider.Modality
-import com.clma.ai.provider.Model
-import com.clma.ai.provider.ModelAbility
-import com.clma.ai.provider.ModelType
-import com.clma.ai.provider.Provider
-import com.clma.ai.provider.ProviderSetting
-import com.clma.ai.provider.TextGenerationResult
-import com.clma.ai.provider.TextGenerationParams
-import com.clma.ai.provider.providers.PartGroup
-import com.clma.ai.provider.providers.google.vertex.ServiceAccountTokenProvider
-import com.clma.ai.provider.providers.groupPartsByToolBoundary
-import com.clma.ai.provider.stream.SseEvent
-import com.clma.ai.provider.providers.openai.OpenAIMultimodalParts
-import com.clma.ai.registry.ModelRegistry
-import com.clma.ai.ui.GoogleThoughtMetadata
-import com.clma.ai.ui.MessageChunk
-import com.clma.ai.ui.ServerToolMetadata
-import com.clma.ai.ui.ServerToolProtocol
-import com.clma.ai.ui.ServerToolStatus
-import com.clma.ai.ui.StreamChunk
-import com.clma.ai.ui.UIMessageChoice
-import com.clma.ai.ui.UIMessage
-import com.clma.ai.ui.UIMessageAnnotation
-import com.clma.ai.ui.UIMessagePart
-import com.clma.ai.ui.metadataAs
-import com.clma.ai.ui.toMetadata
-import com.clma.ai.util.quotaException
-import com.clma.ai.util.withHttpFailureMetadata
-import com.clma.ai.util.KeyRoulette
-import com.clma.ai.util.configureReferHeaders
-import com.clma.ai.util.configureSessionHeaders
-import com.clma.ai.util.RequestTooLargeException
-import com.clma.ai.util.encodeBase64
-import com.clma.ai.util.json
-import com.clma.ai.util.mergeCustomBody
-import com.clma.ai.util.mergeCustomHeaders
-import com.clma.ai.util.redactSecrets
-import com.clma.ai.util.sanitizeForGeminiSchema
-import com.clma.ai.util.stringSafe
-import com.clma.ai.util.toHeaders
-import com.clma.common.android.Logging
-import com.clma.common.http.await
-import com.clma.common.http.jsonPrimitiveOrNull
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import com.clma.ai.util.toJsonRequestBody
 import okhttp3.Response
 import okhttp3.sse.EventSource
 import okhttp3.sse.EventSourceListener
@@ -295,10 +293,6 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
                 .build()
         )
 
-        if (Logging.isDebugLoggingEnabled()) {
-            Log.i(TAG, "streamText: ${json.encodeToString(redactSecrets(requestBody))}")
-        }
-
         val responseId = Uuid.random().toString()
         val decoder = GoogleStreamDecoder(responseId, params.model.modelId)
 
@@ -317,8 +311,6 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
                 type: String?,
                 data: String
             ) {
-                Log.i(TAG, "onEvent: $data")
-
                 try {
                     val result = decoder.accept(SseEvent(id = id, event = type, data = data))
                     sendChunks(result.chunks)
@@ -326,13 +318,13 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
                 } catch (e: IllegalStateException) {
                     // Deliberate stream termination raised by the decoder itself
                     // (e.g. a prompt-feedback block reason), not a parse failure.
-                    Log.e(TAG, "Stream terminated: $data", e)
+                    Log.e(TAG, "Stream terminated: type=${e.javaClass.simpleName}")
                     close(e)
                 } catch (e: Throwable) {
                     // A single malformed/unparseable chunk must not escape this callback:
                     // an uncaught exception here propagates through OkHttp's SSE reader and
                     // aborts the whole stream instead of just skipping this one line.
-                    Log.w(TAG, "onEvent: skipping malformed chunk (${e.message})", e)
+                    Log.w(TAG, "onEvent: skipping malformed chunk, type=${e.javaClass.simpleName}")
                 }
             }
 
@@ -355,7 +347,7 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
                         bodyStr = response.body.stringSafe()
                         if (!bodyStr.isNullOrEmpty()) {
                             val bodyElement = json.parseToJsonElement(bodyStr)
-                            Log.d(TAG, "onFailure: error body $bodyElement")
+                            Log.d(TAG, "onFailure: parsed error response")
                             if (bodyElement is JsonObject) {
                                 exception = Exception(
                                     bodyElement["error"]?.jsonObject?.get("message")?.jsonPrimitive?.content
@@ -628,7 +620,7 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
                 url = uri
             )
         }
-        Log.i(TAG, "parseSearchGroundingMetadata: $chunks")
+        Log.i(TAG, "parseSearchGroundingMetadata: chunks=${chunks.size}")
         return chunks
     }
 

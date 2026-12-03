@@ -1,10 +1,5 @@
 package com.clma.app
 
-import com.clma.app.data.network.applyAppProxy
-import com.clma.app.data.network.toProxyOrNull
-import java.util.concurrent.TimeUnit
-import okhttp3.OkHttpClient
-import com.clma.app.diagnostics.FunctionalDiagnostics
 import android.app.Application
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -21,51 +16,56 @@ import androidx.core.content.ContextCompat
 import androidx.work.Configuration
 import androidx.work.DelegatingWorkerFactory
 import androidx.work.WorkManager
-import kotlinx.coroutines.CoroutineExceptionHandler
-import kotlinx.coroutines.CoroutineName
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import com.clma.app.data.files.FileFolders
-import java.io.File
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
-import com.clma.common.android.LogLevel
-import com.clma.common.android.Logging
 import com.clma.ai.provider.providers.openai.PromptCacheDiagnostics
-import com.clma.common.android.appTempFolder
-import com.whl.quickjs.android.QuickJSLoader
+import com.clma.app.data.ai.tools.HeadlessConversations
+import com.clma.app.data.ai.tools.local.AccessibilityServiceHandle
+import com.clma.app.data.datastore.SettingsStore
+import com.clma.app.data.files.FileFolders
+import com.clma.app.data.files.FilesManager
+import com.clma.app.data.network.applyAppProxy
+import com.clma.app.data.network.toProxyOrNull
+import com.clma.app.data.repository.WorkspaceRepository
+import com.clma.app.data.sync.BackupManager
+import com.clma.app.data.sync.RestoreFailedException
 import com.clma.app.di.appModule
 import com.clma.app.di.dataSourceModule
 import com.clma.app.di.repositoryModule
 import com.clma.app.di.viewModelModule
-import com.clma.app.data.files.FilesManager
-import com.clma.app.data.datastore.SettingsStore
-import com.clma.app.data.ai.tools.HeadlessConversations
-import com.clma.app.data.ai.tools.local.AccessibilityServiceHandle
-import com.clma.app.data.sync.BackupManager
-import com.clma.app.data.sync.RestoreFailedException
-import com.clma.app.utils.JsonInstant
+import com.clma.app.diagnostics.FunctionalDiagnostics
 import com.clma.app.service.FloatingBallService
 import com.clma.app.service.LegacyWorkerFactory
 import com.clma.app.service.WebServerService
-import com.clma.app.utils.CrashHandler
-import com.clma.app.utils.DatabaseUtil
-import com.clma.app.data.repository.WorkspaceRepository
-import com.clma.workspace.WorkspaceManager
 import com.clma.app.ui.hooks.readBooleanPreference
 import com.clma.app.ui.hooks.writeBooleanPreference
+import com.clma.app.utils.CrashHandler
+import com.clma.app.utils.DatabaseUtil
+import com.clma.app.utils.JsonInstant
+import com.clma.common.android.LogLevel
+import com.clma.common.android.Logging
+import com.clma.common.android.appTempFolder
+import com.clma.workspace.WorkspaceManager
+import com.whl.quickjs.android.QuickJSLoader
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineName
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
 import org.koin.android.ext.android.get
 import org.koin.android.ext.koin.androidContext
 import org.koin.android.ext.koin.androidLogger
 import org.koin.androidx.workmanager.factory.KoinWorkerFactory
 import org.koin.core.context.startKoin
+import java.io.File
+import java.util.concurrent.TimeUnit
 
 private const val TAG = "ClmaApp"
 
@@ -97,11 +97,6 @@ class ClmaApp : Application() {
             Toast.makeText(this, "备份恢复失败，已保留原数据。请重新导入备份。", Toast.LENGTH_LONG).show()
         }
 
-        // :ai (and other sub-:app modules) have no BuildConfig of their own, so this is
-        // how their provider code learns whether it's running a debug build — needed to
-        // gate full request/response body logging the same way HttpLoggingInterceptor
-        // is already gated behind BuildConfig.DEBUG in DataSourceModule.
-        Logging.setDebugLoggingEnabled(BuildConfig.DEBUG)
         // Rolling on-disk log so a crash or a failed request is still diagnosable after the
         // process (and the in-memory ring buffer) is gone.
         Logging.init(

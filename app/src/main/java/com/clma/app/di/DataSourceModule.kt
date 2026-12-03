@@ -1,70 +1,69 @@
 package com.clma.app.di
 
 import android.content.Context
-import io.ktor.client.HttpClient
-import io.ktor.client.engine.okhttp.OkHttp
-import io.ktor.http.HttpHeaders
-import io.pebbletemplates.pebble.PebbleEngine
-import kotlinx.serialization.json.Json
 import com.clma.ai.provider.ProviderManager
-import com.clma.common.http.AcceptLanguageBuilder
-import com.clma.app.BuildConfig
 import com.clma.app.AppScope
+import com.clma.app.BuildConfig
+import com.clma.app.data.agentdef.AgentDefinitionDatabase
+import com.clma.app.data.agentdef.AgentDefinitionDatabaseFactory
+import com.clma.app.data.agentdef.AgentDefinitionRepository
+import com.clma.app.data.agentrun.AgentRunBootRecovery
+import com.clma.app.data.agentrun.AgentRunRepository
 import com.clma.app.data.ai.AIRequestInterceptor
+import com.clma.app.data.ai.GenerationLoop
+import com.clma.app.data.ai.OrphanedReasoningRecovery
 import com.clma.app.data.ai.RequestLoggingInterceptor
+import com.clma.app.data.ai.TranslationHandler
+import com.clma.app.data.ai.mcp.McpManager
 import com.clma.app.data.ai.privacy.ChatContactAliases
 import com.clma.app.data.ai.privacy.CloudTextMaskingKey
 import com.clma.app.data.ai.privacy.CloudTextMaskingSession
 import com.clma.app.data.ai.privacy.decorateForCloudTextMasking
 import com.clma.app.data.ai.transformers.AssistantTemplateLoader
-import com.clma.app.data.ai.GenerationLoop
-import com.clma.app.data.ai.TranslationHandler
 import com.clma.app.data.ai.transformers.TemplateTransformer
 import com.clma.app.data.api.HuggingFaceAPI
 import com.clma.app.data.codex.CodexAccountRepository
 import com.clma.app.data.codex.CodexCredentialStore
 import com.clma.app.data.codex.CodexOAuthManager
 import com.clma.app.data.codex.CodexProvider
-import com.clma.app.data.grok.GrokAccountRepository
-import com.clma.app.data.grok.GrokCredentialStore
-import com.clma.app.data.grok.GrokOAuthManager
+import com.clma.app.data.datastore.SettingsStore
+import com.clma.app.data.db.AppDatabase
+import com.clma.app.data.db.AppDatabaseFactory
+import com.clma.app.data.db.dao.getTokenStats
+import com.clma.app.data.db.fts.MessageFtsManager
 import com.clma.app.data.gemini.GeminiAccountRepository
 import com.clma.app.data.gemini.GeminiCredentialStore
 import com.clma.app.data.gemini.GeminiOAuthManager
 import com.clma.app.data.gemini.GeminiProvider
+import com.clma.app.data.grok.GrokAccountRepository
+import com.clma.app.data.grok.GrokCredentialStore
+import com.clma.app.data.grok.GrokOAuthManager
 import com.clma.app.data.grok.GrokProvider
-import com.clma.app.data.datastore.SettingsStore
-import com.clma.app.data.sync.BackupManager
-import com.clma.app.data.db.AppDatabaseFactory
-import com.clma.app.data.db.AppDatabase
-import com.clma.app.data.db.dao.getTokenStats
-import com.clma.app.data.db.fts.MessageFtsManager
-import com.clma.app.data.ai.mcp.McpManager
-import com.clma.app.data.agentrun.AgentRunBootRecovery
-import com.clma.app.data.agentrun.AgentRunRepository
-import com.clma.app.data.ai.OrphanedReasoningRecovery
-import com.clma.app.data.network.SettingsProxySelector
 import com.clma.app.data.network.SettingsProxyAuthenticator
+import com.clma.app.data.network.SettingsProxySelector
 import com.clma.app.data.network.SettingsSocks5Authenticator
 import com.clma.app.data.network.applyAppProxy
-import com.clma.app.data.sync.webdav.WebDavSync
-import com.clma.search.SearchService
+import com.clma.app.data.sync.BackupManager
 import com.clma.app.data.sync.S3Sync
-import okhttp3.OkHttpClient
-import okhttp3.logging.HttpLoggingInterceptor
-import org.koin.dsl.module
-import org.koin.core.qualifier.named
-import java.util.Locale
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicReference
-import com.clma.app.data.agentdef.AgentDefinitionDatabase
-import com.clma.app.data.agentdef.AgentDefinitionDatabaseFactory
-import com.clma.app.data.agentdef.AgentDefinitionRepository
+import com.clma.app.data.sync.webdav.WebDavSync
 import com.clma.app.data.usage.LifetimeUsage
 import com.clma.app.data.usage.UsageLedger
 import com.clma.app.data.usage.UsageLedgerDatabase
 import com.clma.app.data.usage.UsageLedgerDatabaseFactory
 import com.clma.app.data.usage.decorateForUsage
+import com.clma.common.http.AcceptLanguageBuilder
+import com.clma.search.SearchService
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.okhttp.OkHttp
+import io.ktor.http.HttpHeaders
+import io.pebbletemplates.pebble.PebbleEngine
+import kotlinx.serialization.json.Json
+import okhttp3.OkHttpClient
+import org.koin.core.qualifier.named
+import org.koin.dsl.module
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 val dataSourceModule = module {
     single {
@@ -276,20 +275,9 @@ val dataSourceModule = module {
                     chain.proceed(request)
                 }
             }
-            .addNetworkInterceptor(RequestLoggingInterceptor())
+            .eventListenerFactory(RequestLoggingInterceptor.correlationListener)
             .addInterceptor(AIRequestInterceptor())
-            .apply {
-                // HEADERS-level logging prints Authorization: Bearer <api-key> to logcat.
-                // Debug-only so release builds never leak provider keys to logcat.
-                if (BuildConfig.DEBUG) {
-                    addInterceptor(HttpLoggingInterceptor { line ->
-                        android.util.Log.d("HTTP", com.clma.common.android.DiagnosticRedactor.text(line))
-                    }.apply {
-                        // Header names are provider-defined; do not log their values at all.
-                        level = HttpLoggingInterceptor.Level.BASIC
-                    })
-                }
-            }
+            .addInterceptor(RequestLoggingInterceptor())
             .build().also { SearchService.init(it, get()) }
         client
     }
@@ -304,6 +292,8 @@ val dataSourceModule = module {
             .followSslRedirects(true)
             .followRedirects(true)
             .retryOnConnectionFailure(true)
+            .eventListenerFactory(RequestLoggingInterceptor.correlationListener)
+            .addInterceptor(RequestLoggingInterceptor())
             .build()
     }
 
@@ -317,6 +307,8 @@ val dataSourceModule = module {
             .followSslRedirects(true)
             .followRedirects(true)
             .retryOnConnectionFailure(true)
+            .eventListenerFactory(RequestLoggingInterceptor.correlationListener)
+            .addInterceptor(RequestLoggingInterceptor())
             .build()
     }
 
@@ -330,6 +322,8 @@ val dataSourceModule = module {
             .followSslRedirects(true)
             .followRedirects(true)
             .retryOnConnectionFailure(true)
+            .eventListenerFactory(RequestLoggingInterceptor.correlationListener)
+            .addInterceptor(RequestLoggingInterceptor())
             .build()
     }
 

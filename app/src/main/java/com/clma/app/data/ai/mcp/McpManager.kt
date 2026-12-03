@@ -2,6 +2,20 @@ package com.clma.app.data.ai.mcp
 
 import android.content.Context
 import androidx.core.net.toUri
+import com.clma.ai.ui.UIMessagePart
+import com.clma.app.AppScope
+import com.clma.app.data.ai.RequestLoggingInterceptor
+import com.clma.app.data.datastore.SettingsStore
+import com.clma.app.data.datastore.getCurrentAssistant
+import com.clma.app.data.files.FilesManager
+import com.clma.app.data.files.saveUploadFromBytes
+import com.clma.app.data.model.Assistant
+import com.clma.app.data.network.applyAppProxy
+import com.clma.app.utils.JsonInstant
+import com.clma.common.android.Logging
+import com.clma.oauth.CustomTabsOAuthAuthorizationLauncher
+import com.clma.oauth.OAuthHttpClient
+import com.clma.oauth.OAuthLoopbackCallbackServer
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
@@ -18,18 +32,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
-import com.clma.ai.ui.UIMessagePart
-import com.clma.oauth.CustomTabsOAuthAuthorizationLauncher
-import com.clma.oauth.OAuthHttpClient
-import com.clma.oauth.OAuthLoopbackCallbackServer
-import com.clma.app.AppScope
-import com.clma.app.data.datastore.SettingsStore
-import com.clma.app.data.datastore.getCurrentAssistant
-import com.clma.app.data.model.Assistant
-import com.clma.app.data.files.FilesManager
-import com.clma.app.data.files.saveUploadFromBytes
-import com.clma.app.utils.JsonInstant
-import com.clma.app.data.network.applyAppProxy
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 import kotlin.io.encoding.Base64
@@ -53,6 +55,8 @@ class McpManager(
         .writeTimeout(120, TimeUnit.SECONDS)
         .followSslRedirects(true)
         .followRedirects(true)
+        .eventListenerFactory(RequestLoggingInterceptor.correlationListener)
+        .addInterceptor(RequestLoggingInterceptor(captureBodies = false))
         .build()
 
     private val httpClient = HttpClient(OkHttp) {
@@ -170,8 +174,10 @@ class McpManager(
         } catch (e: CancellationException) {
             throw e
         } catch (e: McpClientUnavailableException) {
+            Logging.log("MCP", "tool_call=unavailable")
             return listOf(UIMessagePart.Text("Failed to execute MCP tool: ${e.message ?: e.javaClass.name}"))
         }
+        Logging.log("MCP", "tool_call=returned is_error=${result.isError}")
         return toMessageParts(result)
     }
 

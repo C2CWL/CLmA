@@ -1,6 +1,10 @@
 package com.clma.app.data.ai.mcp
 
 import android.util.Log
+import com.clma.app.AppScope
+import com.clma.app.data.datastore.SettingsStore
+import com.clma.common.android.LogLevel
+import com.clma.common.android.Logging
 import io.ktor.client.HttpClient
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.util.StringValues
@@ -33,8 +37,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
-import com.clma.app.AppScope
-import com.clma.app.data.datastore.SettingsStore
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.seconds
 import kotlin.uuid.Uuid
@@ -242,7 +244,7 @@ internal class McpSessionRegistry(
         requestedConfig: McpServerConfig,
         cancelPendingReconnect: Boolean,
         forceReconnect: Boolean,
-    ): ConnectResult = withContext(Dispatchers.IO) {
+    ): ConnectResult = withContext(Dispatchers.IO + Logging.correlationContext(Logging.currentCorrelation())) {
         session.lifecycleMutex.withLock {
             if (sessions[requestedConfig.id] !== session) return@withLock ConnectResult.Stale
             if (!hasSameConnectionParameters(session.config, requestedConfig)) {
@@ -289,6 +291,7 @@ internal class McpSessionRegistry(
                 session.client = sdkClient
                 session.reconnectAttempt = 0
                 statusStore.update(config.id, McpStatus.Connected)
+                Logging.log("MCP", "connection=connected")
                 Log.i(TAG, "Connected MCP server ${config.id} (${config.commonOptions.name})")
                 ConnectResult.Success
             } catch (e: CancellationException) {
@@ -296,6 +299,7 @@ internal class McpSessionRegistry(
                 throw e
             } catch (e: Exception) {
                 closeClient(sdkClient, config.commonOptions.name)
+                Logging.log("MCP", "connection=failed type=${e.javaClass.simpleName}", LogLevel.ERROR)
                 Log.e(TAG, "Failed to connect MCP server ${config.id}", e)
                 if (oauthCoordinator.needsAuthorization(config, e)) {
                     statusStore.update(config.id, McpStatus.NeedsAuthorization)
@@ -350,6 +354,7 @@ internal class McpSessionRegistry(
         connectionConfig: McpServerConfig,
     ): McpServerConfig {
         val serverTools = sdkClient.listTools().tools
+        Logging.log("MCP", "tools_synced=${serverTools.size}")
         Log.i(TAG, "Synced ${serverTools.size} tools from ${connectionConfig.id}")
         var updatedConfig = connectionConfig
         settingsStore.update { old ->
@@ -372,10 +377,12 @@ internal class McpSessionRegistry(
         transport: AbstractTransport,
     ) {
         transport.onClose {
+            Logging.log("MCP", "transport=closed")
             Log.i(TAG, "Transport closed for ${config.id} (${config.commonOptions.name})")
             requestReconnect(config.id, sdkClient)
         }
         transport.onError { error ->
+            Logging.log("MCP", "transport=error type=${error.javaClass.simpleName}", LogLevel.ERROR)
             Log.e(TAG, "Transport error for ${config.id}: ${error.message}")
             if (!isSseStreamGiveUpError(error)) requestReconnect(config.id, sdkClient)
         }
