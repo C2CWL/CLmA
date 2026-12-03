@@ -2,6 +2,14 @@ package com.clma.app.data.ai.tools.local
 
 import android.graphics.Rect
 import android.view.accessibility.AccessibilityNodeInfo
+import com.clma.ai.core.InputSchema
+import com.clma.ai.core.Tool
+import com.clma.ai.ui.UIMessagePart
+import com.clma.app.data.ai.AgentTurnTracker
+import com.clma.app.data.ai.AutomationRecorder
+import com.clma.app.data.ai.tools.ToolInvocationContext
+import com.clma.app.service.ActionLogEntry
+import com.clma.app.service.RikkaAccessibilityService
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
@@ -11,14 +19,6 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import com.clma.ai.core.InputSchema
-import com.clma.ai.core.Tool
-import com.clma.ai.ui.UIMessagePart
-import com.clma.app.data.ai.AgentTurnTracker
-import com.clma.app.data.ai.AutomationRecorder
-import com.clma.app.data.ai.tools.ToolInvocationContext
-import com.clma.app.service.ActionLogEntry
-import com.clma.app.service.RikkaAccessibilityService
 
 private val ALLOWED_BY = setOf("text", "content_description", "view_id_resource_name")
 private const val MATCH_CAP = 50
@@ -160,6 +160,7 @@ fun findNodeTool(
     parameters = {
         InputSchema.Obj(
             properties = buildJsonObject {
+                putToolDisplayParameter()
                 put("by", buildJsonObject {
                     put("type", "string")
                     put("enum", buildJsonArray { add("text"); add("content_description"); add("view_id_resource_name") })
@@ -178,7 +179,8 @@ fun findNodeTool(
         )
     },
     execute = { input ->
-        com.clma.app.service.RikkaAccessibilityService.instance?.let { wakeScreenIfNeeded(it) }
+        val displayId = input.jsonObject.toolDisplayId() ?: return@Tool invalidToolDisplayId()
+        if (displayId == 0) RikkaAccessibilityService.instance?.let { wakeScreenIfNeeded(it) }
         val (by, value, pkgFilter) = parseSelector(input)
         if (by == null || by !in ALLOWED_BY || value == null) {
             return@Tool listOf(
@@ -190,7 +192,7 @@ fun findNodeTool(
             )
         }
         val payload = AccessibilityServiceHandle.withService { svc ->
-            val root = svc.rootInActiveWindow
+            val root = toolRootForDisplay(svc, displayId)
             if (root == null) {
                 return@withService buildJsonObject {
                     put("error", "no_active_window")
@@ -240,7 +242,7 @@ fun findNodeTool(
                             "on that axis — click one by node_id, or try by=view_id_resource_name.",
                     )
                 }
-                put("screen_state", screenStateJson(svc, screenChanged = null, root = root))
+                put("screen_state", screenStateJson(svc, screenChanged = null, root = root, displayId = displayId))
             }
         }
         streamer.streamIfHeadless(invocationContext, "FindNode $by=\"${value.take(30)}\"")
@@ -263,6 +265,7 @@ fun clickNodeTool(
     parameters = {
         InputSchema.Obj(
             properties = buildJsonObject {
+                putToolDisplayParameter()
                 put("node_id", buildJsonObject {
                     put("type", "string")
                     put("description", "Node handle from read_window_tree/find_node (\"windowId:index\"). Preferred over by/value; on a stale id you get stale_node_id and should re-read the tree.")
@@ -282,7 +285,8 @@ fun clickNodeTool(
     },
     execute = { input ->
         AgentTurnTracker.recordAutomationAction()
-        RikkaAccessibilityService.instance?.let { wakeScreenIfNeeded(it) }
+        val displayId = input.jsonObject.toolDisplayId() ?: return@Tool invalidToolDisplayId()
+        if (displayId == 0) RikkaAccessibilityService.instance?.let { wakeScreenIfNeeded(it) }
         val (by, value, pkgFilter) = parseSelector(input)
         val nth = input.jsonObject["nth"]?.jsonPrimitive?.intOrNull ?: 0
         val rawNodeId = input.jsonObject["node_id"]?.jsonPrimitive?.contentOrNull
@@ -315,8 +319,8 @@ fun clickNodeTool(
             )
         }
         val payload = AccessibilityServiceHandle.withService { svc ->
-            withActionEnvelope(svc) { _ ->
-                val root = svc.rootInActiveWindow
+            withActionEnvelope(svc, displayId) { _ ->
+                val root = toolRootForDisplay(svc, displayId)
                     ?: return@withActionEnvelope buildJsonObject { put("error", "no_active_window") }
                 val pkg = root.packageName?.toString().orEmpty()
                 if (pkgFilter != null && pkgFilter != pkg) {
@@ -428,6 +432,7 @@ fun setTextTool(
     parameters = {
         InputSchema.Obj(
             properties = buildJsonObject {
+                putToolDisplayParameter()
                 put("node_id", buildJsonObject {
                     put("type", "string")
                     put("description", "Node handle from read_window_tree/find_node (\"windowId:index\"). Preferred over by/value; on a stale id you get stale_node_id and should re-read the tree.")
@@ -459,7 +464,8 @@ fun setTextTool(
     },
     execute = { input ->
         AgentTurnTracker.recordAutomationAction()
-        RikkaAccessibilityService.instance?.let { wakeScreenIfNeeded(it) }
+        val displayId = input.jsonObject.toolDisplayId() ?: return@Tool invalidToolDisplayId()
+        if (displayId == 0) RikkaAccessibilityService.instance?.let { wakeScreenIfNeeded(it) }
         val (by, value, pkgFilter) = parseSelector(input)
         val nth = input.jsonObject["nth"]?.jsonPrimitive?.intOrNull ?: 0
         val newText = input.jsonObject["text"]?.jsonPrimitive?.contentOrNull
@@ -498,8 +504,8 @@ fun setTextTool(
             )
         }
         val payload = AccessibilityServiceHandle.withService { svc ->
-            withActionEnvelope(svc) { _ ->
-                val root = svc.rootInActiveWindow
+            withActionEnvelope(svc, displayId) { _ ->
+                val root = toolRootForDisplay(svc, displayId)
                     ?: return@withActionEnvelope buildJsonObject { put("error", "no_active_window") }
                 val pkg = root.packageName?.toString().orEmpty()
                 if (pkgFilter != null && pkgFilter != pkg) {

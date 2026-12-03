@@ -7,14 +7,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
-import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.put
 import com.clma.ai.core.InputSchema
 import com.clma.ai.core.Tool
 import com.clma.ai.ui.UIMessagePart
@@ -23,6 +15,13 @@ import com.clma.app.data.ai.ScreenshotLedger
 import com.clma.app.service.ActionLogEntry
 import com.clma.app.service.RikkaAccessibilityService
 import com.clma.app.service.VirtualDisplayPreviewWindow
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -82,7 +81,7 @@ fun takeScreenshotTool(context: Context): Tool = Tool(
         )
     },
     execute = { input ->
-        val displayId = input.jsonObject["display_id"]?.jsonPrimitive?.intOrNull ?: 0
+        val displayId = input.jsonObject.toolDisplayId() ?: return@Tool invalidToolDisplayId()
         val keep = input.jsonObject["keep"]?.jsonPrimitive?.booleanOrNull ?: false
 
         // Virtual displays: AccessibilityService.takeScreenshot() returns
@@ -90,6 +89,12 @@ fun takeScreenshotTool(context: Context): Tool = Tool(
         // limitation, verified by CTS). Route virtual-display captures through the
         // ImageReader that backs the display's Surface instead.
         val isVirtualDisplay = displayId != 0 && VirtualDisplayController.contains(displayId)
+        if (displayId != 0 && !isVirtualDisplay && VirtualDisplayController.wasInterruptedDisplay(displayId)) {
+            return@Tool listOf(UIMessagePart.Text(buildJsonObject {
+                put("error", "display_not_found")
+                put("recovery", "CLmA restarted with active displays. Create a new display and use its returned ID.")
+            }.toString()))
+        }
 
         val outcome = if (isVirtualDisplay) {
             val cacheDir = File(context.cacheDir, SCREENSHOT_CACHE_DIR).apply { mkdirs() }
@@ -252,8 +257,9 @@ private fun captureVirtualDisplay(
         ?: return buildJsonObject {
             put("error", "screenshot_unavailable")
             put("reason", if (VirtualDisplayController.contains(displayId)) "no_frame" else "display_closed")
+            putVirtualDisplayDiagnostics(displayId)
             put("recovery", "If the display was closed or the app restarted, create a new display and use its returned ID.")
-            put("detail", "Virtual display has not rendered a frame yet. The display may be empty or the target app has not drawn anything. Retry after a short delay or after an interaction (tap/swipe/key).")
+            put("detail", "Virtual display has not rendered a frame yet. The display may be empty or the target app has not drawn anything. Retry after a short delay and check any main-display interruption reported here.")
         }
 
     val ts = System.currentTimeMillis()
@@ -338,12 +344,7 @@ private fun captureVirtualDisplay(
             put("image_to_frame_scale_y", screenshotToDisplayScale(frameHeight, imageHeight))
             put("coordinates", "Multiply image coordinates by the corresponding image_to_frame_scale before input.")
         }
-        RikkaAccessibilityService.instance?.let { svc ->
-            mainDisplayInterruption(svc)?.let { interruption ->
-                put("main_display_interruption", interruption)
-                put("main_display_hint", "A keyboard or permission window is visible on the main screen. Check with the user if the virtual task is waiting.")
-            }
-        }
+        putVirtualDisplayDiagnostics(displayId)
         if (keep) put("kept", true)
         if (galleryPath != null) {
             put("gallery_path", galleryPath)
@@ -351,7 +352,6 @@ private fun captureVirtualDisplay(
         } else {
             put("note", "Transient working copy — deleted when this turn ends. Pass keep=true to save.")
         }
-        // No screen_state for virtual displays — the a11y service only tracks the default display.
         put("virtual_display", true)
     }
 }

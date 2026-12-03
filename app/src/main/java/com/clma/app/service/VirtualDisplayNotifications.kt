@@ -12,11 +12,11 @@ import com.clma.app.R
 import com.clma.app.RouteActivity
 import com.clma.app.data.ai.tools.local.VirtualDisplayController
 import com.clma.app.utils.NotificationUtil
-import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 internal object VirtualDisplayNotifications {
     const val ACTION_MANAGE = "com.clma.app.action.MANAGE_VIRTUAL_DISPLAYS"

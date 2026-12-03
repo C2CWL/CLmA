@@ -16,4 +16,10 @@
   <string name="virtual_display_hide_preview">Hide preview</string>
   <string name="virtual_display_stop">Close virtual display</string>
   <string name="virtual_display_stop_warning">Close display #%1$d? This releases its resources and may interrupt agent tasks or lose unsaved app state. A new display can be created, but the previous session cannot be restored.</string>
+  <string name="virtual_display_previous_session_interrupted">CLmA restarted while virtual displays were running. Create a new display to continue those tasks.</string>
+  <string name="virtual_display_main_permission">A permission window is visible on the main screen. Check whether it belongs to the virtual task.</string>
+  <string name="virtual_display_main_system_window">A system window has focus on the main screen. Check it if the virtual task is waiting.</string>
+  <string name="virtual_display_main_keyboard">The keyboard is visible on the main screen. A focused virtual editor can use text input without the keyboard.</string>
+  <string name="virtual_display_rotation_changed">The display geometry changed. Coordinate input is paused until the original orientation returns.</string>
+  <string name="virtual_display_preview_minimize">Minimize preview</string>
 </resources>

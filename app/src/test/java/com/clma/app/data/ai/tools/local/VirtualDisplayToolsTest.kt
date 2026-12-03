@@ -50,7 +50,28 @@ class VirtualDisplayToolsTest {
         assertEquals("activity_not_resizable", classifyDisplayLaunchFailure("Activity is not resizeable"))
         assertEquals("display_launch_denied", classifyDisplayLaunchFailure("java.lang.SecurityException: Permission Denial"))
         assertEquals("display_not_found", classifyDisplayLaunchFailure("Invalid display id"))
+        assertEquals("display_not_found", classifyDisplayLaunchFailure("Display 12 does not exist"))
+        assertEquals("requires_default_display", classifyDisplayLaunchFailure("Activity requires the default display"))
+        assertEquals("private_display_launch_denied", classifyDisplayLaunchFailure("Not allowed on a private display"))
+        assertEquals("activity_not_exported", classifyDisplayLaunchFailure("Permission Denial: Activity is not exported"))
         assertEquals("launch_failed", classifyDisplayLaunchFailure("Unknown error"))
+    }
+
+    @Test
+    fun `restart hints distinguish lost displays from current and unrelated ones`() {
+        val interrupted = setOf("7", "8")
+        assertTrue(needsDisplayRecreation(7, interrupted, isRegistered = false))
+        assertFalse(needsDisplayRecreation(8, interrupted, isRegistered = true))
+        assertFalse(needsDisplayRecreation(9, interrupted, isRegistered = false))
+        assertFalse(needsDisplayRecreation(0, setOf("0"), isRegistered = false))
+    }
+
+    @Test
+    fun `frame coordinates require matching dimensions and original rotation`() {
+        assertTrue(frameCoordinatesMatch(720, 1280, 0, 720, 1280))
+        assertFalse(frameCoordinatesMatch(1280, 720, 1, 720, 1280))
+        assertFalse(frameCoordinatesMatch(720, 720, 2, 720, 720))
+        assertFalse(frameCoordinatesMatch(720, 1080, 0, 720, 1280))
     }
 
     @Test

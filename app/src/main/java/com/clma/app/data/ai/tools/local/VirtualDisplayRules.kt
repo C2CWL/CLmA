@@ -28,11 +28,15 @@ private val PACKAGE_NAME = Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)*")
 /** Activity class name, absolute or relative (".MainActivity"). */
 private val ACTIVITY_NAME = Regex("[A-Za-z0-9_.$]+")
 
+internal const val DEFAULT_VIRTUAL_DISPLAY_WIDTH = 720
+internal const val DEFAULT_VIRTUAL_DISPLAY_HEIGHT = 1280
+internal const val DEFAULT_VIRTUAL_DISPLAY_DENSITY = 320
+
 /** Validates create parameters. Returns null if invalid. */
 internal fun validateCreateParams(width: Int?, height: Int?, density: Int?): Triple<Int, Int, Int>? {
     val w = width
     val h = height
-    val d = density ?: 320
+    val d = density ?: DEFAULT_VIRTUAL_DISPLAY_DENSITY
     if (w == null || h == null) return null
     if (w < 1 || w > 4096) return null
     if (h < 1 || h > 4096) return null
@@ -119,9 +123,13 @@ internal fun displayCapacityError(existingPixels: List<Int>, requestedPixels: In
 internal fun classifyDisplayLaunchFailure(output: String): String {
     val message = output.lowercase()
     return when {
-        "unable to resolve" in message || "does not exist" in message -> "activity_not_found"
         "not resizeable" in message || "not resizable" in message -> "activity_not_resizable"
-        "invalid display" in message || "display is removed" in message -> "display_not_found"
+        "invalid display" in message || "display is removed" in message ||
+            Regex("display (?:id )?\\d+ (does not exist|was not found)").containsMatchIn(message) -> "display_not_found"
+        "unable to resolve" in message || "does not exist" in message -> "activity_not_found"
+        "default display" in message || "default screen" in message -> "requires_default_display"
+        "private display" in message -> "private_display_launch_denied"
+        "not exported" in message -> "activity_not_exported"
         "permission denial" in message || "securityexception" in message || "not allowed" in message ->
             "display_launch_denied"
         else -> "launch_failed"
@@ -133,6 +141,17 @@ internal fun clampPreviewOffset(offset: Int, screenSize: Int, overlaySize: Int):
 
 internal fun isPermissionControllerPackage(packageName: String?): Boolean =
     packageName == "com.android.permissioncontroller" || packageName == "com.google.android.permissioncontroller"
+
+internal fun needsDisplayRecreation(id: Int, interruptedIds: Set<String>, isRegistered: Boolean): Boolean =
+    id > 0 && !isRegistered && id.toString() in interruptedIds
+
+internal fun frameCoordinatesMatch(
+    width: Int,
+    height: Int,
+    rotation: Int,
+    frameWidth: Int,
+    frameHeight: Int,
+): Boolean = rotation == 0 && width == frameWidth && height == frameHeight
 
 internal fun screenshotToDisplayScale(frameSize: Int, imageSize: Int): Double =
     frameSize.toDouble() / imageSize

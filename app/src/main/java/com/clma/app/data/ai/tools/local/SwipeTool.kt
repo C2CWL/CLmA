@@ -34,6 +34,7 @@ fun swipeTool(
     parameters = {
         InputSchema.Obj(
             properties = buildJsonObject {
+                putToolDisplayParameter()
                 put("start_x", buildJsonObject { put("type", "number"); put("description", "Start x px") })
                 put("start_y", buildJsonObject { put("type", "number"); put("description", "Start y px") })
                 put("end_x", buildJsonObject { put("type", "number"); put("description", "End x px") })
@@ -48,8 +49,10 @@ fun swipeTool(
     },
     execute = { input ->
         AgentTurnTracker.recordAutomationAction()
-        val wakeOk = com.clma.app.service.RikkaAccessibilityService.instance
-            ?.let { wakeScreenIfNeeded(it) } ?: true
+        val displayId = input.jsonObject.toolDisplayId() ?: return@Tool invalidToolDisplayId()
+        val wakeOk = displayId != 0 || (
+            com.clma.app.service.RikkaAccessibilityService.instance?.let { wakeScreenIfNeeded(it) } ?: true
+        )
         val sx = numOrNull(input, "start_x")
         val sy = numOrNull(input, "start_y")
         val ex = numOrNull(input, "end_x")
@@ -74,21 +77,28 @@ fun swipeTool(
             )
         }
         val payload = AccessibilityServiceHandle.withService { svc ->
-            withActionEnvelope(svc) { _ ->
+            withActionEnvelope(svc, displayId) { _ ->
+                accessibilityDisplayError(displayId)?.let { return@withActionEnvelope it }
                 val dm = svc.resources.displayMetrics
-                if (coordsOutOfBounds(sx, sy, dm.widthPixels, dm.heightPixels) ||
-                    coordsOutOfBounds(ex, ey, dm.widthPixels, dm.heightPixels)
+                val target = VirtualDisplayController.list().firstOrNull { it.displayId == displayId }
+                if (displayId != 0 && target == null) {
+                    return@withActionEnvelope buildJsonObject { put("error", "display_not_found") }
+                }
+                val width = target?.width ?: dm.widthPixels
+                val height = target?.height ?: dm.heightPixels
+                if (coordsOutOfBounds(sx, sy, width, height) ||
+                    coordsOutOfBounds(ex, ey, width, height)
                 ) {
                     return@withActionEnvelope buildJsonObject {
                         put("error", "out_of_bounds")
                         put("display", buildJsonObject {
-                            put("w", dm.widthPixels)
-                            put("h", dm.heightPixels)
+                            put("w", width)
+                            put("h", height)
                         })
                     }
                 }
                 val path = svc.buildSwipePath(sx.toFloat(), sy.toFloat(), ex.toFloat(), ey.toFloat())
-                val gesture = GestureDescription.Builder()
+                val gesture = accessibilityGestureBuilder(displayId)
                     .addStroke(GestureDescription.StrokeDescription(path, 0L, duration))
                     .build()
                 val ok = svc.dispatchGestureAsync(gesture)

@@ -258,10 +258,14 @@ object VirtualDisplayPreviewWindow {
 
         // Scale the preview only: VD geometry and agent screenshot coordinates never change.
         fun saveGeometry() {
+            params?.let {
+                lastX = it.x
+                lastY = it.y
+            }
             prefs.edit().putInt("width", lastWidth).putInt("x", lastX).putInt("y", lastY).apply()
         }
 
-        fun resize(requestedWidth: Int) {
+        fun resize(requestedWidth: Int, persist: Boolean = true) {
             val current = params ?: return
             val view = root ?: return
             val ratio = info.height.toFloat() / info.width.coerceAtLeast(1)
@@ -271,7 +275,7 @@ object VirtualDisplayPreviewWindow {
             contentWidth = requestedWidth.coerceIn(minWidth, maxWidth)
             contentHeight = (contentWidth * ratio).toInt().coerceAtLeast(1)
             // The two windows are sized independently: the bar stays narrow, the frame follows.
-            current.width = maxOf(minOf(contentWidth, dp(250)), dp(220)).coerceAtMost(screenW)
+            current.width = maxOf(minOf(contentWidth, dp(300)), dp(250)).coerceAtMost(screenW)
             bodyParams?.let { bodyLp ->
                 bodyLp.width = contentWidth
                 bodyLp.height = contentHeight
@@ -280,8 +284,10 @@ object VirtualDisplayPreviewWindow {
             current.y = clampPreviewOffset(current.y, screenH, contentHeight + dp(28))
             runCatching { windowManager?.updateViewLayout(view, current) }
             moveBody(current.x, current.y)
-            lastWidth = contentWidth
-            saveGeometry()
+            if (persist) {
+                lastWidth = contentWidth
+                saveGeometry()
+            }
         }
         fun scaleButton(label: String, description: Int, factor: Float) = TextView(app).apply {
             text = label
@@ -293,6 +299,15 @@ object VirtualDisplayPreviewWindow {
         }
         header.addView(scaleButton("−", R.string.virtual_display_preview_shrink, 0.8f), 1)
         header.addView(scaleButton("+", R.string.virtual_display_preview_enlarge, 1.25f), 2)
+        header.addView(TextView(app).apply {
+            text = "▁"
+            setTextColor(0xFFE6E6E6.toInt())
+            gravity = Gravity.CENTER
+            contentDescription = app.getString(R.string.virtual_display_preview_minimize)
+            layoutParams = LinearLayout.LayoutParams(dp(32), ViewGroup.LayoutParams.MATCH_PARENT)
+            setOnClickListener { hideIfShowing(info.displayId) }
+        }, 3)
+
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         } else {
@@ -301,13 +316,13 @@ object VirtualDisplayPreviewWindow {
         }
         // Bar: narrow on purpose — it is the only window that can swallow a touch.
         val lp = WindowManager.LayoutParams(
-            maxOf(minOf(contentWidth, dp(250)), dp(220)).coerceAtMost(screenW),
+            maxOf(minOf(contentWidth, dp(300)), dp(250)).coerceAtMost(screenW),
             dp(28),
             type,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT,
         ).apply {
-            gravity = Gravity.TOP or Gravity.START
+            gravity = Gravity.TOP or Gravity.LEFT
             x = dp(8)
             // Bottom-left, lifted above the gesture bar so system swipes stay usable.
             y = (screenH - contentHeight - dp(28) - dp(110)).coerceAtLeast(dp(80))
@@ -327,7 +342,7 @@ object VirtualDisplayPreviewWindow {
                 WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
             PixelFormat.TRANSLUCENT,
         ).apply {
-            gravity = Gravity.TOP or Gravity.START
+            gravity = Gravity.TOP or Gravity.LEFT
             x = lp.x
             y = lp.y + dp(28)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -380,7 +395,7 @@ object VirtualDisplayPreviewWindow {
             root = header
             params = lp
             bodyParams = bodyLp
-            resize(if (lastWidth > 0) lastWidth else contentWidth)
+            resize(if (lastWidth > 0) lastWidth else contentWidth, persist = false)
         } catch (t: Throwable) {
             Log.w(TAG, "addView failed", t)
             clearRequest()

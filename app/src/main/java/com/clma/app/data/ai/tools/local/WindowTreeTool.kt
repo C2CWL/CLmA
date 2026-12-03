@@ -4,7 +4,15 @@ import android.graphics.Rect
 import android.os.Build
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
+import com.clma.ai.core.InputSchema
+import com.clma.ai.core.Tool
+import com.clma.ai.ui.UIMessagePart
+import com.clma.app.data.ai.tools.ToolInvocationContext
+import com.clma.app.service.ActionLogEntry
+import com.clma.app.service.RikkaAccessibilityService
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
@@ -14,12 +22,6 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import com.clma.ai.core.InputSchema
-import com.clma.ai.core.Tool
-import com.clma.ai.ui.UIMessagePart
-import com.clma.app.data.ai.tools.ToolInvocationContext
-import com.clma.app.service.ActionLogEntry
-import com.clma.app.service.RikkaAccessibilityService
 
 private const val DEFAULT_MAX_NODES = 300
 private const val MAX_NODES_HARD_CEILING = 2000
@@ -83,8 +85,8 @@ internal fun defaultFilter(n: AccessibilityNodeInfo, depth: Int): Boolean {
 /**
  * Finds the root [AccessibilityNodeInfo] of the topmost application window on the given
  * [displayId]. Uses getWindowsOnAllDisplays (API 30+, requires
- * `flagRetrieveInteractiveWindows`) and filters by [AccessibilityWindowInfo.getDisplayId]
- * (API 33+). Returns null when no window is found on that display.
+ * `flagRetrieveInteractiveWindows`) to query windows by display ID. Returns null when no
+ * application window is found on that display.
  */
 internal fun findRootOnDisplay(
     svc: RikkaAccessibilityService,
@@ -119,25 +121,67 @@ private fun windowsForDisplay(svc: RikkaAccessibilityService, displayId: Int): L
 internal fun mainDisplayInterruption(svc: RikkaAccessibilityService): String? {
     val windows = windowsForDisplay(svc, 0)
     return when {
-        windows.any {
-            it.type == AccessibilityWindowInfo.TYPE_APPLICATION &&
-                isPermissionControllerPackage(it.root?.packageName?.toString())
-        } -> "permission_controller"
+        windows.any { isPermissionControllerPackage(it.root?.packageName?.toString()) } ->
+            "permission_controller"
+        windows.any { it.type == AccessibilityWindowInfo.TYPE_SYSTEM && it.isFocused } -> "system_window"
         windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD } -> "keyboard"
         else -> null
     }
 }
 
-/** API-safe wrapper for AccessibilityWindowInfo.getDisplayId (added in API 33). */
-private fun android.view.accessibility.AccessibilityWindowInfo.getDisplayIdCompat(): Int =
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) getDisplayId() else 0
+internal fun JsonObjectBuilder.putVirtualDisplayDiagnostics(
+    displayId: Int,
+    service: RikkaAccessibilityService? = RikkaAccessibilityService.instance,
+) {
+    if (!VirtualDisplayController.contains(displayId)) return
+    VirtualDisplayController.geometry(displayId)?.let {
+        put("display_rotation_degrees", it.rotation * 90)
+        put("display_width", it.width)
+        put("display_height", it.height)
+        if (!VirtualDisplayController.canUseFrameCoordinates(displayId)) {
+            put("coordinate_input", "unavailable_for_current_geometry")
+            put("rotation_hint", "Return the virtual display to its original orientation or use verified window nodes before sending coordinate input.")
+        }
+    }
+    if (service == null) return
+    val targetWindows = windowsForDisplay(service, displayId)
+    val imeOnTarget = targetWindows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+    put("virtual_display_keyboard_visible", imeOnTarget)
+    mainDisplayInterruption(service)?.takeUnless { it == "keyboard" && imeOnTarget }?.let {
+        put("main_display_interruption", it)
+        put(
+            "main_display_hint",
+            "A window is visible on the main screen. It may be unrelated. Ask the user to check if this task is waiting. " +
+                "For a focused virtual editor, use virtual_display_text, which does not require a visible keyboard.",
+        )
+    }
+}
+
+internal fun toolRootForDisplay(svc: RikkaAccessibilityService, displayId: Int): AccessibilityNodeInfo? =
+    if (displayId == 0) svc.rootInActiveWindow else findRootOnDisplay(svc, displayId)
+
+internal fun JsonObjectBuilder.putToolDisplayParameter() {
+    put("display_id", buildJsonObject {
+        put("type", "integer")
+        put("description", "Target display ID from read_window_tree. Omit for the main display.")
+    })
+}
+
+internal fun JsonObject.toolDisplayId(): Int? {
+    val value = this["display_id"] ?: return 0
+    return (value as? JsonPrimitive)?.intOrNull?.takeIf { it >= 0 }
+}
+
+internal fun invalidToolDisplayId(): List<UIMessagePart.Text> = listOf(
+    UIMessagePart.Text(buildJsonObject { put("error", "display_id must be a non-negative integer") }.toString()),
+)
 
 fun readWindowTreeTool(
     invocationContext: ToolInvocationContext = ToolInvocationContext.EMPTY,
     streamer: InteractiveToolStreamer = InteractiveToolStreamer.NoOp,
 ): Tool = Tool(
     name = "read_window_tree",
-    description = "Snapshot of the active window's a11y node tree. Default filters to visible nodes that are clickable / scrollable / editable / have text or content_description. verbose=true skips the filter (use sparingly). max_nodes caps result (default 300, max 2000). package_name optionally restricts + errors if the foreground app doesn't match. display_id captures the window tree of a virtual display (requires API 33+; pass the display_id returned by virtual_display_create). Every node carries a node_id you can pass directly to click_node / set_text (preferred over by/value or coordinates). The result includes screen_state identifying the current surface (package, shade_open, ime_visible, display size) and tree_hash. Re-reading a screen that did not move answers {unchanged:true} instead of the whole tree again — pass full=true if you really need the nodes. diff=true returns only the nodes that appeared / disappeared since your previous read: much cheaper after an action.",
+    description = "Snapshot of the active window's a11y node tree. Default filters to visible nodes that are clickable / scrollable / editable / have text or content_description. verbose=true skips the filter (use sparingly). max_nodes caps result (default 300, max 2000). package_name optionally restricts + errors if the foreground app doesn't match. display_id captures the window tree of a virtual display (requires API 33+; pass the display_id returned by virtual_display_create). Every node carries a node_id you can pass directly to click_node / set_text with the same display_id (preferred over by/value or coordinates). The result includes screen_state identifying the current surface (package, shade_open, ime_visible, display size) and tree_hash. Re-reading a screen that did not move answers {unchanged:true} instead of the whole tree again — pass full=true if you really need the nodes. diff=true returns only the nodes that appeared / disappeared since your previous read: much cheaper after an action.",
     parameters = {
         InputSchema.Obj(
             properties = buildJsonObject {
@@ -169,7 +213,8 @@ fun readWindowTreeTool(
         )
     },
     execute = { input ->
-        if ((input.jsonObject["display_id"]?.jsonPrimitive?.intOrNull ?: 0) == 0) {
+        val displayId = input.jsonObject.toolDisplayId() ?: return@Tool invalidToolDisplayId()
+        if (displayId == 0) {
             RikkaAccessibilityService.instance?.let { wakeScreenIfNeeded(it) }
         }
         val verbose = input.jsonObject["verbose"]?.jsonPrimitive?.booleanOrNull ?: false
@@ -178,8 +223,13 @@ fun readWindowTreeTool(
         val pkgFilter = input.jsonObject["package_name"]?.jsonPrimitive?.contentOrNull
         val full = input.jsonObject["full"]?.jsonPrimitive?.booleanOrNull ?: false
         val diff = input.jsonObject["diff"]?.jsonPrimitive?.booleanOrNull ?: false
-        val displayId = input.jsonObject["display_id"]?.jsonPrimitive?.intOrNull ?: 0
 
+        if (VirtualDisplayController.wasInterruptedDisplay(displayId)) {
+            return@Tool listOf(UIMessagePart.Text(buildJsonObject {
+                put("error", "display_not_found")
+                put("recovery", "CLmA restarted with this display running. Create a new display and use its returned ID.")
+            }.toString()))
+        }
         val payload = AccessibilityServiceHandle.withService { svc ->
             // Query the target display explicitly; getWindows() only covers the default display.
             // rootInActiveWindow only returns the default display's active window.
@@ -202,10 +252,7 @@ fun readWindowTreeTool(
                     )
                     return@withService buildJsonObject {
                         put("error", "no_window_on_display")
-                        mainDisplayInterruption(svc)?.let { interruption ->
-                            put("main_display_interruption", interruption)
-                            put("hint", "An input or permission window is visible on the main screen. Ask the user to check if it belongs to this task.")
-                        }
+                        putVirtualDisplayDiagnostics(displayId, svc)
                         put("display_id", displayId)
                         put("detail", "No accessibility window found on this display. The target app may not have drawn yet, or the accessibility API may not expose windows from app-created virtual displays on this device. Try take_screenshot(display_id=$displayId) for visual inspection instead.")
                         put("nodes", buildJsonArray { })
@@ -266,7 +313,9 @@ fun readWindowTreeTool(
                 )
             )
             val treeHash = fnv1a64(signatures)
-            val conversationKey = invocationContext.callerConversationId
+            val conversationKey = invocationContext.callerConversationId?.let {
+                if (displayId == 0) it else "$it:display:$displayId"
+            }
             val previous = TreeSnapshotCache.get(conversationKey)
             TreeSnapshotCache.put(conversationKey, treeHash, signatures)
 
@@ -295,7 +344,7 @@ fun readWindowTreeTool(
                                 "The tree is identical to your previous read_window_tree — reuse the " +
                                     "nodes you already have. Pass full=true if you really need them again.",
                             )
-                            put("screen_state", screenStateJson(svc, screenChanged = false, root = root))
+                            put("screen_state", screenStateJson(svc, screenChanged = false, root = root, displayId = displayId))
                         }
                     )
 
@@ -320,7 +369,7 @@ fun readWindowTreeTool(
                                     "lists identities that disappeared. node_ids are current — click them " +
                                     "directly. Pass full=true for the whole tree.",
                             )
-                            put("screen_state", screenStateJson(svc, screenChanged = null, root = root))
+                            put("screen_state", screenStateJson(svc, screenChanged = null, root = root, displayId = displayId))
                         }
                     )
                 }
@@ -328,7 +377,7 @@ fun readWindowTreeTool(
                 else -> JsonObject(
                     header + buildJsonObject {
                         put("nodes", buildJsonArray { nodes.forEach { add(it) } })
-                        put("screen_state", screenStateJson(svc, screenChanged = null, root = root))
+                        put("screen_state", screenStateJson(svc, screenChanged = null, root = root, displayId = displayId))
                     }
                 )
             }

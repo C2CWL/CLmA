@@ -27,10 +27,10 @@ import android.util.Log
 import android.view.Surface
 import androidx.annotation.Keep
 import androidx.core.content.getSystemService
-import java.util.concurrent.ConcurrentHashMap
-import kotlin.system.exitProcess
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.system.exitProcess
 
 private const val TAG = "VirtualDisplayService"
 private const val SHELL_PACKAGE_NAME = "com.android.shell"
@@ -369,7 +369,7 @@ class VirtualDisplayPrivilegedService @Keep constructor(
         density: Int,
         surface: Surface,
     ): VirtualDisplay {
-        return if (Build.VERSION.SDK_INT >= 33) {
+        return if (Build.VERSION.SDK_INT >= 34) {
             val config = VirtualDisplayConfig.Builder(name, width, height, density)
                 .setSurface(surface)
                 .setFlags(VirtualDisplayProtocol.agentVirtualDisplayFlags())

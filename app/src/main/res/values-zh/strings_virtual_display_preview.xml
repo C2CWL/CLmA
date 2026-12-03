@@ -16,4 +16,10 @@
   <string name="virtual_display_hide_preview">隐藏预览</string>
   <string name="virtual_display_stop">关闭虚拟屏</string>
   <string name="virtual_display_stop_warning">关闭虚拟屏 #%1$d？这将释放资源，可能中断 AI 任务并丢失应用未保存的状态。之后可以重新创建，但无法恢复原会话。</string>
+  <string name="virtual_display_previous_session_interrupted">CLmA 重启前仍有虚拟屏运行。请新建虚拟屏后再继续这些任务。</string>
+  <string name="virtual_display_main_permission">主屏上有权限窗口。请确认它是否属于虚拟屏任务。</string>
+  <string name="virtual_display_main_system_window">主屏上的系统窗口获得了焦点。如果虚拟屏任务正在等待，请查看主屏。</string>
+  <string name="virtual_display_main_keyboard">键盘显示在主屏。已经获得焦点的虚拟屏输入框可以直接输入文字。</string>
+  <string name="virtual_display_rotation_changed">虚拟屏的方向或尺寸已改变。恢复原方向后可继续使用坐标操作。</string>
+  <string name="virtual_display_preview_minimize">最小化预览</string>
 </resources>

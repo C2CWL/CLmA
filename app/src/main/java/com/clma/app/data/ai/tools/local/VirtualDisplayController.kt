@@ -1,8 +1,10 @@
 package com.clma.app.data.ai.tools.local
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.PixelFormat
+import android.graphics.Point
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.Image
@@ -56,7 +58,32 @@ object VirtualDisplayController {
     /** Lock for [displays]. */
     private val lock = Any()
     private val lifecycleLock = Any()
+    @Volatile
     private var displayManager: DisplayManager? = null
+    private var sessionPreferences: SharedPreferences? = null
+
+    @Volatile
+    private var interruptedDisplayIds = emptySet<String>()
+    val interruptedPreviousSession: Boolean get() = interruptedDisplayIds.isNotEmpty()
+
+    fun wasInterruptedDisplay(displayId: Int): Boolean =
+        needsDisplayRecreation(displayId, interruptedDisplayIds, contains(displayId))
+
+    fun initialize(context: Context) {
+        synchronized(lifecycleLock) {
+            if (sessionPreferences != null) return
+            val prefs = context.getSharedPreferences("virtual_display_session", Context.MODE_PRIVATE)
+            interruptedDisplayIds = prefs.getStringSet("active_display_ids", emptySet()).orEmpty().toSet()
+            sessionPreferences = prefs
+            prefs.edit().remove("active_display_ids").apply()
+        }
+    }
+
+    private fun persistActiveDisplayIds() {
+        val ids = list().map { it.displayId.toString() }.toSet()
+        sessionPreferences?.edit()?.putStringSet("active_display_ids", ids)?.commit()
+    }
+
     private val cleanupScope = CoroutineScope(Dispatchers.IO)
 
     private val displayListener = object : DisplayManager.DisplayListener {
@@ -127,6 +154,7 @@ object VirtualDisplayController {
                 "Width and height must be 1–4096, and density must be 1–640 DPI.",
             )
         }
+        initialize(context.applicationContext)
         val alignedW = alignDisplaySide(width)
         val alignedH = alignDisplaySide(height)
         val existing = list()
@@ -211,6 +239,7 @@ object VirtualDisplayController {
             displays[displayId] = entry
             _activeDisplays.value = displays.values.map { it.info }
         }
+        persistActiveDisplayIds()
         if (showPreview) {
             VirtualDisplayPreviewWindow.show(context.applicationContext, entry.info)
         }
@@ -252,6 +281,7 @@ object VirtualDisplayController {
             displays.remove(displayId)
             _activeDisplays.value = displays.values.map { it.info }
         }
+        persistActiveDisplayIds()
         VirtualDisplayPreviewWindow.hideIfShowing(displayId)
         closeEntry(entry)
         true
@@ -294,6 +324,27 @@ object VirtualDisplayController {
     /** List all managed virtual displays. */
     fun list(): List<DisplayInfo> = synchronized(lock) {
         displays.values.map { it.info }
+    }
+
+    internal fun geometry(displayId: Int): DisplayGeometry? {
+        val entry = entryFor(displayId) ?: return null
+        val display = when (entry) {
+            is DisplayEntry.Local -> entry.display.display
+            is DisplayEntry.Privileged -> displayManager?.getDisplay(displayId)
+        } ?: return null
+        if (!display.isValid) return null
+        val size = Point()
+        @Suppress("DEPRECATION")
+        display.getRealSize(size)
+        return DisplayGeometry(size.x, size.y, display.rotation)
+    }
+
+    internal data class DisplayGeometry(val width: Int, val height: Int, val rotation: Int)
+
+    internal fun canUseFrameCoordinates(displayId: Int): Boolean {
+        val geometry = geometry(displayId) ?: return false
+        val info = entryFor(displayId)?.info ?: return false
+        return frameCoordinatesMatch(geometry.width, geometry.height, geometry.rotation, info.width, info.height)
     }
 
     /** True if a display with the given id is managed by this controller. */
@@ -417,7 +468,7 @@ object VirtualDisplayController {
         densityDpi: Int,
         surface: Surface,
     ): VirtualDisplay {
-        return if (android.os.Build.VERSION.SDK_INT >= 33) {
+        return if (android.os.Build.VERSION.SDK_INT >= 34) {
             val config = android.hardware.display.VirtualDisplayConfig.Builder(name, width, height, densityDpi)
                 .setSurface(surface)
                 .build()

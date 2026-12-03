@@ -22,18 +22,21 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.clma.app.ui.pages.setting.SettingSubPageScaffold
 import com.clma.app.R
+import com.clma.app.data.ai.tools.local.DEFAULT_VIRTUAL_DISPLAY_DENSITY
+import com.clma.app.data.ai.tools.local.DEFAULT_VIRTUAL_DISPLAY_HEIGHT
+import com.clma.app.data.ai.tools.local.DEFAULT_VIRTUAL_DISPLAY_WIDTH
 import com.clma.app.data.ai.tools.local.VirtualDisplayController
 import com.clma.app.data.ai.tools.local.findRootOnDisplay
+import com.clma.app.data.ai.tools.local.mainDisplayInterruption
 import com.clma.app.data.ai.tools.local.validateCreateParams
 import com.clma.app.service.RikkaAccessibilityService
 import com.clma.app.service.VirtualDisplayNotifications
@@ -42,6 +45,7 @@ import com.clma.app.ui.components.ui.AppAlertDialog
 import com.clma.app.ui.components.ui.CardGroup
 import com.clma.app.ui.components.ui.DialogPrimaryButton
 import com.clma.app.ui.components.ui.DialogSecondaryButton
+import com.clma.app.ui.pages.setting.SettingSubPageScaffold
 import com.clma.app.utils.NotificationUtil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -64,18 +68,23 @@ internal fun VirtualDisplaySettings() {
     val preferences = remember(context) {
         context.getSharedPreferences("virtual_display_defaults", android.content.Context.MODE_PRIVATE)
     }
-    var width by rememberSaveable { mutableStateOf(preferences.getInt("width", 720).toString()) }
-    var height by rememberSaveable { mutableStateOf(preferences.getInt("height", 1280).toString()) }
-    var density by rememberSaveable { mutableStateOf(preferences.getInt("density", 320).toString()) }
+    var width by rememberSaveable { mutableStateOf(preferences.getInt("width", DEFAULT_VIRTUAL_DISPLAY_WIDTH).toString()) }
+    var height by rememberSaveable { mutableStateOf(preferences.getInt("height", DEFAULT_VIRTUAL_DISPLAY_HEIGHT).toString()) }
+    var density by rememberSaveable { mutableStateOf(preferences.getInt("density", DEFAULT_VIRTUAL_DISPLAY_DENSITY).toString()) }
     val spec = density.toIntOrNull()?.let { validateCreateParams(width.toIntOrNull(), height.toIntOrNull(), it) }
     var now by remember { mutableStateOf(SystemClock.elapsedRealtime()) }
     var visibleApps by remember { mutableStateOf<Map<Int, String>>(emptyMap()) }
+    var mainInterruption by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(displays) {
+        mainInterruption = null
+        visibleApps = emptyMap()
         if (displays.isEmpty()) return@LaunchedEffect
         while (true) {
             now = SystemClock.elapsedRealtime()
+            val service = RikkaAccessibilityService.instance
+            mainInterruption = service?.let(::mainDisplayInterruption)
             visibleApps = withContext(Dispatchers.IO) {
-                val service = RikkaAccessibilityService.instance ?: return@withContext emptyMap()
+                if (service == null) return@withContext emptyMap()
                 displays.mapNotNull { display ->
                     val app = findRootOnDisplay(service, display.displayId)?.packageName?.toString()
                     app?.let { display.displayId to it }
@@ -103,6 +112,16 @@ internal fun VirtualDisplaySettings() {
                 supportingContent = { Text(stringResource(R.string.virtual_display_manage_description)) },
             )
         }
+        if (VirtualDisplayController.interruptedPreviousSession) {
+            Text(stringResource(R.string.virtual_display_previous_session_interrupted))
+        }
+        val interruptionMessage = when (mainInterruption) {
+            "permission_controller" -> R.string.virtual_display_main_permission
+            "system_window" -> R.string.virtual_display_main_system_window
+            "keyboard" -> R.string.virtual_display_main_keyboard
+            else -> null
+        }
+        interruptionMessage?.let { Text(stringResource(it)) }
         if (displays.isNotEmpty()) {
             Button(enabled = !busy, onClick = { pendingStopAll = true }) {
                 Text(stringResource(R.string.virtual_display_close_all))
@@ -178,6 +197,9 @@ internal fun VirtualDisplaySettings() {
                                 VirtualDisplayController.Owner.BROWSER -> R.string.virtual_display_owner_browser
                             }
                             Text(stringResource(R.string.virtual_display_run_details, stringResource(mode), stringResource(owner)))
+                            if (!VirtualDisplayController.canUseFrameCoordinates(display.displayId)) {
+                                Text(stringResource(R.string.virtual_display_rotation_changed))
+                            }
                             Text(stringResource(R.string.virtual_display_uptime, (now - display.createdAtMs).coerceAtLeast(0) / 1_000))
                             visibleApps[display.displayId]?.let { app ->
                                 Text(stringResource(R.string.virtual_display_visible_app, app))

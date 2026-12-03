@@ -5,13 +5,14 @@ import android.hardware.display.DisplayManager
 import android.util.DisplayMetrics
 import android.util.Log
 import android.view.Display
+import com.clma.app.data.ai.tools.local.VirtualDisplayController
+import com.clma.app.data.ai.tools.local.executeVirtualDisplayLaunch
+import com.clma.app.shizuku.ShizukuManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import com.clma.app.data.ai.tools.local.VirtualDisplayController
-import com.clma.app.shizuku.ShizukuManager
 
 /**
  * Android-side glue for background browsing: ensure a dedicated virtual display exists for
@@ -28,7 +29,6 @@ import com.clma.app.shizuku.ShizukuManager
 object BrowserBackgroundHost {
 
     private const val TAG = "BrowserBgHost"
-    private const val SHELL_TIMEOUT_MS = 10_000
 
     private val lock = Any()
 
@@ -45,7 +45,7 @@ object BrowserBackgroundHost {
      *
      * Returns the [am start][ShizukuManager.exec] result envelope and the display id used.
      * The caller ([browserOpenTool]) checks [amCommandSucceeded] and then
-     * [BrowserController.awaitBind] before reporting success — a green am exit just means
+     * the bound WebView display ID before reporting success — a green am exit just means
      * the Activity start intent was accepted, not that onCreate has published its WebView.
      */
     suspend fun launch(
@@ -53,29 +53,30 @@ object BrowserBackgroundHost {
         url: String?,
         conversationId: String?,
     ): Pair<JsonObject, Int?> = withContext(Dispatchers.IO) {
-        val displayId = ensureDisplay(context)
-        if (displayId == null) {
-            return@withContext buildJsonObjectFailure("virtual_display_create_failed") to null
+        val displayId = when (val display = ensureDisplay(context)) {
+            is VirtualDisplayController.Result.Ok -> display.value
+            is VirtualDisplayController.Result.Error -> return@withContext buildJsonObject {
+                put("error", display.code)
+                put("detail", display.message)
+            } to null
         }
         val cmd = buildBrowserLaunchCommand(context.packageName, displayId, url, conversationId)
-        Log.i(TAG, "launching background browser on display $displayId: $cmd")
-        val result = ShizukuManager.exec(context, cmd, SHELL_TIMEOUT_MS)
-        if (amCommandSucceeded(result)) {
-            VirtualDisplayController.recordLaunch(displayId, context.packageName)
-        }
-        result to displayId
+        executeVirtualDisplayLaunch(context, displayId, context.packageName, cmd, allowExistingTask = true) to displayId
     }
 
     /**
      * Get-or-create the browser's dedicated virtual display, sized to the default display's
-     * real metrics so pages render at a believable phone viewport. Returns null on failure.
+     * real metrics so pages render at a believable phone viewport. Returns the controller error on failure.
      */
-    private fun ensureDisplay(context: Context): Int? = synchronized(lock) {
+    private fun ensureDisplay(context: Context): VirtualDisplayController.Result<Int> = synchronized(lock) {
         val current = browserDisplayId
         if (current != null && VirtualDisplayController.contains(current)) {
-            return@synchronized current
+            return@synchronized VirtualDisplayController.Result.Ok(current)
         }
-        val (w, h, dpi) = defaultDisplaySize(context) ?: return@synchronized null
+        val (w, h, dpi) = defaultDisplaySize(context) ?: return@synchronized VirtualDisplayController.Result.Error(
+            "display_metrics_unavailable",
+            "Could not read the default display size for the background browser.",
+        )
         // No live preview here: the browser runs unattended, and a floating window popping up
         // over the chat is noise — the agent already reports what it read.
         val result = VirtualDisplayController.create(
@@ -85,13 +86,12 @@ object BrowserBackgroundHost {
             is VirtualDisplayController.Result.Ok -> {
                 browserDisplayId = result.value
                 Log.i(TAG, "created browser virtual display id=${result.value} ${w}x${h} dpi=$dpi")
-                result.value
             }
             is VirtualDisplayController.Result.Error -> {
                 Log.e(TAG, "virtual display create failed: ${result.code} ${result.message}")
-                null
             }
         }
+        result
     }
 
     /** Best-effort read of the default display's real metrics; null if unavailable. */
@@ -109,9 +109,4 @@ object BrowserBackgroundHost {
             Triple(w, h, metrics.densityDpi.coerceIn(160, 640))
         }.getOrNull()
     }
-}
-
-/** Trivial JsonObject builder for an error envelope (kept local to avoid import noise). */
-private fun buildJsonObjectFailure(code: String): JsonObject = buildJsonObject {
-    put("error", code)
 }

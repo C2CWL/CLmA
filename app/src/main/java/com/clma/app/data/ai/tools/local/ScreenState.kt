@@ -1,20 +1,22 @@
 package com.clma.app.data.ai.tools.local
 
+import android.accessibilityservice.GestureDescription
 import android.app.KeyguardManager
 import android.content.Context
 import android.graphics.Rect
+import android.os.Build
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
+import com.clma.app.service.RikkaAccessibilityService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import com.clma.app.service.RikkaAccessibilityService
 
 // Pure core of the post-action screen-state envelope. Everything in this section is
 // JVM-testable: no framework calls, no Context.
@@ -198,8 +200,22 @@ internal fun screenStateJson(
     screenChanged: Boolean?,
     settleTimedOut: Boolean = false,
     root: AccessibilityNodeInfo? = null,
+    displayId: Int = 0,
 ): JsonObject {
-    val activeRoot = root ?: (try { svc.rootInActiveWindow } catch (t: Throwable) { null })
+    val activeRoot = root ?: runCatching { toolRootForDisplay(svc, displayId) }.getOrNull()
+    if (displayId != 0) return buildJsonObject {
+        put("display_id", displayId)
+        put("package", activeRoot?.packageName?.toString().orEmpty())
+        activeRoot?.window?.title?.toString()?.takeIf { it.isNotEmpty() }?.let { put("window", it) }
+        VirtualDisplayController.geometry(displayId)?.let { geometry ->
+            put("display", buildJsonObject {
+                put("w", geometry.width)
+                put("h", geometry.height)
+            })
+        }
+        if (screenChanged != null) put("screen_changed", screenChanged)
+        putVirtualDisplayDiagnostics(displayId, svc)
+    }
     val windows = surfaceFactsOf(svc)
     val dm = svc.resources.displayMetrics
     val pm = svc.getSystemService(Context.POWER_SERVICE) as? PowerManager
@@ -230,11 +246,12 @@ internal fun screenStateJson(
  */
 internal suspend fun withActionEnvelope(
     svc: RikkaAccessibilityService,
+    displayId: Int = 0,
     act: suspend (RikkaAccessibilityService) -> JsonObject,
 ): JsonObject {
     // "before" reuses the previous action's "after" hash when nothing moved in between, so the
     // common action-after-action sequence pays for one tree walk instead of two.
-    val before = try { treeHashCached(svc) } catch (t: Throwable) {
+    val before = try { if (displayId == 0) treeHashCached(svc) else null } catch (t: Throwable) {
         Log.w("ScreenState", "before-hash failed: ${t.message}")
         null
     }
@@ -251,6 +268,10 @@ internal suspend fun withActionEnvelope(
         }
     }
     if (result.containsKey("error")) return result
+    if (displayId != 0) {
+        val state = screenStateJson(svc, screenChanged = null, displayId = displayId)
+        return JsonObject(result + ("after" to state))
+    }
     val quiet = awaitQuiet(
         quietMs = SETTLE_QUIET_MS,
         timeoutMs = SETTLE_TIMEOUT_MS,
@@ -274,4 +295,21 @@ internal suspend fun withActionEnvelope(
         root = settleRoot,
     )
     return JsonObject(result + ("after" to state))
+}
+
+internal fun accessibilityGestureBuilder(displayId: Int): GestureDescription.Builder =
+    GestureDescription.Builder().apply {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) setDisplayId(displayId)
+    }
+
+internal fun accessibilityDisplayError(displayId: Int): JsonObject? {
+    if (displayId == 0) return null
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return buildJsonObject {
+        put("error", "display_gesture_requires_api30")
+    }
+    if (!VirtualDisplayController.contains(displayId)) return buildJsonObject {
+        put("error", "display_not_found")
+        put("recovery", "Create a new virtual display and use its returned ID.")
+    }
+    return coordinateInputFailure(displayId)
 }
