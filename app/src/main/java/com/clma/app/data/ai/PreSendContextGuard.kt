@@ -117,18 +117,16 @@ object PreSendContextGuard {
     ): Long = rawRequestBytes(
         messages.ageOldToolImages(batch = imageAgingBatch).ageOldUserImages(batch = imageAgingBatch),
         fileSize,
-        inlineLimitKiB,
+        inlineLimitKiB = inlineLimitKiB,
     )
 
     /** Estimate wire bytes before request-only ageing, with video bounded by the native upload budget. */
     @Suppress("DEPRECATION")
-    fun rawRequestBytes(messages: List<UIMessage>, fileSize: (String) -> Long?): Long =
-        rawRequestBytes(messages, fileSize, DEFAULT_ATTACHMENT_INLINE_LIMIT_KIB)
-
-    private fun rawRequestBytes(
+    fun rawRequestBytes(
         messages: List<UIMessage>,
         fileSize: (String) -> Long?,
-        inlineLimitKiB: Int,
+        includeUiParts: Boolean = true,
+        inlineLimitKiB: Int = DEFAULT_ATTACHMENT_INLINE_LIMIT_KIB,
     ): Long {
         fun base64(bytes: Long) = bytes / 3 * 4 + 4
         fun media(url: String, cap: Long = Long.MAX_VALUE): Long = when {
@@ -138,7 +136,7 @@ object PreSendContextGuard {
         var videoBudget = MediaLimits.MAX_NATIVE_VIDEO_BYTES
         fun part(part: UIMessagePart): Long = when (part) {
             is UIMessagePart.Text -> part.text.length.toLong()
-            is UIMessagePart.Reasoning -> part.reasoning.length.toLong()
+            is UIMessagePart.Reasoning -> if (includeUiParts) part.reasoning.length.toLong() else 0L
             is UIMessagePart.Image -> media(part.url, MAX_ESTIMATED_IMAGE_BYTES)
             is UIMessagePart.Video -> {
                 val size = fileSize(part.url) ?: 0L
@@ -148,15 +146,21 @@ object PreSendContextGuard {
                 } else 0L
             }
             is UIMessagePart.Audio -> media(part.url)
-            is UIMessagePart.Document -> {
+            is UIMessagePart.Document -> if (includeUiParts) {
                 val bytes = fileSize(part.url) ?: 0L
                 if (exceedsAttachmentInlineLimit(bytes, inlineLimitKiB)) {
                     DOCUMENT_OVERVIEW_BYTES
                 } else {
                     minOf(bytes, MAX_ESTIMATED_DOCUMENT_BYTES)
                 }
+            } else {
+                0L
             }
-            is UIMessagePart.Tool -> part.input.length.toLong() + part.output.sumOf(::part)
+            is UIMessagePart.Tool -> if (ContextCompactionPresentation.isDisplayTool(part)) {
+                0L
+            } else {
+                part.input.length.toLong() + part.output.sumOf(::part)
+            }
             is UIMessagePart.ToolCall -> part.arguments.length.toLong()
             is UIMessagePart.ToolResult -> part.content.toString().length.toLong()
             else -> 0L

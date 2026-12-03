@@ -28,4 +28,5 @@ internal class ChatContactAliases {
     }
 }
 
-internal val chatContactToken = Regex("""\[CLMA_(?:EMAIL|PHONE)_[a-f0-9]{24}]""")
+private val chatTokenKinds = chatRestorableMaskCategories.joinToString("|")
+internal val chatContactToken = Regex("""\[CLMA_(?:$chatTokenKinds)_[a-f0-9]{24}]""")

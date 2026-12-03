@@ -79,27 +79,29 @@ internal object TomcTokenizer {
  */
 internal class TomcBm25(documents: List<List<String>>) {
 
-    private val docs: List<List<String>> = documents
-    private val lengths: IntArray = IntArray(docs.size) { docs[it].size }
-    private val averageLength: Double =
-        if (docs.isEmpty() || lengths.all { it == 0 }) 0.0 else lengths.average()
+    private val lengths = mutableListOf<Int>()
+    private var totalLength = 0L
+    private val frequencies = mutableListOf<Map<String, Int>>()
+    private val documentFrequency = hashMapOf<String, Int>()
 
-    private val frequencies: List<Map<String, Int>> = docs.map { tokens ->
-        val counts = HashMap<String, Int>(tokens.size * 2)
-        for (token in tokens) counts[token] = (counts[token] ?: 0) + 1
-        counts
+    init {
+        documents.forEach(::append)
     }
 
-    private val documentFrequency: Map<String, Int> = HashMap<String, Int>().also { acc ->
-        for (counts in frequencies) {
-            for (term in counts.keys) acc[term] = (acc[term] ?: 0) + 1
+    fun append(tokens: List<String>) {
+        val counts = tokens.groupingBy { it }.eachCount()
+        lengths += tokens.size
+        totalLength += tokens.size
+        frequencies += counts
+        for (term in counts.keys) {
+            documentFrequency[term] = (documentFrequency[term] ?: 0) + 1
         }
     }
 
-    val size: Int get() = docs.size
+    val size: Int get() = frequencies.size
 
     private fun idf(term: String): Double {
-        val n = docs.size
+        val n = size
         if (n == 0) return 0.0
         val df = documentFrequency[term] ?: return 0.0
         // Ubiquitous term: nothing to discriminate between segments.
@@ -108,7 +110,8 @@ internal class TomcBm25(documents: List<List<String>>) {
     }
 
     fun score(query: List<String>, index: Int): Double {
-        if (index !in docs.indices || averageLength <= 0.0) return 0.0
+        if (index !in frequencies.indices || totalLength == 0L) return 0.0
+        val averageLength = totalLength.toDouble() / size
         val counts = frequencies[index]
         val norm = K1 * (1.0 - B + B * lengths[index] / averageLength)
         var total = 0.0
@@ -126,16 +129,16 @@ internal class TomcBm25(documents: List<List<String>>) {
      */
     /** Indices that actually matched, best first, with their scores. Empty when nothing did. */
     fun rankScored(query: List<String>): List<Pair<Int, Double>> =
-        docs.indices
+        frequencies.indices
             .map { it to score(query, it) }
             .filter { it.second > 0.0 }
             .sortedWith(compareByDescending<Pair<Int, Double>> { it.second }.thenBy { it.first })
 
-    fun rank(query: List<String>, limit: Int = docs.size): List<Int> {
-        if (docs.isEmpty() || limit <= 0) return emptyList()
+    fun rank(query: List<String>, limit: Int = size): List<Int> {
+        if (frequencies.isEmpty() || limit <= 0) return emptyList()
         val matched = rankScored(query).map { it.first }
         if (matched.isNotEmpty()) return matched.take(limit)
-        return docs.indices.reversed().take(limit)
+        return frequencies.indices.reversed().take(limit)
     }
 
     companion object {
