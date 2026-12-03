@@ -11,6 +11,7 @@ import android.os.Looper
 import android.util.Log
 import android.widget.Toast
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -32,7 +33,6 @@ import com.clma.app.service.RikkaAccessibilityService
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -40,6 +40,7 @@ import kotlinx.serialization.json.buildJsonObject
 import com.clma.ai.core.MessageRole
 import com.clma.ai.core.Tool
 import com.clma.ai.provider.Model
+import com.clma.ai.provider.ModelAbility
 import com.clma.ai.provider.CustomBody
 import com.clma.ai.provider.PromptCacheDiagnosticPurpose
 import com.clma.ai.provider.PromptCacheSystemSection
@@ -52,7 +53,6 @@ import com.clma.ai.provider.TextGenerationParams
 import com.clma.ai.provider.providers.openai.PromptCacheDiagnostics
 import com.clma.ai.provider.providers.openai.supportsResponseAudioVideo
 import com.clma.ai.provider.providers.openai.ResponseStreamErrorException
-import com.clma.ai.registry.ModelRegistry
 import com.clma.ai.ui.UIMessage
 import com.clma.ai.ui.UIMessagePart
 import com.clma.ai.ui.ToolApprovalState
@@ -559,11 +559,12 @@ internal fun List<UIMessage>.ageOldToolImages(batch: Int = 1): List<UIMessage> {
     }
 }
 
-@Serializable
-sealed interface GenerationChunk {
+internal sealed interface GenerationChunk {
     data class Messages(
         val messages: List<UIMessage>
     ) : GenerationChunk
+
+    data class AwaitMessagesApplied(val applied: CompletableDeferred<Unit>) : GenerationChunk
 }
 
 private const val TAG_GH_LOOP = "GenHandlerLoop"
@@ -916,7 +917,7 @@ class GenerationLoop(
     private fun toolOutputProjection(conversationId: Uuid): MicroCompaction =
         toolOutputProjections[conversationId] ?: MicroCompaction().also { toolOutputProjections.put(conversationId, it) }
 
-    fun generateText(
+    internal fun generateText(
         settings: Settings,
         model: Model,
         messages: List<UIMessage>,
@@ -948,10 +949,8 @@ class GenerationLoop(
         // evaluated per call, so a settings change takes effect on the next turn.
         maxSteps: Int = ToolRuntimeLimits.maxToolSteps,
         processingStatus: MutableStateFlow<String?> = MutableStateFlow(null),
-        // Called after a tool result has been emitted and persisted, before the next model
-        // request is built. The callback may return a compacted request history; the returned
-        // list is request-only and does not replace the conversation's original messages.
-        onAfterToolExecution: suspend (List<UIMessage>) -> List<UIMessage>? = { null },
+        onProjectedRequest: (suspend (List<UIMessage>, List<UIMessage>, RequestTokenEstimate) -> List<UIMessage>?)? = null,
+        requestTokenBudget: RequestTokenBudget = RequestTokenBudget(),
         // Called immediately before every model request, including the request after a tool
         // result. ChatService uses this to reassert the foreground service before a background
         // continuation opens a new socket.
@@ -989,6 +988,7 @@ class GenerationLoop(
         continuationFromPartial: Boolean = false,
         progressPrompt: String = "",
         recordBotTrace: Boolean = true,
+        previewRequest: (suspend (List<UIMessage>, RequestTokenEstimate) -> Unit)? = null,
     ): Flow<GenerationChunk> = channelFlow {
         // channelFlow, not flow: the TTFT steer watchdog (PR #71) collects the provider
         // stream in a child Job so it can cancel just that request. flow { emit() } rejects
@@ -1020,7 +1020,7 @@ class GenerationLoop(
             if (newParts == msg.parts) msg else msg.copy(parts = newParts)
         }
 
-        val trace = conversationId?.takeIf { assistant.isBot && recordBotTrace }?.let {
+        val trace = conversationId?.takeIf { assistant.isBot && recordBotTrace && previewRequest == null }?.let {
             BotTurnTrace(context, assistant.id.toString(), it.toString())
         }
         val traceInputIds = trace?.let { messages.mapTo(hashSetOf()) { message -> message.id } }
@@ -1038,7 +1038,7 @@ class GenerationLoop(
                 )
                 else -> false
             }
-            val transcribe: (suspend (UIMessagePart.Audio) -> String)? = if (supportsAudio) {
+            val transcribe: (suspend (UIMessagePart.Audio) -> String)? = if (supportsAudio && previewRequest == null) {
                 { audio ->
                     providerImpl.generateText(
                         providerSetting = provider,
@@ -1070,7 +1070,7 @@ class GenerationLoop(
         val deliveredRepeatReminders = mutableSetOf<RepeatBreaker.Grade>()
         // Amnesia-proof ledger of everything already executed in this turn.
         //
-        // `onAfterToolExecution` may hand back a compacted request history, and the loop
+        // The projected request check may hand back a compacted request history, and the loop
         // swaps `messages` for it. That list is [summary] + raw tail, so every call the
         // model made earlier in this turn is gone from it — including the very calls the
         // loop guard is supposed to count. Deriving prior calls from `messages` therefore
@@ -1138,6 +1138,7 @@ class GenerationLoop(
             val pendingTools = messages.lastOrNull()?.getTools()?.filter {
                 it.canResumeExecution
             } ?: emptyList()
+            if (previewRequest != null && pendingTools.isNotEmpty()) return@channelFlow
 
             // Mixed-state guard: if the last message has tools STILL in Pending (waiting
             // on user approval keyboard) but nothing canResumeExecution, the existing
@@ -1162,11 +1163,11 @@ class GenerationLoop(
                 var steered = false
                 var delivery: SubAgentRegistry.Delivery? = null
                 try {
-                    onBeforeModelRequest()
+                    if (previewRequest == null) onBeforeModelRequest()
                     // 用户插话：并入当前回合。位置必须在 pendingTools 判定之后 ——
                     // 放到循环顶部会把 messages 末尾变成 USER，已批准的待执行工具
                     // 会被 pendingTools 判定跳过。
-                    val steers = drainSteerMessages()
+                    val steers = if (previewRequest == null) drainSteerMessages() else emptyList()
                     if (steers.isNotEmpty()) {
                         messages = messages + steers
                         send(
@@ -1183,20 +1184,41 @@ class GenerationLoop(
                     }
                     // Claim without removing: failure, steer and cancellation keep the inbox.
                     // Exact conversation + assistant ownership prevents automatic cross-assistant delivery.
-                    delivery = conversationId?.takeUnless {
-                        com.clma.app.data.ai.tools.HeadlessConversations.isHeadless(it)
-                    }?.let { subAgentRegistry.claim(it.toString(), assistant.id.toString()) }
+                    if (previewRequest == null) {
+                        delivery = conversationId?.takeUnless {
+                            com.clma.app.data.ai.tools.HeadlessConversations.isHeadless(it)
+                        }?.let { subAgentRegistry.claim(it.toString(), assistant.id.toString()) }
+                    }
                     val injections = delivery?.runs.orEmpty().map {
                         SubAgentCompletionNotice.format(it, null)
                     }
                     videoBridge?.prepareStep(messages, toolsInternal)
-                    if (assistant.isBot && conversationId != null && !finalSummaryStep) {
+                    if (previewRequest == null && assistant.isBot && conversationId != null && !finalSummaryStep) {
                         BotToolBudgets.record(
                             BotToolBudgets.Key(assistant.id, conversationId, model.id), assistant, model, toolsInternal,
                         )
                     }
                     val repeatReminder = queuedRepeatReminders.maxByOrNull { it.ordinal }
-                    suspend fun requestModel(recoverToolOutputs: Boolean = false) = generateInternal(
+                    var checkedBudget = false
+                    var replacement: List<UIMessage>? = null
+                    val budgetCheck: (suspend (List<UIMessage>, RequestTokenEstimate) -> Boolean)? =
+                        if (onProjectedRequest == null) null else {
+                            { projected, estimate ->
+                                if (!checkedBudget) {
+                                    checkedBudget = true
+                                    // The flow is buffered. Drain pending writes before the service
+                                    // reads the conversation and changes its active summary boundary.
+                                    val applied = CompletableDeferred<Unit>()
+                                    send(GenerationChunk.AwaitMessagesApplied(applied))
+                                    applied.await()
+                                    replacement = withContext(GenerationDiagnosticStep(diagnosticRun, stepIndex)) {
+                                        onProjectedRequest(messages, projected, estimate)
+                                    }
+                                }
+                                replacement != null
+                            }
+                        }
+                    suspend fun sendModelRequest(recoverToolOutputs: Boolean) = generateInternal(
                         assistant = assistant,
                         settings = settings,
                         systemAddendum = if (finalSummaryStep) {
@@ -1257,9 +1279,27 @@ class GenerationLoop(
                         turnEvents = turnEvents,
                         outputProjection = outputProjection,
                         recoverToolOutputs = recoverToolOutputs,
+                        requestTokenBudget = requestTokenBudget,
+                        requestBudgetCheck = budgetCheck,
+                        previewRequest = previewRequest,
                         trace = trace,
                     )
-                    val beforeRequest = messages
+                    var beforeRequest = messages
+                    suspend fun requestModel(recoverToolOutputs: Boolean = false): Boolean {
+                        sendModelRequest(recoverToolOutputs)?.let { return it }
+                        val compacted = checkNotNull(replacement)
+                        turnEvents.append(TurnEvent.CompactionStarted("context", messages.size))
+                        messages = compacted
+                        beforeRequest = compacted
+                        replacement = null
+                        requestTokenBudget.reset()
+                        turnEvents.append(TurnEvent.CompactionFinished(messages.size))
+                        return checkNotNull(sendModelRequest(recoverToolOutputs))
+                    }
+                    if (previewRequest != null) {
+                        sendModelRequest(recoverToolOutputs = false)
+                        return@channelFlow
+                    }
                     steered = try {
                         requestModel()
                     } catch (failure: Exception) {
@@ -1280,6 +1320,7 @@ class GenerationLoop(
                     }
                     if (!steered) delivery?.let { subAgentRegistry.acknowledge(it) }
                 } catch (t: Throwable) {
+                    if (previewRequest != null) throw t
                     // CancellationException is honoured verbatim — stopGeneration has its
                     // own cancelToolByUser path that marks tools cancelled. We only need
                     // to handle non-cancel failures here.
@@ -1933,7 +1974,7 @@ class GenerationLoop(
                                 com.clma.app.data.ai.tools.ToolCallId(tool.toolCallId) +
                                     GenerationDiagnosticStep(diagnosticRun, stepIndex)
                             ) {
-                                val running = kotlinx.coroutines.CompletableDeferred<List<UIMessagePart>>()
+                                val running = CompletableDeferred<List<UIMessagePart>>()
                                 val worker = launch {
                                     val started = trace?.takeIf { remainingMs > 0 }?.start()
                                     var interrupted = true
@@ -2102,7 +2143,7 @@ class GenerationLoop(
             }
 
             // Update last message with executed tools (NOT create TOOL message)
-            // Recorded before `onAfterToolExecution` gets a chance to swap `messages` for a
+            // Recorded before the projected request check gets a chance to swap `messages` for a
             // compacted history: from that point on the request no longer contains these
             // calls, so the ledger is the loop guard's only memory of them.
             executedTools.forEach { tool ->
@@ -2143,14 +2184,6 @@ class GenerationLoop(
             )
 
             if (finalSummaryStep) break
-            withContext(GenerationDiagnosticStep(diagnosticRun, stepIndex)) {
-                onAfterToolExecution(messages)
-            }?.let { compactedMessages ->
-                Log.i(TAG, "generateText: replacing request history after tool execution")
-                turnEvents.append(TurnEvent.CompactionStarted("context", messages.size))
-                messages = compactedMessages
-                turnEvents.append(TurnEvent.CompactionFinished(messages.size))
-            }
         }
         } catch (failure: Throwable) {
             if (failure !is CancellationException) turnEvents.append(TurnEvent.Failed("turn", "generation", false))
@@ -2164,6 +2197,7 @@ class GenerationLoop(
 
     }
         .onStart {
+            if (previewRequest != null) return@onStart
             // Reset per-turn navigation tracking and surface the overlay so the user
             // sees that automation is happening even when the agent runs from Telegram.
             AgentTurnTracker.reset()
@@ -2175,6 +2209,7 @@ class GenerationLoop(
             AgentOverlay.show(context, conversationId)
         }
         .onCompletion {
+            if (previewRequest != null) return@onCompletion
             AgentOverlay.hide(context, conversationId)
             handleAutoReturnAfterTurn()
             // Screen-automation screenshots are working artifacts: unless the model asked to
@@ -2272,13 +2307,17 @@ class GenerationLoop(
         turnEvents: TurnEventLog,
         outputProjection: MicroCompaction,
         recoverToolOutputs: Boolean,
+        requestTokenBudget: RequestTokenBudget,
+        requestBudgetCheck: (suspend (List<UIMessage>, RequestTokenEstimate) -> Boolean)?,
+        previewRequest: (suspend (List<UIMessage>, RequestTokenEstimate) -> Unit)?,
         trace: BotTurnTrace?,
         // 每个 stream chunk 到达时检查是否有待处理的用户插话（见 generateText 的同名参数）。
         hasPendingSteer: () -> Boolean = { false },
         onTurnOutput: () -> Unit,
         isDeferredFailure: ((Throwable) -> Boolean)?,
         progressPrompt: String = "",
-    ): Boolean {
+    ): Boolean? {
+        // Null asks the caller to rebuild the projected request with a new history.
         // 本 step 是否被用户插话打断（SteerInterrupt）。调用方据此决定是否继续下一 step。
         var steered = false
         var inspectionMemoryPrompt = ""
@@ -2500,6 +2539,23 @@ class GenerationLoop(
             promptCacheDiagnosticPurpose = PromptCacheDiagnosticPurpose.CHAT,
             promptCacheSystemSections = cacheSystemSections,
         )
+        val firstRequest = projectRequest(internalMessages)
+        val sentTools = if (ModelAbility.TOOL in model.abilities) tools else emptyList()
+        fun estimateRequest(request: List<UIMessage>): Int =
+            RequestTokenBudget.projectedTokens(request, sentTools, provider)
+
+        val needsEstimate = requestBudgetCheck != null || previewRequest != null
+        val firstRequestTokens = if (needsEstimate) estimateRequest(firstRequest) else 0
+        val historyIds = if (needsEstimate) preStreamMessages.map { it.id } else emptyList()
+        if (previewRequest != null) {
+            previewRequest(firstRequest, requestTokenBudget.estimate(firstRequestTokens, historyIds))
+            return false
+        }
+        if (requestBudgetCheck != null) {
+            val estimate = requestTokenBudget.estimate(firstRequestTokens, historyIds)
+            if (requestBudgetCheck(firstRequest, estimate)) return null
+        }
+
         try {
             if (stream) {
                 var receivedMeaningfulOutput = false
@@ -2516,11 +2572,15 @@ class GenerationLoop(
                 while (true) {
                     receivedMeaningfulOutput = false
                     receivedAnyChunk = false
-                    val attemptMessages = projectRequest(if (continuationsUsed == 0) {
-                        internalMessages
+                    val attemptMessages = if (continuationsUsed == 0) {
+                        firstRequest
                     } else {
-                        continuationRequestMessages(internalMessages, messages)
-                    })
+                        projectRequest(continuationRequestMessages(internalMessages, messages))
+                    }
+                    val attemptBudget = if (requestBudgetCheck != null) {
+                        val tokens = if (continuationsUsed == 0) firstRequestTokens else estimateRequest(attemptMessages)
+                        requestTokenBudget.startAttempt(tokens, historyIds)
+                    } else null
                     aiLoggingManager.recordGeneration(params, attemptMessages, stream = true, memoryPrompt = inspectionMemoryPrompt)
                     val attemptStartMessages = messages
                     // Text-degeneration guard: a model stuck emitting a wall of `**`
@@ -2640,6 +2700,7 @@ class GenerationLoop(
                                             // per-attempt "did anything arrive" flag so onCompletion's transport-failure
                                             // check reflects this attempt, not a chunk seen in an earlier one.
                                             receivedAnyChunk = false
+                                            attemptBudget?.reset()
                                             // A retried attempt starts fresh text; do not
                                             // carry a stale degeneration verdict forward.
                                             textGuard.reset()
@@ -2675,6 +2736,7 @@ class GenerationLoop(
                                         // 已流出的文本由 catch 分支正常收尾后保留。
                                         if (hasPendingSteer()) throw SteerInterrupt()
                                         receivedAnyChunk = true
+                                        if (it is StreamChunk.Usage) attemptBudget?.observe(it.initialRequestUsage)
                                         val meaningful = isMeaningfulStreamChunk(it)
                                         if (meaningful) {
                                             onTurnOutput()
@@ -2722,6 +2784,7 @@ class GenerationLoop(
                             }
                             if (steerCancelled) throw SteerInterrupt()
                         }
+                        attemptBudget?.complete()
                         // The stream finished normally: leave the attempt loop. Without this the
                         // `while (true)` above immediately re-issues the very same request, so a
                         // plain reply never ends (and a tool-call reply never reaches the tool).
@@ -2787,7 +2850,7 @@ class GenerationLoop(
                     }
                 }
             } else {
-                val requestMessages = projectRequest(internalMessages)
+                val requestMessages = firstRequest
                 aiLoggingManager.recordGeneration(params, requestMessages, stream = false, memoryPrompt = inspectionMemoryPrompt)
                 val result = retryGenerationTransportRequest(
                     maxRetries = params.maxStreamRetries,
@@ -2816,6 +2879,12 @@ class GenerationLoop(
                         messages = requestMessages,
                         params = params,
                     ) }
+                }
+                if (requestBudgetCheck != null) {
+                    requestTokenBudget.startAttempt(firstRequestTokens, historyIds).apply {
+                        observe(result.initialRequestUsage)
+                        complete()
+                    }
                 }
                 onTurnOutput()
                 messages = messages.handleTextGenerationResult(result = result, model = model)

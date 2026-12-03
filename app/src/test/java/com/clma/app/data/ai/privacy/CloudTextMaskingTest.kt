@@ -13,6 +13,7 @@ import com.clma.ai.ui.UIMessagePart
 import com.clma.app.data.datastore.Settings
 import com.clma.app.data.usage.UsageCallContext
 import com.clma.app.data.usage.currentUsageCallContext
+import com.clma.app.ui.components.richtext.restoreChatContacts
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -237,6 +238,172 @@ class CloudTextMaskingTest {
             )
             assertEquals("sample@example.test", testSession(null).maskToolText("sample@example.test"))
         }
+
+    @Test
+    fun `international phones are opt in and mainland mobiles only use the mainland rule`() {
+        assertMasking(
+            CloudMaskCategory.INTL_PHONE,
+            listOf("+442079460958", "+1 202-555.0143", "+12345678", "+123456789012345"),
+            listOf("+1234567", "+012345678", "+1234567890123456", "+1-234-567-890-123-456", "+1 234 567 890 123 456", "+86 13800138000"),
+        )
+        val masker = CloudTextMasker("chat", CloudTextMaskingRules(categories = CloudMaskCategory.entries.toSet())) { key }
+        for (number in listOf("+8613800138000", "+86 13800138000", "+86.138.0013.8000")) {
+            assertTrue(masker.mask(number).matches(Regex("""\[CLMA_PHONE_[a-f0-9]{24}]""")))
+        }
+        // The international match contains a complete mainland-format local number.
+        assertTrue(masker.mask("+1 13800138000").matches(Regex("""\[CLMA_INTL_PHONE_[a-f0-9]{24}]""")))
+        assertTrue(masker.mask("99000020000229001X").startsWith("[CLMA_ID_"))
+        assertTrue(masker.mask("4111111111111111").startsWith("[CLMA_BANK_CARD_"))
+        assertTrue(masker.mask("010-55550100").startsWith("[CLMA_LANDLINE_"))
+    }
+
+    @Test
+    fun `SSN checks all groups and digit boundaries`() {
+        assertMasking(
+            CloudMaskCategory.US_SSN,
+            listOf("123-45-6789", "123 45 6789", "899-01-0001"),
+            listOf(
+                "000-12-3456", "666-12-3456", "900-12-3456", "999-12-3456",
+                "123-00-6789", "123-45-0000", "1123-45-6789", "123-45-67890",
+            ),
+        )
+    }
+
+    @Test
+    fun `passport matching keeps the label and requires a nearby number`() {
+        val category = CloudMaskCategory.PASSPORT
+        val masker = CloudTextMasker("chat", CloudTextMaskingRules(categories = setOf(category))) { key }
+        val disabled = CloudTextMasker("chat", CloudTextMaskingRules(categories = emptySet())) { key }
+        for ((label, number) in listOf("Passport No.: " to "AB123456", "护照号码：" to "E12345678", "passport # " to "123456")) {
+            val input = "$label$number"
+            assertTrue(masker.mask(input).matches(Regex(Regex.escape(label) + """\[CLMA_PASSPORT_[a-f0-9]{24}]""")))
+            assertEquals(input, disabled.mask(input))
+        }
+        for (input in listOf("E12345678", "passport renewal", "passport: AB123", "passport AB123456789", "multipassport AB123456")) {
+            assertEquals(input, masker.mask(input))
+        }
+    }
+
+    @Test
+    fun `IBAN checks the checksum for compact and grouped numbers`() {
+        assertMasking(
+            CloudMaskCategory.IBAN,
+            listOf("GB82WEST12345698765432", "GB82 WEST 1234 5698 7654 32", "de89 3704 0044 0532 0130 00"),
+            listOf("GB83WEST12345698765432", "GB82 WEST 1234 5698 7654 33", "GB82WEST1234", "XGB82WEST12345698765432"),
+        )
+        val masker = CloudTextMasker("chat", CloudTextMaskingRules(categories = CloudMaskCategory.entries.toSet())) { key }
+        val iban = "DE89 3704 0044 0532 0130 00"
+        val second = "GB82 WEST 1234 5698 7654 32"
+        val token = """\[CLMA_IBAN_[a-f0-9]{24}]"""
+        assertTrue(masker.mask("$iban and").matches(Regex("$token and")))
+        assertTrue(masker.mask("$iban $second").matches(Regex("$token $token")))
+    }
+
+    @Test
+    fun `IP addresses are bounded and validated without matching timestamps or MAC addresses`() {
+        assertMasking(
+            CloudMaskCategory.IP_ADDRESS,
+            listOf("192.0.2.1", "255.0.0.255", "2001:db8:0:0:0:0:0:1", "2001:db8::1", "::1", "::", "::ffff:192.0.2.128"),
+            listOf(
+                "999.1.1.1", "1.2.3.4.5", "12:30:45", "aa:bb:cc:dd:ee:ff", "2001:::1",
+                "1::2::3", "1:2:3:4:5:6:7:8:9", "::ffff:999.1.1.1",
+            ),
+        )
+    }
+
+    @Test
+    fun `cloud provider credentials use the existing irreversible credential kind`() {
+        val secret = "Ab+/".repeat(10)
+        val accountKey = "aB+/".repeat(21) + "aA=="
+        val credentials = buildList {
+            for (prefix in listOf("AKIA", "ASIA", "AGPA", "AIDA", "AROA", "ANPA", "ANVA", "AIPA", "ABIA", "ACCA", "A3TA")) {
+                add(prefix + "A1".repeat(8))
+            }
+            add("aws_secret_access_key=$secret")
+            add("AWS secret access key: $secret")
+            add("AccountKey=$accountKey")
+            add("SharedAccessSignature=sv=2024-01-01&sig=fake%2Bsignature%3D")
+            add("AIza" + "a".repeat(35))
+            add("xoxb-" + "1".repeat(20))
+            add("xapp-1-A12345678-abcdef")
+            add("https://hooks.slack.com/services/T00000000/B00000000/fakeWebhookToken")
+            for (prefix in listOf("sk_live_", "sk_test_", "rk_live_", "rk_test_", "pk_live_", "pk_test_", "whsec_")) {
+                add(prefix + "a".repeat(24))
+            }
+            for (prefix in listOf("sk-", "sk-proj-", "sk-ant-", "xai-", "ghp_", "gho_", "github_pat_")) {
+                add(prefix + "a".repeat(36))
+            }
+        }
+        val masker = CloudTextMasker("chat") { key }
+        val disabled = CloudTextMasker("chat", CloudTextMaskingRules(categories = emptySet())) { key }
+        for (input in credentials) {
+            assertEquals(input, "[CLMA_CREDENTIAL]", masker.mask(input))
+            assertEquals(input, disabled.mask(input))
+        }
+        assertEquals(
+            "DefaultEndpointsProtocol=https;[CLMA_CREDENTIAL];EndpointSuffix=core.windows.net",
+            masker.mask("DefaultEndpointsProtocol=https;AccountKey=$accountKey;EndpointSuffix=core.windows.net"),
+        )
+        for (input in listOf(secret, "sig=fakeSignature", "SharedAccessSignature=sv=2024-01-01&notsig=fake", "AKIA123")) {
+            assertEquals(input, masker.mask(input))
+        }
+        assertTrue(masker.contactAliases().isEmpty())
+    }
+
+    @Test
+    fun `international placeholders survive remasking and restore through the session display aliases`() =
+        runBlocking {
+            val aliases = ChatContactAliases()
+            val rules = CloudTextMaskingRules(CloudMaskCategory.entries.toSet(), customPatterns = "CLMA_[A-Z_]+_[a-f0-9]{24}")
+            val session = testSession(rules, aliases)
+            val input = "+44 20 7946 0958，123-45-6789，护照号 E12345678，GB82 WEST 1234 5698 7654 32，2001:db8::1"
+            withContext(UsageCallContext(conversationId = "chat-a")) {
+                val masked = session.maskToolText(input)
+                val mapping = aliases.observe("chat-a").first()
+                assertEquals(5, mapping.size)
+                assertEquals(input, masked.restoreChatContacts(mapping))
+                assertEquals(masked, session.maskToolText(masked))
+                assertEquals(masked, masked.restoreChatContacts(aliases.observe("chat-b").first()))
+
+                val hidden = testSession(rules.copy(showContactsInChat = false), aliases)
+                withContext(UsageCallContext(conversationId = "chat-c")) {
+                    assertTrue(aliases.observe("chat-c").first().isEmpty())
+                    assertEquals(masked.count { it == '[' }, hidden.maskToolText(input).count { it == '[' })
+                    assertTrue(aliases.observe("chat-c").first().isEmpty())
+                }
+            }
+        }
+
+    @Test
+    fun `saved category names remain compatible and unknown or missing categories use defaults`() {
+        val legacy = Json.decodeFromString<CloudTextMaskingRules>("""{"categories":["ID","PHONE"]}""")
+        assertEquals(setOf(CloudMaskCategory.ID, CloudMaskCategory.PHONE), legacy.categories)
+        val unknown = Json.decodeFromString<CloudTextMaskingRules>("""{"categories":["FUTURE"],"customPatterns":"case"}""")
+        assertEquals(CloudMaskCategory.defaults, unknown.categories)
+        assertEquals("case", unknown.customPatterns)
+        assertEquals(CloudMaskCategory.defaults, Json.decodeFromString<CloudTextMaskingRules>("{}").categories)
+        assertEquals(emptySet<CloudMaskCategory>(), Json.decodeFromString<CloudTextMaskingRules>("""{"categories":[]}""").categories)
+
+        val all = CloudTextMaskingRules(CloudMaskCategory.entries.toSet())
+        assertEquals(all, Json.decodeFromString<CloudTextMaskingRules>(Json.encodeToString(all)))
+    }
+
+    private fun assertMasking(
+        category: CloudMaskCategory,
+        positives: List<String>,
+        negatives: List<String>,
+    ) {
+        val masker = CloudTextMasker("chat", CloudTextMaskingRules(categories = setOf(category))) { key }
+        val defaults = CloudTextMasker("chat") { key }
+        val token = Regex("""\[CLMA_${category}_[a-f0-9]{24}]""")
+        for (input in positives) {
+            assertTrue(input, masker.mask(input).matches(token))
+            assertEquals(input, defaults.mask(input))
+        }
+        for (input in negatives) {
+            assertEquals(input, masker.mask(input))
+        }
+    }
 
     private fun testSession(
         rules: CloudTextMaskingRules?,
