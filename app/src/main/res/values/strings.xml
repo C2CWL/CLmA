@@ -3352,7 +3352,7 @@ HARDLINE protections still apply: rm -rf /, mkfs, shutdown / reboot, dd to block
   <string name="setting_cloud_text_masking_preview_empty">The masked text will appear here.</string>
   <string name="setting_cloud_masking_rules">Masking rules</string>
   <string name="setting_cloud_masking_rules_desc">Choose built-in categories or add your own patterns.</string>
-  <string name="setting_cloud_masking_restore">Show original email addresses and mobile numbers in chat</string>
+  <string name="setting_cloud_masking_restore">Show original contact details and international identifiers in chat</string>
   <string name="setting_cloud_masking_restore_desc">Only in the reply text shown here. Tool arguments, links, and stored messages keep their placeholders. Display aliases are temporary.</string>
   <string name="setting_cloud_masking_patterns">Custom regular expressions</string>
   <string name="setting_cloud_masking_patterns_desc">One RE2 pattern per line, up to 12. Lookaround and backreferences are not supported.</string>
@@ -3364,6 +3364,11 @@ HARDLINE protections still apply: rm -rf /, mkfs, shutdown / reboot, dd to block
   <string name="setting_cloud_masking_id">Mainland China ID numbers</string>
   <string name="setting_cloud_masking_card">Bank card numbers</string>
   <string name="setting_cloud_masking_landline">Mainland China landline numbers</string>
+  <string name="setting_cloud_masking_intl_phone">International phone numbers</string>
+  <string name="setting_cloud_masking_us_ssn">US Social Security numbers</string>
+  <string name="setting_cloud_masking_passport">Passport numbers</string>
+  <string name="setting_cloud_masking_iban">International Bank Account Numbers (IBAN)</string>
+  <string name="setting_cloud_masking_ip_address">IP addresses</string>
   <string name="setting_runtime_timezone_title">App Timezone</string>
   <string name="setting_runtime_timezone_desc">Fixes system timezone drift caused by VPN/proxy. Affects scheduled tasks, prompt time injection, and time tools.</string>
   <string name="setting_runtime_timezone_follow_system">Follow system</string>
