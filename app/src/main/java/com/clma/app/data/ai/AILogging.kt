@@ -7,11 +7,13 @@ import com.clma.app.AppScope
 import com.clma.app.data.datastore.AiLogLevel
 import com.clma.app.data.datastore.Settings
 import com.clma.app.data.datastore.SettingsStore
+import com.clma.common.android.LogCorrelation
+import com.clma.common.android.Logging
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 sealed class AILogging {
@@ -23,6 +25,7 @@ sealed class AILogging {
         /** Counts and sizes of the request; always set once stored. */
         val summary: GenerationSummary? = null,
         val context: ContextInspection? = null,
+        val correlation: LogCorrelation = Logging.currentCorrelation(),
     ) : AILogging()
 }
 
@@ -99,13 +102,17 @@ class AILoggingManager internal constructor(
     private val contextInspectionEnabled = MutableStateFlow(settings.value.contextInspectionEnabled)
 
     // The inspector sees original messages, before the network provider wrapper.
-    private fun previewSafeLevel(level: AiLogLevel, snapshot: Settings): AiLogLevel =
-        if (level == AiLogLevel.DEBUG && (snapshot.init || snapshot.cloudTextMasking)) AiLogLevel.INFO else level
+    private fun previewSafeLevel(level: AiLogLevel, snapshot: Settings): AiLogLevel {
+        val allowPreviews = !snapshot.init && !snapshot.cloudTextMasking && Logging.isFullContentEnabled()
+        return if (level == AiLogLevel.DEBUG && !allowPreviews) AiLogLevel.INFO else level
+    }
 
     init {
         appScope.launch {
             settings
-                .map { Triple(it.aiLogLevel, it.contextInspectionEnabled, previewSafeLevel(it.aiLogLevel, it)) }
+                .combine(Logging.fullContent) { snapshot, _ ->
+                    Triple(snapshot.aiLogLevel, snapshot.contextInspectionEnabled, previewSafeLevel(snapshot.aiLogLevel, snapshot))
+                }
                 .distinctUntilChanged()
                 .collect { (level, inspectionEnabled, retentionLevel) ->
                     synchronized(retentionLock) {

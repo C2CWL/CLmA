@@ -6,6 +6,7 @@ import com.clma.ai.provider.TextGenerationParams
 import com.clma.ai.ui.UIMessage
 import com.clma.app.data.datastore.AiLogLevel
 import com.clma.app.data.datastore.Settings
+import com.clma.common.android.Logging
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -39,6 +40,7 @@ class AILoggingManagerTest {
     @After
     fun tearDown() {
         scope.cancel()
+        Logging.setFullContentEnabled(false)
     }
 
     @Test
@@ -60,6 +62,7 @@ class AILoggingManagerTest {
 
     @Test
     fun `disabling clears every inspection but preserves summaries and does not resurrect previews`() = runBlocking {
+        Logging.setFullContentEnabled(true)
         manager.setContextInspectionEnabled(true)
         listOf(true, false).forEach { stream ->
             manager.recordGeneration(params, messages, stream, "memory")
@@ -106,6 +109,7 @@ class AILoggingManagerTest {
 
     @Test
     fun `cloud masking suppresses original prompt previews without hiding inspection sizes`() = runBlocking {
+        Logging.setFullContentEnabled(true)
         manager.setContextInspectionEnabled(true)
         val input = listOf(UIMessage.user("sample@example.test"))
         manager.recordGeneration(params, input, false, "memory")

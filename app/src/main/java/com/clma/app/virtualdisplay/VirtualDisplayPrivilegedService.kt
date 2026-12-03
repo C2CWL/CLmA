@@ -27,10 +27,10 @@ import android.util.Log
 import android.view.Surface
 import androidx.annotation.Keep
 import androidx.core.content.getSystemService
-import java.util.concurrent.ConcurrentHashMap
-import kotlin.system.exitProcess
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.system.exitProcess
 
 private const val TAG = "VirtualDisplayService"
 private const val SHELL_PACKAGE_NAME = "com.android.shell"
@@ -63,13 +63,19 @@ class VirtualDisplayPrivilegedService @Keep constructor(
         val width: Int,
         val height: Int,
         val density: Int,
+        val externalSurface: Surface? = null,
     ) {
         val frameLock = Any()
         var latestImage: Image? = null
+        private var closed = false
 
         fun updateLatestImage(newImage: Image) {
             val oldImage: Image?
             synchronized(frameLock) {
+                if (closed) {
+                    newImage.close()
+                    return
+                }
                 oldImage = latestImage
                 latestImage = newImage
             }
@@ -77,12 +83,15 @@ class VirtualDisplayPrivilegedService @Keep constructor(
         }
 
         fun recycle() {
+            display.release()
+            runCatching { reader?.setOnImageAvailableListener(null, null) }
             synchronized(frameLock) {
+                closed = true
                 runCatching { latestImage?.close() }
                 latestImage = null
             }
-            runCatching { display.release() }
             runCatching { reader?.close() }
+            runCatching { externalSurface?.release() }
         }
     }
 
@@ -122,9 +131,14 @@ class VirtualDisplayPrivilegedService @Keep constructor(
         density: Int,
         surface: Surface,
     ): Int {
-        val display = createVirtualDisplayInternal(name, width, height, density, surface)
+        val display = try {
+            createVirtualDisplayInternal(name, width, height, density, surface)
+        } catch (failure: Throwable) {
+            surface.release()
+            throw failure
+        }
         val displayId = display.display.displayId
-        val holder = DisplayHolder(display, null, name, width, height, density)
+        val holder = DisplayHolder(display, null, name, width, height, density, externalSurface = surface)
         displays[displayId] = holder
         displayLocks[displayId] = Any()
         Log.i(TAG, "Created external virtual display id=$displayId ($width x $height @ ${density}dpi)")
@@ -139,7 +153,12 @@ class VirtualDisplayPrivilegedService @Keep constructor(
     ): Int {
         // maxImages = 4 allows continuous pipeline flow without frame drop starvation
         val reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 4)
-        val display = createVirtualDisplayInternal(name, width, height, density, reader.surface)
+        val display = try {
+            createVirtualDisplayInternal(name, width, height, density, reader.surface)
+        } catch (failure: Throwable) {
+            reader.close()
+            throw failure
+        }
         val displayId = display.display.displayId
         val holder = DisplayHolder(display, reader, name, width, height, density)
 
@@ -178,8 +197,9 @@ class VirtualDisplayPrivilegedService @Keep constructor(
 
     override fun releaseDisplay(displayId: Int) {
         synchronized(displayLock(displayId)) {
-            previewSurfaces.remove(displayId)
-            displays.remove(displayId)?.recycle()
+            displays[displayId]?.recycle()
+            displays.remove(displayId)
+            previewSurfaces.remove(displayId)?.let { surface -> runCatching { surface.release() } }
             displayLocks.remove(displayId)
         }
         Log.i(TAG, "Released virtual display id=$displayId")
@@ -349,7 +369,7 @@ class VirtualDisplayPrivilegedService @Keep constructor(
         density: Int,
         surface: Surface,
     ): VirtualDisplay {
-        return if (Build.VERSION.SDK_INT >= 33) {
+        return if (Build.VERSION.SDK_INT >= 34) {
             val config = VirtualDisplayConfig.Builder(name, width, height, density)
                 .setSurface(surface)
                 .setFlags(VirtualDisplayProtocol.agentVirtualDisplayFlags())

@@ -1,18 +1,27 @@
 package com.clma.app.data.usage
 
 import android.util.Log
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
-import java.util.concurrent.atomic.AtomicBoolean
-import com.clma.app.data.botmode.doctor.BotTurnTrace
 import com.clma.ai.core.TokenUsage
+import com.clma.ai.core.merge
 import com.clma.ai.provider.Provider
 import com.clma.ai.provider.ProviderSetting
 import com.clma.ai.provider.TextGenerationParams
 import com.clma.ai.provider.TextGenerationResult
 import com.clma.ai.ui.StreamChunk
 import com.clma.ai.ui.UIMessage
+import com.clma.app.data.ai.GenerationSummary
+import com.clma.app.data.botmode.doctor.BotTurnTrace
+import com.clma.common.android.DiagnosticRedactor
+import com.clma.common.android.LogLevel
+import com.clma.common.android.Logging
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.uuid.Uuid
 
 private const val TAG = "UsageLedger"
 
@@ -41,12 +50,18 @@ internal class UsageRecordingProvider<T : ProviderSetting>(
         val startedAt = System.currentTimeMillis()
         val trace = currentCoroutineContext()[BotTurnTrace]
         val traceStart = trace?.start()
+        val diagnostics = ModelCallDiagnostics(providerSetting, messages, params)
         val result = try {
-            delegate.generateText(providerSetting, messages, params)
+            withContext(diagnostics.context) { delegate.generateText(providerSetting, messages, params) }
         } catch (failure: Throwable) {
+            diagnostics.finish(failure = failure)
             if (traceStart != null) trace?.finishModel(params, traceStart, startedAt, null, true)
             throw failure
         }
+        diagnostics.finish(
+            usage = result.usage,
+            outputChars = GenerationSummary.of(listOf(result.message)).textChars,
+        )
         if (traceStart != null) trace?.finishModel(params, traceStart, startedAt, result.usage, false)
         recordCall(
             usage = result.usage,
@@ -81,9 +96,11 @@ internal class UsageRecordingProvider<T : ProviderSetting>(
         val context = currentUsageCallContext() ?: UsageCallContext()
         val trace = currentCoroutineContext()[BotTurnTrace]
         val traceStart = trace?.start()
+        val diagnostics = ModelCallDiagnostics(providerSetting, messages, params)
         val source = try {
-            delegate.streamText(providerSetting, messages, params)
+            withContext(diagnostics.context) { delegate.streamText(providerSetting, messages, params) }
         } catch (failure: Throwable) {
+            diagnostics.finish(failure = failure)
             if (traceStart != null) trace?.finishModel(params, traceStart, startedAt, null, true)
             throw failure
         }
@@ -107,7 +124,33 @@ internal class UsageRecordingProvider<T : ProviderSetting>(
                 }
             }
         } else source
-        return measured.recordUsageOnce(
+        val firstCollection = AtomicBoolean(true)
+        val logged = flow {
+            val start = if (firstCollection.getAndSet(false)) diagnostics.startedAt else System.nanoTime()
+            var firstTokenMs: Long? = null
+            var outputChars = 0L
+            var usage: TokenUsage? = null
+            var failure: Throwable? = null
+            try {
+                measured.collect { chunk ->
+                    val chars = when (chunk) {
+                        is StreamChunk.TextDelta -> chunk.text.length
+                        is StreamChunk.ReasoningDelta -> chunk.text.length
+                        else -> 0
+                    }
+                    if (firstTokenMs == null && chars > 0) firstTokenMs = (System.nanoTime() - start) / 1_000_000
+                    outputChars += chars
+                    if (chunk is StreamChunk.Usage) usage = usage.merge(chunk.usage)
+                    emit(chunk)
+                }
+            } catch (e: Throwable) {
+                failure = e
+                throw e
+            } finally {
+                diagnostics.finish(usage, outputChars, firstTokenMs, start, failure)
+            }
+        }.flowOn(diagnostics.context)
+        return logged.recordUsageOnce(
             select = { chunk -> (chunk as? StreamChunk.Usage)?.usage },
             record = { usage ->
                 recordCall(
@@ -175,6 +218,52 @@ internal class UsageRecordingProvider<T : ProviderSetting>(
         if (outcome is UsageCallRecorder.Outcome.Failed) {
             Log.w(TAG, "usage ledger write failed for model ${params.model.modelId}", outcome.error)
         }
+    }
+}
+
+private class ModelCallDiagnostics(
+    provider: ProviderSetting,
+    messages: List<UIMessage>,
+    params: TextGenerationParams,
+) {
+    private val correlation = Logging.currentCorrelation(
+        params.sessionId?.let { runCatching { Uuid.parse(it) }.getOrNull() },
+    )
+    val context = Logging.correlationContext(correlation)
+    val startedAt = System.nanoTime()
+    private val summary = GenerationSummary.of(messages)
+    private val providerName = provider.name
+    private val model = params.model.modelId
+
+    fun finish(
+        usage: TokenUsage? = null,
+        outputChars: Long = 0,
+        firstTokenMs: Long? = null,
+        start: Long = startedAt,
+        failure: Throwable? = null,
+    ) {
+        val durationMs = (System.nanoTime() - start) / 1_000_000
+        val tokens = if (usage == null) {
+            val input = (summary.textChars + 3) / 4
+            val output = (outputChars + 3) / 4
+            "usage=estimated input_tokens=$input output_tokens=$output total_tokens=${input + output} cache_hit_tokens=unreported"
+        } else {
+            val cached = usage.cachedTokens.takeIf { usage.cachedTokensReported }?.toString() ?: "unreported"
+            "usage=actual input_tokens=${usage.promptTokens} output_tokens=${usage.completionTokens} " +
+                "total_tokens=${usage.totalTokens} cache_hit_tokens=$cached"
+        }
+        val outcome = when (failure) {
+            null -> "outcome=completed"
+            is CancellationException -> "outcome=cancelled"
+            else -> "outcome=failed error=${DiagnosticRedactor.text(failure.message ?: failure.javaClass.simpleName).take(2048)}"
+        }
+        Logging.log(
+            "GenerationDiag",
+            "model_call provider=$providerName model=$model messages=${summary.messageCount} " +
+                "request_text_chars=${summary.textChars} ttft_ms=$firstTokenMs duration_ms=$durationMs $tokens $outcome",
+            level = if (failure != null && failure !is CancellationException) LogLevel.ERROR else LogLevel.INFO,
+            correlation = correlation,
+        )
     }
 }
 

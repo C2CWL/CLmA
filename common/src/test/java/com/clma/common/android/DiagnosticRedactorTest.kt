@@ -1,12 +1,12 @@
 package com.clma.common.android
 
-import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
 
 class DiagnosticRedactorTest {
     @get:Rule
@@ -45,6 +45,28 @@ class DiagnosticRedactorTest {
     fun `text redaction covers quoted assignments short bearer and key patterns`() {
         val value = DiagnosticRedactor.text("""password="two words" Authorization: Bearer abc sk-1234567890 token=xyz""")
         listOf("two words", "Bearer abc", "sk-1234567890", "xyz").forEach { assertFalse(value.contains(it)) }
+    }
+
+    @Test
+    fun `free text contacts private keys and provider tokens are masked`() {
+        val privateKey = "-----BEGIN PRIVATE KEY-----\nkey material\n-----END PRIVATE KEY-----"
+        val values = listOf("name+log@example.test", "+1 (415) 555-2671", "联系电话13800138000", privateKey, "ghp_" + "x".repeat(36))
+        val masked = DiagnosticRedactor.text(values.joinToString("\n"))
+        assertFalse(masked.contains("13800138000"))
+        assertFalse(masked.contains("key material"))
+        values.forEach { assertFalse(masked.contains(it)) }
+        val url = DiagnosticRedactor.url("https://example.com/name%40example.test/+14155552671")
+        assertFalse(url.contains("name"))
+        assertFalse(url.contains("4155552671"))
+    }
+
+    @Test
+    fun `typed diagnostic counters and refresh outcomes survive text redaction`() {
+        val metrics = "input_tokens=456 cache_hit_tokens=unreported before_estimated_tokens=10000 " +
+            "after_estimated_tokens=352 token_refresh=success"
+        assertEquals(metrics, DiagnosticRedactor.text(metrics))
+        assertEquals("access_token=[REDACTED]", DiagnosticRedactor.text("access_token=short-secret"))
+        assertFalse(DiagnosticRedactor.text("contact +44 20 7946 0958").contains("7946"))
     }
 
     @Test

@@ -4,6 +4,10 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.util.Log
+import com.clma.app.data.ai.oauthRequest
+import com.clma.common.android.LogLevel
+import com.clma.common.android.Logging
+import com.clma.common.http.await
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,7 +23,6 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import com.clma.common.http.await
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -43,8 +46,9 @@ class GrokOAuthManager(
     fun startLogin() {
         pollJob?.cancel()
         _status.value = GrokOAuthStatus.Starting
-        pollJob = scope.launch {
+        pollJob = scope.launch(Logging.correlationContext(Logging.currentCorrelation())) {
             try {
+                Logging.log("Auth", "provider=Grok login=started")
                 val device = requestDeviceCode()
                 _status.value = GrokOAuthStatus.AwaitingApproval(
                     userCode = device.userCode,
@@ -57,6 +61,7 @@ class GrokOAuthManager(
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (error: Throwable) {
+                Logging.log("Auth", "provider=Grok login=failed type=${error.javaClass.simpleName}", LogLevel.WARN)
                 Log.e(TAG, "Grok OAuth failed: ${error::class.java.name}: ${error.message}", error)
                 _status.value = GrokOAuthStatus.Error(error.message ?: "Grok sign-in failed")
             }
@@ -75,6 +80,7 @@ class GrokOAuthManager(
     private suspend fun requestDeviceCode(): DeviceAuthorization = withContext(Dispatchers.IO) {
         val response = client.newCall(
             Request.Builder()
+                .oauthRequest()
                 .url(DEVICE_CODE_URL)
                 .header("User-Agent", USER_AGENT)
                 .header("Accept", "application/json")
@@ -115,6 +121,7 @@ class GrokOAuthManager(
             val response = withContext(Dispatchers.IO) {
                 client.newCall(
                     Request.Builder()
+                        .oauthRequest()
                         .url(TOKEN_URL)
                         .header("User-Agent", USER_AGENT)
                         .header("Accept", "application/json")

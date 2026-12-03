@@ -37,6 +37,7 @@ fun tapTool(
     parameters = {
         InputSchema.Obj(
             properties = buildJsonObject {
+                putToolDisplayParameter()
                 put("x", buildJsonObject {
                     put("type", "number")
                     put("description", "Absolute x in pixels of the active display")
@@ -52,8 +53,10 @@ fun tapTool(
     execute = { input ->
         AgentTurnTracker.recordAutomationAction()
         // Wake screen so gestures land on a visible surface, not a dark screen.
-        val wakeOk = com.clma.app.service.RikkaAccessibilityService.instance
-            ?.let { wakeScreenIfNeeded(it) } ?: true
+        val displayId = input.jsonObject.toolDisplayId() ?: return@Tool invalidToolDisplayId()
+        val wakeOk = displayId != 0 || (
+            com.clma.app.service.RikkaAccessibilityService.instance?.let { wakeScreenIfNeeded(it) } ?: true
+        )
         val x = coordOrError(input, "x")
         val y = coordOrError(input, "y")
         if (x == null || y == null) {
@@ -66,19 +69,26 @@ fun tapTool(
             )
         }
         val payload = AccessibilityServiceHandle.withService { svc ->
-            withActionEnvelope(svc) { _ ->
+            withActionEnvelope(svc, displayId) { _ ->
+                accessibilityDisplayError(displayId)?.let { return@withActionEnvelope it }
                 val dm = svc.resources.displayMetrics
-                if (coordsOutOfBounds(x, y, dm.widthPixels, dm.heightPixels)) {
+                val target = VirtualDisplayController.list().firstOrNull { it.displayId == displayId }
+                if (displayId != 0 && target == null) {
+                    return@withActionEnvelope buildJsonObject { put("error", "display_not_found") }
+                }
+                val width = target?.width ?: dm.widthPixels
+                val height = target?.height ?: dm.heightPixels
+                if (coordsOutOfBounds(x, y, width, height)) {
                     return@withActionEnvelope buildJsonObject {
                         put("error", "out_of_bounds")
                         put("display", buildJsonObject {
-                            put("w", dm.widthPixels)
-                            put("h", dm.heightPixels)
+                            put("w", width)
+                            put("h", height)
                         })
                     }
                 }
                 val path = svc.buildTapPath(x.toFloat(), y.toFloat())
-                val gesture = GestureDescription.Builder()
+                val gesture = accessibilityGestureBuilder(displayId)
                     .addStroke(GestureDescription.StrokeDescription(path, 0L, 50L))
                     .build()
                 val ok = svc.dispatchGestureAsync(gesture)
@@ -115,6 +125,7 @@ fun longPressTool(
     parameters = {
         InputSchema.Obj(
             properties = buildJsonObject {
+                putToolDisplayParameter()
                 put("x", buildJsonObject {
                     put("type", "number")
                     put("description", "Absolute x in pixels")
@@ -133,8 +144,10 @@ fun longPressTool(
     },
     execute = { input ->
         AgentTurnTracker.recordAutomationAction()
-        val wakeOk = com.clma.app.service.RikkaAccessibilityService.instance
-            ?.let { wakeScreenIfNeeded(it) } ?: true
+        val displayId = input.jsonObject.toolDisplayId() ?: return@Tool invalidToolDisplayId()
+        val wakeOk = displayId != 0 || (
+            com.clma.app.service.RikkaAccessibilityService.instance?.let { wakeScreenIfNeeded(it) } ?: true
+        )
         val x = coordOrError(input, "x")
         val y = coordOrError(input, "y")
         if (x == null || y == null) {
@@ -158,19 +171,26 @@ fun longPressTool(
             )
         }
         val payload = AccessibilityServiceHandle.withService { svc ->
-            withActionEnvelope(svc) { _ ->
+            withActionEnvelope(svc, displayId) { _ ->
+                accessibilityDisplayError(displayId)?.let { return@withActionEnvelope it }
                 val dm = svc.resources.displayMetrics
-                if (coordsOutOfBounds(x, y, dm.widthPixels, dm.heightPixels)) {
+                val target = VirtualDisplayController.list().firstOrNull { it.displayId == displayId }
+                if (displayId != 0 && target == null) {
+                    return@withActionEnvelope buildJsonObject { put("error", "display_not_found") }
+                }
+                val width = target?.width ?: dm.widthPixels
+                val height = target?.height ?: dm.heightPixels
+                if (coordsOutOfBounds(x, y, width, height)) {
                     return@withActionEnvelope buildJsonObject {
                         put("error", "out_of_bounds")
                         put("display", buildJsonObject {
-                            put("w", dm.widthPixels)
-                            put("h", dm.heightPixels)
+                            put("w", width)
+                            put("h", height)
                         })
                     }
                 }
                 val path = svc.buildTapPath(x.toFloat(), y.toFloat())
-                val gesture = GestureDescription.Builder()
+                val gesture = accessibilityGestureBuilder(displayId)
                     .addStroke(GestureDescription.StrokeDescription(path, 0L, durationRaw))
                     .build()
                 val ok = svc.dispatchGestureAsync(gesture)

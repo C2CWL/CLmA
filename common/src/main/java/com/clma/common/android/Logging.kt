@@ -1,19 +1,31 @@
 package com.clma.common.android
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.asContextElement
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
-import kotlin.uuid.Uuid
+import okio.Buffer
 import java.io.File
 import java.io.IOException
+import java.io.OutputStream
 import java.io.RandomAccessFile
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import kotlin.uuid.Uuid
 
 private const val MAX_RECENT_LOGS = 300
+private const val MAX_PENDING_RESPONSE_PREVIEWS = 8
+internal const val MAX_RESPONSE_PREVIEW_BYTES = 32 * 1024L
 
 /**
  * Upper bound (in chars) on request bodies kept by the in-memory ring buffer, summed over all
@@ -27,11 +39,22 @@ internal const val MAX_IN_MEMORY_BODY_CHARS = 2_000_000
 enum class LogLevel { DEBUG, INFO, WARN, ERROR }
 
 @Serializable
+data class LogCorrelation(
+    val sessionId: Uuid,
+    val requestId: Uuid = Uuid.random(),
+)
+
+private val processSessionId = Uuid.random()
+private val activeCorrelation = ThreadLocal<LogCorrelation>()
+
+@Serializable
 sealed class LogEntry {
     abstract val id: Uuid
     abstract val timestamp: Long
     abstract val tag: String
     abstract val level: LogLevel
+    abstract val correlation: LogCorrelation
+    abstract val category: LogCategory
 
     @Serializable
     data class TextLog(
@@ -40,7 +63,10 @@ sealed class LogEntry {
         override val tag: String,
         val message: String,
         override val level: LogLevel = LogLevel.INFO,
-    ) : LogEntry()
+        override val correlation: LogCorrelation = Logging.currentCorrelation(),
+    ) : LogEntry() {
+        override val category: LogCategory get() = logCategory(tag, message.substringBefore(' '))
+    }
 
     @Serializable
     data class RequestLog(
@@ -51,12 +77,17 @@ sealed class LogEntry {
         val method: String,
         val requestHeaders: Map<String, String> = emptyMap(),
         val requestBody: String? = null,
+        val requestBytes: Long? = null,
         val responseCode: Int? = null,
         val responseHeaders: Map<String, String> = emptyMap(),
         val durationMs: Long? = null,
         val error: String? = null,
         override val level: LogLevel = LogLevel.INFO,
-    ) : LogEntry()
+        override val correlation: LogCorrelation = Logging.currentCorrelation(),
+        val responseBody: String? = null,
+    ) : LogEntry() {
+        override val category: LogCategory get() = LogCategory.HTTP
+    }
 }
 
 /**
@@ -71,6 +102,64 @@ sealed class LogEntry {
  */
 object Logging {
     private val recentLogs = arrayListOf<LogEntry>()
+    private val responsePreviews = mutableMapOf<Uuid, Buffer>()
+    private val contentMode = TemporaryLogContent { System.nanoTime() / 1_000_000 }
+    private val contentExpiryScope = CoroutineScope(Dispatchers.Default)
+    private var contentExpiryJob: Job? = null
+    private val _fullContent = MutableStateFlow<Long?>(null)
+    val fullContent: StateFlow<Long?> = _fullContent.asStateFlow()
+
+    fun remainingFullContentMs(): Long = synchronized(recentLogs) { contentMode.remainingMs() }
+
+    fun currentCorrelation(sessionId: Uuid? = null): LogCorrelation =
+        activeCorrelation.get() ?: LogCorrelation(sessionId ?: processSessionId)
+
+    fun correlationContext(correlation: LogCorrelation) = activeCorrelation.asContextElement(correlation)
+
+    fun setFullContentEnabled(enabled: Boolean) {
+        synchronized(recentLogs) {
+            expireFullContent()
+            if (enabled == contentMode.isEnabled()) return
+            contentMode.setEnabled(enabled)
+            if (!enabled) stripBodies()
+            _fullContent.value = contentMode.expiresAtMs
+            contentExpiryJob?.cancel()
+            contentExpiryJob = if (enabled) {
+                contentExpiryScope.launch {
+                    while (true) {
+                        val remaining = synchronized(recentLogs) {
+                            expireFullContent()
+                            contentMode.remainingMs()
+                        }
+                        if (remaining == 0L) break
+                        delay(remaining)
+                    }
+                }
+            } else {
+                null
+            }
+        }
+        _version.update { it + 1 }
+    }
+
+    fun isFullContentEnabled(): Boolean = synchronized(recentLogs) {
+        expireFullContent()
+        contentMode.isEnabled()
+    }
+
+    private fun expireFullContent() {
+        if (contentMode.expiresAtMs != null && !contentMode.isEnabled()) {
+            stripBodies()
+            contentMode.setEnabled(false)
+            _fullContent.value = null
+            _version.update { it + 1 }
+        }
+    }
+
+    private fun stripBodies() {
+        responsePreviews.clear()
+        recentLogs.replaceAll { if (it is LogEntry.RequestLog) it.copy(requestBody = null, responseBody = null) else it }
+    }
 
     private val _version = MutableStateFlow(0L)
 
@@ -88,15 +177,6 @@ object Logging {
     @Volatile
     private var requestLoggingEnabled = true
 
-    // Modules below :app (e.g. :ai) have no BuildConfig of their own to gate verbose
-    // android.util.Log calls with, the way :app already gates HttpLoggingInterceptor
-    // behind BuildConfig.DEBUG. ClmaApp.onCreate() sets this once from
-    // BuildConfig.DEBUG so provider code can gate full request/response body logging
-    // (which otherwise carries prompts and tool results into logcat on every release
-    // build too) without a per-module build.gradle change.
-    @Volatile
-    private var debugLoggingEnabled = false
-
     /** Minimum level written to disk. DEBUG lines are dropped in release builds. */
     @Volatile
     private var fileLogLevel = LogLevel.INFO
@@ -106,6 +186,7 @@ object Logging {
 
     private const val LOG_FILE_NAME = "app.log"
     private const val MAX_CRASH_CHARS = 8_000
+    private const val MAX_FILE_ENTRY_CHARS = 64_000
     private const val MAX_FILE_BYTES = 1_000_000L
     private const val MAX_ROTATED_FILES = 2
 
@@ -136,23 +217,38 @@ object Logging {
         }
     }
 
-    fun log(tag: String, message: String, level: LogLevel = LogLevel.INFO) {
-        addLog(LogEntry.TextLog(tag = tag, message = message, level = level))
+    fun log(
+        tag: String,
+        message: String,
+        level: LogLevel = LogLevel.INFO,
+        correlation: LogCorrelation = currentCorrelation(),
+    ) {
+        addLog(LogEntry.TextLog(tag = tag, message = message, level = level, correlation = correlation))
     }
 
     /**
      * [force] bypasses the "record requests" switch. Failed requests always pass through it:
      * the switch exists to avoid hoarding every successful call, not to hide the one that broke.
      */
-    fun logRequest(entry: LogEntry.RequestLog, force: Boolean = false) {
+    fun logRequest(
+        entry: LogEntry.RequestLog,
+        force: Boolean = false,
+        captureUntilMs: Long? = fullContent.value,
+    ) {
         if (!force && !requestLoggingEnabled) return
-        addLog(entry.copy(
-            url = DiagnosticRedactor.url(entry.url),
-            requestHeaders = DiagnosticRedactor.headers(entry.requestHeaders),
-            responseHeaders = DiagnosticRedactor.headers(entry.responseHeaders),
-            requestBody = entry.requestBody?.let(DiagnosticRedactor::body),
-            error = entry.error?.let(DiagnosticRedactor::text),
-        ))
+        val capture = captureUntilMs != null && fullContent.value == captureUntilMs && isFullContentEnabled()
+        addLog(
+            entry.copy(
+                url = DiagnosticRedactor.url(entry.url),
+                requestHeaders = DiagnosticRedactor.headers(entry.requestHeaders),
+                responseHeaders = DiagnosticRedactor.headers(entry.responseHeaders),
+                requestBytes = entry.requestBytes ?: entry.requestBody?.encodeToByteArray()?.size?.toLong(),
+                requestBody = if (capture) entry.requestBody?.let(DiagnosticRedactor::body) else null,
+                responseBody = if (capture) entry.responseBody?.let(DiagnosticRedactor::body) else null,
+                error = entry.error?.let { DiagnosticRedactor.text(it).take(2048) },
+            ),
+            captureUntilMs = captureUntilMs,
+        )
     }
 
     fun isRequestLoggingEnabled(): Boolean = requestLoggingEnabled
@@ -161,21 +257,21 @@ object Logging {
         requestLoggingEnabled = enabled
     }
 
-    fun isDebugLoggingEnabled(): Boolean = debugLoggingEnabled
-
-    fun setDebugLoggingEnabled(enabled: Boolean) {
-        debugLoggingEnabled = enabled
-    }
-
-    private fun addLog(entry: LogEntry) {
+    private fun addLog(entry: LogEntry, captureUntilMs: Long? = null) {
         val safeEntry = when (entry) {
-            is LogEntry.TextLog -> entry.copy(message = DiagnosticRedactor.text(entry.message))
+            is LogEntry.TextLog -> entry.copy(tag = DiagnosticRedactor.text(entry.tag), message = DiagnosticRedactor.text(entry.message))
             is LogEntry.RequestLog -> entry
         }
         synchronized(recentLogs) {
-            recentLogs.add(0, safeEntry)
+            expireFullContent()
+            val retained = if (safeEntry is LogEntry.RequestLog && contentMode.expiresAtMs != captureUntilMs) {
+                safeEntry.copy(requestBody = null, responseBody = null)
+            } else {
+                safeEntry
+            }
+            recentLogs.add(0, retained)
             if (recentLogs.size > MAX_RECENT_LOGS) {
-                recentLogs.removeLastOrNull()
+                recentLogs.removeLastOrNull()?.let { responsePreviews.remove(it.id) }
             }
             enforceBodyBudget()
         }
@@ -187,16 +283,67 @@ object Logging {
 
     /** Strips bodies of older request entries once the newest ones use up the budget. Caller holds the lock. */
     private fun enforceBodyBudget() {
-        var used = 0L
+        var remaining = MAX_IN_MEMORY_BODY_CHARS
+        fun retain(body: String?): String? {
+            if (body == null) return null
+            val retained = if (body.length <= remaining) body else omittedBodyPlaceholder(body.length.toLong())
+            if (retained.length > remaining) return null
+            remaining -= retained.length
+            return retained
+        }
         for (index in recentLogs.indices) {
             val entry = recentLogs[index] as? LogEntry.RequestLog ?: continue
-            val body = entry.requestBody ?: continue
-            if (used + body.length <= MAX_IN_MEMORY_BODY_CHARS) {
-                used += body.length
-            } else {
-                recentLogs[index] = entry.copy(requestBody = omittedBodyPlaceholder(body.length.toLong()))
+            val requestBody = retain(entry.requestBody)
+            val responseBody = retain(entry.responseBody)
+            if (requestBody != entry.requestBody || responseBody != entry.responseBody) {
+                recentLogs[index] = entry.copy(requestBody = requestBody, responseBody = responseBody)
             }
         }
+    }
+
+    fun startResponsePreview(id: Uuid, expiresAtMs: Long): Boolean = synchronized(recentLogs) {
+        expireFullContent()
+        if (contentMode.expiresAtMs != expiresAtMs || responsePreviews.size >= MAX_PENDING_RESPONSE_PREVIEWS ||
+            recentLogs.none { it.id == id }
+        ) {
+            return false
+        }
+        responsePreviews[id] = Buffer()
+        true
+    }
+
+    /** Observe only bytes the caller reads. Each of the eight pending previews is capped at 32 KiB. */
+    fun captureResponseBytes(
+        id: Uuid,
+        source: Buffer,
+        offset: Long,
+        count: Long,
+        complete: Boolean,
+        eventStream: Boolean,
+    ): Boolean {
+        synchronized(recentLogs) {
+            expireFullContent()
+            val preview = responsePreviews[id] ?: return false
+            val remaining = MAX_RESPONSE_PREVIEW_BYTES - preview.size
+            if (count > 0) source.copyTo(preview, offset, minOf(count, remaining))
+            if (!complete && count <= remaining && (!eventStream || preview.size < MAX_RESPONSE_PREVIEW_BYTES)) return true
+            responsePreviews.remove(id)
+            val index = recentLogs.indexOfFirst { it.id == id }
+            val entry = recentLogs.getOrNull(index) as? LogEntry.RequestLog ?: return false
+            val body = when {
+                eventStream -> DiagnosticRedactor.eventStream(preview.readUtf8())
+                complete -> DiagnosticRedactor.body(preview.readUtf8())
+                else -> "[Incomplete or oversized response omitted]"
+            }
+            recentLogs[index] = entry.copy(responseBody = body)
+            enforceBodyBudget()
+        }
+        _version.update { it + 1 }
+        return false
+    }
+
+    fun discardResponsePreview(id: Uuid) {
+        synchronized(recentLogs) { responsePreviews.remove(id) }
     }
 
     /** Placeholder stored instead of a body that was too large to keep. */
@@ -223,37 +370,50 @@ object Logging {
 
     fun getRecentLogs(): List<LogEntry> {
         synchronized(recentLogs) {
+            expireFullContent()
             return recentLogs.toList()
         }
     }
 
     fun getTextLogs(): List<LogEntry.TextLog> {
         synchronized(recentLogs) {
+            expireFullContent()
             return recentLogs.filterIsInstance<LogEntry.TextLog>()
         }
     }
 
     fun getRequestLogs(): List<LogEntry.RequestLog> {
         synchronized(recentLogs) {
+            expireFullContent()
             return recentLogs.filterIsInstance<LogEntry.RequestLog>()
         }
     }
 
     /** All retained sessions plus memory-only entries. Call off the main thread. */
-    fun exportAsText(): String = buildString {
+    fun exportAsText(filter: LogFilter = LogFilter()): String = buildString {
         synchronized(writeLock) {
             logDir?.let { dir ->
                 for (index in MAX_ROTATED_FILES downTo 0) {
                     val file = logFile(dir, index)
                     if (file.exists()) {
                         appendLine("# ${file.name} (oldest first)")
-                        appendLine(DiagnosticRedactor.text(file.readText()))
+                        DiagnosticRedactor.text(file.readText()).lineSequence()
+                            .filter { it.isNotBlank() && filter.matches(it) }.forEach { appendLine(it) }
                     }
                 }
             }
         }
         appendLine("# In-memory log (newest first; may overlap disk)")
-        getRecentLogs().forEach { appendLine(format(it)) }
+        getRecentLogs().filter(filter::matches).forEach { appendLine(format(it)) }
+    }
+
+    /** Writes a redacted archive and closes the destination stream. */
+    fun writeLogZip(output: OutputStream, name: String, filter: LogFilter) {
+        ZipOutputStream(output).use { zip ->
+            zip.putNextEntry(ZipEntry(name))
+            zip.write(exportAsText(filter).encodeToByteArray())
+            zip.closeEntry()
+        }
     }
 
     /**
@@ -281,6 +441,7 @@ object Logging {
 
     fun clear() {
         synchronized(recentLogs) {
+            responsePreviews.clear()
             recentLogs.clear()
         }
         synchronized(writeLock) {
@@ -319,13 +480,16 @@ object Logging {
         }
     }
 
-    private fun format(entry: LogEntry): String {
+    fun format(entry: LogEntry): String {
         // SimpleDateFormat is not thread-safe and log calls come from arbitrary threads.
         val time = synchronized(timeFormat) { timeFormat.format(Date(entry.timestamp)) }
+        val prefix = "$time ${entry.level} [${entry.tag}] session_id=${entry.correlation.sessionId} " +
+            "request_id=${entry.correlation.requestId} category=${entry.category.name.lowercase()}"
         return when (entry) {
-            is LogEntry.TextLog -> "$time ${entry.level} [${entry.tag}] ${entry.message}"
+            is LogEntry.TextLog -> "$prefix ${entry.message}"
             is LogEntry.RequestLog -> buildString {
-                append("$time ${entry.level} [${entry.tag}] ${entry.method} ${DiagnosticRedactor.url(entry.url)}")
+                append("$prefix ${entry.method} ${entry.url}")
+                append(" request_bytes=${entry.requestBytes ?: "unknown"}")
                 entry.responseCode?.let { append(" -> $it") }
                 entry.durationMs?.let { append(" (${it}ms)") }
                 entry.error?.let { append(" error=${DiagnosticRedactor.text(it)}") }
@@ -339,27 +503,27 @@ object Logging {
             if (!dir.exists()) dir.mkdirs()
             val file = File(dir, LOG_FILE_NAME)
             synchronized(writeLock) {
-                if (file.length() > MAX_FILE_BYTES) {
-                    rotate(dir, file)
-                }
-                file.appendText(format(entry) + "\n")
+                val line = (format(entry).replace("\r", "\\r").replace("\n", "\\n").take(MAX_FILE_ENTRY_CHARS) + "\n").encodeToByteArray()
+                if (file.length() + line.size > MAX_FILE_BYTES && !rotate(dir, file)) return
+                file.appendBytes(line)
             }
         } catch (_: IOException) {
             // Never let logging break the caller.
         }
     }
 
-    private fun rotate(dir: File, file: File) {
+    private fun rotate(dir: File, file: File): Boolean {
         for (index in MAX_ROTATED_FILES downTo 1) {
             val older = File(dir, "$LOG_FILE_NAME.$index")
             if (index == MAX_ROTATED_FILES) {
-                older.delete()
+                if (older.exists() && !older.delete()) return false
             } else {
                 val newer = File(dir, "$LOG_FILE_NAME.${index + 1}")
-                if (older.exists()) older.renameTo(newer)
+                if (older.exists() && !older.renameTo(newer)) return false
             }
         }
-        file.renameTo(File(dir, "$LOG_FILE_NAME.1"))
+        if (!file.renameTo(File(dir, "$LOG_FILE_NAME.1"))) return false
         rotationsThisSession++
+        return true
     }
 }

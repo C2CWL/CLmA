@@ -1,23 +1,88 @@
 package com.clma.app.data.ai
 
-import com.clma.app.data.botmode.settings.BotToolBudgets
-import com.clma.app.data.model.isBot
-import com.clma.app.data.repository.memoryScopeId
-
 import android.content.Context
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.widget.Toast
+import com.clma.ai.core.MessageRole
+import com.clma.ai.core.Tool
+import com.clma.ai.provider.CustomBody
+import com.clma.ai.provider.Modality
+import com.clma.ai.provider.Model
+import com.clma.ai.provider.ModelAbility
+import com.clma.ai.provider.PromptCacheDiagnosticPurpose
+import com.clma.ai.provider.PromptCacheSystemSection
+import com.clma.ai.provider.PromptCacheSystemSections
+import com.clma.ai.provider.Provider
+import com.clma.ai.provider.ProviderManager
+import com.clma.ai.provider.ProviderSetting
+import com.clma.ai.provider.TextGenerationParams
+import com.clma.ai.provider.providers.openai.PromptCacheDiagnostics
+import com.clma.ai.provider.providers.openai.ResponseStreamErrorException
+import com.clma.ai.ui.StreamChunk
+import com.clma.ai.ui.StreamChunkHandler
+import com.clma.ai.ui.TextDegenerationGuard
+import com.clma.ai.ui.ToolApprovalState
+import com.clma.ai.ui.UIMessage
+import com.clma.ai.ui.UIMessagePart
+import com.clma.ai.ui.handleTextGenerationResult
+import com.clma.ai.util.HttpException
+import com.clma.ai.util.isFatalForRetry
+import com.clma.ai.util.isRequestTooLarge
+import com.clma.ai.util.redactSecrets
+import com.clma.app.data.ai.limits.ConversationReasoningOverrides
+import com.clma.app.data.ai.limits.SubAgentFinalStepPolicy
+import com.clma.app.data.ai.limits.ToolRuntimeLimits
+import com.clma.app.data.ai.tools.ToolExecutionRetryPolicy
+import com.clma.app.data.ai.tools.ToolOutputNames
+import com.clma.app.data.ai.tools.buildMemoryTools
+import com.clma.app.data.ai.tools.truncateToolResult
+import com.clma.app.data.ai.transformers.InputMessageTransformer
+import com.clma.app.data.ai.transformers.MessageTransformer
+import com.clma.app.data.ai.transformers.OutputMessageTransformer
+import com.clma.app.data.ai.transformers.VideoAttachmentTransformer
+import com.clma.app.data.ai.transformers.VideoFrameBridgeTransformer
+import com.clma.app.data.ai.transformers.applyContextBudgetReminderAfterProjection
+import com.clma.app.data.ai.transformers.injectProgressCard
+import com.clma.app.data.ai.transformers.onGenerationFinish
+import com.clma.app.data.ai.transformers.supportsVideoTranscription
+import com.clma.app.data.ai.transformers.transforms
+import com.clma.app.data.ai.transformers.visualTransforms
+import com.clma.app.data.botmode.BotCostPolicy
+import com.clma.app.data.botmode.doctor.BotTurnTrace
+import com.clma.app.data.botmode.settings.BotToolBudgets
+import com.clma.app.data.datastore.NetworkSetting
+import com.clma.app.data.datastore.Settings
+import com.clma.app.data.datastore.findModelById
+import com.clma.app.data.datastore.findProvider
+import com.clma.app.data.datastore.getEffectiveContextLength
+import com.clma.app.data.files.FileFolders
+import com.clma.app.data.model.Assistant
+import com.clma.app.data.model.AssistantMemory
+import com.clma.app.data.model.isBot
+import com.clma.app.data.repository.MemoryRepository
+import com.clma.app.data.repository.memoryScopeId
+import com.clma.app.data.secrets.SecretVaultRegistry
+import com.clma.app.data.usage.UsageCallContext
+import com.clma.app.data.usage.UsagePurpose
+import com.clma.app.data.usage.UsageRunContexts
+import com.clma.app.service.AgentOverlay
+import com.clma.app.service.RikkaAccessibilityService
+import com.clma.app.service.isContextLimitError
+import com.clma.app.subagent.SubAgentCompletionNotice
+import com.clma.app.subagent.SubAgentRegistry
+import com.clma.common.android.DiagnosticRedactor
+import com.clma.common.android.LogCorrelation
+import com.clma.common.android.LogLevel
+import com.clma.common.android.Logging
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.channelFlow
@@ -25,11 +90,10 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.retryWhen
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import com.clma.app.service.AgentOverlay
-import com.clma.app.service.isContextLimitError
-import com.clma.app.service.RikkaAccessibilityService
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
@@ -37,71 +101,10 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
-import com.clma.ai.core.MessageRole
-import com.clma.ai.core.Tool
-import com.clma.ai.provider.Model
-import com.clma.ai.provider.ModelAbility
-import com.clma.ai.provider.CustomBody
-import com.clma.ai.provider.PromptCacheDiagnosticPurpose
-import com.clma.ai.provider.PromptCacheSystemSection
-import com.clma.ai.provider.PromptCacheSystemSections
-import com.clma.ai.provider.Provider
-import com.clma.ai.provider.ProviderManager
-import com.clma.ai.provider.Modality
-import com.clma.ai.provider.ProviderSetting
-import com.clma.ai.provider.TextGenerationParams
-import com.clma.ai.provider.providers.openai.PromptCacheDiagnostics
-import com.clma.ai.provider.providers.openai.ResponseStreamErrorException
-import com.clma.ai.ui.UIMessage
-import com.clma.ai.ui.UIMessagePart
-import com.clma.ai.ui.ToolApprovalState
-import com.clma.ai.ui.StreamChunk
-import com.clma.ai.ui.StreamChunkHandler
-import com.clma.ai.ui.TextDegenerationGuard
-import com.clma.ai.ui.handleTextGenerationResult
-import com.clma.ai.util.HttpException
-import com.clma.ai.util.isFatalForRetry
-import com.clma.ai.util.isRequestTooLarge
-import com.clma.ai.util.redactSecrets
-import com.clma.app.data.secrets.SecretVaultRegistry
-import com.clma.app.data.ai.limits.ConversationReasoningOverrides
-import com.clma.app.subagent.SubAgentRegistry
-import com.clma.app.subagent.SubAgentCompletionNotice
-import com.clma.app.data.ai.transformers.applyContextBudgetReminderAfterProjection
-import com.clma.app.data.ai.transformers.injectProgressCard
-import com.clma.app.data.ai.transformers.InputMessageTransformer
-import com.clma.app.data.ai.transformers.MessageTransformer
-import com.clma.app.data.ai.transformers.OutputMessageTransformer
-import com.clma.app.data.ai.transformers.VideoAttachmentTransformer
-import com.clma.app.data.ai.transformers.VideoFrameBridgeTransformer
-import com.clma.app.data.ai.transformers.supportsVideoTranscription
-import com.clma.app.data.files.FileFolders
-import com.clma.app.data.ai.transformers.onGenerationFinish
-import com.clma.app.data.ai.transformers.transforms
-import com.clma.app.data.ai.transformers.visualTransforms
-import com.clma.app.data.ai.limits.SubAgentFinalStepPolicy
-import com.clma.app.data.ai.limits.ToolRuntimeLimits
-import com.clma.app.data.ai.tools.ToolExecutionRetryPolicy
-import com.clma.app.data.ai.tools.ToolOutputNames
-import com.clma.app.data.ai.tools.buildMemoryTools
-import com.clma.app.data.ai.tools.truncateToolResult
-import com.clma.app.data.datastore.NetworkSetting
-import com.clma.app.data.datastore.Settings
-import com.clma.app.data.datastore.findModelById
-import com.clma.app.data.datastore.findProvider
-import com.clma.app.data.datastore.getEffectiveContextLength
-import com.clma.app.data.model.Assistant
-import com.clma.app.data.botmode.BotCostPolicy
-import com.clma.app.data.model.AssistantMemory
-import com.clma.app.data.repository.MemoryRepository
 import java.io.File
 import java.io.IOException
 import kotlin.time.Clock
 import kotlin.uuid.Uuid
-import com.clma.app.data.botmode.doctor.BotTurnTrace
-import com.clma.app.data.usage.UsageCallContext
-import com.clma.app.data.usage.UsageRunContexts
-import com.clma.app.data.usage.UsagePurpose
 
 private const val TAG = "GenerationHandler"
 private class NoToolOutputRecovery : IllegalStateException()
@@ -1088,8 +1091,8 @@ class GenerationLoop(
         val turnInputTransformers = inputTransformers.map {
             if (it === VideoAttachmentTransformer && videoBridge != null) videoBridge else it
         }
-        try {
         val turnStartMs = android.os.SystemClock.elapsedRealtime()
+        try {
         var loopGuardTripCount = 0
         val queuedRepeatReminders = linkedSetOf<RepeatBreaker.Grade>()
         val deliveredRepeatReminders = mutableSetOf<RepeatBreaker.Grade>()
@@ -1313,6 +1316,7 @@ class GenerationLoop(
                     suspend fun requestModel(recoverToolOutputs: Boolean = false): Boolean {
                         sendModelRequest(recoverToolOutputs)?.let { return it }
                         val compacted = checkNotNull(replacement)
+                        Log.i(TAG, "generateText: replacing request history after context compaction")
                         turnEvents.append(TurnEvent.CompactionStarted("context", messages.size))
                         messages = compacted
                         beforeRequest = compacted
@@ -1976,6 +1980,7 @@ class GenerationLoop(
                             // and refuse to silently re-run. The mark survives via the
                             // existing emit-and-persist plumbing — see ChatService chunk
                             // handler's needsImmediatePersist branch.
+                            val toolStartedAt = System.nanoTime()
                             val markedTool = tool.copy(executionStartedAt = System.currentTimeMillis())
                             run {
                                 val lastMsg = messages.lastOrNull()
@@ -2080,6 +2085,7 @@ class GenerationLoop(
                                     worker.cancel()
                                 }
                             }
+                            val toolDurationMs = (System.nanoTime() - toolStartedAt) / 1_000_000
                             resultFingerprints[tool.toolCallId] = toolResultFingerprint(result)
                             val adjustedResult = if (loopDecision.softNudge != null) {
                                 result + UIMessagePart.Text(
@@ -2102,17 +2108,19 @@ class GenerationLoop(
                             // Persist a redacted copy of tool args so password/private_key never
                             // stay in conversation history (and thus never re-enter the next
                             // provider request even if a code path forgets to redact on encode).
+                            val (output, truncated) = maybeTruncateToolOutput(
+                                toolCallId = tool.toolCallId,
+                                output = adjustedResult,
+                                hasShellAccess = hasShellAccess,
+                                // Bot cost-saving fills in a default budget when the
+                                // bot has none; classic assistants keep their own value.
+                                maxTokens = BotCostPolicy.effectiveAssistant(assistant).toolResultMaxTokens,
+                            )
+                            Logging.log("GenerationDiag", "tool_result step=$stepIndex duration_ms=$toolDurationMs truncated=$truncated")
                             executedTools += markedTool.copy(
                                 metadata = null,
                                 input = redactSecrets(markedTool.inputAsJson()).toString(),
-                                output = maybeTruncateToolOutput(
-                                    toolCallId = tool.toolCallId,
-                                    output = adjustedResult,
-                                    hasShellAccess = hasShellAccess,
-                                    // Bot cost-saving fills in a default budget when the
-                                    // bot has none; classic assistants keep their own value.
-                                    maxTokens = BotCostPolicy.effectiveAssistant(assistant).toolResultMaxTokens,
-                                )
+                                output = output,
                             )
                         }.onFailure {
                             // runCatching also captures CancellationException (e.g. the user
@@ -2211,12 +2219,20 @@ class GenerationLoop(
             if (finalSummaryStep) break
         }
         } catch (failure: Throwable) {
-            if (failure !is CancellationException) turnEvents.append(TurnEvent.Failed("turn", "generation", false))
+            if (failure !is CancellationException) {
+                turnEvents.append(TurnEvent.Failed("turn", "generation", false))
+                Logging.log("GenerationDiag", "turn_failed error=${DiagnosticRedactor.text(failure.message.orEmpty()).take(2048)}", LogLevel.ERROR)
+            }
             throw failure
         } finally {
             videoBridge?.close()
             turnEvents.append(TurnEvent.Finished(answerFinished))
-            GenerationDiagnostics.turnSummary(diagnosticRun, answerFinished, turnEvents.summary())
+            GenerationDiagnostics.turnSummary(
+                diagnosticRun,
+                answerFinished,
+                turnEvents.summary(),
+                android.os.SystemClock.elapsedRealtime() - turnStartMs,
+            )
             trace?.save(traceResponseIds.orEmpty())
         }
 
@@ -2248,7 +2264,7 @@ class GenerationLoop(
                 ScreenshotLedger.clear()
             }
         }
-        .flowOn(Dispatchers.IO)
+        .flowOn(Dispatchers.IO + Logging.correlationContext(LogCorrelation(conversationId ?: Uuid.random())))
 
     /**
      * If the agent navigated away from RikkaHub during this turn (launch_app / open_url) and
@@ -2753,6 +2769,7 @@ class GenerationLoop(
                                                     "(${retryAttempt + 1}/${params.maxStreamRetries}) in ${delayMs}ms",
                                                 cause,
                                             )
+                                            Logging.log("GenerationDiag", "stream_retry step=$stepIndex retry_count=${retryAttempt + 1}")
                                             delay(delayMs)
                                         }
                                         shouldRetry
@@ -2840,6 +2857,7 @@ class GenerationLoop(
                         ) {
                             continuationsUsed++
                             turnEvents.append(TurnEvent.Recovered(null, "stream_continuation"))
+                            Logging.log("GenerationDiag", "stream_continuation step=$stepIndex count=$continuationsUsed")
                             processingStatus.value = continueStatusText(
                                 context = context,
                                 number = continuationsUsed,
@@ -2861,6 +2879,7 @@ class GenerationLoop(
                         ) {
                             restartedAfterPartial = true
                             turnEvents.append(TurnEvent.Recovered(null, "stream_restart"))
+                            Logging.log("GenerationDiag", "stream_restart step=$stepIndex count=1")
                             continuationsUsed = 0
                             messages = preStreamMessages
                             onUpdateMessages(preStreamMessages)
@@ -2881,6 +2900,7 @@ class GenerationLoop(
                     maxRetries = params.maxStreamRetries,
                     isDeferredFailure = isDeferredFailure,
                     onRetry = { retryNumber, failure ->
+                        Logging.log("GenerationDiag", "request_retry step=$stepIndex retry_count=$retryNumber")
                         processingStatus.value = retryStatusText(
                             context = context,
                             retryNumber = retryNumber,
@@ -2987,7 +3007,7 @@ class GenerationLoop(
         output: List<UIMessagePart>,
         hasShellAccess: Boolean,
         maxTokens: Int? = null,
-    ): List<UIMessagePart> {
+    ): Pair<List<UIMessagePart>, Boolean> {
         // 先按保险箱明文做值级脱敏, 再走截断/落盘: 否则 spill 到 /tool_outputs 的全文
         // 仍会带着 token, 模型 cat 一下就又读回来了。
         val scrubbed = redactToolOutputValues(output)
@@ -3010,7 +3030,7 @@ class GenerationLoop(
                         "${outcome.elidedChars} chars elided)"
                 )
                 val fileName = spillToolOutput(toolCallId, fullText)
-                return listOf(
+                return (listOf(
                     UIMessagePart.Text(
                         buildBudgetedTruncationNotice(
                             totalChars = totalChars,
@@ -3020,11 +3040,11 @@ class GenerationLoop(
                             body = outcome.text,
                         )
                     )
-                ) + nonTextParts
+                ) + nonTextParts) to true
             }
         }
 
-        if (totalChars <= MAX_TOOL_OUTPUT_CHARS) return scrubbed
+        if (totalChars <= MAX_TOOL_OUTPUT_CHARS) return scrubbed to false
 
         Log.i(TAG, "maybeTruncateToolOutput: truncating tool $toolCallId output ($totalChars chars)")
 
@@ -3033,10 +3053,10 @@ class GenerationLoop(
 
         val fileName = spillToolOutput(toolCallId, fullText) ?: run {
             // 落盘失败时仍返回脱敏后的预览, 绝不能把原文塞回模型。
-            return listOf(UIMessagePart.Text(preview)) + nonTextParts
+            return (listOf(UIMessagePart.Text(preview)) + nonTextParts) to true
         }
 
-        return listOf(
+        return (listOf(
             UIMessagePart.Text(
                 buildString {
                     appendLine("[Tool output truncated: $totalChars characters total]")
@@ -3050,7 +3070,7 @@ class GenerationLoop(
                     append(preview)
                 }
             )
-        ) + nonTextParts
+        ) + nonTextParts) to true
     }
 
     /**

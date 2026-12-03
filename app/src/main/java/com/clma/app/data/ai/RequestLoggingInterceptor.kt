@@ -1,14 +1,22 @@
 package com.clma.app.data.ai
 
+import com.clma.ai.util.RequestTooLargeException
+import com.clma.common.android.LogCorrelation
 import com.clma.common.android.LogEntry
 import com.clma.common.android.LogLevel
 import com.clma.common.android.Logging
-import com.clma.ai.util.RequestTooLargeException
-import java.io.IOException
+import okhttp3.Call
+import okhttp3.EventListener
 import okhttp3.Interceptor
 import okhttp3.Request
 import okhttp3.Response
+import okhttp3.ResponseBody
 import okio.Buffer
+import okio.ForwardingSource
+import okio.buffer
+import java.io.IOException
+import java.util.WeakHashMap
+import kotlin.uuid.Uuid
 
 /**
  * Records every HTTP call for the Logs screen.
@@ -19,60 +27,132 @@ import okio.Buffer
  * best-effort, and a non-IO failure from the rest of the chain is surfaced as an IOException
  * (the original kept as the cause) so it reaches the caller as an ordinary request failure.
  */
-class RequestLoggingInterceptor : Interceptor {
+class RequestLoggingInterceptor(private val captureBodies: Boolean = true) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
-        val startTime = System.currentTimeMillis()
+        val startTime = System.nanoTime()
+        val correlation = synchronized(correlations) { correlations[chain.call()] } ?: Logging.currentCorrelation()
+        val requestBytes = runCatching {
+            val body = request.body
+            if (body == null) 0L else body.contentLength().takeIf { it >= 0 }
+        }.getOrNull()
 
-        // Even with request logging off we still capture the request when it fails: the whole
-        // point of opening the Logs screen is usually "this call broke", and a silent switch
-        // means the evidence is gone by the time the user looks.
+        // Always record failure metadata, even when request recording is off.
         val loggingEnabled = runCatching { Logging.isRequestLoggingEnabled() }.getOrDefault(false)
         val requestHeaders = runCatching { request.headers.toMap() }.getOrDefault(emptyMap())
         // Bodies carry prompts and tool output; only keep them when the user opted in.
-        val requestBody = if (loggingEnabled) captureRequestBody(request) else null
+        val oauth = request.tag(OAuthRequest::class.java) != null
+        val captureUntilMs = Logging.fullContent.value.takeIf { captureBodies && loggingEnabled && !oauth }
+        fun requestPreview(): String? =
+            if (captureUntilMs != null && Logging.fullContent.value == captureUntilMs) {
+                captureRequestBody(request)
+            } else {
+                null
+            }
+        val logId = Uuid.random()
 
         val response: Response
         try {
             response = chain.proceed(request)
         } catch (e: Throwable) {
-            safeLog {
+            safeLog(captureUntilMs) {
                 LogEntry.RequestLog(
                     tag = "HTTP",
                     url = request.url.toString(),
                     method = request.method,
                     requestHeaders = requestHeaders,
-                    requestBody = requestBody,
-                    error = e.message ?: e.javaClass.name,
+                    requestBody = requestPreview(),
+                    requestBytes = requestBytes,
+                    correlation = correlation,
+                    durationMs = (System.nanoTime() - startTime) / 1_000_000,
+                    error = if (oauth) e.javaClass.name else e.message ?: e.javaClass.name,
                     level = LogLevel.ERROR,
                 ) to true
             }
             throw asIOException(e)
         }
 
-        val durationMs = System.currentTimeMillis() - startTime
+        val durationMs = (System.nanoTime() - startTime) / 1_000_000
         val failed = response.code >= 400
-        safeLog {
+        safeLog(captureUntilMs) {
             LogEntry.RequestLog(
+                id = logId,
                 tag = "HTTP",
                 url = request.url.toString(),
                 method = request.method,
                 requestHeaders = requestHeaders,
-                requestBody = requestBody,
+                requestBody = requestPreview(),
+                requestBytes = requestBytes,
+                correlation = correlation,
                 responseCode = response.code,
                 responseHeaders = response.headers.toMap(),
                 durationMs = durationMs,
+                error = when {
+                    !failed -> null
+                    oauth -> "HTTP ${response.code}"
+                    else -> "HTTP ${response.code} ${response.message}"
+                },
                 level = if (failed) LogLevel.ERROR else LogLevel.INFO,
             ) to failed
         }
 
-        return response
+        if (captureUntilMs == null) return response
+        return runCatching {
+            withResponsePreview(response, logId, captureUntilMs)
+        }.getOrElse {
+            Logging.discardResponsePreview(logId)
+            response
+        }
     }
 
-    private inline fun safeLog(build: () -> Pair<LogEntry.RequestLog, Boolean>) {
+    private fun withResponsePreview(response: Response, logId: Uuid, captureUntilMs: Long): Response {
+        val body = response.body
+        val type = body.contentType()
+        val eventStream = type?.type == "text" && type.subtype == "event-stream"
+        val json = type?.subtype?.let { it == "json" || it.endsWith("+json") } == true
+        return if ((eventStream || json) && Logging.startResponsePreview(logId, captureUntilMs)) {
+            response.newBuilder().body(previewBody(body, logId, eventStream)).build()
+        } else {
+            response
+        }
+    }
+
+    private fun previewBody(body: ResponseBody, id: Uuid, eventStream: Boolean): ResponseBody = object : ResponseBody() {
+        private val previewSource = object : ForwardingSource(body.source()) {
+            private var capturing = true
+
+            override fun read(sink: Buffer, byteCount: Long): Long {
+                val offset = sink.size
+                val read = super.read(sink, byteCount)
+                if (capturing) {
+                    capturing = runCatching {
+                        Logging.captureResponseBytes(id, sink, offset, read, complete = read == -1L, eventStream = eventStream)
+                    }.getOrDefault(false)
+                }
+                return read
+            }
+
+            override fun close() {
+                try {
+                    super.close()
+                } finally {
+                    if (capturing && eventStream) {
+                        runCatching { Logging.captureResponseBytes(id, Buffer(), 0, 0, complete = true, eventStream = true) }
+                    }
+                    Logging.discardResponsePreview(id)
+                }
+            }
+        }.buffer()
+
+        override fun contentType() = body.contentType()
+        override fun contentLength() = body.contentLength()
+        override fun source() = previewSource
+    }
+
+    private inline fun safeLog(captureUntilMs: Long?, build: () -> Pair<LogEntry.RequestLog, Boolean>) {
         try {
             val (entry, force) = build()
-            Logging.logRequest(entry, force = force)
+            Logging.logRequest(entry, force = force, captureUntilMs = captureUntilMs)
         } catch (_: Throwable) {
             // Logging is diagnostics only; it must never fail the request or the process.
         }
@@ -84,6 +164,14 @@ class RequestLoggingInterceptor : Interceptor {
     }
 
     companion object {
+        private val correlations = WeakHashMap<Call, LogCorrelation>()
+
+        // OkHttp creates the listener on the caller's thread, before dispatching the call.
+        val correlationListener = EventListener.Factory { call ->
+            synchronized(correlations) { correlations[call] = Logging.currentCorrelation() }
+            EventListener.NONE
+        }
+
         /** Bodies above this size (bytes) are not copied; a placeholder is logged instead. */
         const val MAX_CAPTURED_BODY_BYTES = 32L * 1024
 

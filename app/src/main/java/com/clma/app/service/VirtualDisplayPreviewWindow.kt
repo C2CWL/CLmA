@@ -1,6 +1,7 @@
 package com.clma.app.service
 
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -23,11 +24,21 @@ import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.WindowManager
 import android.widget.LinearLayout
+import android.widget.PopupMenu
 import android.widget.TextView
+import android.widget.Toast
 import com.clma.app.R
 import com.clma.app.data.ai.tools.local.VirtualDisplayController
+import com.clma.app.data.ai.tools.local.clampPreviewOffset
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -58,17 +69,21 @@ object VirtualDisplayPreviewWindow {
     private const val CAPTURE_SETTLE_MS = 120L
 
     private val main = Handler(Looper.getMainLooper())
+    private val screenshotMutex = Mutex()
+    private var capturing = false
+    private var requested: Pair<Context, VirtualDisplayController.DisplayInfo>? = null
+    private val _previewDisplayId = MutableStateFlow<Int?>(null)
+    val previewDisplayId = _previewDisplayId.asStateFlow()
 
     /** Touchable bar: the only part of the preview that takes input. */
     private var root: View? = null
+    private var actionsMenu: PopupMenu? = null
     private var windowManager: WindowManager? = null
     private var params: WindowManager.LayoutParams? = null
 
     /** Frame, kept [WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE] so agent gestures pass through. */
     private var body: View? = null
     private var bodyParams: WindowManager.LayoutParams? = null
-    private var shownInfo: VirtualDisplayController.DisplayInfo? = null
-    private var appContext: Context? = null
 
     // Survives hide/show, so a screenshot's temporary detach does not reset size or position.
     private var lastWidth = 0
@@ -87,43 +102,55 @@ object VirtualDisplayPreviewWindow {
             Log.d(TAG, "show: SYSTEM_ALERT_WINDOW not granted, no-op")
             return
         }
-        main.post { showInternal(app, info) }
-    }
-
-    /** Close the preview if it is currently showing [displayId] (display was destroyed). */
-    fun hideIfShowing(displayId: Int) {
         main.post {
-            if (shownInfo?.displayId == displayId) hideInternal()
+            if (!VirtualDisplayController.contains(info.displayId)) return@post
+            requested = app to info
+            _previewDisplayId.value = info.displayId
+            if (!capturing) restoreRequested()
         }
     }
 
-    /** Close the preview regardless of which display it shows. */
-    fun hide() {
-        main.post { hideInternal() }
+    fun hideIfShowing(displayId: Int) {
+        main.post {
+            if (requested?.second?.displayId == displayId) clearRequest()
+        }
     }
 
-    /**
-     * Run [block] with the preview detached, then put it back.
-     *
-     * A physical-screen capture composites every overlay on the default display, so a visible
-     * picture would land in the model's image as a scaled copy of the virtual display and every
-     * coordinate read off that image would be off. Detaching is a hard guarantee (alpha /
-     * visibility may still be composited); the display keeps running — only the windows go away.
-     */
-    suspend fun <T> hiddenDuring(block: suspend () -> T): T {
-        val restore = withContext<Pair<Context, VirtualDisplayController.DisplayInfo>?>(Dispatchers.Main) {
-            val info = shownInfo ?: return@withContext null
-            val app = appContext ?: return@withContext null
-            hideInternal()
-            app to info
-        } ?: return block()
-        // Two frames plus slack: a capture on this frame could still include the layer.
-        delay(CAPTURE_SETTLE_MS)
-        return try {
+    fun hide() {
+        main.post { clearRequest() }
+    }
+
+    private fun clearRequest() {
+        requested = null
+        _previewDisplayId.value = null
+        hideInternal()
+    }
+
+    private fun restoreRequested() {
+        val (app, info) = requested ?: return
+        if (!VirtualDisplayController.contains(info.displayId) || !Settings.canDrawOverlays(app)) {
+            clearRequest()
+            return
+        }
+        showInternal(app, info)
+    }
+
+    /** Detach both windows while the main-display screenshot is being captured. */
+    suspend fun <T> hiddenDuring(block: suspend () -> T): T = screenshotMutex.withLock {
+        try {
+            val hadOverlay = withContext(Dispatchers.Main) {
+                capturing = true
+                val attached = root != null
+                hideInternal()
+                attached
+            }
+            if (hadOverlay) delay(CAPTURE_SETTLE_MS)
             block()
         } finally {
-            val (app, info) = restore
-            main.post { showInternal(app, info) }
+            withContext(NonCancellable + Dispatchers.Main) {
+                capturing = false
+                restoreRequested()
+            }
         }
     }
 
@@ -132,6 +159,10 @@ object VirtualDisplayPreviewWindow {
         // A display swap replaces the window rather than stacking a second one.
         hideInternal()
 
+        val prefs = app.getSharedPreferences("virtual_display_preview", Context.MODE_PRIVATE)
+        lastWidth = prefs.getInt("width", 0)
+        lastX = prefs.getInt("x", Int.MIN_VALUE)
+        lastY = prefs.getInt("y", Int.MIN_VALUE)
         val density = app.resources.displayMetrics.density
         fun dp(value: Int): Int = (value * density).toInt()
         val screenW = app.resources.displayMetrics.widthPixels
@@ -139,14 +170,14 @@ object VirtualDisplayPreviewWindow {
 
         var contentWidth = (screenW * 0.42f).toInt().coerceIn(dp(120), dp(320))
         var contentHeight = (contentWidth.toLong() * info.height / info.width.coerceAtLeast(1)).toInt()
-        val maxHeight = (screenH * 0.5f).toInt()
+        val maxHeight = (screenH * 0.5f).toInt().coerceAtLeast(1)
         if (contentHeight > maxHeight) {
             contentHeight = maxHeight
-            contentWidth = (contentHeight.toLong() * info.width / info.height.coerceAtLeast(1)).toInt()
+            contentWidth = (contentHeight.toLong() * info.width / info.height.coerceAtLeast(1)).toInt().coerceAtLeast(1)
         }
 
         val title = TextView(app).apply {
-            text = app.getString(R.string.virtual_display_preview_title, info.width, info.height)
+            text = app.getString(R.string.virtual_display_preview_title, info.displayId)
             setTextColor(0xFFE6E6E6.toInt())
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             isSingleLine = true
@@ -167,11 +198,38 @@ object VirtualDisplayPreviewWindow {
                 ViewGroup.LayoutParams.MATCH_PARENT,
             )
             contentDescription = app.getString(R.string.virtual_display_preview_close)
-            setOnClickListener { hide() }
+            setOnClickListener {
+                actionsMenu?.dismiss()
+                actionsMenu = PopupMenu(app, this).apply {
+                    menu.add(0, 1, 0, R.string.virtual_display_hide_preview)
+                    menu.add(0, 2, 1, R.string.virtual_display_stop)
+                    setOnMenuItemClickListener { item ->
+                        when (item.itemId) {
+                            1 -> hideIfShowing(info.displayId)
+                            2 -> CoroutineScope(Dispatchers.IO).launch {
+                                val closed = VirtualDisplayController.destroy(info.displayId)
+                                if (!closed && VirtualDisplayController.contains(info.displayId)) {
+                                    withContext(Dispatchers.Main) {
+                                        Toast.makeText(app, R.string.virtual_display_release_failed, Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            }
+                            else -> return@setOnMenuItemClickListener false
+                        }
+                        true
+                    }
+                    show()
+                }
+            }
         }
 
         // Own window, so the frame below it can be touch-transparent.
-        val header = LinearLayout(app).apply {
+        val header = object : LinearLayout(app) {
+            override fun onConfigurationChanged(newConfig: Configuration) {
+                super.onConfigurationChanged(newConfig)
+                main.post { if (root === this && !capturing) restoreRequested() }
+            }
+        }.apply {
             orientation = LinearLayout.HORIZONTAL
             background = GradientDrawable().apply {
                 cornerRadius = dp(10).toFloat()
@@ -199,7 +257,15 @@ object VirtualDisplayPreviewWindow {
         }
 
         // Scale the preview only: VD geometry and agent screenshot coordinates never change.
-        fun resize(requestedWidth: Int) {
+        fun saveGeometry() {
+            params?.let {
+                lastX = it.x
+                lastY = it.y
+            }
+            prefs.edit().putInt("width", lastWidth).putInt("x", lastX).putInt("y", lastY).apply()
+        }
+
+        fun resize(requestedWidth: Int, persist: Boolean = true) {
             val current = params ?: return
             val view = root ?: return
             val ratio = info.height.toFloat() / info.width.coerceAtLeast(1)
@@ -209,16 +275,19 @@ object VirtualDisplayPreviewWindow {
             contentWidth = requestedWidth.coerceIn(minWidth, maxWidth)
             contentHeight = (contentWidth * ratio).toInt().coerceAtLeast(1)
             // The two windows are sized independently: the bar stays narrow, the frame follows.
-            current.width = minOf(contentWidth, dp(170))
+            current.width = maxOf(minOf(contentWidth, dp(300)), dp(250)).coerceAtMost(screenW)
             bodyParams?.let { bodyLp ->
                 bodyLp.width = contentWidth
                 bodyLp.height = contentHeight
             }
-            current.x = current.x.coerceIn(0, (screenW - contentWidth).coerceAtLeast(0))
-            current.y = current.y.coerceIn(0, (screenH - contentHeight - dp(28)).coerceAtLeast(0))
+            current.x = clampPreviewOffset(current.x, screenW, maxOf(contentWidth, current.width))
+            current.y = clampPreviewOffset(current.y, screenH, contentHeight + dp(28))
             runCatching { windowManager?.updateViewLayout(view, current) }
             moveBody(current.x, current.y)
-            lastWidth = contentWidth
+            if (persist) {
+                lastWidth = contentWidth
+                saveGeometry()
+            }
         }
         fun scaleButton(label: String, description: Int, factor: Float) = TextView(app).apply {
             text = label
@@ -230,6 +299,15 @@ object VirtualDisplayPreviewWindow {
         }
         header.addView(scaleButton("−", R.string.virtual_display_preview_shrink, 0.8f), 1)
         header.addView(scaleButton("+", R.string.virtual_display_preview_enlarge, 1.25f), 2)
+        header.addView(TextView(app).apply {
+            text = "▁"
+            setTextColor(0xFFE6E6E6.toInt())
+            gravity = Gravity.CENTER
+            contentDescription = app.getString(R.string.virtual_display_preview_minimize)
+            layoutParams = LinearLayout.LayoutParams(dp(32), ViewGroup.LayoutParams.MATCH_PARENT)
+            setOnClickListener { hideIfShowing(info.displayId) }
+        }, 3)
+
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         } else {
@@ -238,13 +316,13 @@ object VirtualDisplayPreviewWindow {
         }
         // Bar: narrow on purpose — it is the only window that can swallow a touch.
         val lp = WindowManager.LayoutParams(
-            minOf(contentWidth, dp(170)),
+            maxOf(minOf(contentWidth, dp(300)), dp(250)).coerceAtMost(screenW),
             dp(28),
             type,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT,
         ).apply {
-            gravity = Gravity.TOP or Gravity.START
+            gravity = Gravity.TOP or Gravity.LEFT
             x = dp(8)
             // Bottom-left, lifted above the gesture bar so system swipes stay usable.
             y = (screenH - contentHeight - dp(28) - dp(110)).coerceAtLeast(dp(80))
@@ -264,13 +342,17 @@ object VirtualDisplayPreviewWindow {
                 WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
             PixelFormat.TRANSLUCENT,
         ).apply {
-            gravity = Gravity.TOP or Gravity.START
+            gravity = Gravity.TOP or Gravity.LEFT
             x = lp.x
             y = lp.y + dp(28)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                // Android 12 also checks overlay opacity before delivering touches underneath.
+                alpha = 0.8f
+            }
         }
 
         // Drag by the bar only; the frame below is touch-transparent, so it never forwards touches.
-        header.setOnTouchListener { _, event ->
+        title.setOnTouchListener { _, event ->
             val current = params ?: return@setOnTouchListener false
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
@@ -282,10 +364,22 @@ object VirtualDisplayPreviewWindow {
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val view = root ?: return@setOnTouchListener false
-                    current.x = (dragStartX + (event.rawX - dragDownX)).toInt().coerceIn(0, (screenW - contentWidth).coerceAtLeast(0))
-                    current.y = (dragStartY + (event.rawY - dragDownY)).toInt().coerceIn(0, (screenH - contentHeight - dp(28)).coerceAtLeast(0))
+                    current.x = clampPreviewOffset(
+                        (dragStartX + event.rawX - dragDownX).toInt(),
+                        screenW,
+                        maxOf(contentWidth, current.width),
+                    )
+                    current.y = clampPreviewOffset(
+                        (dragStartY + event.rawY - dragDownY).toInt(),
+                        screenH,
+                        contentHeight + dp(28),
+                    )
                     runCatching { windowManager?.updateViewLayout(view, current) }
                     moveBody(current.x, current.y)
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    saveGeometry()
                     true
                 }
                 else -> true
@@ -293,20 +387,18 @@ object VirtualDisplayPreviewWindow {
         }
 
         val wm = app.getSystemService(Context.WINDOW_SERVICE) as? WindowManager ?: return
+        windowManager = wm
         try {
             wm.addView(preview, bodyLp)
+            body = preview
             wm.addView(header, lp)
             root = header
-            body = preview
-            windowManager = wm
             params = lp
             bodyParams = bodyLp
-            appContext = app
-            shownInfo = info
-            resize(if (lastWidth > 0) lastWidth else contentWidth)
+            resize(if (lastWidth > 0) lastWidth else contentWidth, persist = false)
         } catch (t: Throwable) {
             Log.w(TAG, "addView failed", t)
-            hideInternal()
+            clearRequest()
         }
     }
 
@@ -322,6 +414,8 @@ object VirtualDisplayPreviewWindow {
     }
 
     private fun hideInternal() {
+        actionsMenu?.dismiss()
+        actionsMenu = null
         val wm = windowManager
         val barView = root
         val bodyView = body
@@ -330,7 +424,6 @@ object VirtualDisplayPreviewWindow {
         body = null
         params = null
         bodyParams = null
-        shownInfo = null
         if (wm != null) {
             if (barView != null) runCatching { wm.removeViewImmediate(barView) }
             if (bodyView != null) runCatching { wm.removeViewImmediate(bodyView) }
