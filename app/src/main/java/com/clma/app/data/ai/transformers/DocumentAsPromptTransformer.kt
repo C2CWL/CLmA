@@ -9,23 +9,23 @@ import com.clma.ai.ui.UIMessagePart
 import com.clma.app.data.ai.ContextBudgetPlanner
 import com.clma.app.data.ai.DocumentTokenEstimates
 import com.clma.app.data.ai.document.BoundedTextReader
+import com.clma.app.data.ai.document.DEFAULT_ATTACHMENT_INLINE_LIMIT_KIB
 import com.clma.app.data.ai.document.DocumentFormat
 import com.clma.app.data.ai.document.DocumentInlineBudget
 import com.clma.app.data.ai.document.DocumentInlineNotices
 import com.clma.app.data.ai.document.DocumentSizeEstimator
 import com.clma.app.data.ai.document.DocumentTextExtractor
 import com.clma.app.data.ai.document.ExtractedTextCache
+import com.clma.app.data.ai.document.isOnDemandAttachment
+import com.clma.app.data.ai.tools.local.attachmentOverview
 import com.clma.app.data.datastore.getEffectiveContextLength
 import java.io.File
 
 /**
  * Inlines attached documents into the prompt as `<UploadFile>` text.
  *
- * A short document is inlined whole. Anything larger than [INLINE_PREVIEW_CHARS] is sent as a
- * short head plus the real file path, so the model reads the rest on demand with read_attachment
- * or workspace_read_file offset/limit instead of stuffing the whole file into the prompt (where
- * auto-compaction then makes it unreadable). The user is told too (see [DocumentInlineNotices]).
- * Budget arithmetic: [DocumentInlineBudget].
+ * Documents over the configured byte limit are represented by metadata and their upload path.
+ * Smaller documents retain the existing context-aware inline budget.
  */
 object DocumentAsPromptTransformer : InputMessageTransformer {
     override suspend fun transform(
@@ -37,9 +37,9 @@ object DocumentAsPromptTransformer : InputMessageTransformer {
                 messages = messages,
                 contextLength = ctx.settings.getEffectiveContextLength(ctx.model),
                 maxOutputTokens = ctx.assistant.maxTokens,
-                load = { document -> loadDocument(document, Int.MAX_VALUE) },
+                load = { document -> loadDocument(document, Int.MAX_VALUE, ctx.settings.attachmentInlineLimitKiB) },
                 imageWorkspacePath = ::resolveWorkspacePath,
-                loadBounded = ::loadDocument,
+                loadBounded = { document, cap -> loadDocument(document, cap, ctx.settings.attachmentInlineLimitKiB) },
             )
         }
     }
@@ -54,6 +54,7 @@ object DocumentAsPromptTransformer : InputMessageTransformer {
          * whole text. Null when [text] is the whole document.
          */
         val fullSize: BoundedTextReader.FullSize? = null,
+        val overviewOnly: Boolean = false,
         /** Workspace path of the full extracted text, created on demand; null when unavailable. */
         val fullTextPath: () -> String?,
     ) {
@@ -116,11 +117,14 @@ object DocumentAsPromptTransformer : InputMessageTransformer {
             val loaded = refs.map { (_, document) ->
                 loadBounded?.invoke(document, readCap) ?: load(document)
             }
-            val sizes = loaded.map { it.totalTokens }
+            val sizes = loaded.map { if (it.overviewOnly) 0L else it.totalTokens }
             val previewTokens = DocumentInlineBudget.estimateTokens("字".repeat(INLINE_PREVIEW_CHARS))
             // Newest document first: the one the user just sent wins over older ones.
             val newestFirst = refs.indices.reversed().toList()
-            val allocations = DocumentInlineBudget.allocate(newestFirst.map { sizes[it] }, available)
+            val allocations = DocumentInlineBudget.allocate(
+                newestFirst.map { sizes[it] },
+                available - loaded.filter { it.overviewOnly }.sumOf { it.totalTokens },
+            )
             val allocationByIndex = newestFirst.zip(allocations).associate { (index, allocation) ->
                 index to allocation.copy(tokens = minOf(allocation.tokens, previewTokens))
             }
@@ -158,6 +162,16 @@ object DocumentAsPromptTransformer : InputMessageTransformer {
         allocation: DocumentInlineBudget.Allocation,
     ): String {
         val pathAttr = loaded.workspacePath?.let { " path=\"$it\"" } ?: ""
+        if (loaded.overviewOnly) {
+            return buildString {
+                appendLine("<UploadFile name=\"${document.fileName}\"$pathAttr>")
+                appendLine(loaded.text)
+                loaded.workspacePath?.let { path ->
+                    appendLine("Read on demand with read_attachment and path $path.")
+                }
+                append("</UploadFile>")
+            }
+        }
         val content: String
         var notice: String? = null
         if (allocation.fitsWhole && loaded.fullSize == null &&
@@ -233,10 +247,14 @@ object DocumentAsPromptTransformer : InputMessageTransformer {
         return "/upload/${file.name}"
     }
 
-    private fun loadDocument(document: UIMessagePart.Document, maxChars: Int): LoadedDocument {
+    private fun loadDocument(
+        document: UIMessagePart.Document,
+        maxChars: Int,
+        inlineLimitKiB: Int,
+    ): LoadedDocument {
         val file = runCatching { document.url.toUri().toFile() }.getOrNull()
             ?: return LoadedDocument("[ERROR, invalid file uri: ${document.fileName}]", null) { null }
-        return loadDocumentFile(file, document.fileName, document.mime, maxChars)
+        return loadDocumentFile(file, document.fileName, document.mime, maxChars, inlineLimitKiB)
     }
 
     /**
@@ -250,10 +268,16 @@ object DocumentAsPromptTransformer : InputMessageTransformer {
         mime: String,
         /** Read at most this many characters (the rest is only counted); see [maxReadChars]. */
         maxChars: Int = Int.MAX_VALUE,
+        inlineLimitKiB: Int = DEFAULT_ATTACHMENT_INLINE_LIMIT_KIB,
     ): LoadedDocument {
         val workspacePath = resolveWorkspacePathForFile(file)
         if (!file.exists() || !file.isFile) {
             return LoadedDocument("[ERROR, file not found: $fileName]", workspacePath) { null }
+        }
+        if (isOnDemandAttachment(file, inlineLimitKiB)) {
+            return LoadedDocument(attachmentOverview(file, fileName, mime), workspacePath, overviewOnly = true) {
+                workspacePath
+            }
         }
         val cache = ExtractedTextCache.cacheFileFor(file)?.takeIf { it.isFile }
         // UTF-8 never has fewer bytes than characters: a cache within the cap is read whole.

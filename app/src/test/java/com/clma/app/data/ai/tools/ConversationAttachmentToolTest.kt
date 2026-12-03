@@ -3,6 +3,11 @@ package com.clma.app.data.ai.tools
 import com.clma.ai.core.MessageRole
 import com.clma.ai.ui.UIMessage
 import com.clma.ai.ui.UIMessagePart
+import com.clma.app.data.ai.ContextCompactionView
+import com.clma.app.data.ai.tools.local.readAttachment
+import com.clma.app.data.model.Conversation
+import com.clma.app.data.model.ConversationCompaction
+import com.clma.app.data.model.toMessageNode
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
@@ -11,9 +16,19 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.time.Instant
+import kotlin.uuid.Uuid
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 class ConversationAttachmentToolTest {
+    @get:Rule
+    val tmp = TemporaryFolder()
+
     private fun documentMessage(
         role: MessageRole = MessageRole.USER,
         url: String = "file:///upload/a.txt",
@@ -83,6 +98,41 @@ class ConversationAttachmentToolTest {
         val other = documentMessage()
         val result = execute(listOf(documentMessage()), """{"attachment_ref":"${conversationAttachmentRef(other, 1)}"}""")
         assertEquals("attachment_not_found", result.getValue("error").jsonPrimitive.content)
+    }
+
+    @Test
+    fun `a compacted attachment can be looked up and read with its original path`() {
+        val upload = tmp.newFolder("upload")
+        val file = File(upload, "old.txt").apply { writeText("private body\n".repeat(1_000)) }
+        val prefix = documentMessage(url = file.toURI().toString(), fileName = file.name).toMessageNode()
+        val tail = UIMessage.user("read the previous attachment").toMessageNode()
+        val conversation = Conversation(assistantId = Uuid.random(), messageNodes = listOf(prefix, tail))
+        val compaction = ConversationCompaction(
+            conversationId = conversation.id,
+            summary = "Document was uploaded",
+            tailStartNodeId = tail.id,
+            sourceEndNodeId = prefix.id,
+            summaryModelId = Uuid.random(),
+            isAuto = true,
+            sourceTokenEstimate = 500,
+            createdAt = Instant.EPOCH,
+        )
+        val view = ContextCompactionView.build(conversation, compaction)
+        assertEquals(compaction, view.compaction)
+        assertTrue(view.messages.none { message -> message.parts.any { it is UIMessagePart.Document } })
+
+        val attachment = execute(conversation.currentMessages).getValue("attachments").jsonArray.single().jsonObject
+        val path = attachment.getValue("path").jsonPrimitive.content
+        fun read(mode: String) = runBlocking {
+            val args = buildJsonObject {
+                put("path", path)
+                put("mode", mode)
+                put("limit", 1)
+            }
+            Json.parseToJsonElement(readAttachment(upload, args, { it.replace("private", "[masked]") })).jsonObject
+        }
+        assertTrue(read("overview").getValue("overview").jsonPrimitive.content.contains("13000 bytes"))
+        assertEquals("[masked] body\n", read("text").getValue("text").jsonPrimitive.content)
     }
 
     @Test

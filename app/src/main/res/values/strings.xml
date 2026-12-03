@@ -3592,4 +3592,5 @@ HARDLINE protections still apply: rm -rf /, mkfs, shutdown / reboot, dd to block
     <item quantity="other">%d virtual displays running</item>
   </plurals>
   <string name="virtual_display_release_failed">Some displays could not be closed. Try again.</string>
+  <string name="attachment_inline_limit_kib">Attachment inline limit</string>
 </resources>

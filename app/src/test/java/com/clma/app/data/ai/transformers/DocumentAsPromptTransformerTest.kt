@@ -3,6 +3,7 @@ package com.clma.app.data.ai.transformers
 import com.clma.ai.core.MessageRole
 import com.clma.ai.ui.UIMessage
 import com.clma.ai.ui.UIMessagePart
+import com.clma.app.data.ai.ContextBudgetPlanner
 import com.clma.app.data.ai.DocumentTokenEstimates
 import com.clma.app.data.ai.document.DocumentInlineBudget
 import com.clma.app.data.ai.document.DocumentInlineNotices
@@ -184,7 +185,9 @@ class DocumentAsPromptTransformerTest {
         val upload = tmp.newFolder("upload")
         val text = "row of a large log file\n".repeat(20_000)
         val source = File(upload, "huge.log.txt").apply { writeText(text) }
-        val loaded = DocumentAsPromptTransformer.loadDocumentFile(source, "huge.log.txt", "text/plain", maxChars = 5_000)
+        val loaded = DocumentAsPromptTransformer.loadDocumentFile(
+            source, "huge.log.txt", "text/plain", maxChars = 5_000, inlineLimitKiB = 1_024,
+        )
         assertEquals(text.substring(0, 5_000), loaded.text)
         assertEquals(text.length, loaded.totalChars)
         assertEquals(DocumentInlineBudget.estimateTokens(text), loaded.totalTokens)
@@ -192,9 +195,43 @@ class DocumentAsPromptTransformerTest {
         // Sending only a preview must not copy the whole file into the extract cache.
         assertEquals("/upload/huge.log.txt", loaded.fullTextPath())
         assertFalse(File(upload, ".extracted").exists())
-        val again = DocumentAsPromptTransformer.loadDocumentFile(source, "huge.log.txt", "text/plain", maxChars = 5_000)
+        val again = DocumentAsPromptTransformer.loadDocumentFile(
+            source, "huge.log.txt", "text/plain", maxChars = 5_000, inlineLimitKiB = 1_024,
+        )
         assertEquals(5_000, again.text.length)
         assertEquals(text.length, again.totalChars)
+        assertFalse(File(upload, ".extracted").exists())
+    }
+
+    @Test
+    fun `configured threshold sends contents below the limit and only an overview above it`() {
+        val upload = tmp.newFolder("upload")
+        val file = File(upload, "threshold.txt")
+        val document = UIMessagePart.Document(url = file.toURI().toString(), fileName = "threshold.txt", mime = "text/plain")
+        val messages = listOf(user(document))
+        fun render() = DocumentAsPromptTransformer.inlineDocuments(
+            messages = messages,
+            contextLength = 32_000,
+            maxOutputTokens = null,
+            load = { DocumentAsPromptTransformer.loadDocumentFile(file, it.fileName, it.mime, inlineLimitKiB = 1) },
+        ).single()
+
+        file.writeText("body".repeat(255))
+        assertTrue(promptOf(render()).contains("body".repeat(255)))
+        file.writeText("body".repeat(256))
+        assertTrue(promptOf(render()).contains("body".repeat(256)))
+
+        file.writeText("body".repeat(257))
+        val message = render()
+        val overview = promptOf(message)
+        assertEquals(
+            ContextBudgetPlanner.estimateMessageTokens(user(UIMessagePart.Text(overview))),
+            ContextBudgetPlanner.estimateMessageTokens(message),
+        )
+        assertTrue(overview.contains("/upload/threshold.txt"))
+        assertTrue(overview.contains("1028 bytes"))
+        assertTrue(overview.contains("read_attachment"))
+        assertFalse(overview.contains("body"))
         assertFalse(File(upload, ".extracted").exists())
     }
 

@@ -3579,4 +3579,5 @@ HARDLINE 保护仍然生效：rm -rf /、mkfs、shutdown / reboot、向块设备
     <item quantity="other">%d 个虚拟屏正在运行</item>
   </plurals>
   <string name="virtual_display_release_failed">有虚拟屏未能关闭，请重试。</string>
+  <string name="attachment_inline_limit_kib">附件内联大小上限</string>
 </resources>

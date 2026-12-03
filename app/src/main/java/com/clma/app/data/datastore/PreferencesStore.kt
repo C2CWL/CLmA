@@ -1,5 +1,6 @@
 package com.clma.app.data.datastore
 
+import com.clma.app.data.ai.document.DEFAULT_ATTACHMENT_INLINE_LIMIT_KIB
 import com.clma.app.data.botmode.settings.resolveBotChatModel
 
 import android.content.Context
@@ -300,6 +301,7 @@ class SettingsStore(
         val SEARCH_SELECTED = intPreferencesKey("search_selected")
         val ENABLE_WEB_FETCH_TOOLS = booleanPreferencesKey("enable_web_fetch_tools")
         val PARSE_TEXT_TOOL_CALLS = booleanPreferencesKey("parse_text_tool_calls")
+        val ATTACHMENT_INLINE_LIMIT_KIB = intPreferencesKey("attachment_inline_limit_kib")
         val CLOUD_TEXT_MASKING = booleanPreferencesKey("cloud_text_masking")
         val CLOUD_MASK_RULES = stringPreferencesKey("cloud_mask_rules")
 
@@ -455,6 +457,7 @@ class SettingsStore(
                     settings.searchServiceSelected.coerceIn(0, maxOf(0, settings.searchServices.size - 1))
                 preferences[ENABLE_WEB_FETCH_TOOLS] = settings.enableWebFetchTools
                 preferences[PARSE_TEXT_TOOL_CALLS] = settings.parseTextToolCalls
+                preferences[ATTACHMENT_INLINE_LIMIT_KIB] = settings.attachmentInlineLimitKiB.coerceAtLeast(0)
                 preferences[CLOUD_TEXT_MASKING] = settings.cloudTextMasking
                 preferences[CLOUD_MASK_RULES] = JsonInstant.encodeToString(settings.cloudMaskRules)
 
@@ -662,6 +665,8 @@ class SettingsStore(
                 searchServiceSelected = preferences[SEARCH_SELECTED] ?: 0,
                 enableWebFetchTools = preferences[ENABLE_WEB_FETCH_TOOLS] != false,
                 parseTextToolCalls = preferences[PARSE_TEXT_TOOL_CALLS] != false,
+                attachmentInlineLimitKiB = preferences[ATTACHMENT_INLINE_LIMIT_KIB]?.coerceAtLeast(0)
+                    ?: DEFAULT_ATTACHMENT_INLINE_LIMIT_KIB,
                 cloudTextMasking = preferences[CLOUD_TEXT_MASKING] == true,
                 cloudMaskRules = preferences[CLOUD_MASK_RULES]?.let { raw ->
                     JsonInstant.decodeFromString<CloudTextMaskingRules>(raw)
@@ -1253,6 +1258,7 @@ data class Settings(
      * hatch for anyone whose model legitimately writes that markup in prose.
      */
     val parseTextToolCalls: Boolean = true,
+    val attachmentInlineLimitKiB: Int = DEFAULT_ATTACHMENT_INLINE_LIMIT_KIB,
     val cloudTextMasking: Boolean = false,
     val cloudMaskRules: CloudTextMaskingRules = CloudTextMaskingRules(),
     val mcpServers: List<McpServerConfig> = emptyList(),
