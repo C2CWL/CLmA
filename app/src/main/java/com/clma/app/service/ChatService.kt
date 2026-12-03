@@ -1,149 +1,19 @@
 package com.clma.app.service
 
-import com.clma.app.data.botmode.data.BotDataCard
-import com.clma.app.data.botmode.settings.allowsBotTool
-import com.clma.app.data.botmode.settings.filterBotBuiltIns
-import com.clma.app.data.botmode.settings.filterBotTools
-import com.clma.app.data.botmode.settings.BotModeSettingsStore
-import com.clma.app.data.botmode.settings.BotProfileStore
-import com.clma.app.data.botmode.settings.availableBotChatModel
-import com.clma.app.data.botmode.settings.fallbackLabel
-import com.clma.app.data.botmode.settings.isBotStartupRefusal
-import com.clma.app.data.botmode.settings.nextBotChatBackup
-import com.clma.app.data.botmode.settings.BotTeamMember
-import com.clma.app.data.botmode.settings.canGrantForBot
-import com.clma.app.data.botmode.settings.LiveBotConversation
-import com.clma.app.data.botmode.settings.botAutoVerdict
-import com.clma.app.data.botmode.BotBriefStore
-import com.clma.app.data.botmode.settings.BotProfileProposalTool
-import com.clma.app.data.botmode.botGoalPrompt
-import com.clma.app.data.botmode.botMembers
-import com.clma.app.data.botmode.briefCoordinatorId
-import com.clma.app.data.botmode.channelConversationId
-import com.clma.app.data.botmode.goals.BotGoalRunner
-import com.clma.app.data.botmode.goals.GoalTurnControl
-import com.clma.app.data.botmode.goals.GoalTurnResult
-import com.clma.app.data.botmode.goals.goalDecision
-import com.clma.app.data.botmode.goals.visibleGoalText
-import com.clma.app.data.botmode.goals.GOAL_MAX_TOOL_STEPS
-import com.clma.app.data.botmode.settings.botProfilePrompt
-import com.clma.app.data.botmode.settings.botSharedContextPrompt
-import com.clma.app.data.botmode.settings.notificationSettings
-import com.clma.app.data.botmode.settings.requiresBotToolConsent
-import com.clma.app.data.repository.memoryScopeId
-import com.clma.app.data.botmode.BOT_WORKING_FOLDER_TOOL
-import com.clma.app.data.botmode.botConversationFolderKey
-import com.clma.app.data.botmode.botWorkingContextPrompt
-import com.clma.app.data.botmode.botWorkingFolder
-import com.clma.app.data.botmode.createBotWorkingFolderTool
-import com.clma.app.data.botmode.actions.BotSkillReview
-import com.clma.app.data.botmode.actions.BotSkillRuns
-import com.clma.app.data.botmode.actions.BotSkills
-import com.clma.app.data.botmode.actions.BotWaits
-import com.clma.app.data.botmode.board.BotBoard
-import com.clma.app.data.botmode.board.BoardToolScope
-import com.clma.app.data.botmode.board.BotBoardWorker
-import com.clma.app.data.botmode.botMembers
-import com.clma.app.data.botmode.channelConversationId
-import com.clma.app.data.botmode.board.BotBoardStore
-import com.clma.app.data.botmode.BotAppSettingsTool
-import com.clma.app.data.botmode.BotBatchTool
-import com.clma.app.data.botmode.BotConfirmedChatTools
-import com.clma.app.data.botmode.connections.BotConnectionTools
-import com.clma.app.data.botmode.board.BotBoardTools
-import com.clma.app.data.botmode.apps.BotAppStore
-import com.clma.app.data.botmode.apps.MOUNT_CHAT_MCP
-import com.clma.app.data.botmode.apps.McpAppCard
-import com.clma.app.data.botmode.apps.SAVE_BOT_APP
-import com.clma.app.data.botmode.apps.appResult
-import com.clma.app.data.botmode.apps.callAppTool
-import com.clma.app.data.botmode.apps.localAppTools
-import com.clma.app.data.botmode.apps.readAppHtml
-import com.clma.app.data.botmode.inbox.BOT_FOLLOW_UP_TOOL
-import com.clma.app.data.botmode.inbox.InboxThread
-import com.clma.app.data.botmode.inbox.botFollowUpTool
-import com.clma.app.data.botmode.inbox.toInboxThread
-import com.clma.app.data.botmode.threads.BotThreads
-import com.clma.app.data.botmode.threads.BotThreadStore
-import com.clma.app.data.botmode.threads.BotThreadTools
-import com.clma.app.data.botmode.BotTurnFollowup
-import com.clma.app.data.botmode.BotPeerRuntime
-import com.clma.app.data.botmode.memory.BotMemoryStore
-import com.clma.app.data.botmode.memory.BotMemoryTools
-import com.clma.app.data.botmode.goalChannel
-import com.clma.app.data.botmode.memory.BotTurnRecall
-import com.clma.app.data.botmode.memory.buildPrompt
-import com.clma.app.data.botmode.memory.recordCompletedTurn
-import com.clma.app.data.botmode.BotPeerTools
-import com.clma.app.data.botmode.BOT_WIDGET_TOOL
-import com.clma.app.data.botmode.botChatWidget
-import com.clma.app.data.botmode.createBotWidgetTool
-import com.clma.app.data.botmode.widgetReplyId
-import com.clma.app.data.botmode.BotPeerToolPolicy
-import com.clma.app.data.botmode.PeerHost
-import com.clma.app.data.botmode.PeerOrigin
-import com.clma.app.data.botmode.PeerSnapshot
-import com.clma.app.data.botmode.PeerStore
-import com.clma.app.data.botmode.PeerTask
-import com.clma.app.data.botmode.PeerThread
-import com.clma.app.data.botmode.libraryScopeOf
-import com.clma.app.data.botmode.isInActiveLibrary
-import com.clma.app.data.botmode.activeLibraryIsBot
-import com.clma.app.data.botmode.withAssistantInLibrary
-import com.clma.app.data.botmode.peerTurnAnswerText
-import com.clma.app.diagnostics.FunctionalDiagnostics
 import android.app.Application
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.os.SystemClock
 import android.util.Log
+import androidx.core.app.NotificationCompat
 import androidx.core.net.toUri
-import com.clma.app.data.ai.tools.HeadlessConversations
-import com.clma.app.data.botmode.botQuotaLimit
-import com.clma.app.data.botmode.reachedUntil
-import com.clma.app.data.usage.UsageRecordDao
-import java.util.concurrent.atomic.AtomicBoolean
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.async
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.completeWith
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onCompletion
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.ProcessLifecycleOwner
 import com.clma.ai.core.MessageRole
 import com.clma.ai.core.ReasoningLevel
+import com.clma.ai.core.TokenUsage
 import com.clma.ai.core.Tool
 import com.clma.ai.provider.Model
 import com.clma.ai.provider.ModelAbility
@@ -160,108 +30,78 @@ import com.clma.ai.ui.finishReasoning
 import com.clma.ai.ui.isEmptyInputMessage
 import com.clma.ai.ui.isEmptyUIMessage
 import com.clma.ai.ui.limitContext
-import com.clma.common.android.Logging
-import com.clma.app.AppScope
-import android.app.PendingIntent
-import android.content.Intent
-import androidx.core.app.NotificationCompat
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.ProcessLifecycleOwner
-import com.clma.app.CHAT_COMPLETED_NOTIFICATION_CHANNEL_ID
-import com.clma.app.CHAT_LIVE_UPDATE_NOTIFICATION_CHANNEL_ID
-import com.clma.app.RouteActivity
-import com.clma.app.utils.JsonInstant
-import com.clma.app.utils.cancelNotification
-import com.clma.app.utils.sendNotification
-import com.clma.app.R
-import com.clma.app.data.ai.AssistantResolver
-import com.clma.app.data.ai.AutomationRecorder
-import com.clma.app.data.ai.tools.AppPlaybookFile
-import com.clma.app.data.ai.tools.AppPlaybookRules
-import com.clma.app.data.ai.GenerationChunk
-import com.clma.app.data.ai.GenerationLoop
-import com.clma.app.data.ai.ModelRouter
-import com.clma.app.data.ai.ContextBudgetPlanner
-import com.clma.app.data.ai.PreSendContextDecision
-import com.clma.app.data.ai.PreSendContextGuard
-import com.clma.app.data.ai.shouldCompact
-import com.clma.app.data.ai.document.DocumentSizeEstimator
 import com.clma.ai.util.MediaTooLargeException
 import com.clma.ai.util.RequestTooLargeException
 import com.clma.ai.util.isRequestTooLarge
+import com.clma.app.AppScope
+import com.clma.app.CHAT_COMPLETED_NOTIFICATION_CHANNEL_ID
+import com.clma.app.CHAT_LIVE_UPDATE_NOTIFICATION_CHANNEL_ID
+import com.clma.app.R
+import com.clma.app.RouteActivity
+import com.clma.app.data.ai.AssistantResolver
+import com.clma.app.data.ai.AutomationRecorder
+import com.clma.app.data.ai.CompactedMessageView
+import com.clma.app.data.ai.ContextBudgetPlanner
 import com.clma.app.data.ai.ContextCompactionPlanner
-import com.clma.ai.core.TokenUsage
+import com.clma.app.data.ai.ContextCompactionPresentation
+import com.clma.app.data.ai.ContextCompactionView
+import com.clma.app.data.ai.GenerationChunk
+import com.clma.app.data.ai.GenerationDiagnosticStep
 import com.clma.app.data.ai.GenerationDiagnostics
 import com.clma.app.data.ai.GenerationDiagnostics.CompactionEntry
 import com.clma.app.data.ai.GenerationDiagnostics.CompactionReason
-import com.clma.app.data.ai.GenerationDiagnosticStep
-import kotlinx.coroutines.currentCoroutineContext
-import com.clma.app.data.ai.ContextCompactionPresentation
-import com.clma.app.data.ai.compaction.PrecisionObservationMaskTransformer
-import com.clma.app.data.ai.compaction.tomc.TomcSummaryLedger
-import com.clma.app.data.ai.compaction.tomc.TomcTurn
-import com.clma.app.data.ai.compaction.tomc.TomcAgentCompiler
-import com.clma.app.data.datastore.getSelectedTTSProvider
-import com.clma.app.data.ai.tools.local.BOT_VOICE_NOTE_TOOL
-import com.clma.app.data.ai.tools.local.botVoiceNoteTool
-import com.clma.app.data.ai.tools.ToolApprovalPolicy
-import com.clma.app.data.ai.tools.ToolInvocationContext
-import com.clma.tts.controller.TtsSynthesizer
-import com.clma.tts.provider.TTSManager
-import com.clma.app.data.datastore.CompactionEngine
-import com.clma.app.data.botmode.withBotUnreadMarked
-import com.clma.app.data.botmode.latestReplyBoundary
-import com.clma.app.data.botmode.botChatText
-import com.clma.app.data.botmode.botChatLocalModels
-import com.clma.app.data.botmode.isBotVisibleTopic
-import com.clma.app.data.botmode.botTitlePrompt
-import com.clma.app.data.botmode.botReplyPrompt
-import com.clma.app.data.botmode.questionBefore
-import com.clma.app.data.ai.CompactedMessageView
-import com.clma.app.data.ai.ContextCompactionView
+import com.clma.app.data.ai.GenerationLoop
+import com.clma.app.data.ai.ModelRouter
+import com.clma.app.data.ai.PreSendContextDecision
+import com.clma.app.data.ai.PreSendContextGuard
 import com.clma.app.data.ai.ToolSurfaceResolver
 import com.clma.app.data.ai.TranslationHandler
+import com.clma.app.data.ai.compaction.PrecisionObservationMaskTransformer
+import com.clma.app.data.ai.compaction.tomc.TomcAgentCompiler
+import com.clma.app.data.ai.compaction.tomc.TomcSummaryLedger
+import com.clma.app.data.ai.compaction.tomc.TomcTurn
+import com.clma.app.data.ai.document.DocumentInlineNotices
+import com.clma.app.data.ai.document.DocumentSizeEstimator
 import com.clma.app.data.ai.mcp.McpManager
-import com.clma.app.data.ai.tools.TOOL_CATALOG_MAX_SUMMARY_CHARS
-import com.clma.app.data.ai.tools.ToolActivationState
-import com.clma.app.data.ai.tools.ToolCatalog
-import com.clma.app.data.ai.tools.ToolCatalogEntry
-import com.clma.app.data.ai.tools.ToolCatalogSource
-import com.clma.app.data.ai.tools.ToolSurfaceMode
-import com.clma.app.data.ai.tools.matchAll
-import com.clma.app.data.memory.ColdMemoryLexicalSearch
-import com.clma.app.data.memory.ColdMemorySearchOutcome
-import com.clma.app.data.ai.tools.ChatModeTools
-import com.clma.app.data.ai.tools.ChatToolSurface
-import com.clma.app.data.ai.tools.createConversationTools
+import com.clma.app.data.ai.privacy.CloudTextMaskingSession
+import com.clma.app.data.ai.shouldCompact
+import com.clma.app.data.ai.tools.AppPlaybookFile
+import com.clma.app.data.ai.tools.AppPlaybookRules
 import com.clma.app.data.ai.tools.CORE_LOCAL_TOOL_GROUPS
-import com.clma.app.data.ai.tools.LocalToolOption
-import com.clma.app.data.ai.tools.LocalToolPalette
-import com.clma.app.data.ai.tools.catalogCategoryKey
+import com.clma.app.data.ai.tools.ChatModeTools
 import com.clma.app.data.ai.tools.ChatToolFactory
-import com.clma.app.data.ai.tools.InvalidMcpServerNamesException
-import com.clma.app.data.ai.tools.LocalTools
-import com.clma.app.data.ai.tools.createSearchTools
-import com.clma.app.data.ai.tools.createSkillTools
-import com.clma.app.data.datastore.SkillGroupRules
-import com.clma.app.data.ai.tools.CompactionToolResult
-import com.clma.app.data.ai.tools.buildCompactionTools
-import com.clma.app.data.ai.tools.createWorkspaceTools
-import com.clma.app.data.memory.AssistantColdMemoryStore
-import java.io.File
-import com.clma.app.data.ai.tools.buildColdMemoryTools
-import com.clma.app.data.ai.tools.buildMemorySearchTool
+import com.clma.app.data.ai.tools.ChatToolSurface
 import com.clma.app.data.ai.tools.ColdMemoryDoc
 import com.clma.app.data.ai.tools.ColdMemoryRules
 import com.clma.app.data.ai.tools.ColdMemoryWriteResult
+import com.clma.app.data.ai.tools.CompactionToolResult
+import com.clma.app.data.ai.tools.HeadlessConversations
+import com.clma.app.data.ai.tools.InvalidMcpServerNamesException
+import com.clma.app.data.ai.tools.LocalToolOption
+import com.clma.app.data.ai.tools.LocalToolPalette
+import com.clma.app.data.ai.tools.LocalTools
+import com.clma.app.data.ai.tools.TOOL_CATALOG_MAX_SUMMARY_CHARS
+import com.clma.app.data.ai.tools.ToolActivationState
+import com.clma.app.data.ai.tools.ToolApprovalPolicy
+import com.clma.app.data.ai.tools.ToolCatalog
+import com.clma.app.data.ai.tools.ToolCatalogEntry
+import com.clma.app.data.ai.tools.ToolCatalogSource
+import com.clma.app.data.ai.tools.ToolInvocationContext
+import com.clma.app.data.ai.tools.ToolSurfaceMode
+import com.clma.app.data.ai.tools.buildColdMemoryTools
+import com.clma.app.data.ai.tools.buildCompactionTools
+import com.clma.app.data.ai.tools.buildMemorySearchTool
+import com.clma.app.data.ai.tools.catalogCategoryKey
+import com.clma.app.data.ai.tools.createConversationTools
+import com.clma.app.data.ai.tools.createSearchTools
+import com.clma.app.data.ai.tools.createSkillTools
+import com.clma.app.data.ai.tools.createWorkspaceTools
+import com.clma.app.data.ai.tools.local.BOT_VOICE_NOTE_TOOL
+import com.clma.app.data.ai.tools.local.botVoiceNoteTool
+import com.clma.app.data.ai.tools.matchAll
 import com.clma.app.data.ai.tools.shouldUseExternalWebSearch
-import com.clma.app.data.preferences.isWorkspaceToolName
-import com.clma.app.data.files.SkillManager
 import com.clma.app.data.ai.transformers.Base64ImageToLocalFileTransformer
 import com.clma.app.data.ai.transformers.DocumentAsPromptTransformer
-import com.clma.app.data.ai.document.DocumentInlineNotices
-import com.clma.app.data.ai.transformers.VideoAttachmentTransformer
 import com.clma.app.data.ai.transformers.OcrTransformer
 import com.clma.app.data.ai.transformers.PlaceholderTransformer
 import com.clma.app.data.ai.transformers.PromptInjectionTransformer
@@ -269,56 +109,214 @@ import com.clma.app.data.ai.transformers.RegexOutputTransformer
 import com.clma.app.data.ai.transformers.TemplateTransformer
 import com.clma.app.data.ai.transformers.ThinkTagTransformer
 import com.clma.app.data.ai.transformers.TimeReminderTransformer
+import com.clma.app.data.ai.transformers.VideoAttachmentTransformer
 import com.clma.app.data.ai.transformers.WorkspaceReminderTransformer
-import com.clma.app.data.event.AppEvent
-import com.clma.app.data.event.AppEventBus
-import com.clma.app.data.datastore.SettingsStore
-import com.clma.app.data.datastore.Settings
+import com.clma.app.data.botmode.BOT_WIDGET_TOOL
+import com.clma.app.data.botmode.BOT_WORKING_FOLDER_TOOL
+import com.clma.app.data.botmode.BotAppSettingsTool
+import com.clma.app.data.botmode.BotBatchTool
+import com.clma.app.data.botmode.BotBriefStore
+import com.clma.app.data.botmode.BotConfirmedChatTools
+import com.clma.app.data.botmode.BotCostPolicy
+import com.clma.app.data.botmode.BotPeerRuntime
+import com.clma.app.data.botmode.BotPeerToolPolicy
+import com.clma.app.data.botmode.BotPeerTools
+import com.clma.app.data.botmode.BotTurnFollowup
+import com.clma.app.data.botmode.PeerHost
+import com.clma.app.data.botmode.PeerOrigin
+import com.clma.app.data.botmode.PeerSnapshot
+import com.clma.app.data.botmode.PeerStore
+import com.clma.app.data.botmode.PeerTask
+import com.clma.app.data.botmode.PeerThread
+import com.clma.app.data.botmode.actions.BotSkillReview
+import com.clma.app.data.botmode.actions.BotSkillRuns
+import com.clma.app.data.botmode.actions.BotSkills
+import com.clma.app.data.botmode.actions.BotWaits
+import com.clma.app.data.botmode.activeLibraryIsBot
+import com.clma.app.data.botmode.apps.BotAppStore
+import com.clma.app.data.botmode.apps.MOUNT_CHAT_MCP
+import com.clma.app.data.botmode.apps.McpAppCard
+import com.clma.app.data.botmode.apps.SAVE_BOT_APP
+import com.clma.app.data.botmode.apps.appResult
+import com.clma.app.data.botmode.apps.callAppTool
+import com.clma.app.data.botmode.apps.localAppTools
+import com.clma.app.data.botmode.apps.readAppHtml
+import com.clma.app.data.botmode.board.BoardToolScope
+import com.clma.app.data.botmode.board.BotBoard
+import com.clma.app.data.botmode.board.BotBoardStore
+import com.clma.app.data.botmode.board.BotBoardTools
+import com.clma.app.data.botmode.board.BotBoardWorker
+import com.clma.app.data.botmode.botChatLocalModels
+import com.clma.app.data.botmode.botChatText
+import com.clma.app.data.botmode.botChatWidget
+import com.clma.app.data.botmode.botConversationFolderKey
+import com.clma.app.data.botmode.botGoalPrompt
+import com.clma.app.data.botmode.botMembers
+import com.clma.app.data.botmode.botQuotaLimit
+import com.clma.app.data.botmode.botReplyPrompt
+import com.clma.app.data.botmode.botTitlePrompt
+import com.clma.app.data.botmode.botWorkingContextPrompt
+import com.clma.app.data.botmode.botWorkingFolder
+import com.clma.app.data.botmode.briefCoordinatorId
+import com.clma.app.data.botmode.channelConversationId
+import com.clma.app.data.botmode.connections.BotConnectionTools
+import com.clma.app.data.botmode.createBotWidgetTool
+import com.clma.app.data.botmode.createBotWorkingFolderTool
+import com.clma.app.data.botmode.data.BotDataCard
+import com.clma.app.data.botmode.goalChannel
+import com.clma.app.data.botmode.goals.BotGoalRunner
+import com.clma.app.data.botmode.goals.GOAL_MAX_TOOL_STEPS
+import com.clma.app.data.botmode.goals.GoalTurnControl
+import com.clma.app.data.botmode.goals.GoalTurnResult
+import com.clma.app.data.botmode.goals.goalDecision
+import com.clma.app.data.botmode.goals.visibleGoalText
+import com.clma.app.data.botmode.inbox.BOT_FOLLOW_UP_TOOL
+import com.clma.app.data.botmode.inbox.InboxThread
+import com.clma.app.data.botmode.inbox.botFollowUpTool
+import com.clma.app.data.botmode.inbox.toInboxThread
+import com.clma.app.data.botmode.isBotVisibleTopic
+import com.clma.app.data.botmode.isInActiveLibrary
+import com.clma.app.data.botmode.latestReplyBoundary
+import com.clma.app.data.botmode.libraryScopeOf
+import com.clma.app.data.botmode.memory.BotMemoryStore
+import com.clma.app.data.botmode.memory.BotMemoryTools
+import com.clma.app.data.botmode.memory.BotTurnRecall
+import com.clma.app.data.botmode.memory.buildPrompt
+import com.clma.app.data.botmode.memory.recordCompletedTurn
+import com.clma.app.data.botmode.peerTurnAnswerText
+import com.clma.app.data.botmode.questionBefore
+import com.clma.app.data.botmode.queue.BotThreadGate
+import com.clma.app.data.botmode.queue.ChannelTurnStatus
+import com.clma.app.data.botmode.queue.DEFAULT_BOT_THREADS
+import com.clma.app.data.botmode.reachedUntil
+import com.clma.app.data.botmode.settings.BotModeSettingsStore
+import com.clma.app.data.botmode.settings.BotProfileProposalTool
+import com.clma.app.data.botmode.settings.BotProfileStore
+import com.clma.app.data.botmode.settings.BotTeamMember
+import com.clma.app.data.botmode.settings.LiveBotConversation
+import com.clma.app.data.botmode.settings.allowsBotTool
+import com.clma.app.data.botmode.settings.availableBotChatModel
+import com.clma.app.data.botmode.settings.botAutoVerdict
+import com.clma.app.data.botmode.settings.botProfilePrompt
+import com.clma.app.data.botmode.settings.botSharedContextPrompt
+import com.clma.app.data.botmode.settings.canGrantForBot
+import com.clma.app.data.botmode.settings.fallbackLabel
+import com.clma.app.data.botmode.settings.filterBotBuiltIns
+import com.clma.app.data.botmode.settings.filterBotTools
+import com.clma.app.data.botmode.settings.isBotStartupRefusal
+import com.clma.app.data.botmode.settings.nextBotChatBackup
+import com.clma.app.data.botmode.settings.notificationSettings
+import com.clma.app.data.botmode.settings.requiresBotToolConsent
+import com.clma.app.data.botmode.threads.BotThreadStore
+import com.clma.app.data.botmode.threads.BotThreadTools
+import com.clma.app.data.botmode.threads.BotThreads
+import com.clma.app.data.botmode.widgetReplyId
+import com.clma.app.data.botmode.withAssistantInLibrary
+import com.clma.app.data.botmode.withBotUnreadMarked
 import com.clma.app.data.datastore.AutoCompactionThresholdMode
+import com.clma.app.data.datastore.CompactionEngine
 import com.clma.app.data.datastore.DEFAULT_AUTO_MODEL_ID
+import com.clma.app.data.datastore.Settings
+import com.clma.app.data.datastore.SettingsStore
+import com.clma.app.data.datastore.SkillGroupRules
 import com.clma.app.data.datastore.findModelById
 import com.clma.app.data.datastore.findProvider
 import com.clma.app.data.datastore.getContextCompactionTargetTokens
 import com.clma.app.data.datastore.getCurrentAssistant
 import com.clma.app.data.datastore.getCurrentChatModel
 import com.clma.app.data.datastore.getEffectiveContextLength
+import com.clma.app.data.datastore.getSelectedTTSProvider
 import com.clma.app.data.datastore.resolveChatModel
+import com.clma.app.data.event.AppEvent
+import com.clma.app.data.event.AppEventBus
 import com.clma.app.data.files.FilesManager
+import com.clma.app.data.files.SkillManager
+import com.clma.app.data.memory.AssistantColdMemoryStore
+import com.clma.app.data.memory.ColdMemoryLexicalSearch
+import com.clma.app.data.memory.ColdMemorySearchOutcome
 import com.clma.app.data.model.Assistant
-import com.clma.app.data.botmode.queue.BotThreadGate
-import com.clma.app.data.botmode.queue.ChannelTurnStatus
-import com.clma.app.data.botmode.queue.DEFAULT_BOT_THREADS
-import com.clma.app.data.model.isBot
-import com.clma.app.data.botmode.BotCostPolicy
+import com.clma.app.data.model.AssistantAffectScope
 import com.clma.app.data.model.Conversation
 import com.clma.app.data.model.ConversationCompaction
-import com.clma.app.data.model.detachedFromParent
 import com.clma.app.data.model.MessageNode
-import com.clma.app.data.model.AssistantAffectScope
+import com.clma.app.data.model.detachedFromParent
+import com.clma.app.data.model.isBot
 import com.clma.app.data.model.localFileUrls
 import com.clma.app.data.model.replaceRegexes
 import com.clma.app.data.model.toMessageNode
+import com.clma.app.data.preferences.isWorkspaceToolName
 import com.clma.app.data.repository.ConversationRepository
 import com.clma.app.data.repository.FolderRepository
 import com.clma.app.data.repository.MemoryRepository
-import com.clma.app.data.ai.privacy.CloudTextMaskingSession
 import com.clma.app.data.repository.WorkspaceRepository
-import com.clma.workspace.WorkspaceShellStatus
-import com.clma.app.web.BadRequestException
-import com.clma.app.web.NotFoundException
-import com.clma.app.utils.applyPlaceholders
-import io.modelcontextprotocol.kotlin.sdk.client.Client
-import java.time.Instant
-import kotlin.time.toKotlinInstant
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.toLocalDateTime
-import java.util.Locale
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicLong
-import kotlin.uuid.Uuid
+import com.clma.app.data.repository.memoryScopeId
 import com.clma.app.data.usage.UsageCallContext
 import com.clma.app.data.usage.UsagePurpose
+import com.clma.app.data.usage.UsageRecordDao
+import com.clma.app.diagnostics.FunctionalDiagnostics
+import com.clma.app.utils.JsonInstant
+import com.clma.app.utils.applyPlaceholders
+import com.clma.app.utils.cancelNotification
+import com.clma.app.utils.sendNotification
+import com.clma.app.web.BadRequestException
+import com.clma.app.web.NotFoundException
+import com.clma.common.android.Logging
+import com.clma.tts.controller.TtsSynthesizer
+import com.clma.tts.provider.TTSManager
+import com.clma.workspace.WorkspaceShellStatus
+import io.modelcontextprotocol.kotlin.sdk.client.Client
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.completeWith
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import java.io.File
+import java.time.Instant
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.time.toKotlinInstant
+import kotlin.uuid.Uuid
 
 private const val TAG = "ChatService"
 private const val COMPACTION_REQUEST_TIMEOUT_MS = 3 * 60_000L
@@ -4445,6 +4443,7 @@ class ChatService(
                                 model = model,
                                 processingStatus = session.processingStatus,
                                 force = true,
+                                forcedCompactionReason = CompactionReason.AFTER_TOOL_THRESHOLD,
                             )
                             compacted.newlyCreatedAutoCompaction?.let { compaction ->
                                 compactedAutomaticallyThisTurn = true
@@ -5032,6 +5031,7 @@ class ChatService(
                 // Not the session's status: the chat is idle, nothing should look busy.
                 processingStatus = MutableStateFlow(null),
                 force = true,
+                forcedCompactionReason = CompactionReason.IDLE_THRESHOLD,
             )
         }.onFailure { error ->
             if (error is CancellationException) throw error
@@ -5500,6 +5500,7 @@ class ChatService(
         processingStatus: MutableStateFlow<String?>,
         force: Boolean = false,
         recoverFromOverflow: Boolean = false,
+        forcedCompactionReason: CompactionReason = CompactionReason.CONTEXT_LIMIT,
     ): CompactedMessageView {
         var view = loadCompactedMessageView(conversation)
         if (!settings.enableAutoCompaction) {
@@ -5540,7 +5541,7 @@ class ChatService(
         }
 
         val preSend = !force
-        if (preSend) {
+        val triggerReason = if (preSend) {
             val hasOlderRawMessages =
                 automaticCompactionTailStart(conversation.messageNodes.size, conversation.currentMessages) > view.rawTailStartIndex
             val decision = preSendContextDecision(view, settings, model, assistant, hasOlderRawMessages)
@@ -5549,6 +5550,13 @@ class ChatService(
             // not fit, the OutOfMemoryError is caught, not retried, and offers "compress and
             // continue" (see handleMessageComplete).
             if (!hasOlderRawMessages || !decision.shouldCompact) return view
+            if (decision is PreSendContextDecision.OverByteLimit) {
+                CompactionReason.BYTE_LIMIT
+            } else {
+                CompactionReason.TOKEN_THRESHOLD
+            }
+        } else {
+            forcedCompactionReason
         }
 
         Log.i(
@@ -5607,6 +5615,7 @@ class ChatService(
                                 settings.autoCompactionKeepRecentToolCalls
                             },
                             maxTailTokens = maxTailTokens,
+                            triggerReason = triggerReason,
                         ),
                     ) { newlyCreatedAutoCompaction = it }
                     val firstView = firstCompaction?.let {
@@ -5632,6 +5641,7 @@ class ChatService(
                                 targetTokens = targetTokens,
                                 keepRecentToolCalls = 0,
                                 maxTailTokens = maxTailTokens,
+                                triggerReason = CompactionReason.TAIL_STILL_OVER_THRESHOLD,
                             ),
                         ) { newlyCreatedAutoCompaction = it } ?: firstView.compaction
                     } else {
@@ -5776,6 +5786,7 @@ class ChatService(
         targetTokens: Int,
         keepRecentToolCalls: Int,
         maxTailTokens: Int? = null,
+        triggerReason: CompactionReason,
     ): ConversationCompaction? {
         val toolTailStartIndex = ContextCompactionPlanner.automaticTailStartIndex(
             messages = conversation.currentMessages,
@@ -5821,6 +5832,7 @@ class ChatService(
             additionalPrompt = "",
             targetTokens = targetTokens.coerceAtLeast(1),
             isAuto = true,
+            triggerReason = triggerReason,
         )
     }
 
@@ -5873,6 +5885,7 @@ class ChatService(
         targetTokens: Int,
         keepRecentMessages: Int = 32,
         allowCompactingRecentTurns: Boolean = false,
+        triggeredByTool: Boolean = false,
     ): Result<Unit> {
         val releaseForegroundWork = foregroundWorkTracker.acquire()
         return runCatching {
@@ -5928,6 +5941,7 @@ class ChatService(
                     additionalPrompt = additionalPrompt,
                     targetTokens = targetTokens.coerceAtLeast(1),
                     isAuto = false,
+                    triggerReason = if (triggeredByTool) CompactionReason.TOOL_REQUEST else CompactionReason.MANUAL,
                 )
                 clearAutoCompactionFailure(latestConversation.id)
                 Unit
@@ -6075,6 +6089,7 @@ class ChatService(
             additionalPrompt = instructions.orEmpty(),
             targetTokens = targetTokens,
             keepRecentMessages = COMPACTION_TOOL_KEEP_RECENT_MESSAGES,
+            triggeredByTool = true,
         )
         result.exceptionOrNull()?.let { error ->
             if (error is kotlinx.coroutines.CancellationException) throw error
@@ -6148,14 +6163,15 @@ class ChatService(
         additionalPrompt: String,
         targetTokens: Int,
         isAuto: Boolean,
-    ): ConversationCompaction {
+        triggerReason: CompactionReason,
+    ): ConversationCompaction = withContext(Logging.correlationContext(Logging.currentCorrelation(conversation.id))) {
         val link = currentCoroutineContext()[GenerationDiagnosticStep]
         val started = SystemClock.elapsedRealtime()
         val session = getOrCreateSession(conversation.id)
         val before = ContextBudgetPlanner.estimateContextTokens(
             ContextCompactionView.build(conversation, previousCompaction).messages,
         )
-        GenerationDiagnostics.compaction(link, isAuto, before, null, 0, "start")
+        GenerationDiagnostics.compaction(link, isAuto, triggerReason, before, null, 0, "start")
         val result = try {
             generateAndStoreCompactionImpl(
                 session, conversation, settings, messagesToCompress, previousCompaction,
@@ -6164,8 +6180,9 @@ class ChatService(
         } catch (e: Exception) {
             val cancelled = e is CancellationException && e !is TimeoutCancellationException
             GenerationDiagnostics.compaction(
-                link, isAuto, before, null, SystemClock.elapsedRealtime() - started,
+                link, isAuto, triggerReason, before, null, SystemClock.elapsedRealtime() - started,
                 if (cancelled) "cancelled" else "failure",
+                error = e.takeUnless { cancelled },
             )
             attachCompactionStatus(
                 session,
@@ -6180,10 +6197,10 @@ class ChatService(
             ContextCompactionView.build(conversation, result).messages,
         )
         GenerationDiagnostics.compaction(
-            link, isAuto, before, after, SystemClock.elapsedRealtime() - started, "success",
+            link, isAuto, triggerReason, before, after, SystemClock.elapsedRealtime() - started, "success",
         )
         attachCompactionStatus(session, ContextCompactionPresentation.createTool(result, before, after))
-        return result
+        result
     }
 
     private suspend fun attachCompactionStatus(session: ConversationSession, tool: UIMessagePart.Tool) {

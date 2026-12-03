@@ -244,16 +244,18 @@ private class ModelCallDiagnostics(
     ) {
         val durationMs = (System.nanoTime() - start) / 1_000_000
         val tokens = if (usage == null) {
-            "usage=estimated input_tokens=${(summary.textChars + 3) / 4} output_tokens=${(outputChars + 3) / 4}"
+            val input = (summary.textChars + 3) / 4
+            val output = (outputChars + 3) / 4
+            "usage=estimated input_tokens=$input output_tokens=$output total_tokens=${input + output} cache_hit_tokens=unreported"
         } else {
-            val cached = usage.cachedTokens.takeIf { usage.cachedTokensReported }
+            val cached = usage.cachedTokens.takeIf { usage.cachedTokensReported }?.toString() ?: "unreported"
             "usage=actual input_tokens=${usage.promptTokens} output_tokens=${usage.completionTokens} " +
                 "total_tokens=${usage.totalTokens} cache_hit_tokens=$cached"
         }
         val outcome = when (failure) {
             null -> "outcome=completed"
             is CancellationException -> "outcome=cancelled"
-            else -> "outcome=failed error=${DiagnosticRedactor.text(failure.message.orEmpty()).take(2048)}"
+            else -> "outcome=failed error=${DiagnosticRedactor.text(failure.message ?: failure.javaClass.simpleName).take(2048)}"
         }
         Logging.log(
             "GenerationDiag",

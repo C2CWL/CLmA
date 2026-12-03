@@ -7,6 +7,11 @@ import android.net.Network
 import android.net.Uri
 import android.os.Build
 import android.util.Log
+import com.clma.app.R
+import com.clma.app.data.ai.oauthRequest
+import com.clma.common.android.LogLevel
+import com.clma.common.android.Logging
+import com.clma.common.http.await
 import io.ktor.http.ContentType
 import io.ktor.server.application.call
 import io.ktor.server.cio.CIO
@@ -22,8 +27,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
-import com.clma.common.http.await
-import com.clma.app.R
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -125,13 +128,15 @@ class CodexOAuthManager(
 
                                 else -> {
                                     call.respondText(callbackPage(true), ContentType.Text.Html)
-                                    scope.launch {
+                                    scope.launch(Logging.correlationContext(Logging.currentCorrelation())) {
                                         try {
                                             awaitNetworkUnblocked()
+                                            Logging.log("Auth", "provider=Codex login=started")
                                             val account = exchangeCode(code, session)
                                             _status.value = CodexOAuthStatus.Success(account.id)
                                             runCatching { repository.refreshAccount(account.id) }
                                         } catch (error: Throwable) {
+                                            Logging.log("Auth", "provider=Codex login=failed type=${error.javaClass.simpleName}", LogLevel.WARN)
                                             Log.e(
                                                 TAG,
                                                 "OAuth token exchange failed: " +
@@ -180,6 +185,7 @@ class CodexOAuthManager(
     private suspend fun exchangeCode(code: String, session: OAuthSession): CodexAccount {
         val response = client.newCall(
             Request.Builder()
+                .oauthRequest()
                 .url(TOKEN_URL)
                 .post(
                     FormBody.Builder()

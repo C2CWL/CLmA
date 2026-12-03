@@ -7,7 +7,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.zip.ZipInputStream
 
 class LoggingTest {
 
@@ -228,7 +231,7 @@ class LoggingTest {
     }
 
     @Test
-    fun `in-memory request bodies are capped in total, newest kept`() {
+    fun `in-memory request and response bodies share a cap, newest kept`() {
         try {
             Logging.clear()
             Logging.setRequestLoggingEnabled(true)
@@ -236,20 +239,23 @@ class LoggingTest {
             val bodySize = 600_000
             repeat(10) { i ->
                 Logging.logRequest(
-                    request("https://example.com/$i").copy(requestBody = "\"" + "x".repeat(bodySize - 2) + "\"")
+                    request("https://example.com/$i").copy(
+                        requestBody = if (i % 2 == 0) "\"" + "x".repeat(bodySize - 2) + "\"" else null,
+                        responseBody = if (i % 2 == 1) "\"" + "y".repeat(bodySize - 2) + "\"" else null,
+                    ),
                 )
             }
             val logs = Logging.getRequestLogs()
             assertEquals(10, logs.size)
             // Newest first: the newest bodies that fit the budget stay intact.
             val kept = MAX_IN_MEMORY_BODY_CHARS / bodySize
-            logs.take(kept).forEach { assertEquals(bodySize, it.requestBody!!.length) }
+            logs.take(kept).forEach { assertEquals(bodySize, (it.requestBody ?: it.responseBody)!!.length) }
             // Older ones keep their metadata but lose the body.
             logs.drop(kept).forEach {
-                assertEquals(Logging.omittedBodyPlaceholder(bodySize.toLong()), it.requestBody)
+                assertEquals(Logging.omittedBodyPlaceholder(bodySize.toLong()), it.requestBody ?: it.responseBody)
             }
             assertEquals("https://example.com/0", logs.last().url)
-            assertTrue(logs.sumOf { it.requestBody?.length ?: 0 } <= MAX_IN_MEMORY_BODY_CHARS + 1_000)
+            assertTrue(logs.sumOf { (it.requestBody?.length ?: 0) + (it.responseBody?.length ?: 0) } <= MAX_IN_MEMORY_BODY_CHARS)
         } finally {
             Logging.setFullContentEnabled(false)
             Logging.clear()
@@ -273,6 +279,82 @@ class LoggingTest {
         } finally {
             Logging.clear()
             Logging.resetFileLogForTest()
+        }
+    }
+
+    @Test
+    fun `filters use categories, severity and case insensitive search`() {
+        val filter = LogFilter(LogCategory.COMPRESSION, "  ThReShOlD ")
+        val compaction = LogEntry.TextLog(tag = "GenerationDiag", message = "compaction_decision trigger=threshold")
+        val tool = compaction.copy(message = "tool_result threshold", level = LogLevel.ERROR)
+        assertEquals(LogCategory.COMPRESSION, compaction.category)
+        assertEquals(LogCategory.TOOL, tool.category)
+        assertEquals(LogCategory.HTTP, request("https://example.com").category)
+        assertTrue(filter.matches(compaction))
+        assertTrue(filter.matches(Logging.format(compaction)))
+        assertTrue(filter.matches("12-03 10:12:33.001 INFO [GenerationDiag] compaction threshold"))
+        assertFalse(filter.matches(tool))
+        assertFalse(filter.matches("12-03 10:12:33.001 INFO [Other] compaction category=compression threshold"))
+        assertFalse(filter.matches("12-03 10:12:33.001 INFO [GenerationDiag] compaction idle"))
+        assertTrue(LogFilter(LogCategory.ERROR).matches(tool))
+        assertTrue(LogFilter(LogCategory.ERROR).matches(Logging.format(tool)))
+        assertTrue(LogFilter(LogCategory.SYSTEM).matches("unformatted legacy text"))
+    }
+
+    @Test
+    fun `filtered zip includes historical and current categories and masks contacts and keys`() {
+        val dir = tempFolder.newFolder("zip")
+        val secrets = listOf("test@example.org", "+1 (415) 555-2671", "sk-123456789abcdef")
+        try {
+            File(dir, "app.log").writeText(
+                "12-03 10:12:33.001 INFO [MCP] endpoint legacy ${secrets.joinToString(" ")}\n",
+            )
+            Logging.init(dir)
+            Logging.log("MCP", "endpoint live ${secrets.joinToString(" ")}")
+            Logging.log("Auth", "endpoint excluded-category")
+            Logging.log("MCP", "excluded-search")
+            Logging.setFullContentEnabled(true)
+            Logging.logRequest(
+                request("https://example.org").copy(responseBody = """{"text":"PREVIEW_ONLY"}"""),
+                force = true,
+            )
+            val archive = ByteArrayOutputStream()
+            Logging.writeLogZip(archive, "logs.txt", LogFilter(LogCategory.MCP, "endpoint"))
+            ZipInputStream(ByteArrayInputStream(archive.toByteArray())).use { zip ->
+                assertEquals("logs.txt", zip.nextEntry.name)
+                val text = zip.readBytes().decodeToString()
+                assertTrue(text.contains("endpoint legacy"))
+                assertTrue(text.contains("category=mcp endpoint live"))
+                assertTrue(text.contains("[REDACTED]"))
+                (secrets + listOf("excluded-category", "excluded-search", "PREVIEW_ONLY")).forEach {
+                    assertFalse(text.contains(it))
+                }
+                assertNull(zip.nextEntry)
+            }
+            assertFalse(Logging.exportAsText().contains("PREVIEW_ONLY"))
+            assertFalse(File(dir, "app.log").readText().contains("PREVIEW_ONLY"))
+            secrets.forEach { secret ->
+                assertFalse(Logging.getTextLogs().any { it.message.contains(secret) })
+                assertFalse(Logging.exportAsText().contains(secret))
+            }
+        } finally {
+            Logging.setFullContentEnabled(false)
+            Logging.clear()
+            Logging.resetFileLogForTest()
+        }
+    }
+
+    @Test
+    fun `in-memory ring keeps only the newest 300 entries`() {
+        try {
+            Logging.clear()
+            repeat(350) { Logging.log("System", "entry=$it") }
+            val logs = Logging.getTextLogs()
+            assertEquals(300, logs.size)
+            assertEquals("entry=349", logs.first().message)
+            assertEquals("entry=50", logs.last().message)
+        } finally {
+            Logging.clear()
         }
     }
 

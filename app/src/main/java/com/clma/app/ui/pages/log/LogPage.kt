@@ -1,16 +1,7 @@
 package com.clma.app.ui.pages.log
 
 import android.content.ClipData
-import androidx.compose.ui.platform.ClipEntry
-import me.rerere.hugeicons.HugeIcons
-import me.rerere.hugeicons.stroke.ArrowDown01
-import me.rerere.hugeicons.stroke.ArrowUp01
-import com.clma.app.ui.hooks.rememberTextFileExport
-import me.rerere.hugeicons.stroke.Download01
-import me.rerere.hugeicons.stroke.Copy01
-import me.rerere.hugeicons.stroke.Delete01
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -19,8 +10,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -31,10 +24,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,32 +39,55 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.clma.ai.provider.providers.openai.PromptCacheDiagnostics
+import com.clma.app.R
+import com.clma.app.data.datastore.SettingsStore
+import com.clma.app.ui.components.nav.BackButton
+import com.clma.app.ui.components.ui.JsonTree
+import com.clma.app.ui.hooks.rememberTextFileExport
+import com.clma.app.ui.pages.developer.ContextInspectorPanel
+import com.clma.app.ui.theme.CustomColors
+import com.clma.app.ui.theme.JetbrainsMono
+import com.clma.app.utils.JsonInstantPretty
+import com.clma.common.android.LogCategory
+import com.clma.common.android.LogEntry
+import com.clma.common.android.LogFilter
+import com.clma.common.android.LogLevel
+import com.clma.common.android.Logging
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.clma.ai.provider.providers.openai.PromptCacheDiagnostics
-import com.clma.common.android.LogEntry
-import com.clma.common.android.LogLevel
-import com.clma.common.android.Logging
-import com.clma.app.R
-import com.clma.app.data.datastore.SettingsStore
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import me.rerere.hugeicons.HugeIcons
+import me.rerere.hugeicons.stroke.ArrowDown01
+import me.rerere.hugeicons.stroke.ArrowUp01
+import me.rerere.hugeicons.stroke.Copy01
+import me.rerere.hugeicons.stroke.Delete01
+import me.rerere.hugeicons.stroke.Download01
 import org.koin.compose.koinInject
-import com.clma.app.ui.pages.developer.ContextInspectorPanel
-import com.clma.app.ui.components.nav.BackButton
-import com.clma.app.ui.components.ui.JsonTree
-import com.clma.app.ui.theme.CustomColors
-import com.clma.app.ui.theme.JetbrainsMono
-import com.clma.app.utils.JsonInstantPretty
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.uuid.Uuid
+
+private val LogCategory.labelResource: Int
+    get() = when (this) {
+        LogCategory.HTTP -> R.string.log_page_category_http
+        LogCategory.GENERATION -> R.string.log_page_category_generation
+        LogCategory.TOOL -> R.string.log_page_category_tool
+        LogCategory.COMPRESSION -> R.string.log_page_category_compression
+        LogCategory.MASKING -> R.string.log_page_category_masking
+        LogCategory.AUTH -> R.string.log_page_category_auth
+        LogCategory.MCP -> R.string.log_page_category_mcp
+        LogCategory.ERROR -> R.string.log_page_category_error
+        LogCategory.SYSTEM -> R.string.log_page_category_system
+    }
 
 @Composable
 fun LogPage() {
@@ -95,7 +111,12 @@ fun LogPage() {
     val settingsStore = koinInject<SettingsStore>()
     val settings by settingsStore.settingsFlow.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    val exportLogs = rememberTextFileExport("CLmA-logs", zip = true) { Logging.exportAsText() }
+    var filter by remember { mutableStateOf(LogFilter()) }
+    val exportFilter = filter
+    val exportLogs = rememberTextFileExport(
+        "CLmA-logs",
+        writeZip = { Logging.writeLogZip(it, "CLmA-logs.txt", exportFilter) },
+    )
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     Scaffold(
@@ -132,6 +153,8 @@ fun LogPage() {
     ) { contentPadding ->
         UnifiedLogList(
             logs = logs,
+            filter = filter,
+            onFilterChange = { filter = it },
             earlierLogs = earlierLogs,
             requestLoggingEnabled = settings.recordRequests,
             promptCacheDiagnosticsEnabled = settings.promptCacheDiagnostics,
@@ -150,7 +173,7 @@ fun LogPage() {
             },
             modifier = Modifier
                 .fillMaxSize()
-                .padding(contentPadding)
+                .padding(contentPadding),
         )
     }
 }
@@ -158,42 +181,38 @@ fun LogPage() {
 @Composable
 private fun UnifiedLogList(
     logs: List<LogEntry>,
+    filter: LogFilter,
+    onFilterChange: (LogFilter) -> Unit,
     earlierLogs: List<String>,
     requestLoggingEnabled: Boolean,
     onRequestLoggingChange: (Boolean) -> Unit,
     promptCacheDiagnosticsEnabled: Boolean,
     onPromptCacheDiagnosticsChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     var selectedLogId by remember { mutableStateOf<Uuid?>(null) }
     val fullContentExpiry by Logging.fullContent.collectAsStateWithLifecycle()
-    var query by remember { mutableStateOf("") }
-    val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
-    val scope = rememberCoroutineScope()
-    var filterMode by remember { mutableIntStateOf(0) } // 0: 全部, 1: 请求, 2: 系统
-    val filteredLogs = remember(logs, filterMode, query) {
-        val sorted = logs.sortedByDescending { it.timestamp }
-        when (filterMode) {
-            1 -> sorted.filterIsInstance<LogEntry.RequestLog>()
-            2 -> sorted.filterIsInstance<LogEntry.TextLog>()
-            else -> sorted
-        }.filter { query.isBlank() || Logging.format(it).contains(query.trim(), ignoreCase = true) }
-    }
-    // Collapsed by default: a full log file is thousands of lines, and the live list above
-    // is what users usually want first.
-    var earlierExpanded by remember { mutableStateOf(false) }
-    val visibleEarlierLogs = remember(earlierLogs, query, filterMode) {
-        earlierLogs.filter { line ->
-            val isRequest = " category=http " in line || " [HTTP] " in line
-            (filterMode == 0 || (filterMode == 1) == isRequest) &&
-                (query.isBlank() || line.contains(query.trim(), ignoreCase = true))
+    var remainingSeconds by remember { mutableStateOf(0L) }
+    LaunchedEffect(fullContentExpiry) {
+        while (true) {
+            remainingSeconds = (Logging.remainingFullContentMs() + 999) / 1000
+            if (remainingSeconds == 0L) break
+            delay(1000)
         }
     }
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+    )
+    val scope = rememberCoroutineScope()
+    val filteredLogs = remember(logs, filter) { logs.filter(filter::matches).sortedByDescending { it.timestamp } }
+    var earlierExpanded by remember { mutableStateOf(false) }
+    val visibleEarlierLogs = remember(earlierLogs, filter) { earlierLogs.filter(filter::matches) }
 
     LazyColumn(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(16.dp)
+        contentPadding = PaddingValues(16.dp),
     ) {
 
         item {
@@ -215,9 +234,18 @@ private fun UnifiedLogList(
         }
 
         item {
+            val fullContentWarning = stringResource(R.string.log_page_full_content_desc)
+            val countdown = stringResource(
+                R.string.log_page_full_content_remaining,
+                remainingSeconds / 60,
+                remainingSeconds % 60,
+            )
             LoggingSwitchCard(
                 title = stringResource(R.string.log_page_full_content),
-                description = stringResource(R.string.log_page_full_content_desc),
+                description = buildString {
+                    append(fullContentWarning)
+                    if (fullContentExpiry != null) append("\n").append(countdown)
+                },
                 enabled = fullContentExpiry != null,
                 onEnabledChange = Logging::setFullContentEnabled,
             )
@@ -227,8 +255,8 @@ private fun UnifiedLogList(
 
         item {
             OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
+                value = filter.query,
+                onValueChange = { onFilterChange(filter.copy(query = it)) },
                 label = { Text(stringResource(R.string.log_page_search)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
@@ -236,25 +264,21 @@ private fun UnifiedLogList(
         }
 
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterChip(
-                    selected = filterMode == 0,
-                    onClick = { filterMode = 0 },
-                    label = { Text("全部 (${logs.size})") }
-                )
-                FilterChip(
-                    selected = filterMode == 1,
-                    onClick = { filterMode = 1 },
-                    label = { Text("网络请求 (${logs.count { it is LogEntry.RequestLog }})") }
-                )
-                FilterChip(
-                    selected = filterMode == 2,
-                    onClick = { filterMode = 2 },
-                    label = { Text("系统运行 (${logs.count { it is LogEntry.TextLog }})") }
-                )
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item {
+                    FilterChip(
+                        selected = filter.category == null,
+                        onClick = { onFilterChange(filter.copy(category = null)) },
+                        label = { Text(stringResource(R.string.log_page_all_categories)) },
+                    )
+                }
+                items(LogCategory.entries) { category ->
+                    FilterChip(
+                        selected = filter.category == category,
+                        onClick = { onFilterChange(filter.copy(category = category)) },
+                        label = { Text(stringResource(category.labelResource)) },
+                    )
+                }
             }
         }
 
@@ -276,11 +300,11 @@ private fun UnifiedLogList(
             item(key = "earlier_logs_header", contentType = "earlier_logs_header") {
                 EarlierLogsHeader(
                     lineCount = visibleEarlierLogs.size,
-                    expanded = earlierExpanded || query.isNotBlank(),
+                    expanded = earlierExpanded || filter.query.isNotBlank(),
                     onToggle = { earlierExpanded = !earlierExpanded }
                 )
             }
-            if (earlierExpanded || query.isNotBlank()) {
+            if (earlierExpanded || filter.query.isNotBlank()) {
                 // One lazy item per line, so only what is on screen gets composed.
                 itemsIndexed(
                     visibleEarlierLogs,
@@ -530,6 +554,15 @@ private fun RequestLogDetail(log: LogEntry.RequestLog) {
                             fontFamily = JetbrainsMono,
                             modifier = Modifier.padding(top = 4.dp)
                         )
+                    }
+                }
+            }
+
+            log.responseBody?.let { body ->
+                item {
+                    HorizontalDivider()
+                    SelectionContainer {
+                        DetailSection(stringResource(R.string.log_page_response_preview), body)
                     }
                 }
             }

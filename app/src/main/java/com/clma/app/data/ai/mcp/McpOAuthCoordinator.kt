@@ -2,21 +2,21 @@ package com.clma.app.data.ai.mcp
 
 import android.content.Context
 import android.util.Log
+import com.clma.app.AppScope
+import com.clma.app.data.datastore.SettingsStore
 import com.clma.common.android.LogLevel
 import com.clma.common.android.Logging
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import com.clma.oauth.OAuthAuthorizationLauncher
 import com.clma.oauth.OAuthHttpClient
 import com.clma.oauth.OAuthLoopbackCallbackServer
-import com.clma.app.AppScope
-import com.clma.app.data.datastore.SettingsStore
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.minutes
 import kotlin.uuid.Uuid
@@ -50,7 +50,8 @@ internal class McpOAuthCoordinator(
 
     fun startAuthorization(config: McpServerConfig, context: Context) {
         authorizationJobs.remove(config.id)?.cancel()
-        val job = appScope.launch {
+        val job = appScope.launch(Logging.correlationContext(Logging.currentCorrelation())) {
+            Logging.log("MCP", "oauth_login=started")
             updateStatus(config.id, McpStatus.Authorizing)
             try {
                 authorize(config, context.applicationContext)
@@ -99,29 +100,33 @@ internal class McpOAuthCoordinator(
 
             val tokenEndpoint = oauth.tokenEndpoint ?: return@withLock config
             val clientId = oauth.clientId ?: return@withLock config
-            runCatching {
-                val token = oauthClient.refreshToken(
-                    OAuthHttpClient.RefreshTokenRequest(
-                        tokenEndpoint = tokenEndpoint,
-                        clientId = clientId,
-                        clientSecret = oauth.clientSecret,
-                        refreshToken = oauth.refreshToken,
-                        resources = listOf(McpOAuthDiscoveryClient.canonicalResource(config.serverUrl)),
-                        scope = oauth.scope,
+            withContext(Logging.correlationContext(Logging.currentCorrelation())) {
+                Logging.log("MCP", "token_refresh=started")
+                runCatching {
+                    val token = oauthClient.refreshToken(
+                        OAuthHttpClient.RefreshTokenRequest(
+                            tokenEndpoint = tokenEndpoint,
+                            clientId = clientId,
+                            clientSecret = oauth.clientSecret,
+                            refreshToken = oauth.refreshToken,
+                            resources = listOf(McpOAuthDiscoveryClient.canonicalResource(config.serverUrl)),
+                            scope = oauth.scope,
+                        ),
                     )
-                )
-                val updated = oauth.copy(
-                    accessToken = token.accessToken,
-                    refreshToken = token.refreshToken ?: oauth.refreshToken,
-                    expiresAt = computeExpiry(token.expiresIn),
-                    scope = token.scope ?: oauth.scope,
-                )
-                persistOAuthState(config.id, updated)
-                Logging.log("MCP", "token_refresh=success")
-                config.clone(commonOptions = config.commonOptions.copy(oauth = updated))
-            }.getOrElse {
-                Logging.log("MCP", "token_refresh=failed type=${it.javaClass.simpleName}", LogLevel.WARN)
-                config
+                    val updated = oauth.copy(
+                        accessToken = token.accessToken,
+                        refreshToken = token.refreshToken ?: oauth.refreshToken,
+                        expiresAt = computeExpiry(token.expiresIn),
+                        scope = token.scope ?: oauth.scope,
+                    )
+                    persistOAuthState(config.id, updated)
+                    Logging.log("MCP", "token_refresh=success")
+                    config.clone(commonOptions = config.commonOptions.copy(oauth = updated))
+                }.getOrElse {
+                    if (it is CancellationException) throw it
+                    Logging.log("MCP", "token_refresh=failed type=${it.javaClass.simpleName}", LogLevel.WARN)
+                    config
+                }
             }
         }
     }

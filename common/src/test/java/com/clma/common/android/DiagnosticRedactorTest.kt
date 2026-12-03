@@ -1,12 +1,12 @@
 package com.clma.common.android
 
-import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
 
 class DiagnosticRedactorTest {
     @get:Rule
@@ -58,6 +58,15 @@ class DiagnosticRedactorTest {
         val url = DiagnosticRedactor.url("https://example.com/name%40example.test/+14155552671")
         assertFalse(url.contains("name"))
         assertFalse(url.contains("4155552671"))
+    }
+
+    @Test
+    fun `typed diagnostic counters and refresh outcomes survive text redaction`() {
+        val metrics = "input_tokens=456 cache_hit_tokens=unreported before_estimated_tokens=10000 " +
+            "after_estimated_tokens=352 token_refresh=success"
+        assertEquals(metrics, DiagnosticRedactor.text(metrics))
+        assertEquals("access_token=[REDACTED]", DiagnosticRedactor.text("access_token=short-secret"))
+        assertFalse(DiagnosticRedactor.text("contact +44 20 7946 0958").contains("7946"))
     }
 
     @Test

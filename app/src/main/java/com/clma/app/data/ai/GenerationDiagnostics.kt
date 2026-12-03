@@ -4,6 +4,8 @@ import com.clma.ai.core.TokenUsage
 import com.clma.ai.ui.UIMessagePart
 import com.clma.app.data.datastore.AutoCompactionThresholdMode
 import com.clma.app.data.datastore.Settings
+import com.clma.common.android.DiagnosticRedactor
+import com.clma.common.android.LogLevel
 import com.clma.common.android.Logging
 import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicLong
@@ -45,6 +47,7 @@ internal object GenerationDiagnostics {
     enum class CompactionReason {
         TOKEN_THRESHOLD, BYTE_LIMIT, MEDIA_LIMIT, NO_THRESHOLD, NO_PROMPT_USAGE,
         NO_NEW_USER_TURN, ESTIMATION_FAILED, ALREADY_COMPACTED_THIS_TURN,
+        AFTER_TOOL_THRESHOLD, IDLE_THRESHOLD, CONTEXT_LIMIT, TAIL_STILL_OVER_THRESHOLD, MANUAL, TOOL_REQUEST,
     }
 
     fun compactionDecision(
@@ -76,15 +79,19 @@ internal object GenerationDiagnostics {
     fun compaction(
         link: GenerationDiagnosticStep?,
         automatic: Boolean,
+        triggerReason: CompactionReason,
         before: Int,
         after: Int?,
         durationMs: Long,
         outcome: String,
+        error: Throwable? = null,
     ) = Logging.log(
         "GenerationDiag",
         "compaction run=${link?.run ?: 0} step=${link?.step ?: -1} automatic=$automatic " +
-            "before_est=$before after_est=${after ?: -1} duration_ms=$durationMs " +
-            "outcome=$outcome",
+            "trigger_reason=$triggerReason before_estimated_tokens=$before after_estimated_tokens=$after " +
+            "duration_ms=$durationMs outcome=$outcome" +
+            (error?.let { " error=${DiagnosticRedactor.text(it.message ?: it.javaClass.simpleName).take(2048)}" } ?: ""),
+        level = if (error == null) LogLevel.INFO else LogLevel.ERROR,
     )
 }
 

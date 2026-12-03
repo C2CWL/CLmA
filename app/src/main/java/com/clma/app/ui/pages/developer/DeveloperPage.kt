@@ -1,6 +1,5 @@
 package com.clma.app.ui.pages.developer
 
-import com.clma.common.android.Logging
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,8 +16,8 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -37,6 +36,7 @@ import com.clma.app.R
 import com.clma.app.data.ai.AILogging
 import com.clma.app.data.ai.ContextSectionKind
 import com.clma.app.data.datastore.AiLogLevel
+import com.clma.common.android.Logging
 import kotlinx.coroutines.launch
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.FileScript

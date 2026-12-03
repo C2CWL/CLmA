@@ -1,8 +1,10 @@
 package com.clma.app.data.gemini
 
-import com.clma.common.android.LogLevel
-import com.clma.common.android.Logging
 import android.util.Log
+import com.clma.app.data.ai.logOAuthRefresh
+import com.clma.app.data.ai.oauthRequest
+import com.clma.common.android.Logging
+import com.clma.common.http.await
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,7 +26,6 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import com.clma.common.http.await
 import okhttp3.FormBody
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -181,43 +182,44 @@ class GeminiAccountRepository internal constructor(
         if (!force && account.expiresAt > System.currentTimeMillis() + REFRESH_MARGIN_MS) {
             return account
         }
-        val response = withContext(Dispatchers.IO) {
-            client.newCall(
-                Request.Builder()
-                    .url(GeminiOAuthManager.TOKEN_URL)
-                    .post(
-                        FormBody.Builder()
-                            .add("client_id", GeminiOAuthManager.CLIENT_ID)
-                            .add("client_secret", GeminiOAuthManager.CLIENT_SECRET)
-                            .add("refresh_token", account.refreshToken)
-                            .add("grant_type", "refresh_token")
-                            .build()
-                    )
-                    .build()
-            ).await()
-        }
-        val responseBody = response.body.string()
-        if (!response.isSuccessful) {
-            if (isGeminiRefreshAuthenticationFailure(response.code, responseBody, json)) {
-                replaceAccount(account.id) { it.copy(tokenStatus = GeminiTokenStatus.INVALID) }
+        return logOAuthRefresh("Gemini") {
+            val response = withContext(Dispatchers.IO) {
+                client.newCall(
+                    Request.Builder()
+                        .url(GeminiOAuthManager.TOKEN_URL)
+                        .oauthRequest()
+                        .post(
+                            FormBody.Builder()
+                                .add("client_id", GeminiOAuthManager.CLIENT_ID)
+                                .add("client_secret", GeminiOAuthManager.CLIENT_SECRET)
+                                .add("refresh_token", account.refreshToken)
+                                .add("grant_type", "refresh_token")
+                                .build(),
+                        )
+                        .build(),
+                ).await()
             }
-            Logging.log("Auth", "provider=Gemini token_refresh=failed status=${response.code}", LogLevel.WARN)
-            error("Token refresh failed: ${response.code}")
+            val responseBody = response.body.string()
+            if (!response.isSuccessful) {
+                if (isGeminiRefreshAuthenticationFailure(response.code, responseBody, json)) {
+                    replaceAccount(account.id) { it.copy(tokenStatus = GeminiTokenStatus.INVALID) }
+                }
+                error("Token refresh failed: ${response.code}")
+            }
+            val token = json.parseToJsonElement(responseBody).jsonObject
+            val updated = account.copy(
+                accessToken = token["access_token"]?.jsonPrimitive?.contentOrNull
+                    ?: error("Missing refreshed access token"),
+                refreshToken = token["refresh_token"]?.jsonPrimitive?.contentOrNull
+                    ?: account.refreshToken,
+                expiresAt = System.currentTimeMillis() + (
+                    token["expires_in"]?.jsonPrimitive?.contentOrNull?.toLongOrNull() ?: 3600L
+                    ) * 1000,
+                tokenStatus = GeminiTokenStatus.AVAILABLE,
+            )
+            replaceAccount(account.id) { updated }
+            updated
         }
-        val token = json.parseToJsonElement(responseBody).jsonObject
-        val updated = account.copy(
-            accessToken = token["access_token"]?.jsonPrimitive?.contentOrNull
-                ?: error("Missing refreshed access token"),
-            refreshToken = token["refresh_token"]?.jsonPrimitive?.contentOrNull
-                ?: account.refreshToken,
-            expiresAt = System.currentTimeMillis() + (
-                token["expires_in"]?.jsonPrimitive?.contentOrNull?.toLongOrNull() ?: 3600L
-                ) * 1000,
-            tokenStatus = GeminiTokenStatus.AVAILABLE,
-        )
-        replaceAccount(account.id) { updated }
-        Logging.log("Auth", "provider=Gemini token_refresh=success")
-        return updated
     }
 
     /**
