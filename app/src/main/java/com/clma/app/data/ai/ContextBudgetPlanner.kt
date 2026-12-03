@@ -3,7 +3,10 @@ package com.clma.app.data.ai
 import com.clma.ai.core.TokenUsage
 import com.clma.ai.ui.UIMessage
 import com.clma.ai.ui.UIMessagePart
+import com.clma.app.data.ai.document.DEFAULT_ATTACHMENT_INLINE_LIMIT_KIB
 import com.clma.app.data.ai.document.DocumentSizeEstimator
+import com.clma.app.data.ai.document.isOnDemandAttachment
+import com.clma.app.data.ai.transformers.DocumentAsPromptTransformer
 import kotlinx.datetime.LocalDateTime
 
 data class ContextBudgetPlan(
@@ -27,12 +30,11 @@ const val INLINED_DOCUMENT_TAG = "<UploadFile name="
  * [ContextBudgetPlanner] count a document by its real text instead of a fixed guess.
  *
  * - [record]: what DocumentAsPromptTransformer actually inlined in the most recent request
- *   (already clamped to the inline budget). Always wins.
+ *   (already clamped to the inline budget) for documents still eligible for inline text.
  * - [estimate]: when nothing was recorded in this process (e.g. after an app restart), estimate
  *   from disk via [DocumentSizeEstimator] — the extracted-text cache if present, otherwise a
  *   file-size heuristic — and memoize it, so each document costs at most one small disk lookup.
- *   This disk estimate is the full document size, not clamped to the inline budget (the planner
- *   does not know the budget here), which errs on the safe side.
+ *   Cold estimates are bounded by the attachment type of prompt and the inline character cap.
  */
 object DocumentTokenEstimates {
     private val recordedByUrl = java.util.concurrent.ConcurrentHashMap<String, Long>()
@@ -45,14 +47,20 @@ object DocumentTokenEstimates {
     /** Recorded size only (no disk access). */
     fun get(url: String): Long? = recordedByUrl[url]
 
-    /** Recorded size, else a memoized disk estimate, else null (not a local file). */
-    fun estimate(document: UIMessagePart.Document): Long? {
+    /** Estimate the overview or inline prompt before transformation. */
+    fun estimate(
+        document: UIMessagePart.Document,
+        inlineLimitKiB: Int = DEFAULT_ATTACHMENT_INLINE_LIMIT_KIB,
+    ): Long? {
+        val file = DocumentSizeEstimator.fileFromUrl(document.url)
+        if (file != null && isOnDemandAttachment(file, inlineLimitKiB)) return 512L
         recordedByUrl[document.url]?.let { return it }
         diskByUrl[document.url]?.let { return it }
-        val fromDisk = DocumentSizeEstimator.estimate(document.url, document.fileName, document.mime)
-            ?: return null
-        diskByUrl[document.url] = fromDisk
-        return fromDisk
+        if (file == null || !file.isFile) return null
+        val fromDisk = DocumentSizeEstimator.estimate(file, document.fileName, document.mime)
+        val bounded = fromDisk.coerceAtMost(DocumentAsPromptTransformer.INLINE_PREVIEW_CHARS.toLong())
+        diskByUrl[document.url] = bounded
+        return bounded
     }
 
     internal fun clear() {
@@ -107,16 +115,19 @@ object ContextBudgetPlanner {
     fun estimateInputTokens(
         messages: List<UIMessage>,
         ignoreUsageBefore: LocalDateTime?,
+        inlineLimitKiB: Int = DEFAULT_ATTACHMENT_INLINE_LIMIT_KIB,
     ): Int = estimateInputTokens(
         messages = messages,
         onUsage = null,
         ignoreUsageBefore = ignoreUsageBefore,
+        inlineLimitKiB = inlineLimitKiB,
     )
 
     internal fun estimateInputTokens(
         messages: List<UIMessage>,
         onUsage: ((TokenUsage) -> Unit)?,
         ignoreUsageBefore: LocalDateTime? = null,
+        inlineLimitKiB: Int = DEFAULT_ATTACHMENT_INLINE_LIMIT_KIB,
     ): Int {
         val usageIndex = messages.indexOfLast { message ->
             if (ignoreUsageBefore != null && message.createdAt < ignoreUsageBefore) return@indexOfLast false
@@ -132,10 +143,10 @@ object ContextBudgetPlanner {
             // reported usage for its tool-call response. They therefore are not represented in
             // that usage figure, even though the next model request includes them.
             reportedTotal.toLong() +
-                estimatePostUsageToolOutputTokens(messages[usageIndex]) +
-                messages.drop(usageIndex + 1).sumOf(::estimateMessageTokens)
+                estimatePostUsageToolOutputTokens(messages[usageIndex], inlineLimitKiB) +
+                messages.drop(usageIndex + 1).sumOf { estimateMessageTokens(it, inlineLimitKiB) }
         } else {
-            messages.sumOf(::estimateMessageTokens)
+            messages.sumOf { estimateMessageTokens(it, inlineLimitKiB) }
         }
         return estimate.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
     }
@@ -145,8 +156,11 @@ object ContextBudgetPlanner {
      * This is required after compaction because reported usage belongs to the pre-compaction
      * request and cannot describe the synthetic summary that replaced it.
      */
-    fun estimateContextTokens(messages: List<UIMessage>): Int = messages
-        .sumOf(::estimateMessageTokens)
+    fun estimateContextTokens(
+        messages: List<UIMessage>,
+        inlineLimitKiB: Int = DEFAULT_ATTACHMENT_INLINE_LIMIT_KIB,
+    ): Int = messages
+        .sumOf { estimateMessageTokens(it, inlineLimitKiB) }
         .coerceAtMost(Int.MAX_VALUE.toLong())
         .toInt()
 
@@ -154,6 +168,7 @@ object ContextBudgetPlanner {
     @Suppress("DEPRECATION")
     internal fun estimateProjectedTokens(
         messages: List<UIMessage>,
+        inlineLimitKiB: Int = DEFAULT_ATTACHMENT_INLINE_LIMIT_KIB,
         replayedReasoningTokens: (UIMessagePart.Reasoning) -> Long = { 0L },
     ): Long {
         fun partTokens(part: UIMessagePart): Long = when (part) {
@@ -164,7 +179,7 @@ object ContextBudgetPlanner {
             } else {
                 estimateTextTokens(part.toolName) + estimateTextTokens(part.input) + part.output.sumOf(::partTokens)
             }
-            else -> estimatePartTokens(part)
+            else -> estimatePartTokens(part, inlineLimitKiB)
         }
         return messages.sumOf { message ->
             val content = message.parts.sumOf(::partTokens)
@@ -172,14 +187,17 @@ object ContextBudgetPlanner {
         }
     }
 
-    fun estimateMessageTokens(message: UIMessage): Long {
+    fun estimateMessageTokens(
+        message: UIMessage,
+        inlineLimitKiB: Int = DEFAULT_ATTACHMENT_INLINE_LIMIT_KIB,
+    ): Long {
         // After DocumentAsPromptTransformer has run, the document text already sits in a Text
         // part of the same message; counting the Document part again would double it.
         val documentsInlined = message.parts.any { part ->
             part is UIMessagePart.Text && isInlinedDocumentText(part.text)
         }
         val contentTokens = message.parts.sumOf { part ->
-            if (documentsInlined && part is UIMessagePart.Document) 0L else estimatePartTokens(part)
+            if (documentsInlined && part is UIMessagePart.Document) 0L else estimatePartTokens(part, inlineLimitKiB)
         }
         return MESSAGE_OVERHEAD_TOKENS + contentTokens
     }
@@ -194,9 +212,12 @@ object ContextBudgetPlanner {
      * reported usage, so counting them here would double-count that response.
      */
     @Suppress("DEPRECATION")
-    private fun estimatePostUsageToolOutputTokens(message: UIMessage): Long = message.parts.sumOf { part ->
+    private fun estimatePostUsageToolOutputTokens(
+        message: UIMessage,
+        inlineLimitKiB: Int,
+    ): Long = message.parts.sumOf { part ->
         when (part) {
-            is UIMessagePart.Tool -> part.output.sumOf(::estimatePartTokens)
+            is UIMessagePart.Tool -> part.output.sumOf { estimatePartTokens(it, inlineLimitKiB) }
             is UIMessagePart.ToolResult -> estimateTextTokens(part.content.toString())
             else -> 0L
         }
@@ -224,20 +245,18 @@ object ContextBudgetPlanner {
     }
 
     @Suppress("DEPRECATION")
-    private fun estimatePartTokens(part: UIMessagePart): Long = when (part) {
+    private fun estimatePartTokens(part: UIMessagePart, inlineLimitKiB: Int): Long = when (part) {
         is UIMessagePart.Text -> estimateTextTokens(part.text)
         is UIMessagePart.Reasoning -> estimateTextTokens(part.reasoning)
         is UIMessagePart.Tool -> estimateTextTokens(part.toolName) +
-            estimateTextTokens(part.input) + part.output.sumOf(::estimatePartTokens)
+            estimateTextTokens(part.input) + part.output.sumOf { estimatePartTokens(it, inlineLimitKiB) }
         is UIMessagePart.ServerTool -> estimateTextTokens(part.toolName) +
             estimateTextTokens(part.input.toString()) + estimateTextTokens(part.output.toString())
         is UIMessagePart.ToolCall -> estimateTextTokens(part.toolName) + estimateTextTokens(part.arguments)
         is UIMessagePart.ToolResult -> estimateTextTokens(part.toolName) +
             estimateTextTokens(part.arguments.toString()) + estimateTextTokens(part.content.toString())
-        // Real size of what the transformer inlined last time (clamped to the inline budget);
-        // after a restart, estimated from the extracted-text cache or the file size. The fixed
-        // guess remains only for documents that are not local files.
-        is UIMessagePart.Document -> (DocumentTokenEstimates.estimate(part) ?: MEDIA_PART_TOKENS.toLong()) +
+        // Raw messages need a prompt estimate. Once transformed, the corresponding Text part is counted instead.
+        is UIMessagePart.Document -> (DocumentTokenEstimates.estimate(part, inlineLimitKiB) ?: MEDIA_PART_TOKENS.toLong()) +
             estimateTextTokens(part.fileName)
         is UIMessagePart.Image,
         is UIMessagePart.Video,

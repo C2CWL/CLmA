@@ -46,7 +46,7 @@ fun createConversationAttachmentTool(
                 "including messages folded into a compaction summary. Returns up to 20 entries per page " +
                 "with stable attachment_ref, file_name, mime, date, nearby text, and the exact /upload/... " +
                 "path to pass to read_attachment. Use attachment_ref to resolve one listed entry without " +
-                "paging. Attachment text is NOT returned here: use read_attachment for bounded paging. " +
+                "paging. Use read_attachment with mode=overview for metadata or a format-specific read mode. " +
                 "No arbitrary paths or other conversations.",
         parameters = {
             InputSchema.Obj(

@@ -3573,4 +3573,5 @@ HARDLINE 保护仍然生效：rm -rf /、mkfs、shutdown / reboot、向块设备
     <string name="media_reading_audio_segments">每轮转写请求上限（每段 15 秒）</string>
     <string name="media_reading_video_vision_model">视频画面描述模型</string>
     <string name="media_reading_video_vision_model_desc">可选。主模型无法看图时，每轮最多向所选服务商发送一次视频采样画面，可能产生费用。</string>
+    <string name="attachment_inline_limit_kib">附件内联大小上限</string>
 </resources>

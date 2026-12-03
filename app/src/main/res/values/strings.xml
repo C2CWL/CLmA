@@ -3585,4 +3585,5 @@ HARDLINE protections still apply: rm -rf /, mkfs, shutdown / reboot, dd to block
     <string name="media_reading_audio_segments">Transcription requests per turn (15 seconds each)</string>
     <string name="media_reading_video_vision_model">Video frame description model</string>
     <string name="media_reading_video_vision_model_desc">Optional. When the chat model cannot see images, sends sampled video frames to this provider once per turn. Charges may apply.</string>
+    <string name="attachment_inline_limit_kib">Attachment inline limit</string>
 </resources>
