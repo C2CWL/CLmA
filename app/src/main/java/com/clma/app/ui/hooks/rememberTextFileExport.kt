@@ -17,21 +17,33 @@ import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 /** Uses SAF so exporting never requires broad storage access or the clipboard. */
 @Composable
-fun rememberTextFileExport(filePrefix: String, content: () -> String): () -> Unit {
+fun rememberTextFileExport(filePrefix: String, zip: Boolean = false, content: () -> String): () -> Unit {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val currentContent by rememberUpdatedState(content)
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+    val mimeType = if (zip) "application/zip" else "text/plain"
+    val extension = if (zip) "zip" else "txt"
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(mimeType)) { uri ->
         if (uri != null) scope.launch {
             val message = try {
                 withContext(Dispatchers.IO) {
                     val text = currentContent()
                     val output = context.contentResolver.openOutputStream(uri)
                         ?: throw IOException("Cannot open export destination")
-                    output.bufferedWriter(Charsets.UTF_8).use { it.write(text) }
+                    if (zip) {
+                        ZipOutputStream(output).use {
+                            it.putNextEntry(ZipEntry("$filePrefix.txt"))
+                            it.write(text.encodeToByteArray())
+                            it.closeEntry()
+                        }
+                    } else {
+                        output.bufferedWriter(Charsets.UTF_8).use { it.write(text) }
+                    }
                 }
                 R.string.diagnostic_export_saved
             } catch (e: CancellationException) {
@@ -44,6 +56,6 @@ fun rememberTextFileExport(filePrefix: String, content: () -> String): () -> Uni
     }
     return {
         val timestamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
-        launcher.launch("$filePrefix-$timestamp.txt")
+        launcher.launch("$filePrefix-$timestamp.$extension")
     }
 }

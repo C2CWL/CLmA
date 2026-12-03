@@ -1,5 +1,7 @@
 package com.clma.app.data.gemini
 
+import com.clma.common.android.LogLevel
+import com.clma.common.android.Logging
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -88,6 +90,7 @@ class GeminiAccountRepository internal constructor(
             updateState(
                 state.copy(accounts = state.accounts.filterNot { it.id == account.id } + account)
             )
+            Logging.log("Auth", "provider=Gemini login=success")
             account
         }
     }
@@ -198,6 +201,7 @@ class GeminiAccountRepository internal constructor(
             if (isGeminiRefreshAuthenticationFailure(response.code, responseBody, json)) {
                 replaceAccount(account.id) { it.copy(tokenStatus = GeminiTokenStatus.INVALID) }
             }
+            Logging.log("Auth", "provider=Gemini token_refresh=failed status=${response.code}", LogLevel.WARN)
             error("Token refresh failed: ${response.code}")
         }
         val token = json.parseToJsonElement(responseBody).jsonObject
@@ -212,6 +216,7 @@ class GeminiAccountRepository internal constructor(
             tokenStatus = GeminiTokenStatus.AVAILABLE,
         )
         replaceAccount(account.id) { updated }
+        Logging.log("Auth", "provider=Gemini token_refresh=success")
         return updated
     }
 

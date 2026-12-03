@@ -9,6 +9,10 @@ import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import com.clma.common.android.DiagnosticRedactor
+import com.clma.common.android.LogCorrelation
+import com.clma.common.android.LogLevel
+import com.clma.common.android.Logging
 import android.widget.Toast
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -1910,6 +1914,7 @@ class GenerationLoop(
                             // and refuse to silently re-run. The mark survives via the
                             // existing emit-and-persist plumbing — see ChatService chunk
                             // handler's needsImmediatePersist branch.
+                            val toolStartedAt = System.nanoTime()
                             val markedTool = tool.copy(executionStartedAt = System.currentTimeMillis())
                             run {
                                 val lastMsg = messages.lastOrNull()
@@ -2014,6 +2019,7 @@ class GenerationLoop(
                                     worker.cancel()
                                 }
                             }
+                            val toolDurationMs = (System.nanoTime() - toolStartedAt) / 1_000_000
                             resultFingerprints[tool.toolCallId] = toolResultFingerprint(result)
                             val adjustedResult = if (loopDecision.softNudge != null) {
                                 result + UIMessagePart.Text(
@@ -2036,17 +2042,19 @@ class GenerationLoop(
                             // Persist a redacted copy of tool args so password/private_key never
                             // stay in conversation history (and thus never re-enter the next
                             // provider request even if a code path forgets to redact on encode).
+                            val (output, truncated) = maybeTruncateToolOutput(
+                                toolCallId = tool.toolCallId,
+                                output = adjustedResult,
+                                hasShellAccess = hasShellAccess,
+                                // Bot cost-saving fills in a default budget when the
+                                // bot has none; classic assistants keep their own value.
+                                maxTokens = BotCostPolicy.effectiveAssistant(assistant).toolResultMaxTokens,
+                            )
+                            Logging.log("GenerationDiag", "tool_result step=$stepIndex duration_ms=$toolDurationMs truncated=$truncated")
                             executedTools += markedTool.copy(
                                 metadata = null,
                                 input = redactSecrets(markedTool.inputAsJson()).toString(),
-                                output = maybeTruncateToolOutput(
-                                    toolCallId = tool.toolCallId,
-                                    output = adjustedResult,
-                                    hasShellAccess = hasShellAccess,
-                                    // Bot cost-saving fills in a default budget when the
-                                    // bot has none; classic assistants keep their own value.
-                                    maxTokens = BotCostPolicy.effectiveAssistant(assistant).toolResultMaxTokens,
-                                )
+                                output = output,
                             )
                         }.onFailure {
                             // runCatching also captures CancellationException (e.g. the user
@@ -2153,12 +2161,20 @@ class GenerationLoop(
             }
         }
         } catch (failure: Throwable) {
-            if (failure !is CancellationException) turnEvents.append(TurnEvent.Failed("turn", "generation", false))
+            if (failure !is CancellationException) {
+                turnEvents.append(TurnEvent.Failed("turn", "generation", false))
+                Logging.log("GenerationDiag", "turn_failed error=${DiagnosticRedactor.text(failure.message.orEmpty()).take(2048)}", LogLevel.ERROR)
+            }
             throw failure
         } finally {
             videoBridge?.close()
             turnEvents.append(TurnEvent.Finished(answerFinished))
-            GenerationDiagnostics.turnSummary(diagnosticRun, answerFinished, turnEvents.summary())
+            GenerationDiagnostics.turnSummary(
+                diagnosticRun,
+                answerFinished,
+                turnEvents.summary(),
+                android.os.SystemClock.elapsedRealtime() - turnStartMs,
+            )
             trace?.save(traceResponseIds.orEmpty())
         }
 
@@ -2188,7 +2204,7 @@ class GenerationLoop(
                 ScreenshotLedger.clear()
             }
         }
-        .flowOn(Dispatchers.IO)
+        .flowOn(Dispatchers.IO + Logging.correlationContext(LogCorrelation(conversationId ?: Uuid.random())))
 
     /**
      * If the agent navigated away from RikkaHub during this turn (launch_app / open_url) and
@@ -2667,6 +2683,7 @@ class GenerationLoop(
                                                     "(${retryAttempt + 1}/${params.maxStreamRetries}) in ${delayMs}ms",
                                                 cause,
                                             )
+                                            Logging.log("GenerationDiag", "stream_retry step=$stepIndex retry_count=${retryAttempt + 1}")
                                             delay(delayMs)
                                         }
                                         shouldRetry
@@ -2752,6 +2769,7 @@ class GenerationLoop(
                         ) {
                             continuationsUsed++
                             turnEvents.append(TurnEvent.Recovered(null, "stream_continuation"))
+                            Logging.log("GenerationDiag", "stream_continuation step=$stepIndex count=$continuationsUsed")
                             processingStatus.value = continueStatusText(
                                 context = context,
                                 number = continuationsUsed,
@@ -2773,6 +2791,7 @@ class GenerationLoop(
                         ) {
                             restartedAfterPartial = true
                             turnEvents.append(TurnEvent.Recovered(null, "stream_restart"))
+                            Logging.log("GenerationDiag", "stream_restart step=$stepIndex count=1")
                             continuationsUsed = 0
                             messages = preStreamMessages
                             onUpdateMessages(preStreamMessages)
@@ -2793,6 +2812,7 @@ class GenerationLoop(
                     maxRetries = params.maxStreamRetries,
                     isDeferredFailure = isDeferredFailure,
                     onRetry = { retryNumber, failure ->
+                        Logging.log("GenerationDiag", "request_retry step=$stepIndex retry_count=$retryNumber")
                         processingStatus.value = retryStatusText(
                             context = context,
                             retryNumber = retryNumber,
@@ -2893,7 +2913,7 @@ class GenerationLoop(
         output: List<UIMessagePart>,
         hasShellAccess: Boolean,
         maxTokens: Int? = null,
-    ): List<UIMessagePart> {
+    ): Pair<List<UIMessagePart>, Boolean> {
         // 先按保险箱明文做值级脱敏, 再走截断/落盘: 否则 spill 到 /tool_outputs 的全文
         // 仍会带着 token, 模型 cat 一下就又读回来了。
         val scrubbed = redactToolOutputValues(output)
@@ -2916,7 +2936,7 @@ class GenerationLoop(
                         "${outcome.elidedChars} chars elided)"
                 )
                 val fileName = spillToolOutput(toolCallId, fullText)
-                return listOf(
+                return (listOf(
                     UIMessagePart.Text(
                         buildBudgetedTruncationNotice(
                             totalChars = totalChars,
@@ -2926,11 +2946,11 @@ class GenerationLoop(
                             body = outcome.text,
                         )
                     )
-                ) + nonTextParts
+                ) + nonTextParts) to true
             }
         }
 
-        if (totalChars <= MAX_TOOL_OUTPUT_CHARS) return scrubbed
+        if (totalChars <= MAX_TOOL_OUTPUT_CHARS) return scrubbed to false
 
         Log.i(TAG, "maybeTruncateToolOutput: truncating tool $toolCallId output ($totalChars chars)")
 
@@ -2939,10 +2959,10 @@ class GenerationLoop(
 
         val fileName = spillToolOutput(toolCallId, fullText) ?: run {
             // 落盘失败时仍返回脱敏后的预览, 绝不能把原文塞回模型。
-            return listOf(UIMessagePart.Text(preview)) + nonTextParts
+            return (listOf(UIMessagePart.Text(preview)) + nonTextParts) to true
         }
 
-        return listOf(
+        return (listOf(
             UIMessagePart.Text(
                 buildString {
                     appendLine("[Tool output truncated: $totalChars characters total]")
@@ -2956,7 +2976,7 @@ class GenerationLoop(
                     append(preview)
                 }
             )
-        ) + nonTextParts
+        ) + nonTextParts) to true
     }
 
     /**

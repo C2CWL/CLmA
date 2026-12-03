@@ -1,5 +1,7 @@
 package com.clma.app.data.grok
 
+import com.clma.common.android.LogLevel
+import com.clma.common.android.Logging
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -73,6 +75,7 @@ class GrokAccountRepository internal constructor(
                 accounts = state.accounts.filterNot { it.id == account.id } + account
             )
         )
+        Logging.log("Auth", "provider=Grok login=success")
         account
     }
 
@@ -147,6 +150,7 @@ class GrokAccountRepository internal constructor(
             if (isGrokRefreshAuthenticationFailure(response.code, responseBody, json)) {
                 replaceAccount(account.id) { it.copy(tokenStatus = GrokTokenStatus.INVALID) }
             }
+            Logging.log("Auth", "provider=Grok token_refresh=failed status=${response.code}", LogLevel.WARN)
             error("Token refresh failed: ${response.code}")
         }
         val token = json.parseToJsonElement(responseBody).jsonObject
@@ -162,6 +166,7 @@ class GrokAccountRepository internal constructor(
             tokenStatus = GrokTokenStatus.AVAILABLE,
         )
         replaceAccount(account.id) { updated }
+        Logging.log("Auth", "provider=Grok token_refresh=success")
         return updated
     }
 

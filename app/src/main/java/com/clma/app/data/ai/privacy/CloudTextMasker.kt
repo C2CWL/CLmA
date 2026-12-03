@@ -24,6 +24,9 @@ internal class CloudTextMasker(
     private val customPatterns = compileCloudMaskPatterns(rules.customPatterns)
     private val contacts = mutableMapOf<String, String>()
 
+    var maskingHits = 0L
+        private set
+
     fun contactAliases(): Map<String, String> = contacts.toMap()
 
     fun mask(text: String): String {
@@ -72,6 +75,7 @@ internal class CloudTextMasker(
                     if (next.start != first.start || next.end != end || next.kind != kind) kind = null
                     end = maxOf(end, next.end)
                 }
+                maskingHits++
                 append(text, cursor, first.start)
                 val original = text.substring(first.start, end)
                 append(

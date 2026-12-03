@@ -48,6 +48,19 @@ class DiagnosticRedactorTest {
     }
 
     @Test
+    fun `free text contacts private keys and provider tokens are masked`() {
+        val privateKey = "-----BEGIN PRIVATE KEY-----\nkey material\n-----END PRIVATE KEY-----"
+        val values = listOf("name+log@example.test", "+1 (415) 555-2671", "联系电话13800138000", privateKey, "ghp_" + "x".repeat(36))
+        val masked = DiagnosticRedactor.text(values.joinToString("\n"))
+        assertFalse(masked.contains("13800138000"))
+        assertFalse(masked.contains("key material"))
+        values.forEach { assertFalse(masked.contains(it)) }
+        val url = DiagnosticRedactor.url("https://example.com/name%40example.test/+14155552671")
+        assertFalse(url.contains("name"))
+        assertFalse(url.contains("4155552671"))
+    }
+
+    @Test
     fun `memory disk and exported logs use the same redacted boundary`() {
         val dir = temporaryFolder.newFolder()
         try {

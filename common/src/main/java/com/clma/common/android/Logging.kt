@@ -1,5 +1,11 @@
 package com.clma.common.android
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.asContextElement
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,11 +33,21 @@ internal const val MAX_IN_MEMORY_BODY_CHARS = 2_000_000
 enum class LogLevel { DEBUG, INFO, WARN, ERROR }
 
 @Serializable
+data class LogCorrelation(
+    val sessionId: Uuid,
+    val requestId: Uuid = Uuid.random(),
+)
+
+private val processSessionId = Uuid.random()
+private val activeCorrelation = ThreadLocal<LogCorrelation>()
+
+@Serializable
 sealed class LogEntry {
     abstract val id: Uuid
     abstract val timestamp: Long
     abstract val tag: String
     abstract val level: LogLevel
+    abstract val correlation: LogCorrelation
 
     @Serializable
     data class TextLog(
@@ -40,6 +56,7 @@ sealed class LogEntry {
         override val tag: String,
         val message: String,
         override val level: LogLevel = LogLevel.INFO,
+        override val correlation: LogCorrelation = Logging.currentCorrelation(),
     ) : LogEntry()
 
     @Serializable
@@ -51,11 +68,13 @@ sealed class LogEntry {
         val method: String,
         val requestHeaders: Map<String, String> = emptyMap(),
         val requestBody: String? = null,
+        val requestBytes: Long? = null,
         val responseCode: Int? = null,
         val responseHeaders: Map<String, String> = emptyMap(),
         val durationMs: Long? = null,
         val error: String? = null,
         override val level: LogLevel = LogLevel.INFO,
+        override val correlation: LogCorrelation = Logging.currentCorrelation(),
     ) : LogEntry()
 }
 
@@ -71,6 +90,59 @@ sealed class LogEntry {
  */
 object Logging {
     private val recentLogs = arrayListOf<LogEntry>()
+    private val contentMode = TemporaryLogContent { System.nanoTime() / 1_000_000 }
+    private val contentExpiryScope = CoroutineScope(Dispatchers.Default)
+    private var contentExpiryJob: Job? = null
+    private val _fullContent = MutableStateFlow<Long?>(null)
+    val fullContent: StateFlow<Long?> = _fullContent.asStateFlow()
+
+    fun currentCorrelation(sessionId: Uuid? = null): LogCorrelation =
+        activeCorrelation.get() ?: LogCorrelation(sessionId ?: processSessionId)
+
+    fun correlationContext(correlation: LogCorrelation) = activeCorrelation.asContextElement(correlation)
+
+    fun setFullContentEnabled(enabled: Boolean) {
+        synchronized(recentLogs) {
+            expireFullContent()
+            contentMode.setEnabled(enabled)
+            if (!enabled) stripBodies()
+            _fullContent.value = contentMode.expiresAtMs
+            contentExpiryJob?.cancel()
+            contentExpiryJob = if (enabled) {
+                contentExpiryScope.launch {
+                    while (true) {
+                        val remaining = synchronized(recentLogs) {
+                            expireFullContent()
+                            contentMode.remainingMs()
+                        }
+                        if (remaining == 0L) break
+                        delay(remaining)
+                    }
+                }
+            } else {
+                null
+            }
+        }
+        _version.update { it + 1 }
+    }
+
+    fun isFullContentEnabled(): Boolean = synchronized(recentLogs) {
+        expireFullContent()
+        contentMode.isEnabled()
+    }
+
+    private fun expireFullContent() {
+        if (contentMode.expiresAtMs != null && !contentMode.isEnabled()) {
+            stripBodies()
+            contentMode.setEnabled(false)
+            _fullContent.value = null
+            _version.update { it + 1 }
+        }
+    }
+
+    private fun stripBodies() {
+        recentLogs.replaceAll { if (it is LogEntry.RequestLog) it.copy(requestBody = null) else it }
+    }
 
     private val _version = MutableStateFlow(0L)
 
@@ -88,15 +160,6 @@ object Logging {
     @Volatile
     private var requestLoggingEnabled = true
 
-    // Modules below :app (e.g. :ai) have no BuildConfig of their own to gate verbose
-    // android.util.Log calls with, the way :app already gates HttpLoggingInterceptor
-    // behind BuildConfig.DEBUG. ClmaApp.onCreate() sets this once from
-    // BuildConfig.DEBUG so provider code can gate full request/response body logging
-    // (which otherwise carries prompts and tool results into logcat on every release
-    // build too) without a per-module build.gradle change.
-    @Volatile
-    private var debugLoggingEnabled = false
-
     /** Minimum level written to disk. DEBUG lines are dropped in release builds. */
     @Volatile
     private var fileLogLevel = LogLevel.INFO
@@ -106,6 +169,7 @@ object Logging {
 
     private const val LOG_FILE_NAME = "app.log"
     private const val MAX_CRASH_CHARS = 8_000
+    private const val MAX_FILE_ENTRY_CHARS = 64_000
     private const val MAX_FILE_BYTES = 1_000_000L
     private const val MAX_ROTATED_FILES = 2
 
@@ -136,8 +200,13 @@ object Logging {
         }
     }
 
-    fun log(tag: String, message: String, level: LogLevel = LogLevel.INFO) {
-        addLog(LogEntry.TextLog(tag = tag, message = message, level = level))
+    fun log(
+        tag: String,
+        message: String,
+        level: LogLevel = LogLevel.INFO,
+        correlation: LogCorrelation = currentCorrelation(),
+    ) {
+        addLog(LogEntry.TextLog(tag = tag, message = message, level = level, correlation = correlation))
     }
 
     /**
@@ -150,8 +219,9 @@ object Logging {
             url = DiagnosticRedactor.url(entry.url),
             requestHeaders = DiagnosticRedactor.headers(entry.requestHeaders),
             responseHeaders = DiagnosticRedactor.headers(entry.responseHeaders),
-            requestBody = entry.requestBody?.let(DiagnosticRedactor::body),
-            error = entry.error?.let(DiagnosticRedactor::text),
+            requestBytes = entry.requestBytes ?: entry.requestBody?.encodeToByteArray()?.size?.toLong(),
+            requestBody = if (isFullContentEnabled()) entry.requestBody?.let(DiagnosticRedactor::body) else null,
+            error = entry.error?.let { DiagnosticRedactor.text(it).take(2048) },
         ))
     }
 
@@ -161,19 +231,19 @@ object Logging {
         requestLoggingEnabled = enabled
     }
 
-    fun isDebugLoggingEnabled(): Boolean = debugLoggingEnabled
-
-    fun setDebugLoggingEnabled(enabled: Boolean) {
-        debugLoggingEnabled = enabled
-    }
-
     private fun addLog(entry: LogEntry) {
         val safeEntry = when (entry) {
-            is LogEntry.TextLog -> entry.copy(message = DiagnosticRedactor.text(entry.message))
+            is LogEntry.TextLog -> entry.copy(tag = DiagnosticRedactor.text(entry.tag), message = DiagnosticRedactor.text(entry.message))
             is LogEntry.RequestLog -> entry
         }
         synchronized(recentLogs) {
-            recentLogs.add(0, safeEntry)
+            expireFullContent()
+            val retained = if (safeEntry is LogEntry.RequestLog && !contentMode.isEnabled()) {
+                safeEntry.copy(requestBody = null)
+            } else {
+                safeEntry
+            }
+            recentLogs.add(0, retained)
             if (recentLogs.size > MAX_RECENT_LOGS) {
                 recentLogs.removeLastOrNull()
             }
@@ -223,18 +293,21 @@ object Logging {
 
     fun getRecentLogs(): List<LogEntry> {
         synchronized(recentLogs) {
+            expireFullContent()
             return recentLogs.toList()
         }
     }
 
     fun getTextLogs(): List<LogEntry.TextLog> {
         synchronized(recentLogs) {
+            expireFullContent()
             return recentLogs.filterIsInstance<LogEntry.TextLog>()
         }
     }
 
     fun getRequestLogs(): List<LogEntry.RequestLog> {
         synchronized(recentLogs) {
+            expireFullContent()
             return recentLogs.filterIsInstance<LogEntry.RequestLog>()
         }
     }
@@ -319,13 +392,16 @@ object Logging {
         }
     }
 
-    private fun format(entry: LogEntry): String {
+    fun format(entry: LogEntry): String {
         // SimpleDateFormat is not thread-safe and log calls come from arbitrary threads.
         val time = synchronized(timeFormat) { timeFormat.format(Date(entry.timestamp)) }
+        val prefix = "$time ${entry.level} [${entry.tag}] session_id=${entry.correlation.sessionId} " +
+            "request_id=${entry.correlation.requestId}"
         return when (entry) {
-            is LogEntry.TextLog -> "$time ${entry.level} [${entry.tag}] ${entry.message}"
+            is LogEntry.TextLog -> "$prefix ${entry.message}"
             is LogEntry.RequestLog -> buildString {
-                append("$time ${entry.level} [${entry.tag}] ${entry.method} ${DiagnosticRedactor.url(entry.url)}")
+                append("$prefix category=http ${entry.method} ${entry.url}")
+                entry.requestBytes?.let { append(" request_bytes=$it") }
                 entry.responseCode?.let { append(" -> $it") }
                 entry.durationMs?.let { append(" (${it}ms)") }
                 entry.error?.let { append(" error=${DiagnosticRedactor.text(it)}") }
@@ -339,27 +415,27 @@ object Logging {
             if (!dir.exists()) dir.mkdirs()
             val file = File(dir, LOG_FILE_NAME)
             synchronized(writeLock) {
-                if (file.length() > MAX_FILE_BYTES) {
-                    rotate(dir, file)
-                }
-                file.appendText(format(entry) + "\n")
+                val line = (format(entry).take(MAX_FILE_ENTRY_CHARS) + "\n").encodeToByteArray()
+                if (file.length() + line.size > MAX_FILE_BYTES && !rotate(dir, file)) return
+                file.appendBytes(line)
             }
         } catch (_: IOException) {
             // Never let logging break the caller.
         }
     }
 
-    private fun rotate(dir: File, file: File) {
+    private fun rotate(dir: File, file: File): Boolean {
         for (index in MAX_ROTATED_FILES downTo 1) {
             val older = File(dir, "$LOG_FILE_NAME.$index")
             if (index == MAX_ROTATED_FILES) {
-                older.delete()
+                if (older.exists() && !older.delete()) return false
             } else {
                 val newer = File(dir, "$LOG_FILE_NAME.${index + 1}")
-                if (older.exists()) older.renameTo(newer)
+                if (older.exists() && !older.renameTo(newer)) return false
             }
         }
-        file.renameTo(File(dir, "$LOG_FILE_NAME.1"))
+        if (!file.renameTo(File(dir, "$LOG_FILE_NAME.1"))) return false
         rotationsThisSession++
+        return true
     }
 }

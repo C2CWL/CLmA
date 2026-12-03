@@ -2,6 +2,8 @@ package com.clma.app.data.ai.mcp
 
 import android.content.Context
 import android.util.Log
+import com.clma.common.android.LogLevel
+import com.clma.common.android.Logging
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -52,10 +54,11 @@ internal class McpOAuthCoordinator(
             updateStatus(config.id, McpStatus.Authorizing)
             try {
                 authorize(config, context.applicationContext)
+                Logging.log("MCP", "oauth_login=success")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "OAuth authorization failed for ${config.commonOptions.name}", e)
+                Logging.log("MCP", "oauth_login=failed type=${e.javaClass.simpleName}", LogLevel.WARN)
                 updateStatus(config.id, McpStatus.Error.from(e, fallbackMessage = "OAuth authorization failed"))
             }
         }
@@ -114,9 +117,10 @@ internal class McpOAuthCoordinator(
                     scope = token.scope ?: oauth.scope,
                 )
                 persistOAuthState(config.id, updated)
+                Logging.log("MCP", "token_refresh=success")
                 config.clone(commonOptions = config.commonOptions.copy(oauth = updated))
             }.getOrElse {
-                Log.w(TAG, "Token refresh failed for ${config.commonOptions.name}: ${it.message}")
+                Logging.log("MCP", "token_refresh=failed type=${it.javaClass.simpleName}", LogLevel.WARN)
                 config
             }
         }

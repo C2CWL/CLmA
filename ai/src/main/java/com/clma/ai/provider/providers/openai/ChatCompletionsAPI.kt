@@ -62,10 +62,8 @@ import com.clma.ai.util.json
 import com.clma.ai.util.mergeCustomBody
 import com.clma.ai.util.mergeCustomHeaders
 import com.clma.ai.util.parseErrorDetail
-import com.clma.ai.util.redactSecrets
 import com.clma.ai.util.stringSafe
 import com.clma.ai.util.toHeaders
-import com.clma.common.android.Logging
 import com.clma.common.http.await
 import com.clma.common.http.jsonArrayOrNull
 import com.clma.common.http.jsonObjectOrNull
@@ -112,10 +110,6 @@ class ChatCompletionsAPI(
             .configureReferHeaders(providerSetting.baseUrl)
             .configureSessionHeaders(providerSetting.baseUrl, params.sessionId)
             .build()
-
-        if (Logging.isDebugLoggingEnabled()) {
-            Log.i(TAG, "generateText: ${json.encodeToString(redactSecrets(requestBody))}")
-        }
 
         val cacheTrace = PromptCacheDiagnostics.begin(
             params.sessionId, providerSetting.id.toString(), request.url.toString(), requestBody,
@@ -214,10 +208,6 @@ class ChatCompletionsAPI(
             .configureSessionHeaders(providerSetting.baseUrl, params.sessionId)
             .build()
 
-        if (Logging.isDebugLoggingEnabled()) {
-            Log.i(TAG, "streamText: ${json.encodeToString(redactSecrets(requestBody))}")
-        }
-
         // just for debugging response body
         // println(client.newCall(request).await().body.string())
 
@@ -255,7 +245,7 @@ class ChatCompletionsAPI(
                 type: String?,
                 data: String
             ) {
-                Log.d(TAG, "onEvent: $data")
+
                 try {
                     val result = decoder.accept(SseEvent(id = id, event = type, data = data))
                     sendChunks(result.chunks)
@@ -267,7 +257,7 @@ class ChatCompletionsAPI(
                     // callback: an uncaught exception here propagates through
                     // OkHttp's SSE reader and aborts the whole stream instead of
                     // just skipping this one line.
-                    Log.w(TAG, "onEvent: skipping malformed chunk (${e.message})", e)
+                    Log.w(TAG, "onEvent: skipping malformed chunk, type=${e.javaClass.simpleName}")
                 }
             }
 
@@ -278,21 +268,21 @@ class ChatCompletionsAPI(
                 }
                 var exception = t
 
-                Log.w(TAG, "onFailure: ${t?.javaClass?.name} ${t?.message} / $response", t)
+                Log.w(TAG, "onFailure: type=${t?.javaClass?.simpleName} status=${response?.code}")
 
                 val bodyRaw = response?.body?.stringSafe()
                 try {
                     if (!bodyRaw.isNullOrBlank()) {
                         val bodyElement = Json.parseToJsonElement(bodyRaw)
-                        Log.d(TAG, "onFailure: error body $bodyElement")
+                        Log.d(TAG, "onFailure: parsed error response")
                         exception = bodyElement.parseErrorDetail()
-                        Log.i(TAG, "onFailure: $exception")
+                        Log.i(TAG, "onFailure: provider error")
                     }
-                } catch (e: Throwable) {
+                } catch (_: Throwable) {
                     // Some gateways answer with a non-JSON body, or with one that still carries a
                     // chunk-size prefix ("3a33\r\n{...}"). Surfacing the JSON parse error hides
                     // the provider's actual reason, so keep its text instead.
-                    Log.w(TAG, "onFailure: failed to parse from $bodyRaw", e)
+                    Log.w(TAG, "onFailure: malformed error body, chars=${bodyRaw.orEmpty().length}")
                     val raw = bodyRaw.orEmpty().trim()
                     val cleaned = raw
                         .replace(Regex("^[0-9a-fA-F]{1,8}\\s*\\r?\\n"), "")

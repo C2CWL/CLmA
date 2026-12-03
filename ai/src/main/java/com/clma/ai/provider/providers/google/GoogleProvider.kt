@@ -71,11 +71,9 @@ import com.clma.ai.util.encodeBase64
 import com.clma.ai.util.json
 import com.clma.ai.util.mergeCustomBody
 import com.clma.ai.util.mergeCustomHeaders
-import com.clma.ai.util.redactSecrets
 import com.clma.ai.util.sanitizeForGeminiSchema
 import com.clma.ai.util.stringSafe
 import com.clma.ai.util.toHeaders
-import com.clma.common.android.Logging
 import com.clma.common.http.await
 import com.clma.common.http.jsonPrimitiveOrNull
 import okhttp3.HttpUrl
@@ -295,10 +293,6 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
                 .build()
         )
 
-        if (Logging.isDebugLoggingEnabled()) {
-            Log.i(TAG, "streamText: ${json.encodeToString(redactSecrets(requestBody))}")
-        }
-
         val responseId = Uuid.random().toString()
         val decoder = GoogleStreamDecoder(responseId, params.model.modelId)
 
@@ -317,8 +311,6 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
                 type: String?,
                 data: String
             ) {
-                Log.i(TAG, "onEvent: $data")
-
                 try {
                     val result = decoder.accept(SseEvent(id = id, event = type, data = data))
                     sendChunks(result.chunks)
@@ -326,13 +318,13 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
                 } catch (e: IllegalStateException) {
                     // Deliberate stream termination raised by the decoder itself
                     // (e.g. a prompt-feedback block reason), not a parse failure.
-                    Log.e(TAG, "Stream terminated: $data", e)
+                    Log.e(TAG, "Stream terminated: type=${e.javaClass.simpleName}")
                     close(e)
                 } catch (e: Throwable) {
                     // A single malformed/unparseable chunk must not escape this callback:
                     // an uncaught exception here propagates through OkHttp's SSE reader and
                     // aborts the whole stream instead of just skipping this one line.
-                    Log.w(TAG, "onEvent: skipping malformed chunk (${e.message})", e)
+                    Log.w(TAG, "onEvent: skipping malformed chunk, type=${e.javaClass.simpleName}")
                 }
             }
 
@@ -355,7 +347,7 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
                         bodyStr = response.body.stringSafe()
                         if (!bodyStr.isNullOrEmpty()) {
                             val bodyElement = json.parseToJsonElement(bodyStr)
-                            Log.d(TAG, "onFailure: error body $bodyElement")
+                            Log.d(TAG, "onFailure: parsed error response")
                             if (bodyElement is JsonObject) {
                                 exception = Exception(
                                     bodyElement["error"]?.jsonObject?.get("message")?.jsonPrimitive?.content
@@ -628,7 +620,7 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
                 url = uri
             )
         }
-        Log.i(TAG, "parseSearchGroundingMetadata: $chunks")
+        Log.i(TAG, "parseSearchGroundingMetadata: chunks=${chunks.size}")
         return chunks
     }
 

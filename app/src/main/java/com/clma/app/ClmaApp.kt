@@ -97,11 +97,6 @@ class ClmaApp : Application() {
             Toast.makeText(this, "备份恢复失败，已保留原数据。请重新导入备份。", Toast.LENGTH_LONG).show()
         }
 
-        // :ai (and other sub-:app modules) have no BuildConfig of their own, so this is
-        // how their provider code learns whether it's running a debug build — needed to
-        // gate full request/response body logging the same way HttpLoggingInterceptor
-        // is already gated behind BuildConfig.DEBUG in DataSourceModule.
-        Logging.setDebugLoggingEnabled(BuildConfig.DEBUG)
         // Rolling on-disk log so a crash or a failed request is still diagnosable after the
         // process (and the in-memory ring buffer) is gone.
         Logging.init(

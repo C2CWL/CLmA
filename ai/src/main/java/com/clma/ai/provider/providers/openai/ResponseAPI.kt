@@ -62,10 +62,8 @@ import com.clma.ai.util.json
 import com.clma.ai.util.mergeCustomBody
 import com.clma.ai.util.mergeCustomHeaders
 import com.clma.ai.util.parseErrorDetail
-import com.clma.ai.util.redactSecrets
 import com.clma.ai.util.stringSafe
 import com.clma.ai.util.toHeaders
-import com.clma.common.android.Logging
 import com.clma.common.http.await
 import com.clma.common.http.jsonObjectOrNull
 import com.clma.common.http.jsonPrimitiveOrNull
@@ -226,10 +224,6 @@ class ResponseAPI(
             .configureSessionHeaders(providerSetting.baseUrl, params.sessionId)
             .build()
 
-        if (Logging.isDebugLoggingEnabled()) {
-            Log.i(TAG, "generateText: ${json.encodeToString(redactSecrets(requestBody))}")
-        }
-
         // await() waits for the response headers; reading the body can still block.
         client.newCall(request).await().use { response ->
             if (!response.isSuccessful) {
@@ -241,7 +235,7 @@ class ResponseAPI(
             }
 
             val bodyStr = response.body.string()
-            Log.i(TAG, "generateText: $bodyStr")
+            Log.i(TAG, "generateText: response_chars=${bodyStr.length}")
             val bodyJson = json.parseToJsonElement(bodyStr).jsonObject
             parseResponseOutput(bodyJson)
         }
@@ -270,10 +264,6 @@ class ResponseAPI(
             .configureSessionHeaders(providerSetting.baseUrl, params.sessionId)
             .build()
 
-        if (Logging.isDebugLoggingEnabled()) {
-            Log.i(TAG, "streamText: ${json.encodeToString(redactSecrets(requestBody))}")
-        }
-
         val completionReceived = AtomicBoolean(false)
         val canceledByCollector = AtomicBoolean(false)
         val receivedMeaningfulOutput = AtomicBoolean(false)
@@ -295,7 +285,6 @@ class ResponseAPI(
                 type: String?,
                 data: String
             ) {
-                Log.d(TAG, "onEvent: $id/$type $data")
                 if (data.trim() == "[DONE]") {
                     try {
                         sendChunks(decoder.accept(SseEvent(id = id, event = type, data = data)).chunks)
@@ -364,13 +353,13 @@ class ResponseAPI(
                     "Response stream failed${response?.code?.let { " (HTTP $it)" }.orEmpty()}"
                 )
 
-                Log.w(TAG, "onFailure: ${t?.javaClass?.name} ${t?.message} / $response", t)
+                Log.w(TAG, "onFailure: type=${t?.javaClass?.simpleName} status=${response?.code}")
 
                 val bodyRaw = response?.body?.stringSafe()
                 try {
                     if (!bodyRaw.isNullOrBlank()) {
                         val bodyElement = Json.parseToJsonElement(bodyRaw)
-                        Log.d(TAG, "onFailure: error body $bodyElement")
+                        Log.d(TAG, "onFailure: parsed error response")
                         val detail = bodyElement.parseErrorDetail()
                         val code = (bodyElement as? JsonObject)?.responseErrorText("code")
                         exception = if (code != null && !detail.message.orEmpty().contains(code, ignoreCase = true)) {
@@ -378,10 +367,10 @@ class ResponseAPI(
                         } else {
                             detail
                         }
-                        Log.i(TAG, "onFailure: $exception")
+                        Log.i(TAG, "onFailure: provider error")
                     }
-                } catch (e: Throwable) {
-                    Log.w(TAG, "onFailure: failed to parse from $bodyRaw", e)
+                } catch (_: Throwable) {
+                    Log.w(TAG, "onFailure: malformed error body, chars=${bodyRaw.orEmpty().length}")
                 }
                 exception = response?.quotaException(exception.message.orEmpty(), bodyRaw) ?: exception
                 if (receivedMeaningfulOutput.get()) {

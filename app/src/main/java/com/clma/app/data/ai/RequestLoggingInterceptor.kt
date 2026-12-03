@@ -1,10 +1,14 @@
 package com.clma.app.data.ai
 
+import com.clma.ai.util.RequestTooLargeException
+import com.clma.common.android.LogCorrelation
 import com.clma.common.android.LogEntry
 import com.clma.common.android.LogLevel
 import com.clma.common.android.Logging
-import com.clma.ai.util.RequestTooLargeException
 import java.io.IOException
+import java.util.WeakHashMap
+import okhttp3.Call
+import okhttp3.EventListener
 import okhttp3.Interceptor
 import okhttp3.Request
 import okhttp3.Response
@@ -22,7 +26,9 @@ import okio.Buffer
 class RequestLoggingInterceptor : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
-        val startTime = System.currentTimeMillis()
+        val startTime = System.nanoTime()
+        val correlation = synchronized(correlations) { correlations[chain.call()] } ?: Logging.currentCorrelation()
+        val requestBytes = runCatching { request.body?.contentLength()?.takeIf { it >= 0 } }.getOrNull()
 
         // Even with request logging off we still capture the request when it fails: the whole
         // point of opening the Logs screen is usually "this call broke", and a silent switch
@@ -30,7 +36,7 @@ class RequestLoggingInterceptor : Interceptor {
         val loggingEnabled = runCatching { Logging.isRequestLoggingEnabled() }.getOrDefault(false)
         val requestHeaders = runCatching { request.headers.toMap() }.getOrDefault(emptyMap())
         // Bodies carry prompts and tool output; only keep them when the user opted in.
-        val requestBody = if (loggingEnabled) captureRequestBody(request) else null
+        val requestBody = if (loggingEnabled && Logging.isFullContentEnabled()) captureRequestBody(request) else null
 
         val response: Response
         try {
@@ -43,6 +49,9 @@ class RequestLoggingInterceptor : Interceptor {
                     method = request.method,
                     requestHeaders = requestHeaders,
                     requestBody = requestBody,
+                    requestBytes = requestBytes,
+                    correlation = correlation,
+                    durationMs = (System.nanoTime() - startTime) / 1_000_000,
                     error = e.message ?: e.javaClass.name,
                     level = LogLevel.ERROR,
                 ) to true
@@ -50,7 +59,7 @@ class RequestLoggingInterceptor : Interceptor {
             throw asIOException(e)
         }
 
-        val durationMs = System.currentTimeMillis() - startTime
+        val durationMs = (System.nanoTime() - startTime) / 1_000_000
         val failed = response.code >= 400
         safeLog {
             LogEntry.RequestLog(
@@ -59,6 +68,8 @@ class RequestLoggingInterceptor : Interceptor {
                 method = request.method,
                 requestHeaders = requestHeaders,
                 requestBody = requestBody,
+                requestBytes = requestBytes,
+                correlation = correlation,
                 responseCode = response.code,
                 responseHeaders = response.headers.toMap(),
                 durationMs = durationMs,
@@ -84,6 +95,14 @@ class RequestLoggingInterceptor : Interceptor {
     }
 
     companion object {
+        private val correlations = WeakHashMap<Call, LogCorrelation>()
+
+        // OkHttp creates the listener on the caller's thread, before dispatching the call.
+        val correlationListener = EventListener.Factory { call ->
+            synchronized(correlations) { correlations[call] = Logging.currentCorrelation() }
+            EventListener.NONE
+        }
+
         /** Bodies above this size (bytes) are not copied; a placeholder is logged instead. */
         const val MAX_CAPTURED_BODY_BYTES = 32L * 1024
 

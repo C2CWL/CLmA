@@ -51,7 +51,6 @@ import com.clma.app.data.sync.webdav.WebDavSync
 import com.clma.search.SearchService
 import com.clma.app.data.sync.S3Sync
 import okhttp3.OkHttpClient
-import okhttp3.logging.HttpLoggingInterceptor
 import org.koin.dsl.module
 import org.koin.core.qualifier.named
 import java.util.Locale
@@ -276,20 +275,9 @@ val dataSourceModule = module {
                     chain.proceed(request)
                 }
             }
-            .addNetworkInterceptor(RequestLoggingInterceptor())
+            .eventListenerFactory(RequestLoggingInterceptor.correlationListener)
             .addInterceptor(AIRequestInterceptor())
-            .apply {
-                // HEADERS-level logging prints Authorization: Bearer <api-key> to logcat.
-                // Debug-only so release builds never leak provider keys to logcat.
-                if (BuildConfig.DEBUG) {
-                    addInterceptor(HttpLoggingInterceptor { line ->
-                        android.util.Log.d("HTTP", com.clma.common.android.DiagnosticRedactor.text(line))
-                    }.apply {
-                        // Header names are provider-defined; do not log their values at all.
-                        level = HttpLoggingInterceptor.Level.BASIC
-                    })
-                }
-            }
+            .addInterceptor(RequestLoggingInterceptor())
             .build().also { SearchService.init(it, get()) }
         client
     }

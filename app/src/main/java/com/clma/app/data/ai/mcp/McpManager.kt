@@ -1,5 +1,6 @@
 package com.clma.app.data.ai.mcp
 
+import com.clma.common.android.Logging
 import android.content.Context
 import androidx.core.net.toUri
 import io.ktor.client.HttpClient
@@ -170,8 +171,10 @@ class McpManager(
         } catch (e: CancellationException) {
             throw e
         } catch (e: McpClientUnavailableException) {
+            Logging.log("MCP", "tool_call=unavailable")
             return listOf(UIMessagePart.Text("Failed to execute MCP tool: ${e.message ?: e.javaClass.name}"))
         }
+        Logging.log("MCP", "tool_call=returned is_error=${result.isError}")
         return toMessageParts(result)
     }
 

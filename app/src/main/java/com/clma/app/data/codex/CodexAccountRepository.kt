@@ -1,5 +1,7 @@
 package com.clma.app.data.codex
 
+import com.clma.common.android.LogLevel
+import com.clma.common.android.Logging
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -78,6 +80,7 @@ class CodexAccountRepository internal constructor(
                 accounts = state.accounts.filterNot { it.id == account.id } + account
             )
         )
+        Logging.log("Auth", "provider=Codex login=success")
         account
     }
 
@@ -157,6 +160,7 @@ class CodexAccountRepository internal constructor(
             if (isCodexRefreshAuthenticationFailure(response.code, responseBody, json)) {
                 replaceAccount(account.id) { it.copy(tokenStatus = CodexTokenStatus.INVALID) }
             }
+            Logging.log("Auth", "provider=Codex token_refresh=failed status=${response.code}", LogLevel.WARN)
             error("Token refresh failed: ${response.code}")
         }
         val token = json.parseToJsonElement(responseBody).jsonObject
@@ -171,6 +175,7 @@ class CodexAccountRepository internal constructor(
             tokenStatus = CodexTokenStatus.AVAILABLE,
         )
         replaceAccount(account.id) { updated }
+        Logging.log("Auth", "provider=Codex token_refresh=success")
         return updated
     }
 

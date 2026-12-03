@@ -2418,7 +2418,13 @@ HARDLINE protections still apply: rm -rf /, mkfs, shutdown / reboot, dd to block
   <string name="setting_mcp_page_name_invalid">Name can only contain English letters and numbers</string>
   <string name="log_page_copy_all">Copy all logs</string>
   <string name="log_page_record_requests">Record requests</string>
-  <string name="log_page_record_requests_desc">Capture request headers, bodies, and response metadata</string>
+  <string name="log_page_record_requests_desc">Capture request headers, size, and response metadata</string>
+  <string name="log_page_export_zip">Export logs as ZIP</string>
+  <string name="log_page_full_content">Temporary request body capture</string>
+  <string name="log_page_full_content_desc">Capture redacted request bodies in memory for 30 minutes. Request recording must be on.</string>
+  <string name="log_page_search">Search logs</string>
+  <string name="log_page_correlation">Session and request IDs</string>
+  <string name="log_page_request_bytes">Request body: %1$d bytes</string>
   <string name="log_page_prompt_cache_diagnostics">Prompt cache diagnostics</string>
   <string name="log_page_prompt_cache_diagnostics_desc">Compare OpenAI-compatible chat requests without logging their contents. The choice is remembered.</string>
   <string name="log_page_earlier_logs">Earlier logs</string>
@@ -3437,7 +3443,7 @@ HARDLINE protections still apply: rm -rf /, mkfs, shutdown / reboot, dd to block
   <string name="context_inspector_log_level">AI log level</string>
   <string name="context_inspector_scope">Latest app-side request after input transforms. Provider wire formatting, media token costs and protocol overhead are not measured. Synthetic messages include compression summaries and request-only notices; their source cannot be distinguished reliably. Memory is a source reference already included in System and excluded from the total.</string>
   <string name="context_inspector_privacy">DEBUG previews stay in memory for the latest request only and are cleared on restart, when the inspector is disabled, or when AI logging is turned off. Known credential patterns are masked, but arbitrary personal information may remain. Do not share previews without reviewing them.</string>
-  <string name="context_inspector_debug">Enable DEBUG, then send a new request to inspect bounded, redacted previews. INFO retains sizes only.</string>
+  <string name="context_inspector_debug">Enable DEBUG and temporary request body capture in Logs, then send a new request to see redacted previews.</string>
   <string name="context_inspector_empty">No inspected request yet.</string>
   <string name="context_inspector_size">Measured app-side JSON: %1$d UTF-8 bytes</string>
   <string name="context_inspector_unknown_tokens">Tokens: unknown (no model-specific tokenizer; byte counts are not token estimates).</string>

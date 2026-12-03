@@ -1,5 +1,6 @@
 package com.clma.app.ui.pages.developer
 
+import com.clma.common.android.Logging
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -129,11 +130,14 @@ fun ContextInspectorPanel(vm: DeveloperVM = koinViewModel()) {
 
 @Composable
 private fun ContextInspector(log: AILogging.Generation?, level: AiLogLevel) {
+    val fullContentExpiry by Logging.fullContent.collectAsStateWithLifecycle()
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.context_inspector_title))
             Text(stringResource(R.string.context_inspector_scope))
-            if (level != AiLogLevel.DEBUG) Text(stringResource(R.string.context_inspector_debug))
+            if (level != AiLogLevel.DEBUG || fullContentExpiry == null) {
+                Text(stringResource(R.string.context_inspector_debug))
+            }
             val inspection = log?.context
             if (inspection == null) {
                 Text(stringResource(R.string.context_inspector_empty))
@@ -151,7 +155,7 @@ private fun ContextInspector(log: AILogging.Generation?, level: AiLogLevel) {
                     }
                     Text(stringResource(title))
                     Text(stringResource(R.string.context_inspector_section_size, section.chars, section.utf8Bytes))
-                    section.preview?.let { preview ->
+                    section.preview?.takeIf { fullContentExpiry != null }?.let { preview ->
                         var expanded by remember(inspection.capturedAt, section.kind) { mutableStateOf(false) }
                         TextButton(onClick = { expanded = !expanded }) {
                             Text(stringResource(if (expanded) R.string.context_inspector_hide else R.string.context_inspector_show))

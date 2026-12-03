@@ -2,7 +2,6 @@ package com.clma.ai.provider.providers.openai
 
 import com.clma.ai.util.withHttpFailureMetadata
 import android.content.Context
-import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -54,8 +53,6 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
-
-private const val TAG = "OpenAIProvider"
 
 // Same shape as ClaudeProvider.MINIMAX_FALLBACK_MODELS — see comment there for
 // why a fallback is needed (Minimax's /v1/models returns `{"object":"","data":null}`
@@ -265,8 +262,6 @@ class OpenAIProvider(
             }
                 .mergeCustomBody(params.customBody)
         )
-
-        Log.i(TAG, "generateImage: $requestBody")
 
         val request = Request.Builder()
             .url("${providerSetting.baseUrl}/images/generations")

@@ -1,9 +1,15 @@
 package com.clma.app.data.ai
 
+import com.clma.common.android.LogCorrelation
 import com.clma.common.android.Logging
+import kotlin.uuid.Uuid
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.lang.reflect.Proxy
+import okhttp3.Call
 import okhttp3.Interceptor
+import okhttp3.OkHttpClient
 import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Protocol
@@ -35,10 +41,12 @@ class RequestLoggingInterceptorTest {
     fun setUp() {
         Logging.clear()
         Logging.setRequestLoggingEnabled(true)
+        Logging.setFullContentEnabled(false)
     }
 
     @After
     fun tearDown() {
+        Logging.setFullContentEnabled(false)
         Logging.setRequestLoggingEnabled(true)
         Logging.clear()
     }
@@ -69,14 +77,19 @@ class RequestLoggingInterceptorTest {
         .post(body)
         .build()
 
-    /** Minimal Interceptor.Chain: only request() and proceed() are used by the interceptor. */
-    private fun chain(request: Request, proceed: (Request) -> Response): Interceptor.Chain =
+    /** Minimal chain with a real call so the correlation listener can run. */
+    private fun chain(
+        request: Request,
+        call: Call = OkHttpClient().newCall(request),
+        proceed: (Request) -> Response,
+    ): Interceptor.Chain =
         Proxy.newProxyInstance(
             Interceptor.Chain::class.java.classLoader,
             arrayOf(Interceptor.Chain::class.java),
         ) { _, method, args ->
             when (method.name) {
                 "request" -> request
+                "call" -> call
                 "proceed" -> proceed(args!![0] as Request)
                 else -> throw UnsupportedOperationException(method.name)
             }
@@ -91,6 +104,23 @@ class RequestLoggingInterceptorTest {
         .build()
 
     @Test
+    fun `HTTP entries keep the caller correlation across the dispatcher boundary`() = runBlocking {
+        val client = OkHttpClient.Builder()
+            .eventListenerFactory(RequestLoggingInterceptor.correlationListener)
+            .build()
+        val request = post("""{"a":1}""".toRequestBody(json))
+        val correlation = LogCorrelation(Uuid.random())
+        val call = withContext(Logging.correlationContext(correlation)) { client.newCall(request) }
+
+        RequestLoggingInterceptor().intercept(chain(request, call, ::ok))
+
+        val entry = Logging.getRequestLogs().single()
+        assertEquals(correlation, entry.correlation)
+        assertEquals(7L, entry.requestBytes)
+        assertNull(entry.requestBody)
+    }
+
+    @Test
     fun `small body is captured`() {
         val request = post("""{"hello":"world"}""".toRequestBody(json))
         assertEquals("""{"hello":"world"}""", RequestLoggingInterceptor.captureRequestBody(request))
@@ -98,10 +128,11 @@ class RequestLoggingInterceptorTest {
 
     @Test
     fun `oversized body is not copied and a placeholder is stored`() {
+        Logging.setFullContentEnabled(true)
         val body = HugeBody(10L * 1024 * 1024)
         val request = post(body)
 
-        val response = RequestLoggingInterceptor().intercept(chain(request, ::ok))
+        val response = RequestLoggingInterceptor().intercept(chain(request, proceed = ::ok))
 
         assertEquals(200, response.code)
         assertFalse(body.written)
@@ -121,7 +152,7 @@ class RequestLoggingInterceptorTest {
         Logging.setRequestLoggingEnabled(false)
         val request = post("""{"a":1}""".toRequestBody(json))
 
-        RequestLoggingInterceptor().intercept(chain(request, ::ok))
+        RequestLoggingInterceptor().intercept(chain(request, proceed = ::ok))
 
         assertTrue(Logging.getRequestLogs().isEmpty())
     }

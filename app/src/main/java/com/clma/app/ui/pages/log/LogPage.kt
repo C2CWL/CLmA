@@ -29,6 +29,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
@@ -70,6 +71,7 @@ import com.clma.app.utils.JsonInstantPretty
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.uuid.Uuid
 
 @Composable
 fun LogPage() {
@@ -93,7 +95,7 @@ fun LogPage() {
     val settingsStore = koinInject<SettingsStore>()
     val settings by settingsStore.settingsFlow.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    val exportLogs = rememberTextFileExport("CLmA-logs") { Logging.exportAsText() }
+    val exportLogs = rememberTextFileExport("CLmA-logs", zip = true) { Logging.exportAsText() }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     Scaffold(
@@ -107,7 +109,7 @@ fun LogPage() {
                     ) {
                         Icon(
                             HugeIcons.Download01,
-                            contentDescription = stringResource(R.string.log_page_export_all),
+                            contentDescription = stringResource(R.string.log_page_export_zip),
                         )
                     }
                     IconButton(
@@ -163,21 +165,30 @@ private fun UnifiedLogList(
     onPromptCacheDiagnosticsChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var selectedLog by remember { mutableStateOf<LogEntry.RequestLog?>(null) }
+    var selectedLogId by remember { mutableStateOf<Uuid?>(null) }
+    val fullContentExpiry by Logging.fullContent.collectAsStateWithLifecycle()
+    var query by remember { mutableStateOf("") }
     val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
     val scope = rememberCoroutineScope()
     var filterMode by remember { mutableIntStateOf(0) } // 0: 全部, 1: 请求, 2: 系统
-    val filteredLogs = remember(logs, filterMode) {
+    val filteredLogs = remember(logs, filterMode, query) {
         val sorted = logs.sortedByDescending { it.timestamp }
         when (filterMode) {
             1 -> sorted.filterIsInstance<LogEntry.RequestLog>()
             2 -> sorted.filterIsInstance<LogEntry.TextLog>()
             else -> sorted
-        }
+        }.filter { query.isBlank() || Logging.format(it).contains(query.trim(), ignoreCase = true) }
     }
     // Collapsed by default: a full log file is thousands of lines, and the live list above
     // is what users usually want first.
     var earlierExpanded by remember { mutableStateOf(false) }
+    val visibleEarlierLogs = remember(earlierLogs, query, filterMode) {
+        earlierLogs.filter { line ->
+            val isRequest = " category=http " in line || " [HTTP] " in line
+            (filterMode == 0 || (filterMode == 1) == isRequest) &&
+                (query.isBlank() || line.contains(query.trim(), ignoreCase = true))
+        }
+    }
 
     LazyColumn(
         modifier = modifier,
@@ -203,7 +214,26 @@ private fun UnifiedLogList(
             )
         }
 
+        item {
+            LoggingSwitchCard(
+                title = stringResource(R.string.log_page_full_content),
+                description = stringResource(R.string.log_page_full_content_desc),
+                enabled = fullContentExpiry != null,
+                onEnabledChange = Logging::setFullContentEnabled,
+            )
+        }
+
         item { ContextInspectorPanel() }
+
+        item {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                label = { Text(stringResource(R.string.log_page_search)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
 
         item {
             Row(
@@ -233,7 +263,7 @@ private fun UnifiedLogList(
                 is LogEntry.RequestLog -> RequestLogCard(
                     log = log,
                     onClick = {
-                        selectedLog = log
+                        selectedLogId = log.id
                         scope.launch { sheetState.show() }
                     }
                 )
@@ -242,18 +272,18 @@ private fun UnifiedLogList(
             }
         }
 
-        if (earlierLogs.isNotEmpty()) {
+        if (visibleEarlierLogs.isNotEmpty()) {
             item(key = "earlier_logs_header", contentType = "earlier_logs_header") {
                 EarlierLogsHeader(
-                    lineCount = earlierLogs.size,
-                    expanded = earlierExpanded,
+                    lineCount = visibleEarlierLogs.size,
+                    expanded = earlierExpanded || query.isNotBlank(),
                     onToggle = { earlierExpanded = !earlierExpanded }
                 )
             }
-            if (earlierExpanded) {
+            if (earlierExpanded || query.isNotBlank()) {
                 // One lazy item per line, so only what is on screen gets composed.
                 itemsIndexed(
-                    earlierLogs,
+                    visibleEarlierLogs,
                     key = { index, _ -> "earlier_log_$index" },
                     contentType = { _, _ -> "earlier_log_line" }
                 ) { _, line ->
@@ -263,12 +293,12 @@ private fun UnifiedLogList(
         }
     }
 
-    selectedLog?.let { log ->
+    logs.filterIsInstance<LogEntry.RequestLog>().firstOrNull { it.id == selectedLogId }?.let { log ->
         ModalBottomSheet(
-            onDismissRequest = { selectedLog = null },
+            onDismissRequest = { selectedLogId = null },
             sheetState = sheetState
         ) {
-            RequestLogDetail(log)
+            RequestLogDetail(if (fullContentExpiry == null) log.copy(requestBody = null) else log)
         }
     }
 }
@@ -449,6 +479,14 @@ private fun RequestLogDetail(log: LogEntry.RequestLog) {
                 }
             }
 
+            item {
+                DetailSection(stringResource(R.string.log_page_correlation), correlationText(log))
+            }
+            log.requestBytes?.let { bytes ->
+                item {
+                    Text(stringResource(R.string.log_page_request_bytes, bytes))
+                }
+            }
             log.requestBody?.let { body ->
                 item {
                     HorizontalDivider()
@@ -590,6 +628,11 @@ private fun TextLogCard(log: LogEntry.TextLog) {
                     )
                 }
                 Text(
+                    text = correlationText(log),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = JetbrainsMono,
+                )
+                Text(
                     text = log.message,
                     style = MaterialTheme.typography.bodySmall,
                     fontFamily = JetbrainsMono
@@ -598,6 +641,9 @@ private fun TextLogCard(log: LogEntry.TextLog) {
         }
     }
 }
+
+private fun correlationText(log: LogEntry): String =
+    "session_id=${log.correlation.sessionId}\nrequest_id=${log.correlation.requestId}"
 
 @Composable
 private fun EarlierLogsHeader(

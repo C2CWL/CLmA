@@ -68,10 +68,8 @@ import com.clma.ai.util.json
 import com.clma.ai.util.mergeCustomBody
 import com.clma.ai.util.mergeCustomHeaders
 import com.clma.ai.util.parseErrorDetail
-import com.clma.ai.util.redactSecrets
 import com.clma.ai.util.stringSafe
 import com.clma.ai.util.toHeaders
-import com.clma.common.android.Logging
 import com.clma.common.http.await
 import com.clma.common.http.jsonPrimitiveOrNull
 import okhttp3.OkHttpClient
@@ -369,10 +367,6 @@ class ClaudeProvider(private val client: OkHttpClient, context: Context? = null)
             .configureSessionHeaders(providerSetting.baseUrl, params.sessionId)
             .build()
 
-        if (Logging.isDebugLoggingEnabled()) {
-            Log.i(TAG, "generateText: ${json.encodeToString(redactSecrets(requestBody))}")
-        }
-
         val response = client.newCall(request).await()
         if (!response.isSuccessful) {
             val detail = response.body.string()
@@ -426,14 +420,6 @@ class ClaudeProvider(private val client: OkHttpClient, context: Context? = null)
             .configureSessionHeaders(providerSetting.baseUrl, params.sessionId)
             .build()
 
-        if (Logging.isDebugLoggingEnabled()) {
-            Log.i(TAG, "streamText: ${json.encodeToString(redactSecrets(requestBody))}")
-
-            requestBody["messages"]!!.jsonArray.forEach {
-                Log.i(TAG, "streamText: ${redactSecrets(it)}")
-            }
-        }
-
         val decoder = ClaudeStreamDecoder()
 
         fun sendChunks(chunks: Iterable<StreamChunk>) {
@@ -451,7 +437,7 @@ class ClaudeProvider(private val client: OkHttpClient, context: Context? = null)
                 type: String?,
                 data: String
             ) {
-                Log.d(TAG, "onEvent: type=$type, data=$data")
+
                 try {
                     val result = decoder.accept(SseEvent(id = id, event = type, data = data))
                     sendChunks(result.chunks)
@@ -462,24 +448,24 @@ class ClaudeProvider(private val client: OkHttpClient, context: Context? = null)
                     // A single malformed/unparseable chunk must not escape this callback:
                     // an uncaught exception here propagates through OkHttp's SSE reader and
                     // aborts the whole stream instead of just skipping this one line.
-                    Log.w(TAG, "onEvent: skipping malformed chunk (${e.message})", e)
+                    Log.w(TAG, "onEvent: skipping malformed chunk, type=${e.javaClass.simpleName}")
                 }
             }
 
             override fun onFailure(eventSource: EventSource, t: Throwable?, response: Response?) {
                 var exception = t
 
-                Log.e(TAG, "onFailure: ${t?.javaClass?.name} ${t?.message} / $response", t)
+                Log.e(TAG, "onFailure: type=${t?.javaClass?.simpleName} status=${response?.code}")
 
                 val bodyRaw = response?.body?.stringSafe()
                 try {
                     if (!bodyRaw.isNullOrBlank()) {
                         val bodyElement = Json.parseToJsonElement(bodyRaw)
-                        Log.i(TAG, "Error response: $bodyElement")
+                        Log.i(TAG, "onFailure: parsed error response")
                         exception = bodyElement.parseErrorDetail()
                     }
-                } catch (e: Throwable) {
-                    Log.w(TAG, "onFailure: failed to parse from $bodyRaw", e)
+                } catch (_: Throwable) {
+                    Log.w(TAG, "onFailure: malformed error body, chars=${bodyRaw.orEmpty().length}")
                 } finally {
                     val quota = response?.quotaException(exception?.message.orEmpty(), bodyRaw)
                     close((quota ?: exception).withHttpFailureMetadata(response, bodyRaw, enabled = params.captureQuotaRefusal))

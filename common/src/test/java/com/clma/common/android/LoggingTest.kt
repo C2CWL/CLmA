@@ -2,22 +2,13 @@ package com.clma.common.android
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 
-/**
- * Regression for F6: modules below :app (e.g. :ai) have no BuildConfig of their own, so
- * provider code that wants to gate full request/response body logging behind "is this a
- * debug build" needs a runtime flag set once from :app's BuildConfig.DEBUG instead. Pins
- * that the setter actually flips what the getter reports.
- *
- * [Logging] is a singleton object, so its state persists across test methods within the
- * same JVM — this is a single test that sets both values explicitly rather than two
- * tests that would depend on run order to observe a "default" state.
- */
 class LoggingTest {
 
     @get:Rule
@@ -42,18 +33,6 @@ class LoggingTest {
             Logging.clear()
             Logging.resetFileLogForTest()
         }
-    }
-
-    @Test
-    fun `setDebugLoggingEnabled toggles what isDebugLoggingEnabled reports`() {
-        Logging.setDebugLoggingEnabled(false)
-        assertFalse(Logging.isDebugLoggingEnabled())
-
-        Logging.setDebugLoggingEnabled(true)
-        assertTrue(Logging.isDebugLoggingEnabled())
-
-        Logging.setDebugLoggingEnabled(false)
-        assertFalse(Logging.isDebugLoggingEnabled())
     }
 
     @Test
@@ -182,10 +161,78 @@ class LoggingTest {
     }
 
     @Test
+    fun `rotation counts incoming UTF-8 bytes and drops the oldest file`() {
+        val dir = tempFolder.newFolder("rotation")
+        try {
+            val filler = "x".repeat(999_800)
+            File(dir, "app.log").writeText(filler)
+            File(dir, "app.log.1").writeText("middle")
+            File(dir, "app.log.2").writeText("oldest")
+            Logging.init(dir)
+
+            Logging.log("Rotation", "测".repeat(100))
+
+            assertTrue(File(dir, "app.log").length() < 1_000_000)
+            assertEquals(filler, File(dir, "app.log.1").readText())
+            assertEquals("middle", File(dir, "app.log.2").readText())
+            assertEquals(3, dir.listFiles()!!.size)
+        } finally {
+            Logging.clear()
+            Logging.resetFileLogForTest()
+        }
+    }
+
+    @Test
+    fun `request bodies default to size only and disabling capture clears redacted previews`() {
+        val entry = request("https://example.com").copy(
+            requestBody = """{"message":"Keep this user@example.com or +1 (415) 555-2671","api_key":"credential"}""",
+        )
+        try {
+            Logging.setFullContentEnabled(false)
+            Logging.logRequest(entry, force = true)
+            assertNull(Logging.getRequestLogs().single().requestBody)
+            assertEquals(entry.requestBody!!.length.toLong(), Logging.getRequestLogs().single().requestBytes)
+
+            Logging.setFullContentEnabled(true)
+            Logging.logRequest(entry.copy(), force = true)
+            val captured = Logging.getRequestLogs().first().requestBody.orEmpty()
+            assertTrue(captured.contains("Keep this"))
+            listOf("user@example.com", "555-2671", "credential").forEach {
+                assertFalse(captured.contains(it))
+            }
+            assertFalse(Logging.exportAsText().contains("Keep this"))
+
+            Logging.setFullContentEnabled(false)
+            assertTrue(Logging.getRequestLogs().all { it.requestBody == null })
+        } finally {
+            Logging.setFullContentEnabled(false)
+            Logging.clear()
+        }
+    }
+
+    @Test
+    fun `temporary content expires at thirty minutes using the supplied clock`() {
+        var now = 1_000L
+        val mode = TemporaryLogContent { now }
+        assertFalse(mode.isEnabled())
+        mode.setEnabled(true)
+        now += 30 * 60 * 1000 - 1
+        assertTrue(mode.isEnabled())
+        now++
+        assertFalse(mode.isEnabled())
+        assertEquals(0L, mode.remainingMs())
+        mode.setEnabled(true)
+        assertTrue(mode.isEnabled())
+        mode.setEnabled(false)
+        assertFalse(mode.isEnabled())
+    }
+
+    @Test
     fun `in-memory request bodies are capped in total, newest kept`() {
         try {
             Logging.clear()
             Logging.setRequestLoggingEnabled(true)
+            Logging.setFullContentEnabled(true)
             val bodySize = 600_000
             repeat(10) { i ->
                 Logging.logRequest(
@@ -204,6 +251,7 @@ class LoggingTest {
             assertEquals("https://example.com/0", logs.last().url)
             assertTrue(logs.sumOf { it.requestBody?.length ?: 0 } <= MAX_IN_MEMORY_BODY_CHARS + 1_000)
         } finally {
+            Logging.setFullContentEnabled(false)
             Logging.clear()
         }
     }
