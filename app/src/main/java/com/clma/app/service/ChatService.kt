@@ -4412,6 +4412,7 @@ class ChatService(
                             storedCompaction(conversation)?.createdAt
                                 ?.toKotlinInstant()
                                 ?.toLocalDateTime(TimeZone.currentSystemDefault()),
+                            inlineLimitKiB = settings.attachmentInlineLimitKiB,
                         )
                         val triggerTokens = automaticCompactionTriggerTokens(settings, model)
                         val overThreshold = actualPromptTokens != null && triggerTokens != null &&
@@ -5014,6 +5015,7 @@ class ChatService(
         val estimated = PreSendContextGuard.estimateTokens(
             view.messages,
             view.compaction?.let { ContextCompactionView.summaryMessage(it).createdAt },
+            inlineLimitKiB = settings.attachmentInlineLimitKiB,
         ) { usage = it }
         val triggerTokens = automaticCompactionTriggerTokens(settings, model)
         val shouldCompact = BotCostPolicy.idleCompactionDue(estimated, triggerTokens)
@@ -5618,7 +5620,7 @@ class ChatService(
                         firstView.rawTailStartIndex < automaticCompactionTailStart(
                             latestConversation.messageNodes.size, latestConversation.currentMessages,
                         ) &&
-                        ContextBudgetPlanner.estimateContextTokens(firstView.messages) >= triggerTokens
+                        ContextBudgetPlanner.estimateContextTokens(firstView.messages, settings.attachmentInlineLimitKiB) >= triggerTokens
                     ) {
                         Log.i(
                             TAG,
@@ -5682,6 +5684,7 @@ class ChatService(
                 // Same image retention the generation loop applies to this assistant's request,
                 // so a Bot's batched ageing (up to batch-1 more images) is not underestimated.
                 imageAgingBatch = BotCostPolicy.imageAgingBatch(assistant),
+                inlineLimitKiB = settings.attachmentInlineLimitKiB,
                 onThresholdEstimate = { estimated, reportedUsage ->
                     estimatedTokens = estimated
                     usage = reportedUsage
@@ -5782,6 +5785,7 @@ class ChatService(
             rawTailStartIndex = currentView.rawTailStartIndex,
             keepRecentToolCalls = keepRecentToolCalls,
             maxTailTokens = maxTailTokens,
+            inlineLimitKiB = settings.attachmentInlineLimitKiB,
         )
         val rawTailStartIndex = automaticCompactionTailStart(toolTailStartIndex, conversation.currentMessages)
 
@@ -6067,7 +6071,7 @@ class ChatService(
             compactionContextLength(settings, model),
         )
         val viewBefore = loadCompactedMessageView(conversation)
-        val tokensBefore = ContextBudgetPlanner.estimateContextTokens(viewBefore.messages)
+        val tokensBefore = ContextBudgetPlanner.estimateContextTokens(viewBefore.messages, settings.attachmentInlineLimitKiB)
 
         val result = compressConversation(
             conversationId = conversationId,
@@ -6091,7 +6095,7 @@ class ChatService(
 
         val latest = getConversationFlow(conversationId).value
         val viewAfter = loadCompactedMessageView(latest)
-        val tokensAfter = ContextBudgetPlanner.estimateContextTokens(viewAfter.messages)
+        val tokensAfter = ContextBudgetPlanner.estimateContextTokens(viewAfter.messages, settings.attachmentInlineLimitKiB)
         val summaryChars = viewAfter.compaction?.summary?.length ?: 0
         Log.i(
             TAG,
@@ -6154,6 +6158,7 @@ class ChatService(
         val session = getOrCreateSession(conversation.id)
         val before = ContextBudgetPlanner.estimateContextTokens(
             ContextCompactionView.build(conversation, previousCompaction).messages,
+            settings.attachmentInlineLimitKiB,
         )
         GenerationDiagnostics.compaction(link, isAuto, before, null, 0, "start")
         val result = try {
@@ -6178,6 +6183,7 @@ class ChatService(
         }
         val after = ContextBudgetPlanner.estimateContextTokens(
             ContextCompactionView.build(conversation, result).messages,
+            settings.attachmentInlineLimitKiB,
         )
         GenerationDiagnostics.compaction(
             link, isAuto, before, after, SystemClock.elapsedRealtime() - started, "success",
@@ -6275,7 +6281,9 @@ class ChatService(
                 summaryModelId = Uuid.parse("00000000-0000-0000-0000-000000000000"),
                 isAuto = isAuto,
                 sourceTokenEstimate = ContextBudgetPlanner.estimateInputTokens(
-                    conversation.currentMessages.take(rawTailStartIndex)
+                    conversation.currentMessages.take(rawTailStartIndex),
+                    ignoreUsageBefore = null,
+                    inlineLimitKiB = settings.attachmentInlineLimitKiB,
                 ),
                 createdAt = Instant.now(),
                 sourcePrefixFingerprint = fingerprint,
@@ -6656,7 +6664,11 @@ class ChatService(
             sourceEndNodeId = conversation.messageNodes[rawTailStartIndex - 1].id,
             summaryModelId = model.id,
             isAuto = isAuto,
-            sourceTokenEstimate = ContextBudgetPlanner.estimateInputTokens(messagesToCompress),
+            sourceTokenEstimate = ContextBudgetPlanner.estimateInputTokens(
+                messagesToCompress,
+                ignoreUsageBefore = null,
+                inlineLimitKiB = settings.attachmentInlineLimitKiB,
+            ),
             createdAt = Instant.now(),
             sourcePrefixFingerprint = fingerprint,
         )

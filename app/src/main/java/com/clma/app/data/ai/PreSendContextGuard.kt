@@ -7,6 +7,9 @@ import com.clma.ai.registry.ModelRegistry
 import com.clma.ai.ui.UIMessage
 import com.clma.ai.ui.UIMessagePart
 import com.clma.ai.util.MediaLimits
+import com.clma.app.data.ai.document.DEFAULT_ATTACHMENT_INLINE_LIMIT_KIB
+import com.clma.app.data.ai.document.exceedsAttachmentInlineLimit
+import com.clma.app.data.ai.transformers.DocumentAsPromptTransformer
 import com.clma.app.data.botmode.BotCostPolicy
 import kotlinx.datetime.LocalDateTime
 
@@ -80,8 +83,8 @@ object PreSendContextGuard {
      */
     const val MAX_ESTIMATED_IMAGE_BYTES: Long = 4L * 1024 * 1024
 
-    /** Documents are inlined at most up to the context window; count at most this much each. */
-    const val MAX_ESTIMATED_DOCUMENT_BYTES: Long = 8L * 1024 * 1024
+    private const val DOCUMENT_OVERVIEW_BYTES = 4_096L
+    private const val MAX_ESTIMATED_DOCUMENT_BYTES = DocumentAsPromptTransformer.INLINE_PREVIEW_CHARS * 4L
 
     /** min(64 MB, heap / 6): building a request briefly needs a few times its size. */
     fun defaultMaxRequestBytes(maxHeapBytes: Long = Runtime.getRuntime().maxMemory()): Long =
@@ -104,14 +107,29 @@ object PreSendContextGuard {
         messages: List<UIMessage>,
         imageAgingBatch: Int = BotCostPolicy.IMAGE_AGING_BATCH,
         fileSize: (String) -> Long?,
+    ): Long = estimateRequestBytes(messages, imageAgingBatch, DEFAULT_ATTACHMENT_INLINE_LIMIT_KIB, fileSize)
+
+    private fun estimateRequestBytes(
+        messages: List<UIMessage>,
+        imageAgingBatch: Int,
+        inlineLimitKiB: Int,
+        fileSize: (String) -> Long?,
     ): Long = rawRequestBytes(
         messages.ageOldToolImages(batch = imageAgingBatch).ageOldUserImages(batch = imageAgingBatch),
         fileSize,
+        inlineLimitKiB,
     )
 
     /** Estimate wire bytes before request-only ageing, with video bounded by the native upload budget. */
     @Suppress("DEPRECATION")
-    fun rawRequestBytes(messages: List<UIMessage>, fileSize: (String) -> Long?): Long {
+    fun rawRequestBytes(messages: List<UIMessage>, fileSize: (String) -> Long?): Long =
+        rawRequestBytes(messages, fileSize, DEFAULT_ATTACHMENT_INLINE_LIMIT_KIB)
+
+    private fun rawRequestBytes(
+        messages: List<UIMessage>,
+        fileSize: (String) -> Long?,
+        inlineLimitKiB: Int,
+    ): Long {
         fun base64(bytes: Long) = bytes / 3 * 4 + 4
         fun media(url: String, cap: Long = Long.MAX_VALUE): Long = when {
             url.startsWith("data:") || url.startsWith("http") -> url.length.toLong()
@@ -130,14 +148,24 @@ object PreSendContextGuard {
                 } else 0L
             }
             is UIMessagePart.Audio -> media(part.url)
-            is UIMessagePart.Document -> minOf(fileSize(part.url) ?: 0L, MAX_ESTIMATED_DOCUMENT_BYTES)
+            is UIMessagePart.Document -> {
+                val bytes = fileSize(part.url) ?: 0L
+                if (exceedsAttachmentInlineLimit(bytes, inlineLimitKiB)) {
+                    DOCUMENT_OVERVIEW_BYTES
+                } else {
+                    minOf(bytes, MAX_ESTIMATED_DOCUMENT_BYTES)
+                }
+            }
             is UIMessagePart.Tool -> part.input.length.toLong() + part.output.sumOf(::part)
             is UIMessagePart.ToolCall -> part.arguments.length.toLong()
             is UIMessagePart.ToolResult -> part.content.toString().length.toLong()
             else -> 0L
         }
         return messages.sumOf { message ->
-            message.parts.sumOf(::part)
+            val documentsInlined = message.parts.any {
+                it is UIMessagePart.Text && ContextBudgetPlanner.isInlinedDocumentText(it.text)
+            }
+            message.parts.sumOf { if (documentsInlined && it is UIMessagePart.Document) 0L else part(it) }
         }
     }
 
@@ -173,22 +201,23 @@ object PreSendContextGuard {
      * reported by a message created before that compaction is not trusted.
      */
     fun estimateTokens(messages: List<UIMessage>, compactedAt: LocalDateTime?): Int =
-        estimateTokens(messages, compactedAt, null)
+        estimateTokens(messages, compactedAt, onUsage = null)
 
     internal fun estimateTokens(
         messages: List<UIMessage>,
         compactedAt: LocalDateTime?,
+        inlineLimitKiB: Int = DEFAULT_ATTACHMENT_INLINE_LIMIT_KIB,
         onUsage: ((TokenUsage) -> Unit)?,
     ): Int {
-        if (compactedAt == null) return ContextBudgetPlanner.estimateInputTokens(messages, onUsage)
+        if (compactedAt == null) return ContextBudgetPlanner.estimateInputTokens(messages, onUsage, inlineLimitKiB = inlineLimitKiB)
         val latestUsage = messages.lastOrNull { message ->
             val usage = message.usage
             usage != null && (usage.totalTokens > 0 || usage.promptTokens + usage.completionTokens > 0)
         }
         return if (latestUsage != null && latestUsage.createdAt >= compactedAt) {
-            ContextBudgetPlanner.estimateInputTokens(messages, onUsage)
+            ContextBudgetPlanner.estimateInputTokens(messages, onUsage, inlineLimitKiB = inlineLimitKiB)
         } else {
-            ContextBudgetPlanner.estimateContextTokens(messages)
+            ContextBudgetPlanner.estimateContextTokens(messages, inlineLimitKiB)
         }
     }
 
@@ -203,13 +232,14 @@ object PreSendContextGuard {
         maxRequestBytes: Long = defaultMaxRequestBytes(),
         // Request-only image ageing batch of this conversation; defaults to the loop's batch.
         imageAgingBatch: Int = BotCostPolicy.IMAGE_AGING_BATCH,
+        inlineLimitKiB: Int = DEFAULT_ATTACHMENT_INLINE_LIMIT_KIB,
         onThresholdEstimate: ((Int, TokenUsage?) -> Unit)? = null,
     ): PreSendContextDecision {
         // Only a brand-new user turn; tool resumes / approvals keep the usage-driven path.
         if (messages.lastOrNull()?.role != MessageRole.USER) return PreSendContextDecision.Send
         if (fileSize != null) {
             oversizedMedia(messages, fileSize)?.let { return it }
-            val bytes = estimateRequestBytes(messages, imageAgingBatch, fileSize)
+            val bytes = estimateRequestBytes(messages, imageAgingBatch, inlineLimitKiB, fileSize)
             if (bytes > maxRequestBytes) {
                 return PreSendContextDecision.OverByteLimit(
                     estimatedBytes = bytes,
@@ -221,7 +251,7 @@ object PreSendContextGuard {
         if (autoCompactionEnabled) {
             val trigger = triggerTokens?.takeIf { it > 0 } ?: return PreSendContextDecision.Send
             var usage: TokenUsage? = null
-            val estimated = estimateTokens(messages, compactedAt) { usage = it }
+            val estimated = estimateTokens(messages, compactedAt, inlineLimitKiB) { usage = it }
             onThresholdEstimate?.invoke(estimated, usage)
             return if (estimated >= trigger) {
                 PreSendContextDecision.Compact(estimated, trigger)
@@ -230,7 +260,7 @@ object PreSendContextGuard {
             }
         }
         val limit = hardLimitTokens?.takeIf { it > 0 } ?: return PreSendContextDecision.Send
-        val estimated = estimateTokens(messages, compactedAt)
+        val estimated = estimateTokens(messages, compactedAt, inlineLimitKiB, onUsage = null)
         val refuseAbove = limit.toLong() * HARD_LIMIT_TOLERANCE_PERCENT / 100L
         return if (estimated > refuseAbove) {
             PreSendContextDecision.OverHardLimit(estimated, limit)

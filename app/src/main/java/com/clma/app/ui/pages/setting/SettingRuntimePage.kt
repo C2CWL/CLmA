@@ -83,6 +83,22 @@ fun SettingRuntimePage(vm: SettingVM = koinViewModel()) {
             AutoCompactionSettingItem(settings = settings, vm = vm)
         }
         item {
+            CardGroup(modifier = Modifier.padding(horizontal = 8.dp)) {
+                item(
+                    headlineContent = { Text(stringResource(R.string.attachment_inline_limit_kib)) },
+                    trailingContent = {
+                        TimeoutInput(
+                            currentValue = settings.attachmentInlineLimitKiB.toLong(),
+                            unitLabel = "KiB",
+                            onCommit = { limit ->
+                                vm.updateSettings { it.copy(attachmentInlineLimitKiB = limit.toInt()) }
+                            },
+                        )
+                    },
+                )
+            }
+        }
+        item {
             CloudTextMaskingSetting(settings = settings, vm = vm)
         }
     }

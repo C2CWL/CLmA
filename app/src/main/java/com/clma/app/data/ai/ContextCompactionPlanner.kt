@@ -3,6 +3,7 @@ package com.clma.app.data.ai
 import com.clma.ai.core.MessageRole
 import com.clma.ai.ui.UIMessage
 import com.clma.ai.ui.UIMessagePart
+import com.clma.app.data.ai.document.DEFAULT_ATTACHMENT_INLINE_LIMIT_KIB
 import com.clma.app.data.ai.tools.ToolExecutionRetryPolicy
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -219,9 +220,11 @@ internal object ContextCompactionPlanner {
         ATTACHMENT RECALL IS MANDATORY:
         A compacted summary must preserve user-uploaded file names and any /upload/... path that
         appeared in the source messages or tool records. After compaction, list current-conversation
-        attachments with conversation_attachment and read their text in bounded pages with
-        read_attachment(path, offset, column, limit). Do not claim a log or document is unavailable
-        because its inline text was compacted or no longer appears in the visible thread.
+        attachments with conversation_attachment and inspect them with read_attachment(path, mode="overview").
+        Use read_attachment(path, offset, column, limit) for text lines, or select a mode for
+        PDF pages, table ranges, keyword search, or archive entries.
+        Do not claim a log or document is unavailable because its inline text was compacted
+        or no longer appears in the visible thread.
     """.trimIndent()
 
     /**
@@ -319,6 +322,7 @@ internal object ContextCompactionPlanner {
         rawTailStartIndex: Int,
         keepRecentToolCalls: Int,
         maxTailTokens: Int? = null,
+        inlineLimitKiB: Int = DEFAULT_ATTACHMENT_INLINE_LIMIT_KIB,
     ): Int {
         require(rawTailStartIndex in 0..messages.size) { "Invalid raw tail start index" }
         val boundary = if (keepRecentToolCalls <= 0) {
@@ -351,7 +355,10 @@ internal object ContextCompactionPlanner {
         var widened = boundary
         while (
             widened < messages.size &&
-            ContextBudgetPlanner.estimateContextTokens(messages.subList(widened, messages.size)) > maxTailTokens
+            ContextBudgetPlanner.estimateContextTokens(
+                messages.subList(widened, messages.size),
+                inlineLimitKiB,
+            ) > maxTailTokens
         ) {
             widened++
         }
