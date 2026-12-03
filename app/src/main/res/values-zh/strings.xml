@@ -3117,7 +3117,7 @@ HARDLINE 保护仍然生效：rm -rf /、mkfs、shutdown / reboot、向块设备
   <string name="setting_cloud_text_masking_preview_empty">脱敏结果会显示在这里。</string>
   <string name="setting_cloud_masking_rules">脱敏规则</string>
   <string name="setting_cloud_masking_rules_desc">选择内置类别，或添加自定义正则。</string>
-  <string name="setting_cloud_masking_restore">在聊天中还原邮箱和手机号</string>
+  <string name="setting_cloud_masking_restore">在聊天中还原联系方式和国际标识符</string>
   <string name="setting_cloud_masking_restore_desc">仅还原回复中可见的正文，工具参数、链接地址和已保存的消息仍使用占位符。还原映射只暂存于内存。</string>
   <string name="setting_cloud_masking_patterns">自定义正则</string>
   <string name="setting_cloud_masking_patterns_desc">每行一条，最多 12 条。使用 RE2，不支持环视和反向引用。</string>
@@ -3129,6 +3129,11 @@ HARDLINE 保护仍然生效：rm -rf /、mkfs、shutdown / reboot、向块设备
   <string name="setting_cloud_masking_id">中国大陆身份证号</string>
   <string name="setting_cloud_masking_card">银行卡号</string>
   <string name="setting_cloud_masking_landline">中国大陆座机号</string>
+  <string name="setting_cloud_masking_intl_phone">国际电话号码</string>
+  <string name="setting_cloud_masking_us_ssn">美国社会安全号码</string>
+  <string name="setting_cloud_masking_passport">护照号码</string>
+  <string name="setting_cloud_masking_iban">国际银行账户号码（IBAN）</string>
+  <string name="setting_cloud_masking_ip_address">IP 地址</string>
   <string name="setting_runtime_timezone_title">应用时区</string>
   <string name="setting_runtime_timezone_desc">解决开启代理/梯子导致系统时区漂移的问题。影响定时任务、提示词时间注入和时间工具。</string>
   <string name="setting_runtime_timezone_follow_system">跟随系统</string>
@@ -3487,6 +3492,7 @@ HARDLINE 保护仍然生效：rm -rf /、mkfs、shutdown / reboot、向块设备
   <string name="attachment_move_later">后移</string>
   <string name="context_compaction_success">上下文压缩成功</string>
   <string name="context_compaction_failure">上下文压缩失败</string>
+  <string name="auto_compaction_paused">上下文自动压缩连续失败两次，已暂停。</string>
   <string name="context_compaction_cancelled">上下文压缩已取消</string>
   <string name="context_compaction_tokens">预估 Token：%1$d → %2$d</string>
   <string name="context_compaction_unchanged">压缩未完成，保留原上下文（约 %1$d Token）</string>

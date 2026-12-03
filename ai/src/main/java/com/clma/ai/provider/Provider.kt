@@ -68,6 +68,8 @@ data class TextGenerationResult(
     val message: UIMessage,
     val finishReason: String? = null,
     val usage: TokenUsage? = null,
+    /** Usage for the original input when the provider continues internally. */
+    val initialRequestUsage: TokenUsage? = usage,
 )
 
 enum class PromptCacheDiagnosticPurpose { UNSPECIFIED, CHAT, COMPACTION }

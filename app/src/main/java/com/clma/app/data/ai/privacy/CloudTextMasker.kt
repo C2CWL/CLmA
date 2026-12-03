@@ -44,13 +44,23 @@ internal class CloudTextMasker(
         for ((category, pattern) in builtInPatterns) {
             if (category !in rules.categories) continue
             pattern.findAll(text).forEach { match ->
-                val valid =
+                val group = if (category == CloudMaskCategory.PASSPORT || category == CloudMaskCategory.IBAN) 1 else 0
+                val candidate = match.groups[group]!!
+                val value = candidate.value
+                val accepted =
                     when (category) {
-                        CloudMaskCategory.ID -> isMainlandId(match.value)
-                        CloudMaskCategory.BANK_CARD -> isCardNumber(match.value.filter { it in '0'..'9' })
-                        else -> true
+                        CloudMaskCategory.ID -> value.takeIf(::isMainlandId)
+                        CloudMaskCategory.BANK_CARD -> value.takeIf(::isCardNumber)
+                        CloudMaskCategory.INTL_PHONE -> value.takeUnless { mainlandMobile.matches(it.filter(Char::isDigit)) }
+                        CloudMaskCategory.US_SSN -> value.takeIf(::isUsSsn)
+                        CloudMaskCategory.IBAN -> ibanPrefix(value)
+                        CloudMaskCategory.IP_ADDRESS -> value.takeIf(::isIpAddress)
+                        else -> value
                     }
-                if (valid && !existing.containsRange(match.range)) add(match.range.first, match.range.last + 1, category)
+                if (accepted != null) {
+                    val range = candidate.range.first until candidate.range.first + accepted.length
+                    if (!existing.containsRange(range)) add(range.first, range.last + 1, category)
+                }
             }
         }
         customPatterns.forEach { pattern ->
@@ -70,10 +80,24 @@ internal class CloudTextMasker(
                 val first = matches[index++]
                 var end = first.end
                 var kind = first.kind
+                var enclosing = first
+                var hasInternational = first.kind?.let(internationalMaskCategories::contains) == true
+                var hasCustom = first.kind == null
+                var hasCredential = first.kind == CloudMaskCategory.CREDENTIAL
                 while (index < matches.size && matches[index].start < end) {
                     val next = matches[index++]
                     if (next.start != first.start || next.end != end || next.kind != kind) kind = null
+                    if (next.start == first.start && next.end > enclosing.end) enclosing = next
+                    hasInternational = hasInternational || next.kind?.let(internationalMaskCategories::contains) == true
+                    hasCustom = hasCustom || next.kind == null
+                    hasCredential = hasCredential || next.kind == CloudMaskCategory.CREDENTIAL
                     end = maxOf(end, next.end)
+                }
+                // Keep a complete built-in match when another rule detects only a fragment of it.
+                if (hasInternational && !hasCustom && enclosing.end == end &&
+                    (!hasCredential || enclosing.kind == CloudMaskCategory.CREDENTIAL)
+                ) {
+                    kind = enclosing.kind
                 }
                 maskingHits++
                 append(text, cursor, first.start)
@@ -199,7 +223,7 @@ internal class CloudTextMasker(
             mac.update(0.toByte())
             val hex = mac.doFinal(value.encodeToByteArray()).toHexString(endIndex = 12)
             "[CLMA_${kind}_$hex]".also { marker ->
-                if (rules.showContactsInChat && (kind == CloudMaskCategory.EMAIL || kind == CloudMaskCategory.PHONE)) {
+                if (rules.showContactsInChat && kind in chatRestorableMaskCategories) {
                     contacts[marker] = value
                 }
             }
@@ -208,27 +232,71 @@ internal class CloudTextMasker(
     private companion object {
         const val CREDENTIAL = "[CLMA_CREDENTIAL]"
         const val CUSTOM = "[CLMA_CUSTOM]"
-        private val placeholder = Regex("""\[CLMA_(?:(?:EMAIL|PHONE|ID|BANK_CARD|LANDLINE)_[a-f0-9]{24}|CREDENTIAL|CUSTOM)]""")
+        private val tokenKinds = CloudMaskCategory.entries.filter { it != CloudMaskCategory.CREDENTIAL }.joinToString("|")
+        private val placeholder = Regex("""\[CLMA_(?:(?:$tokenKinds)_[a-f0-9]{24}|CREDENTIAL|CUSTOM)]""")
         private const val PRIVATE_KEY =
             """-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----[\s\S]*?""" +
                 """(?:-----END (?:[A-Z0-9]+ )*PRIVATE KEY-----|\z)"""
         private const val CREDENTIAL_PREFIXES =
-            "sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{30,}|" +
+            "sk-[A-Za-z0-9_-]{16,}|xai-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{30,}|" +
                 "xox[baprs]-[A-Za-z0-9-]{10,}|AIza[A-Za-z0-9_-]{35}|" +
+                "(?:AKIA|ASIA|AGPA|AIDA|AROA|ANPA|ANVA|AIPA|ABIA|ACCA|A3T[A-Z0-9])[A-Z0-9]{16}|" +
+                "xapp-[A-Za-z0-9-]{10,}|(?:[srp]k_(?:live|test)_|whsec_)[A-Za-z0-9]{16,}|" +
+                """(?i:https?://)?hooks\.slack\.com/services/[A-Za-z0-9]+/[A-Za-z0-9]+/[A-Za-z0-9_-]+|""" +
                 """eyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}|(?i:Bearer|Basic)[ \t]+[A-Za-z0-9._~+/=-]{8,}"""
+
+        private const val LABELED_CREDENTIALS =
+            """(?i:aws(?:_secret_access_key|[ \t]+secret(?:[ \t]+access[ \t]+key)?))["']?(?:[ \t]*[:=][ \t]*|[ \t]+)["']?""" +
+                """[A-Za-z0-9/+=]{40}(?![A-Za-z0-9/+=])|""" +
+                """(?i:AccountKey)[ \t]*=[ \t]*[A-Za-z0-9+/]{40,}={0,2}(?![A-Za-z0-9+/=])|""" +
+                """(?i:SharedAccessSignature)[ \t]*=[ \t]*(?:\?)?""" +
+                """(?=(?:[A-Za-z0-9%&=+./:_~-]{0,1024}&)?(?i:sig=)[A-Za-z0-9%+/_~-])[A-Za-z0-9%&=+./:_~-]+"""
 
         // ASCII boundaries let the rules match identifiers next to Chinese prose.
         private const val EMAIL =
             """(?<![A-Za-z0-9._%+!-])[A-Za-z0-9._%+!-]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,63}(?![A-Za-z0-9-])"""
-        private const val PHONE = """(?<![0-9])(?:\+?86[ -]?)?1[3-9][0-9]{9}(?![0-9])"""
+        private const val PHONE =
+            """(?<![0-9])(?:\+86[ .-]?1[ .-]?[3-9](?:[ .-]?[0-9]){9}(?![0-9]|[.-][0-9])|""" +
+                """(?:\+?86[ -]?)?1[3-9][0-9]{9}(?![0-9]))"""
+        private val mainlandMobile = Regex("861[3-9][0-9]{9}")
+        private const val INTL_PHONE = """(?<![0-9+])\+[1-9](?:[ .-]?[0-9]){7,14}(?![0-9]|[ .-][0-9])"""
+        private const val US_SSN = """(?<![0-9])[0-9]{3}[- ][0-9]{2}[- ][0-9]{4}(?![0-9])"""
+        private const val PASSPORT =
+            """(?:(?<![A-Za-z0-9_])(?i:passport)(?=[ \t:：#=])(?:[ \t]+(?i:number|no\.?))?|护照(?:号码|号)?)""" +
+                """[ \t]{0,16}(?:[:：#=][ \t]{0,16})?((?=[A-Za-z0-9]{0,8}[0-9])[A-Za-z0-9]{6,9})(?![A-Za-z0-9])"""
+        // Look ahead so trailing prose or the next IBAN remains available as a separate match.
+        private const val IBAN =
+            """(?<![A-Za-z0-9])(?=((?i:[A-Z]{2}[0-9]{2}(?:[A-Z0-9]{11,30}|(?: [A-Z0-9]{4}){2,7}""" +
+                """(?: [A-Z0-9]{1,4})?)))(?![A-Za-z0-9]))"""
+        private const val IPV4 = """[0-9]{1,3}(?:\.[0-9]{1,3}){3}"""
+        private const val IPV6 =
+            """(?=[0-9A-Fa-f]{0,4}:)(?:[0-9A-Fa-f:]{1,36}:$IPV4|[0-9A-Fa-f:]{2,39})"""
+        private const val IP_ADDRESS =
+            """(?<![A-Za-z0-9_:])(?<![0-9]\.)(?:$IPV6(?!:)|$IPV4)(?![A-Za-z0-9_]|\.[0-9])"""
+
+        private fun ibanPrefix(value: String): String? {
+            var prefix = value
+            while (prefix.length >= 15) {
+                if (isIban(prefix)) return prefix
+                prefix = prefix.substringBeforeLast(' ', "")
+            }
+            return null
+        }
+
         private val builtInPatterns =
             mapOf(
-                CloudMaskCategory.CREDENTIAL to Regex("$PRIVATE_KEY|(?<![A-Za-z0-9_])(?:$CREDENTIAL_PREFIXES)(?![A-Za-z0-9_])"),
+                CloudMaskCategory.CREDENTIAL to
+                    Regex("$PRIVATE_KEY|(?<![A-Za-z0-9_])(?:(?:$CREDENTIAL_PREFIXES)(?![A-Za-z0-9_])|$LABELED_CREDENTIALS)"),
+                CloudMaskCategory.IBAN to Regex(IBAN),
+                CloudMaskCategory.US_SSN to Regex(US_SSN),
+                CloudMaskCategory.PASSPORT to Regex(PASSPORT),
                 CloudMaskCategory.EMAIL to Regex(EMAIL),
+                CloudMaskCategory.INTL_PHONE to Regex(INTL_PHONE),
                 CloudMaskCategory.PHONE to Regex(PHONE),
                 CloudMaskCategory.ID to Regex("""(?<![0-9])[1-9][0-9]{5}(?:19|20)[0-9]{9}[0-9Xx](?![0-9Xx])"""),
                 CloudMaskCategory.BANK_CARD to Regex("""(?<![0-9])[1-9](?:[0-9]{15,18})(?![0-9])"""),
                 CloudMaskCategory.LANDLINE to Regex("""(?<![0-9])(?:0[0-9]{2,3}[- ]?[1-9][0-9]{6,7})(?![0-9])"""),
+                CloudMaskCategory.IP_ADDRESS to Regex(IP_ADDRESS),
             )
     }
 }

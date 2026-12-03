@@ -40,8 +40,8 @@ import com.clma.ai.util.mergeCustomBody
 import com.clma.ai.util.mergeCustomHeaders
 import com.clma.ai.util.parseErrorDetail
 import com.clma.ai.util.quotaException
+import com.clma.ai.util.redactSecrets
 import com.clma.ai.util.stringSafe
-import com.clma.ai.util.toHeaders
 import com.clma.ai.util.toJsonRequestBody
 import com.clma.ai.util.withHttpFailureMetadata
 import com.clma.common.http.await
@@ -61,7 +61,6 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonArrayBuilder
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -98,10 +97,12 @@ internal suspend fun generateClaudeWithPauseTurn(
     var requestMessages = messages
     var combinedMessage = UIMessage(role = MessageRole.ASSISTANT, parts = emptyList())
     var combinedUsage: TokenUsage? = null
+    var initialRequestUsage: TokenUsage? = null
     var nextServerToolBlockIndex = 0
 
     repeat(maxContinuations + 1) { continuationCount ->
         val rawResult = request(requestMessages)
+        if (continuationCount == 0) initialRequestUsage = rawResult.initialRequestUsage
         val result = rawResult.copy(
             message = rawResult.message.rebaseClaudeServerToolIndexes(nextServerToolBlockIndex),
         )
@@ -117,6 +118,7 @@ internal suspend fun generateClaudeWithPauseTurn(
             return result.copy(
                 message = combinedMessage.copy(usage = combinedUsage),
                 usage = combinedUsage,
+                initialRequestUsage = initialRequestUsage,
             )
         }
 
@@ -137,6 +139,7 @@ internal fun streamClaudeWithPauseTurn(
 
     var requestMessages = messages
     var completedUsage: TokenUsage? = null
+    var initialRequestUsage: TokenUsage? = null
     var nextServerToolBlockIndex = 0
 
     repeat(maxContinuations + 1) { continuationCount ->
@@ -155,7 +158,8 @@ internal fun streamClaudeWithPauseTurn(
             when (chunk) {
                 is StreamChunk.Usage -> {
                     passUsage = passUsage.merge(chunk.usage)
-                    completedUsage.sum(passUsage)?.let { emit(StreamChunk.Usage(it)) }
+                    if (continuationCount == 0) initialRequestUsage = passUsage
+                    completedUsage.sum(passUsage)?.let { emit(StreamChunk.Usage(it, initialRequestUsage)) }
                 }
 
                 is StreamChunk.Finish -> {
@@ -831,7 +835,7 @@ class ClaudeProvider(private val client: OkHttpClient, context: Context? = null)
         put("name", toolName)
         // redactSecrets: password / private_key / token 等不得回灌给云端模型。
         // input 必须是对象：Anthropic 对非对象的 tool_use.input 直接拒收整个会话。
-        put("input", com.clma.ai.util.redactSecrets(inputAsJsonObject()))
+        put("input", redactSecrets(inputAsJsonObject()))
     }
 
     private fun UIMessagePart.Tool.toToolResultBlock() = buildJsonObject {

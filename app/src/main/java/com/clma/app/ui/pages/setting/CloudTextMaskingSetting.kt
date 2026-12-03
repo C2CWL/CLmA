@@ -156,9 +156,9 @@ private fun CloudMaskingRulesDialog(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text(stringResource(category.labelRes))
+                        Text(stringResource(category.labelRes), modifier = Modifier.weight(1f))
                         Switch(
                             checked = category in categories,
                             onCheckedChange = { checked -> categories = if (checked) categories + category else categories - category },
@@ -204,4 +204,9 @@ private val CloudMaskCategory.labelRes: Int
             CloudMaskCategory.ID -> R.string.setting_cloud_masking_id
             CloudMaskCategory.BANK_CARD -> R.string.setting_cloud_masking_card
             CloudMaskCategory.LANDLINE -> R.string.setting_cloud_masking_landline
+            CloudMaskCategory.INTL_PHONE -> R.string.setting_cloud_masking_intl_phone
+            CloudMaskCategory.US_SSN -> R.string.setting_cloud_masking_us_ssn
+            CloudMaskCategory.PASSPORT -> R.string.setting_cloud_masking_passport
+            CloudMaskCategory.IBAN -> R.string.setting_cloud_masking_iban
+            CloudMaskCategory.IP_ADDRESS -> R.string.setting_cloud_masking_ip_address
         }

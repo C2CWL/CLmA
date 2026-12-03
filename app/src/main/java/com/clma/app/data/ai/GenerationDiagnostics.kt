@@ -46,8 +46,8 @@ internal object GenerationDiagnostics {
 
     enum class CompactionReason {
         TOKEN_THRESHOLD, BYTE_LIMIT, MEDIA_LIMIT, NO_THRESHOLD, NO_PROMPT_USAGE,
-        NO_NEW_USER_TURN, ESTIMATION_FAILED, ALREADY_COMPACTED_THIS_TURN,
-        AFTER_TOOL_THRESHOLD, IDLE_THRESHOLD, CONTEXT_LIMIT, TAIL_STILL_OVER_THRESHOLD, MANUAL, TOOL_REQUEST,
+        NO_NEW_USER_TURN, ESTIMATION_FAILED, ALREADY_COMPACTED_THIS_TURN, NO_OLDER_RAW, CIRCUIT_OPEN,
+        AFTER_TOOL_THRESHOLD, IDLE_THRESHOLD, CONTEXT_LIMIT, MANUAL, TOOL_REQUEST,
     }
 
     fun compactionDecision(
@@ -60,6 +60,7 @@ internal object GenerationDiagnostics {
         reason: CompactionReason,
         link: GenerationDiagnosticStep? = null,
         hasOlderRawMessages: Boolean? = null,
+        isEstimated: Boolean? = null,
     ) {
         val mode = settings.autoCompactionThresholdMode
         val configured = when (mode) {
@@ -72,7 +73,7 @@ internal object GenerationDiagnostics {
                 "mode=$mode configured=$configured trigger_tokens=$triggerTokens estimated_tokens=$estimatedTokens " +
                 "usage_prompt=${usage?.promptTokens} usage_completion=${usage?.completionTokens} " +
                 "usage_total=${usage?.totalTokens} should_compact=$shouldCompact reason=$reason " +
-                "has_older_raw=$hasOlderRawMessages",
+                "has_older_raw=$hasOlderRawMessages input_is_estimated=$isEstimated",
         )
     }
 
