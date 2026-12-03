@@ -10,9 +10,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.clma.app.data.ai.RequestTokenBudget
+import com.clma.app.data.ai.compaction.tomc.TomcConversationIndex
 import com.clma.app.data.model.Conversation
 import com.clma.app.data.model.ConversationCompaction
 import java.util.concurrent.atomic.AtomicInteger
@@ -34,6 +35,20 @@ class ConversationSession(
 
     @Volatile
     internal var temporaryCompaction: ConversationCompaction? = null
+
+    internal val tomcIndex = TomcConversationIndex()
+
+    private var requestBudgetModelId: Uuid? = null
+    private var requestTokenBudget = RequestTokenBudget()
+
+    @Synchronized
+    internal fun requestTokenBudgetFor(modelId: Uuid): RequestTokenBudget {
+        if (requestBudgetModelId != modelId) {
+            requestBudgetModelId = modelId
+            requestTokenBudget = RequestTokenBudget()
+        }
+        return requestTokenBudget
+    }
 
     // 从队列取出到写入会话历史之间，附件仍需作为有效引用保留。
     @Volatile

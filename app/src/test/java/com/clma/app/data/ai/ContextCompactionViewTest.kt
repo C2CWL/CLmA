@@ -1,20 +1,67 @@
 package com.clma.app.data.ai
 
+import com.clma.ai.provider.providers.openai.ResponseAPI
 import com.clma.ai.ui.UIMessage
 import com.clma.ai.ui.UIMessagePart
+import com.clma.app.data.ai.compaction.tomc.TomcConversationIndex
+import com.clma.app.data.ai.transformers.applyTimeReminder
+import com.clma.app.data.ai.transformers.injectProgressCard
 import com.clma.app.data.model.Conversation
 import com.clma.app.data.model.ConversationCompaction
 import com.clma.app.data.model.MessageNode
 import com.clma.app.data.model.toMessageNode
+import okhttp3.OkHttpClient
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
+import java.time.ZoneOffset
 import kotlin.uuid.Uuid
 
 class ContextCompactionViewTest {
+    @Test
+    fun `Responses request prefix is byte stable until an edited TOMC source is rebuilt`() {
+        val source = UIMessage.user("version = 1.2").toMessageNode()
+        val retained = UIMessage.assistant("I will use that version.").toMessageNode()
+        val conversation = Conversation(assistantId = Uuid.random(), messageNodes = listOf(source, retained))
+        val index = TomcConversationIndex()
+        fun compile(conversation: Conversation, query: String) = ConversationCompaction(
+            conversationId = conversation.id,
+            summary = index.compile(conversation.currentMessages.take(1), query, 1_000).text,
+            tailStartNodeId = retained.id,
+            sourceEndNodeId = source.id,
+            summaryModelId = Uuid.random(),
+            isAuto = true,
+            sourceTokenEstimate = 100,
+            createdAt = Instant.EPOCH,
+            sourcePrefixFingerprint = ContextCompactionView.sourcePrefixFingerprint(conversation.messageNodes, 1),
+        )
+
+        val api = ResponseAPI(OkHttpClient())
+        fun prefix(conversation: Conversation, compaction: ConversationCompaction, progress: String): ByteArray {
+            val view = ContextCompactionView.build(conversation, compaction)
+            val request = injectProgressCard(applyTimeReminder(view.messages, zoneId = ZoneOffset.UTC), progress)
+            return api.buildMessages(request).take(2).joinToString("\n").encodeToByteArray()
+        }
+
+        val frozen = compile(conversation, "version")
+        val next = conversation.copy(messageNodes = conversation.messageNodes + UIMessage.user("What about the region?").toMessageNode())
+        val before = prefix(conversation, frozen, "Old progress")
+        assertArrayEquals(before, prefix(next, frozen, "New progress"))
+
+        val updated = source.currentMessage.copy(parts = listOf(UIMessagePart.Text("version = 2.0")))
+        val edited = next.copy(messageNodes = listOf(source.copy(messages = listOf(updated))) + next.messageNodes.drop(1))
+        assertEquals(null, ContextCompactionView.build(edited, frozen).compaction)
+        val rebuilt = compile(edited, "version")
+        val request = prefix(edited, rebuilt, "New progress").decodeToString()
+        assertTrue(request.contains("version = 2.0"))
+        assertFalse(request.contains("version = 1.2"))
+        assertFalse(before.contentEquals(request.encodeToByteArray()))
+    }
+
     @Test
     fun `reloaded compaction rejects stale branch even when boundary nodes still exist`() {
         val prefix = MessageNode(messages = listOf(UIMessage.user("old"), UIMessage.user("new")))
@@ -29,15 +76,39 @@ class ContextCompactionViewTest {
             isAuto = false,
             sourceTokenEstimate = 100,
             createdAt = Instant.EPOCH,
-            sourcePrefixFingerprint = checkNotNull(ContextCompactionView.sourcePrefixFingerprint(conversation.messageNodes, 1)),
+            sourcePrefixFingerprint = checkNotNull(
+                ContextCompactionView.sourcePrefixFingerprint(conversation.messageNodes, 1),
+            ),
         )
         assertSame(compaction, ContextCompactionView.build(conversation, compaction).compaction)
         val branched = conversation.copy(messageNodes = listOf(prefix.copy(selectIndex = 1), tail))
         val view = ContextCompactionView.build(branched, compaction)
         assertEquals(null, view.compaction)
         assertEquals(listOf("new", "tail"), view.messages.map { it.toText() })
-        val appended = conversation.copy(messageNodes = conversation.messageNodes + UIMessage.user("next").toMessageNode())
-        assertSame(compaction, ContextCompactionView.build(appended, compaction).compaction)
+        val appended = conversation.copy(
+            messageNodes = conversation.messageNodes + UIMessage.user("next").toMessageNode(),
+        )
+        val originalSummary = ContextCompactionView.build(conversation, compaction).messages.first()
+        val appendedView = ContextCompactionView.build(appended, compaction)
+        assertSame(compaction, appendedView.compaction)
+        assertEquals(originalSummary, appendedView.messages.first())
+
+        val editedMessage = prefix.currentMessage.copy(parts = listOf(UIMessagePart.Text("edited")))
+        val edited = prefix.copy(messages = listOf(editedMessage))
+        val editedConversation = conversation.copy(messageNodes = listOf(edited, tail))
+        assertEquals(null, ContextCompactionView.build(editedConversation, compaction).compaction)
+        assertFalse(
+            ContextCompactionView.compactedPrefixUnchanged(
+                compaction, conversation.messageNodes, editedConversation.messageNodes,
+            ),
+        )
+
+        val legacy = compaction.copy(
+            sourcePrefixFingerprint = ContextCompactionView.sourcePrefixFingerprint(
+                conversation.messageNodes, 1, includeContent = false,
+            ),
+        )
+        assertSame(legacy, ContextCompactionView.build(appended, legacy).compaction)
     }
 
     @Test
