@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
   <!-- Floating live preview of a virtual display, shown while the agent drives it. -->
-  <string name="virtual_display_preview_title">Virtual display %1$d×%2$d</string>
-  <string name="virtual_display_preview_close">Close preview</string>
+  <string name="virtual_display_preview_title">#%1$d running</string>
+  <string name="virtual_display_preview_close">Preview and display actions</string>
   <string name="virtual_display_preview_shrink">Shrink preview</string>
   <string name="virtual_display_preview_enlarge">Enlarge preview</string>
-  <string name="virtual_display_preview_scale_hint">Pinch to resize preview; virtual display resolution is unchanged</string>
+  <string name="virtual_display_preview_scale_hint">Use − and + to resize the preview.</string>
   <string name="virtual_display_manage_title">Virtual displays</string>
-  <string name="virtual_display_manage_description">Create a 720×1280 display at 320 DPI. Shizuku or root is needed to run apps reliably. Hiding the preview keeps the display running; closing the display interrupts tasks and may lose unsaved state. Recreate a closed display to start again.</string>
+  <string name="virtual_display_manage_description">Up to four displays share a pixel budget. Private displays may reject external apps, non-resizable activities and default-display-only screens. Secure content may appear black. If a keyboard or system dialog is missing, check the main screen. Hiding a preview keeps its tasks running. Closing a display ends its tasks.</string>
   <string name="virtual_display_create_manual">Create virtual display</string>
   <string name="virtual_display_none">No virtual displays are running</string>
   <string name="virtual_display_display_info">Display #%1$d · %2$d×%3$d · %4$d DPI</string>
@@ -16,4 +16,10 @@
   <string name="virtual_display_hide_preview">Hide preview</string>
   <string name="virtual_display_stop">Close virtual display</string>
   <string name="virtual_display_stop_warning">Close display #%1$d? This releases its resources and may interrupt agent tasks or lose unsaved app state. A new display can be created, but the previous session cannot be restored.</string>
+  <string name="virtual_display_previous_session_interrupted">CLmA restarted while virtual displays were running. Create a new display to continue those tasks.</string>
+  <string name="virtual_display_main_permission">A permission window is visible on the main screen. Check whether it belongs to the virtual task.</string>
+  <string name="virtual_display_main_system_window">A system window has focus on the main screen. Check it if the virtual task is waiting.</string>
+  <string name="virtual_display_main_keyboard">The keyboard is visible on the main screen. A focused virtual editor can use text input without the keyboard.</string>
+  <string name="virtual_display_rotation_changed">The display geometry changed. Coordinate input is paused until the original orientation returns.</string>
+  <string name="virtual_display_preview_minimize">Minimize preview</string>
 </resources>

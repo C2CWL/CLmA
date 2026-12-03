@@ -270,6 +270,11 @@ class RouteActivity : FragmentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        com.clma.app.service.VirtualDisplayNotifications.refresh(this)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -294,6 +299,10 @@ class RouteActivity : FragmentActivity() {
         }
         val conversationId = intent.getStringExtra("conversationId")
         val destination = when (intent.action) {
+            com.clma.app.service.VirtualDisplayNotifications.ACTION_MANAGE -> {
+                intent.action = null
+                Screen.VirtualDisplays
+            }
             ACTION_TRANSLATE -> Screen.Translator
             Intent.ACTION_SEND -> Screen.ShareHandler(
                 text = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty(),

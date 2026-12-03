@@ -225,14 +225,24 @@ private suspend fun openInBackground(
     return when (host) {
         BackgroundHostKind.VIRTUAL_DISPLAY -> {
             val (amResult, displayId) = BrowserBackgroundHost.launch(context, url, callerConvId)
-            if (displayId != null && amCommandSucceeded(amResult) &&
-                BrowserController.awaitBind(5_000L)
-            ) {
+            val boundToTarget = displayId != null && amCommandSucceeded(amResult) &&
+                withContext(Dispatchers.Main.immediate) {
+                    withTimeoutOrNull(5_000L) {
+                        while (BrowserController.activeWebView()?.display?.displayId != displayId) delay(50)
+                        true
+                    } ?: false
+                }
+            if (displayId != null && boundToTarget) {
                 BrowserController.startTaskWindow()
                 trackJsonAction(BrowserAiActionKind.OPEN, url) {
                     BrowserControllerHandle.withController {
-                        // URL was passed as EXTRA_INITIAL_URL; the WebView began loading it
-                        // before bind() returned (mirrors the foreground fresh-launch path).
+                        if (webView.display?.displayId != displayId) {
+                            return@withController buildJsonObject { put("error", "browser_display_binding_changed") }
+                        }
+                        // A reused Activity may have ignored its new intent.
+                        if (amResult["reused_task"]?.jsonPrimitive?.booleanOrNull == true) {
+                            webView.loadUrl(url)
+                        }
                         webView.awaitReadyState(8_000L)
                         buildJsonObject {
                             put("success", true)
@@ -240,6 +250,7 @@ private suspend fun openInBackground(
                             put("title", webView.title.orEmpty())
                             put("mode", "background_display")
                             put("display_id", displayId)
+                            putVirtualDisplayDiagnostics(displayId)
                             put(
                                 "hint",
                                 "Browser is running off-screen on a virtual display. Call " +

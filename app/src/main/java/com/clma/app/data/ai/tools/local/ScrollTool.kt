@@ -3,7 +3,15 @@ package com.clma.app.data.ai.tools.local
 import android.accessibilityservice.GestureDescription
 import android.graphics.Path
 import android.graphics.Rect
+import android.os.Build
 import android.view.accessibility.AccessibilityNodeInfo
+import com.clma.ai.core.InputSchema
+import com.clma.ai.core.Tool
+import com.clma.ai.ui.UIMessagePart
+import com.clma.app.data.ai.AgentTurnTracker
+import com.clma.app.data.ai.tools.ToolInvocationContext
+import com.clma.app.service.ActionLogEntry
+import com.clma.app.service.RikkaAccessibilityService
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
@@ -15,13 +23,6 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import com.clma.ai.core.InputSchema
-import com.clma.ai.core.Tool
-import com.clma.ai.ui.UIMessagePart
-import com.clma.app.data.ai.AgentTurnTracker
-import com.clma.app.data.ai.tools.ToolInvocationContext
-import com.clma.app.service.ActionLogEntry
-import com.clma.app.service.RikkaAccessibilityService
 
 private val ALLOWED_DIRECTIONS = setOf("up", "down", "left", "right")
 private const val SCROLL_GESTURE_MS = 300L
@@ -70,6 +71,7 @@ fun scrollTool(
     parameters = {
         InputSchema.Obj(
             properties = buildJsonObject {
+                putToolDisplayParameter()
                 put("direction", buildJsonObject {
                     put("type", "string")
                     put("enum", buildJsonArray {
@@ -84,8 +86,8 @@ fun scrollTool(
     },
     execute = { input ->
         AgentTurnTracker.recordAutomationAction()
-        val wakeOk = com.clma.app.service.RikkaAccessibilityService.instance
-            ?.let { wakeScreenIfNeeded(it) } ?: true
+        val displayId = input.jsonObject.toolDisplayId() ?: return@Tool invalidToolDisplayId()
+        val wakeOk = displayId != 0 || (RikkaAccessibilityService.instance?.let { wakeScreenIfNeeded(it) } ?: true)
         val direction = input.jsonObject["direction"]?.jsonPrimitive?.contentOrNull
         if (direction == null || direction !in ALLOWED_DIRECTIONS) {
             return@Tool listOf(
@@ -100,8 +102,11 @@ fun scrollTool(
         val anchorY = input.jsonObject["y"]?.jsonPrimitive?.doubleOrNull?.takeIf { it.isFinite() }
 
         val payload = AccessibilityServiceHandle.withService { svc ->
-            withActionEnvelope(svc) { _ ->
-                val root = svc.rootInActiveWindow
+            withActionEnvelope(svc, displayId) { _ ->
+                if (displayId != 0 && anchorX != null && anchorY != null) {
+                    coordinateInputFailure(displayId)?.let { return@withActionEnvelope it }
+                }
+                val root = toolRootForDisplay(svc, displayId)
                     ?: return@withActionEnvelope buildJsonObject { put("error", "no_active_window") }
 
                 val target = if (anchorX != null && anchorY != null) {
@@ -124,11 +129,11 @@ fun scrollTool(
                     } else {
                         // Container does not support this axis; fall back to a direction-true swipe.
                         usedFallback = true
-                        dispatchFallbackSwipe(svc, root, direction)
+                        dispatchFallbackSwipe(svc, root, direction, displayId)
                     }
                 } else {
                     usedFallback = true
-                    dispatchFallbackSwipe(svc, root, direction)
+                    dispatchFallbackSwipe(svc, root, direction, displayId)
                 }
                 svc.appendLog(
                     ActionLogEntry(
@@ -171,7 +176,9 @@ private suspend fun dispatchFallbackSwipe(
     svc: RikkaAccessibilityService,
     root: AccessibilityNodeInfo,
     direction: String,
+    displayId: Int,
 ): Boolean {
+    if (displayId != 0 && Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
     val rect = Rect()
     root.getBoundsInScreen(rect)
     val cx = (rect.left + rect.right) / 2f
@@ -186,7 +193,7 @@ private suspend fun dispatchFallbackSwipe(
     }.let { arr -> Quadruple(arr[0], arr[1], arr[2], arr[3]) }
     val path = Path().apply { moveTo(sx, sy); lineTo(ex, ey) }
     return svc.dispatchGestureAsync(
-        GestureDescription.Builder()
+        accessibilityGestureBuilder(displayId)
             .addStroke(GestureDescription.StrokeDescription(path, 0L, SCROLL_GESTURE_MS))
             .build()
     )

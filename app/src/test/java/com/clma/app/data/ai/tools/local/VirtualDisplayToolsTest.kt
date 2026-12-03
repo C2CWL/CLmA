@@ -13,6 +13,90 @@ import org.junit.Test
  */
 class VirtualDisplayToolsTest {
 
+    @Test
+    fun `alignment accounts for the actual surface allocation`() {
+        assertEquals(16, alignDisplaySide(1))
+        assertEquals(736, alignDisplaySide(721))
+        assertEquals(4096, alignDisplaySide(4096))
+        assertNull(validateCreateParams(Int.MAX_VALUE, 1280, 320))
+    }
+
+    @Test
+    fun `capacity is available again after a registered display is removed`() {
+        val pixels = 720 * 1280
+        val registered = List(4) { pixels }
+        assertEquals("display_limit", displayCapacityError(registered, pixels))
+        assertNull(displayCapacityError(registered.dropLast(1), pixels))
+    }
+
+    @Test
+    fun `system removal discards stale state but a failed live release can be retried`() {
+        assertTrue(canForgetDisplay(releaseSucceeded = false, systemStillHasDisplay = false))
+        assertTrue(canForgetDisplay(releaseSucceeded = true, systemStillHasDisplay = true))
+        assertFalse(canForgetDisplay(releaseSucceeded = false, systemStillHasDisplay = true))
+    }
+
+    @Test
+    fun `pixel budget applies before the display count is exhausted`() {
+        val landscape = 2048 * 2048
+        assertNull(displayCapacityError(listOf(landscape), landscape))
+        assertEquals("pixel_budget_exceeded", displayCapacityError(listOf(landscape, landscape), 16 * 16))
+        assertEquals("pixel_budget_exceeded", displayCapacityError(emptyList(), 4096 * 4096))
+    }
+
+    @Test
+    fun `display launch errors explain what Android rejected`() {
+        assertEquals("activity_not_found", classifyDisplayLaunchFailure("Error: unable to resolve Intent"))
+        assertEquals("activity_not_resizable", classifyDisplayLaunchFailure("Activity is not resizeable"))
+        assertEquals("display_launch_denied", classifyDisplayLaunchFailure("java.lang.SecurityException: Permission Denial"))
+        assertEquals("display_not_found", classifyDisplayLaunchFailure("Invalid display id"))
+        assertEquals("display_not_found", classifyDisplayLaunchFailure("Display 12 does not exist"))
+        assertEquals("requires_default_display", classifyDisplayLaunchFailure("Activity requires the default display"))
+        assertEquals("private_display_launch_denied", classifyDisplayLaunchFailure("Not allowed on a private display"))
+        assertEquals("activity_not_exported", classifyDisplayLaunchFailure("Permission Denial: Activity is not exported"))
+        assertEquals("launch_failed", classifyDisplayLaunchFailure("Unknown error"))
+    }
+
+    @Test
+    fun `restart hints distinguish lost displays from current and unrelated ones`() {
+        val interrupted = setOf("7", "8")
+        assertTrue(needsDisplayRecreation(7, interrupted, isRegistered = false))
+        assertFalse(needsDisplayRecreation(8, interrupted, isRegistered = true))
+        assertFalse(needsDisplayRecreation(9, interrupted, isRegistered = false))
+        assertFalse(needsDisplayRecreation(0, setOf("0"), isRegistered = false))
+    }
+
+    @Test
+    fun `frame coordinates require matching dimensions and original rotation`() {
+        assertTrue(frameCoordinatesMatch(720, 1280, 0, 720, 1280))
+        assertFalse(frameCoordinatesMatch(1280, 720, 1, 720, 1280))
+        assertFalse(frameCoordinatesMatch(720, 720, 2, 720, 720))
+        assertFalse(frameCoordinatesMatch(720, 1080, 0, 720, 1280))
+    }
+
+    @Test
+    fun `preview is kept on screen when its saved position no longer fits`() {
+        assertEquals(0, clampPreviewOffset(-10, 1000, 250))
+        assertEquals(750, clampPreviewOffset(900, 1000, 250))
+        assertEquals(0, clampPreviewOffset(900, 200, 250))
+        assertEquals(500, clampPreviewOffset(500, 1000, 250))
+    }
+
+    @Test
+    fun `screenshot scaling uses each axis after image dimensions are rounded`() {
+        assertEquals(1.0, screenshotToDisplayScale(720, 720), 0.0)
+        assertEquals(1.5, screenshotToDisplayScale(2400, 1600), 0.0)
+        assertEquals(1.5007, screenshotToDisplayScale(1088, 725), 0.0001)
+    }
+
+    @Test
+    fun `permission interruption only recognizes known permission controller packages`() {
+        assertTrue(isPermissionControllerPackage("com.android.permissioncontroller"))
+        assertTrue(isPermissionControllerPackage("com.google.android.permissioncontroller"))
+        assertFalse(isPermissionControllerPackage("com.example.permissioncontroller"))
+        assertFalse(isPermissionControllerPackage(null))
+    }
+
     // --- validateCreateParams ----------------------------------------------------------
 
     @Test

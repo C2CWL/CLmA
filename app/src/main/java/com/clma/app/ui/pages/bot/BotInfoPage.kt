@@ -391,6 +391,7 @@ fun BotInfoPage(botId: String, conversationId: String?, routineId: String? = nul
                                         height = 1280,
                                         densityDpi = 320,
                                         showPreview = true,
+                                        owner = VirtualDisplayController.Owner.BOT,
                                     )
                                 }
                                 vdBusy = false

@@ -120,6 +120,8 @@ class ClmaApp : Application() {
         // Retire the periodic probe persisted by older builds.
         WorkManager.getInstance(this).cancelUniqueWork("telegram_bot_health")
         this.createNotificationChannel()
+        com.clma.app.data.ai.tools.local.VirtualDisplayController.initialize(this)
+        com.clma.app.service.VirtualDisplayNotifications.observe(this, get<AppScope>())
 
         // Restore the Logs screen logging switches from settings (and keep them in sync):
         // Logging and PromptCacheDiagnostics have no access to the DataStore, so the
