@@ -1,0 +1,12 @@
+## CLmA 6.2
+
+- 稳定同一回合内的工具目录前缀 (#506)
+- 减少首轮冷请求中重复提示词和旧工具输出的输入量 (#507)
+- 统一 Android 设置页外观，保持聊天界面不变 (#508)
+- 移除 Android Bot 模式并保留原有聊天数据 (#509)
+
+## Changes
+- Keep the tool catalog prefix stable within a single turn (#506)
+- Reduce cold-request input from repeated prompts and old tool output (#507)
+- Standardize Android settings appearance without changing chat (#508)
+- Remove Android Bot mode while preserving existing chat data (#509)
