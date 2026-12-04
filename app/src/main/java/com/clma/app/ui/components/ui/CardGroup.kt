@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItemColors
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -35,6 +36,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastForEachIndexed
 import com.clma.app.ui.theme.CustomColors
 import com.clma.app.ui.theme.LocalDarkMode
+import com.clma.app.ui.theme.LocalSettingsChrome
+import com.clma.app.ui.theme.SettingsDesign
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card as MiuixCard
 import top.yukonga.miuix.kmp.basic.CardDefaults
@@ -111,27 +114,30 @@ private class CardGroupScopeImpl : CardGroupScope {
 
 @Composable
 private fun CardGroupListItem(item: CardGroupItem) {
+    val settingsChrome = LocalSettingsChrome.current
+    val primary = if (settingsChrome) SettingsDesign.primary() else MaterialTheme.colorScheme.onSurface
+    val secondary = if (settingsChrome) SettingsDesign.secondary() else MaterialTheme.colorScheme.onSurfaceVariant
     val trailing = item.trailingContent
     BasicComponent(
         modifier = item.modifier
             .fillMaxWidth()
-            .heightIn(min = 72.dp),
+            .heightIn(min = if (settingsChrome) SettingsDesign.RowHeight else 72.dp),
         startAction = item.leadingContent,
         endActions = if (trailing != null) { { trailing() } } else null,
-        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        insideMargin = PaddingValues(horizontal = 16.dp, vertical = if (settingsChrome) 10.dp else 14.dp),
         onClick = item.onClick,
     ) {
         // Miuix BasicComponent provides its own LocalContentColor, which does not reach the
         // Material3 Text lambdas passed in from settings pages. Pin Material3 content colors
         // and text styles explicitly so dark theme rows stay readable.
         item.overlineContent?.let { overline ->
-            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) {
+            CompositionLocalProvider(LocalContentColor provides secondary) {
                 ProvideTextStyle(MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp)) {
                     overline()
                 }
             }
         }
-        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+        CompositionLocalProvider(LocalContentColor provides primary) {
             ProvideTextStyle(
                 MaterialTheme.typography.titleMedium.copy(
                     fontSize = 17.sp,
@@ -142,7 +148,7 @@ private fun CardGroupListItem(item: CardGroupItem) {
             }
         }
         item.supportingContent?.let { supporting ->
-            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) {
+            CompositionLocalProvider(LocalContentColor provides secondary) {
                 ProvideTextStyle(MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp)) {
                     supporting()
                 }
@@ -167,9 +173,11 @@ fun CardGroup(
     scope.items.clear()
     scope.content()
 
+    val settingsChrome = LocalSettingsChrome.current
     Column(modifier = modifier) {
         if (title != null) {
-            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.primary) {
+            val titleColor = if (settingsChrome) SettingsDesign.secondary() else MaterialTheme.colorScheme.primary
+            CompositionLocalProvider(LocalContentColor provides titleColor) {
                 ProvideTextStyle(MaterialTheme.typography.titleSmallEmphasized) {
                     Box(modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 8.dp)) {
                         title()
@@ -179,10 +187,10 @@ fun CardGroup(
         }
         MiuixCard(
             modifier = Modifier.fillMaxWidth(),
-            cornerRadius = CardGroupCorner,
+            cornerRadius = if (settingsChrome) SettingsDesign.CardRadius else CardGroupCorner,
             colors = CardDefaults.defaultColors(
-                color = if (LocalDarkMode.current) Color(0xFF1C1C1E) else Color(0xFFFFFFFF),
-                contentColor = if (LocalDarkMode.current) Color(0xFFE5E5EA) else Color(0xFF1C1C1E),
+                color = if (settingsChrome) SettingsDesign.card() else if (LocalDarkMode.current) Color(0xFF1C1C1E) else Color(0xFFFFFFFF),
+                contentColor = if (settingsChrome) SettingsDesign.primary() else if (LocalDarkMode.current) Color(0xFFE5E5EA) else Color(0xFF1C1C1E),
             ),
         ) {
             // 圆角 / 分隔线只按「可见」项计算；隐藏项仍留在列表里，好让它带着收起动画离场。
@@ -193,9 +201,17 @@ fun CardGroup(
                 val row: @Composable () -> Unit = {
                     Column {
                         if (itemVisibleIndex > 0) {
-                            MiuixHorizontalDivider(
-                                modifier = Modifier.padding(start = 56.dp),
-                            )
+                            if (settingsChrome) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(
+                                        start = if (item.leadingContent == null) SettingsDesign.RowInset else 52.dp,
+                                        end = SettingsDesign.RowInset,
+                                    ),
+                                    color = SettingsDesign.divider(),
+                                )
+                            } else {
+                                MiuixHorizontalDivider(modifier = Modifier.padding(start = 56.dp))
+                            }
                         }
                         CardGroupListItem(item = item)
                     }

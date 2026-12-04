@@ -21,11 +21,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import top.yukonga.miuix.kmp.basic.TopAppBar as MiuixTopAppBar
+import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import androidx.compose.material3.MaterialTheme
 import top.yukonga.miuix.kmp.basic.Scaffold as MiuixScaffold
 import androidx.compose.material3.Surface
@@ -45,7 +44,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -104,12 +102,13 @@ import com.clma.app.data.datastore.isNotConfigured
 import com.clma.app.data.files.FilesManager
 import com.clma.app.data.preferences.ToolApprovalPreferences
 import com.clma.app.data.secrets.AgentSecretsStore
-import com.clma.app.ui.components.nav.BackButton
 import com.clma.app.ui.components.ui.CardGroup
 import com.clma.app.ui.context.LocalNavController
 import com.clma.app.ui.context.Navigator
 import com.clma.app.ui.hooks.rememberColorMode
 import com.clma.app.ui.pages.setting.termux.SettingTermuxViewModel
+import com.clma.app.ui.theme.SettingsChrome
+import com.clma.app.ui.theme.SettingsDesign
 import com.clma.app.ui.theme.VisualStyle
 import com.clma.app.utils.plus
 import org.koin.androidx.compose.koinViewModel
@@ -120,7 +119,7 @@ import org.koin.compose.koinInject
 fun SettingPage(
     sectionId: SettingsHubSectionId? = null,
     vm: SettingVM = koinViewModel(),
-) {
+) = SettingsChrome {
     val navController = LocalNavController.current
     val settings by vm.settings.collectAsStateWithLifecycle()
     val section = settingsHubSections.firstOrNull { it.id == sectionId }
@@ -130,26 +129,37 @@ fun SettingPage(
 
     MiuixScaffold(
         topBar = {
-            MiuixTopAppBar(
-                title = title,
-                largeTitle = title,
-                color = pageColor,
-                titleColor = titleColor,
-                largeTitleColor = titleColor,
-                navigationIcon = { BackButton() },
-                actions = {
-                    if (section != null) {
-                        IconButton(onClick = { navController.navigate(Screen.SettingsSearch) }) {
-                            Icon(HugeIcons.GlobalSearch, stringResource(R.string.setting_hub_search_hint))
-                        }
+            val actions: @Composable () -> Unit = {
+                if (section != null) {
+                    IconButton(onClick = { navController.navigate(Screen.SettingsSearch) }) {
+                        Icon(HugeIcons.GlobalSearch, stringResource(R.string.setting_hub_search_hint))
                     }
-                    if (settings.developerMode) {
-                        IconButton(onClick = { navController.navigate(Screen.Developer) }) {
-                            Icon(HugeIcons.Developer, stringResource(R.string.accessibility_developer_options))
-                        }
+                }
+                if (settings.developerMode) {
+                    IconButton(onClick = { navController.navigate(Screen.Developer) }) {
+                        Icon(HugeIcons.Developer, stringResource(R.string.accessibility_developer_options))
                     }
-                },
-            )
+                }
+            }
+            if (section == null) {
+                MiuixTopAppBar(
+                    title = title,
+                    largeTitle = title,
+                    color = pageColor,
+                    titleColor = titleColor,
+                    largeTitleColor = titleColor,
+                    navigationIcon = { SettingsBackButton() },
+                    actions = { actions() },
+                )
+            } else {
+                SmallTopAppBar(
+                    title = title,
+                    color = pageColor,
+                    titleColor = titleColor,
+                    navigationIcon = { SettingsBackButton() },
+                    actions = { actions() },
+                )
+            }
         },
         containerColor = pageColor,
     ) { innerPadding ->
@@ -177,8 +187,8 @@ fun SettingPage(
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = innerPadding + PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(if (section == null) 10.dp else 2.dp),
+            contentPadding = innerPadding + PaddingValues(horizontal = SettingsDesign.PageInset, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(if (section == null) SettingsDesign.GroupGap else 4.dp),
         ) {
             if (section == null) {
                 item("search") {
@@ -211,7 +221,7 @@ fun SettingPage(
                             Text(
                                 text = stringResource(subLabel),
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = settingsSecondaryTextColor(),
                                 modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 4.dp),
                             )
                         }
@@ -230,8 +240,6 @@ fun SettingPage(
         }
     }
 }
-
-private val HubCategoryShape = RoundedCornerShape(22.dp)
 
 /** Six category entry cards on the hub home — drill into the section's leaf list. */
 @Composable
@@ -255,25 +263,24 @@ private fun HubCategoryCard(section: SettingsHubSectionDef, onClick: () -> Unit)
     }
     Surface(
         onClick = onClick,
-        shape = HubCategoryShape,
-        color = colors.surfaceContainerLowest,
-        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.55f)),
+        shape = SettingsDesign.CardShape,
+        color = SettingsDesign.card(),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
             modifier = Modifier
-                .heightIn(min = 88.dp)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .heightIn(min = 72.dp)
+                .padding(horizontal = SettingsDesign.RowInset, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = SettingsDesign.BadgeShape,
                 color = iconContainer,
                 contentColor = iconColor,
             ) {
-                Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-                    Icon(icon, null, Modifier.size(22.dp))
+                Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+                    Icon(icon, null, Modifier.size(20.dp))
                 }
             }
             Column(
@@ -292,16 +299,12 @@ private fun HubCategoryCard(section: SettingsHubSectionDef, onClick: () -> Unit)
                     color = settingsSecondaryTextColor(),
                 )
             }
-            Surface(shape = CircleShape, color = colors.surfaceContainerLow.copy(alpha = 0.85f)) {
-                Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
-                    Icon(
-                        HugeIcons.ArrowRight01,
-                        null,
-                        Modifier.size(16.dp),
-                        tint = settingsSecondaryTextColor(),
-                    )
-                }
-            }
+            Icon(
+                HugeIcons.ArrowRight01,
+                null,
+                Modifier.size(16.dp),
+                tint = settingsSecondaryTextColor(),
+            )
         }
     }
 }
@@ -333,11 +336,8 @@ private fun HubLeafGroup(
                 headlineContent = {
                     Text(
                         text = stringResource(def.titleRes),
-                        style = MaterialTheme.typography.bodyLarge.copy(
-                            fontSize = 15.5.sp,
-                            lineHeight = 20.sp,
-                            fontWeight = FontWeight.Medium,
-                        ),
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium,
                         color = settingsPrimaryTextColor(),
                     )
                 },
@@ -345,7 +345,7 @@ private fun HubLeafGroup(
                     {
                         Text(
                             text = summary,
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                            style = MaterialTheme.typography.bodySmall,
                             color = settingsSecondaryTextColor(),
                             maxLines = 1,
                         )
@@ -366,38 +366,36 @@ private fun HubLeafGroup(
     }
 }
 
-private val HubSearchShape = RoundedCornerShape(13.dp)
-
 /** Entry into the existing settings search page. */
 @Composable
 private fun HubSearchBox(onClick: () -> Unit) {
     val hint = stringResource(R.string.setting_hub_search_hint)
     Surface(
-        shape = HubSearchShape,
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        shape = SettingsDesign.SearchShape,
+        color = SettingsDesign.card(),
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 2.dp, bottom = 2.dp)
-            .clip(HubSearchShape)
+            .clip(SettingsDesign.SearchShape)
             .clickable(role = Role.Button, onClickLabel = hint, onClick = onClick),
     ) {
         Row(
             modifier = Modifier
-                .heightIn(min = 36.dp, max = 40.dp)
+                .heightIn(min = 44.dp)
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
                 HugeIcons.GlobalSearch,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                tint = settingsSecondaryTextColor(),
                 modifier = Modifier.size(17.dp),
             )
             Spacer(Modifier.width(8.dp))
             Text(
                 text = hint,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                color = settingsSecondaryTextColor(),
             )
         }
     }
@@ -602,7 +600,7 @@ private fun hubItemIcon(id: SettingsHubItemId): ImageVector = when (id) {
 private fun ProviderConfigWarningCard(navController: Navigator) {
     Surface(
         onClick = { navController.navigate(Screen.SettingProvider) },
-        shape = RoundedCornerShape(20.dp),
+        shape = SettingsDesign.CardShape,
         color = MaterialTheme.colorScheme.errorContainer,
         contentColor = MaterialTheme.colorScheme.onErrorContainer,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.2f)),

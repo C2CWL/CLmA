@@ -36,6 +36,23 @@ class SystemPromptBuilderTest {
     }
 
     @Test
+    fun `identical shared tool instructions render once in first occurrence order`() {
+        val (stable, volatile) = builder.buildSections(
+            assistantPrompt = "Assistant instructions",
+            toolPrompts = listOf("Shared connector safety", "Other tool docs", "Shared connector safety"),
+            policyPrompt = "Runtime approval policy",
+        )
+        val baseline = builder.buildSections(
+            assistantPrompt = "Assistant instructions",
+            toolPrompts = listOf("Shared connector safety", "Other tool docs"),
+            policyPrompt = "Runtime approval policy",
+        )
+        assertEquals(baseline, stable to volatile)
+        assertTrue(stable.contains("Shared connector safety\nOther tool docs"))
+        assertTrue(volatile.endsWith("Runtime approval policy"))
+    }
+
+    @Test
     fun `buildSections puts assistant+tools in stable and memory+addendum in volatile`() {
         val (stable, volatile) = builder.buildSections(
             assistantPrompt = "You are helpful.",

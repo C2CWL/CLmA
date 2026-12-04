@@ -53,6 +53,45 @@ class MoxwPortTest {
         assertEquals(next.takeLast(6), nextBatch.messages.takeLast(6))
     }
 
+    @Test fun `first request batches large old results while preserving user messages and the recent tail`() {
+        val projector = MicroCompaction()
+        val oldUser = UIMessage.user("Original task")
+        val newUser = UIMessage.user("Follow-up")
+        val oldResults = (0..10).map(::toolResult)
+        val original = listOf(oldUser) + oldResults + newUser
+        val noSpill: (String, String) -> String? = { _, _ -> error("unexpected spill") }
+        assertSame(original, projector.project(original, null, spill = noSpill).messages)
+
+        val first = projector.project(original, null, trimPriorTurnOutputs = true) { id, _ -> "$id.txt" }
+        assertEquals(5, first.newResults)
+        assertEquals(oldUser, first.messages.first())
+        assertEquals(oldResults.takeLast(6) + newUser, first.messages.takeLast(7))
+        assertEquals(original.map { it.id }, first.messages.map { it.id })
+        val originalTokens = ContextBudgetPlanner.estimateContextTokens(original)
+        val projectedTokens = ContextBudgetPlanner.estimateContextTokens(first.messages)
+        assertTrue(originalTokens - projectedTokens >= 16_000)
+
+        val appended = projector.project(original + toolResult(11), null, spill = noSpill)
+        assertEquals(0, appended.newResults)
+        assertEquals(first.messages, appended.messages.dropLast(1))
+    }
+
+    @Test fun `early projection needs sufficient output from before the last real user message`() {
+        val noSpill: (String, String) -> String? = { _, _ -> error("unexpected spill") }
+        val user = UIMessage.user("Current task")
+        val tinyPriorHistory = (0..2).map(::toolResult)
+        val currentResults = (3..17).map(::toolResult)
+        val synthetic = UIMessage.user("Runtime notice").copy(isSynthetic = true)
+        val request = tinyPriorHistory + user + currentResults + synthetic
+        assertSame(request, MicroCompaction().project(
+            request, null, trimPriorTurnOutputs = true, spill = noSpill,
+        ).messages)
+        val withoutBoundary = currentResults + synthetic
+        assertSame(withoutBoundary, MicroCompaction().project(
+            withoutBoundary, null, trimPriorTurnOutputs = true, spill = noSpill,
+        ).messages)
+    }
+
     @Test fun `edited output cannot reuse a stale spill reference`() {
         val projector = MicroCompaction()
         val original = (0..6).map(::toolResult)

@@ -4,7 +4,7 @@ import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -51,6 +50,7 @@ import com.clma.app.ui.components.ui.Select
 import com.clma.app.ui.context.LocalNavController
 import com.clma.app.ui.theme.CustomColors
 import com.clma.app.ui.theme.LocalDarkMode
+import com.clma.app.ui.theme.SettingsDesign
 import com.clma.app.ui.theme.VisualStyle
 import com.clma.app.ui.theme.findPresetTheme
 import com.clma.app.utils.AppIconStyle
@@ -81,15 +81,13 @@ fun SettingPreferencesThemePage(vm: SettingVM = koinViewModel()) {
     SettingSubPageScaffold(title = stringResource(R.string.setting_visual_style_title)) {
         item {
             Column(
-                modifier = Modifier.padding(horizontal = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
                     text = stringResource(R.string.setting_visual_style_section_palette),
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(horizontal = 8.dp),
-                )
+                    )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     VisualStyle.selectable.forEach { style ->
                         PaletteCard(
@@ -110,13 +108,12 @@ fun SettingPreferencesThemePage(vm: SettingVM = koinViewModel()) {
                     text = stringResource(R.string.setting_visual_style_desc),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 8.dp),
-                )
+                    )
             }
         }
 
         item {
-            CardGroup(modifier = Modifier.padding(horizontal = 8.dp)) {
+            CardGroup {
                 item(
                     headlineContent = { Text(stringResource(R.string.setting_page_dynamic_color)) },
                     supportingContent = { Text(stringResource(R.string.setting_page_dynamic_color_desc)) },
@@ -138,7 +135,6 @@ fun SettingPreferencesThemePage(vm: SettingVM = koinViewModel()) {
 
         item {
             CardGroup(
-                modifier = Modifier.padding(horizontal = 8.dp),
                 title = { Text(stringResource(R.string.setting_visual_style_section_details)) },
             ) {
                 item(
@@ -252,15 +248,15 @@ private fun PaletteCard(
 ) {
     val themeId = style.themeId ?: return
     val scheme = findPresetTheme(themeId).getColorScheme(LocalDarkMode.current)
-    val shape = RoundedCornerShape(20.dp)
+    val shape = SettingsDesign.CardShape
     val borderColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
     Surface(
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = SettingsDesign.card(),
         modifier = modifier
             .clip(shape)
             .border(if (selected) 2.dp else 1.dp, borderColor, shape)
-            .clickable(role = Role.RadioButton, onClick = onClick),
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {

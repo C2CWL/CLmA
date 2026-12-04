@@ -52,12 +52,12 @@ internal fun snakeCase(raw: String): String {
  *
  * In [ToolSurfaceMode.DIRECT] the surface is a fixed list and [tools] hands it back untouched.
  * In [ToolSurfaceMode.PROGRESSIVE_CATALOG] the list has three parts: the always-attached tools
- * ([fixed]), the two discovery tools, and whatever `tool_open` has activated so far.
+ * ([fixed]), the catalogue controls, and the retrieved or explicitly opened tools.
  *
  * The last part is the reason this is a class and not a `List<Tool>`: activation is mutable
  * session state that `tool_open` changes *while* the generation loop is running, so the loop
- * must be able to ask for the list again between steps. [tools] is cheap and side-effect free —
- * it re-reads [ToolActivationState] and re-materialises the activated entries — so a
+ * must be able to ask for the list again between steps. [tools] is cheap —
+ * it re-reads [ToolActivationState] and updates the wire order of the attached entries — so a
  * `tool_open` result lands in the very next request of the same turn instead of costing the
  * model another user round-trip.
  *
@@ -77,50 +77,41 @@ class ChatToolSurface internal constructor(
      * re-embedding the user on every step would be work for nothing. Explicit activation is the
      * dynamic half (see [tools]), because a tool the model opened has to be callable right away.
      */
-    private val rankedNames: List<String> = emptyList(),
+    rankedNames: List<String> = emptyList(),
 ) {
+    private val fixedNames = if (activation == null) emptySet() else fixed.mapTo(HashSet()) { it.name }
+    private val initialActive = activation?.active().orEmpty().filterNot { it in fixedNames }
+    private val retrievedNames = if (rankedNames.isEmpty()) emptySet() else {
+        val attached = fixedNames + initialActive
+        ToolRankFusion.attachedForTurn(ranked = rankedNames, pinned = emptyList(), activated = attached.toList())
+            .filterNotTo(LinkedHashSet()) { it in attached }
+    }
+    // Track wire order separately from activation's LRU order. A tool's position in the prompt
+    // should not move just because the model opens an already attached tool or refreshes its LRU.
+    private val wireOrder = LinkedHashSet(initialActive + retrievedNames)
+    private val catalogTools = if (catalog != null && activation != null) {
+        buildToolCatalogTools(catalog, activation)
+    } else emptyList()
 
     /** True when this surface is catalogued (i.e. the assistant opted into the mode). */
     val isProgressive: Boolean get() = catalog != null && activation != null
 
     /**
-     * The tool list to send with the next request: the fixed prefix, then `tool_search` /
-     * `tool_browse` / `tool_open` / `tool_close`, then every currently activated schema in
-     * activation order, then up to [ToolRankFusion.DEFAULT_TURN_TOOL_BUDGET] tools the user's own
-     * request retrieved.
-     *
-     * The retrieved tail is what makes progressive mode usable rather than one round trip away
-     * from every tool: screen automation should not have to discover `take_screenshot` before it
-     * can see the screen. It costs a bounded number of schemas — the ones already attached (fixed
-     * or activated) do not consume the budget, because they were going to be there anyway.
-     *
-     * A direct surface is returned by reference, so the DIRECT path allocates nothing new.
+     * Keep the initial retrieved tools for the turn without refilling the budget when one is
+     * explicitly opened. Remove inactive, non-retrieved tools and append genuinely new ones,
+     * leaving the remaining schema order untouched. The DIRECT path still returns the fixed list.
      */
     fun tools(): List<Tool> {
         val catalog = this.catalog ?: return fixed
         val activation = this.activation ?: return fixed
-        val attached = LinkedHashSet<String>(fixed.size + 16)
-        fixed.forEach { attached += it.name }
-        activation.active().forEach { attached += it }
-        val retrieved = if (rankedNames.isEmpty()) {
-            emptyList()
-        } else {
-            ToolRankFusion
-                .attachedForTurn(
-                    ranked = rankedNames,
-                    pinned = emptyList(),
-                    activated = attached.toList(),
-                )
-                .filterNot { it in attached }
+        val tail = synchronized(wireOrder) {
+            val wanted = retrievedNames + activation.active().filterNot { it in fixedNames }
+            wireOrder.retainAll(wanted)
+            wireOrder.addAll(wanted)
+            wireOrder.mapNotNull { catalog.entry(it)?.tool }
         }
-        return buildList {
-            addAll(fixed)
-            addAll(buildToolCatalogTools(catalog, activation))
-            activation.active().forEach { name -> catalog.entry(name)?.let { add(it.tool) } }
-            retrieved.forEach { name -> catalog.entry(name)?.let { add(it.tool) } }
-        }
+        return fixed + catalogTools + tail
     }
-
 
     /**
      * The schema of a catalogued-but-not-activated tool, or null when [name] is not catalogued
