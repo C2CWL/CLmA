@@ -19,6 +19,7 @@ import com.clma.ai.provider.Provider
 import com.clma.ai.provider.ProviderManager
 import com.clma.ai.provider.ProviderSetting
 import com.clma.ai.provider.TextGenerationParams
+import com.clma.ai.provider.supportsNativeResponsesCacheLayout
 import com.clma.ai.provider.providers.openai.PromptCacheDiagnostics
 import com.clma.ai.provider.providers.openai.ResponseStreamErrorException
 import com.clma.ai.ui.StreamChunk
@@ -2429,6 +2430,9 @@ class GenerationLoop(
                 .filter { it.isNotBlank() }.joinToString("\n\n"),
             PromptCacheSystemSection.POLICY to runtimePolicy,
         ).filterValues { it.isNotBlank() }) else null
+        val nativeResponsesCacheLayout = supportsNativeResponsesCacheLayout(
+            provider, model.modelId, assistant.customBodies + model.customBodies,
+        )
         val (stableSystem, volatileSystem, referenceTail) = systemPromptBuilder.buildRequestSections(
             provider = provider,
             assistantPrompt = effectiveSystemPrompt,
@@ -2438,6 +2442,7 @@ class GenerationLoop(
             coldMemoryIndex = coldMemoryIndex,
             policyPrompt = runtimePolicy,
             finalStepInstruction = finalStepInstruction,
+            nativeResponsesCacheLayout = nativeResponsesCacheLayout,
         )
         val internalMessages = buildList {
             val systemParts = buildList {
@@ -2581,6 +2586,7 @@ class GenerationLoop(
             sessionId = (conversationId ?: Uuid.random()).toString(),
             promptCacheDiagnosticPurpose = PromptCacheDiagnosticPurpose.CHAT,
             promptCacheSystemSections = cacheSystemSections,
+            nativeResponsesCacheLayout = nativeResponsesCacheLayout,
         )
         val firstRequest = projectRequest(internalMessages)
         val sentTools = if (ModelAbility.TOOL in model.abilities) tools else emptyList()

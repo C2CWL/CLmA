@@ -11,7 +11,12 @@ import org.junit.Assert.assertTrue
 class SystemPromptBuilderTest {
     private val builder = SystemPromptBuilder()
 
-    private fun requestSections(provider: ProviderSetting, memory: String = "hot v1", cold: String? = "index v1") =
+    private fun requestSections(
+        provider: ProviderSetting,
+        memory: String = "hot v1",
+        cold: String? = "index v1",
+        nativeResponsesCacheLayout: Boolean = false,
+    ) =
         builder.buildRequestSections(
             provider = provider,
             assistantPrompt = "Fixed instructions",
@@ -21,6 +26,7 @@ class SystemPromptBuilderTest {
             coldMemoryIndex = cold,
             policyPrompt = "Approval required",
             finalStepInstruction = "Stop using tools",
+            nativeResponsesCacheLayout = nativeResponsesCacheLayout,
         )
 
     @Test
@@ -39,6 +45,21 @@ class SystemPromptBuilderTest {
         assertTrue(tail.toText().endsWith("hot v2\nindex v2"))
         assertFalse(tail.toText().contains("Approval required"))
         assertNull(requestSections(provider, "", null).tail)
+    }
+
+    @Test
+    fun `native responses marks only memory for turn instructions without moving approval policy`() {
+        val provider = ProviderSetting.OpenAI(useResponseApi = true)
+        val first = requestSections(provider, nativeResponsesCacheLayout = true)
+        val next = requestSections(provider, "hot v2", "index v2", nativeResponsesCacheLayout = true)
+        assertEquals(first.stable, next.stable)
+        assertEquals(first.volatile, next.volatile)
+        assertTrue(next.volatile.contains("Trusted surface instructions"))
+        assertTrue(next.volatile.endsWith("Approval required"))
+        val tail = checkNotNull(next.tail)
+        assertTrue(tail.isResponseTurnReference)
+        assertTrue(tail.toText().endsWith("hot v2\nindex v2"))
+        assertFalse(tail.toText().contains("Approval required"))
     }
 
     @Test
