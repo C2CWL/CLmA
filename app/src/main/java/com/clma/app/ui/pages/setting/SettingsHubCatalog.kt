@@ -11,7 +11,6 @@ import kotlinx.serialization.Serializable
  * cannot drift apart.
  */
 enum class SettingsHubItemId {
-    BOT_MODE,
 
     // 模型
     PROVIDERS,
@@ -126,7 +125,6 @@ private fun hubItem(
 
 /** All hub rows keyed by id. */
 val settingsHubItems: Map<SettingsHubItemId, SettingsHubItemDef> = listOf(
-    hubItem(SettingsHubItemId.BOT_MODE, Screen.SettingBotMode, R.string.bot_mode_setting_title, R.string.bot_mode_setting_desc),
     hubItem(SettingsHubItemId.PROVIDERS, Screen.SettingProvider, R.string.setting_hub_providers, R.string.setting_page_providers_desc),
     hubItem(SettingsHubItemId.MODELS, Screen.SettingModels(), R.string.setting_hub_default_model, R.string.setting_page_default_model_desc),
     hubItem(SettingsHubItemId.ASSISTANT, Screen.Assistant, R.string.setting_hub_assistant, R.string.setting_page_assistant_desc),
@@ -184,7 +182,7 @@ val settingsHubItems: Map<SettingsHubItemId, SettingsHubItemDef> = listOf(
 ).associateBy { it.id }
 
 /** Standalone entries shown directly on the settings home. */
-val settingsHubHomeItems: List<SettingsHubItemId> = listOf(SettingsHubItemId.BOT_MODE)
+val settingsHubHomeItems: List<SettingsHubItemId> = emptyList()
 
 /**
  * The hub, top to bottom — six category cards that drill into leaf lists.

@@ -29,11 +29,6 @@ class SettingsSearchCoverageTest {
         "Stats" to "usage statistics",
         "GettingStarted" to "first-run onboarding, opened from chat",
         "Home" to "standalone home page opened from the drawer, not a settings page",
-        "BotHome" to "Bot mode home (bot list / channels), not a settings page",
-        "BotInbox" to "Bot mode inbox, opened from Bot home",
-        "BotChat" to "one bot's conversation in Bot mode",
-        "BotInfo" to "one bot's info page in Bot mode, opened from its chat or the bot list",
-        "BotChannel" to "one Bot-mode channel, opened from the Channels tab",
     )
 
     /**
@@ -154,12 +149,6 @@ class SettingsSearchCoverageTest {
         "SettingColorMode" to listOf("ui/pages/setting/SettingColorModePage.kt"),
         "SettingFonts" to listOf("ui/pages/setting/SettingFontsPage.kt"),
         "SettingChatLayout" to listOf("ui/pages/setting/SettingChatLayoutPage.kt"),
-        "SettingBotMode" to listOf("ui/pages/setting/SettingBotModePage.kt"),
-        "BotFeedback" to listOf("ui/pages/bot/settings/BotFeedbackPage.kt"),
-        "BotSettings" to listOf(
-            "ui/pages/bot/settings/BotSettingsPage.kt",
-            "ui/pages/chat/botmode/BotModeExtrasSection.kt",
-        ),
         "SettingPreferencesUI" to listOf("ui/pages/setting/SettingPreferencesUIPage.kt"),
         "SettingPreferencesGeneral" to listOf("ui/pages/setting/SettingPreferencesGeneralPage.kt"),
         "SettingPreferencesNotification" to listOf("ui/pages/setting/SettingPreferencesNotificationPage.kt"),

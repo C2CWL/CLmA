@@ -2,6 +2,7 @@ package com.clma.app.data.datastore
 
 import com.clma.app.data.ai.document.DEFAULT_ATTACHMENT_INLINE_LIMIT_KIB
 import com.clma.app.data.botmode.settings.resolveBotChatModel
+import com.clma.app.data.botmode.withAssistantInLibrary
 
 import android.content.Context
 import android.util.Log
@@ -379,7 +380,8 @@ class SettingsStore(
                 preferences[DEVELOPER_MODE] = settings.developerMode
                 preferences[DISPLAY_SETTING] = JsonInstant.encodeToString(
                     settings.displaySetting.copy(
-                        pasteLongTextThreshold = settings.displaySetting.pasteLongTextThreshold.coerceIn(100, 10000)
+                        pasteLongTextThreshold = settings.displaySetting.pasteLongTextThreshold.coerceIn(100, 10000),
+                        botModeEnabled = false,
                     )
                 )
                 preferences[NETWORK_SETTING] = JsonInstant.encodeToString(settings.networkSetting)
@@ -641,7 +643,7 @@ class SettingsStore(
                 }.getOrElse {
                     Log.w(TAG, "Failed to decode displaySetting, using default", it)
                     DisplaySetting()
-                }.copy(enableLatexRendering = true),
+                }.copy(enableLatexRendering = true, botModeEnabled = false),
                 networkSetting = runCatching {
                     JsonInstant.decodeFromString<NetworkSetting>(preferences[NETWORK_SETTING] ?: "{}")
                 }.getOrElse {
@@ -835,7 +837,7 @@ class SettingsStore(
                 assistants = assistants,
                 autoEnabledDefaultSkills = newAutoEnabled,
                 ttsProviders = ttsProviders,
-            )
+            ).withAssistantInLibrary(botMode = false)
         }
         .map { settings ->
             // 去重并清理无效引用
@@ -969,9 +971,9 @@ class SettingsStore(
             )
         }
         val stamped = settings.copy(
-            displaySetting = display,
+            displaySetting = display.copy(botModeEnabled = false),
             settingsRevision = previous.settingsRevision + 1,
-        )
+        ).withAssistantInLibrary(botMode = false)
         if (!previous.init && compactionTrace(previous) != compactionTrace(stamped)) {
             Log.w(TAG, "compaction write rev=${stamped.settingsRevision} ${compactionTrace(stamped)} was ${compactionTrace(previous)}")
         }
@@ -1527,11 +1529,7 @@ data class DisplaySetting(
     val enableVolumeKeyScroll: Boolean = false,
     val volumeKeyScrollRatio: Float = 1.0f,
     val enableBounceOverscroll: Boolean = true,
-    /**
-     * Bot mode (contact shell). Off by default so classic drawer / chat
-     * paths stay unchanged. When on, the drawer becomes a contact-style multi-bot list and
-     * chat shows inline approval cards + per-bot model picking.
-     */
+    /** Legacy backup field: imports and writes always force false. */
     val botModeEnabled: Boolean = false,
     /** Assistant ids pinned to the top of the Bot-mode contact list (order preserved). */
     val botPinnedAssistantIds: List<Uuid> = emptyList(),

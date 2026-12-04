@@ -6,8 +6,8 @@ import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.Lifecycle
@@ -22,7 +22,6 @@ import com.clma.asr.ASRProviderSetting
 import com.clma.asr.providers.DashScopeASRController
 import com.clma.asr.providers.VolcengineASRController
 import com.clma.asr.providers.OpenAIRealtimeASRController
-import com.clma.app.data.model.isBot
 import com.clma.app.data.datastore.Settings
 import com.clma.app.data.datastore.getSelectedASRProvider
 import com.clma.app.data.datastore.getSelectedTTSProvider
@@ -41,19 +40,15 @@ import org.koin.compose.koinInject
 /** Lives above adaptive drawer branches, so resizing does not recreate the voice session. */
 @Composable
 fun rememberVoiceModeStarter(vm: ChatVM, settings: Settings): () -> Unit {
-    val conversation by vm.conversation.collectAsStateWithLifecycle()
-    val bot = settings.assistants.firstOrNull { it.id == conversation.assistantId && it.isBot }
     return rememberVoiceModeStarter(
         voice = vm.voiceSession,
         settings = settings,
-        botCall = bot != null,
-        createBotCall = { bot?.let { vm.createBotVoiceCall(it.id, it.name) } },
         blockedByChat = {
             when {
                 vm.currentChatModel.value == null -> R.string.chat_page_voice_select_model
                 vm.messageQueue.value.paused && vm.messageQueue.value.messages.isNotEmpty() ->
                     R.string.chat_page_voice_resume_queue
-                bot == null && vm.conversation.value.currentMessages.any { message ->
+                vm.conversation.value.currentMessages.any { message ->
                     message.parts.any { it is UIMessagePart.Tool && it.isPending }
                 } -> R.string.chat_page_voice_pending_tools
                 else -> null
@@ -66,8 +61,6 @@ fun rememberVoiceModeStarter(vm: ChatVM, settings: Settings): () -> Unit {
 internal fun rememberVoiceModeStarter(
     voice: VoiceSessionController,
     settings: Settings,
-    botCall: Boolean,
-    createBotCall: () -> BotVoiceCall?,
     blockedByChat: () -> Int? = { null },
 ): () -> Unit {
     val context = LocalContext.current.applicationContext
@@ -81,7 +74,7 @@ internal fun rememberVoiceModeStarter(
     val provider = settings.getSelectedASRProvider()
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    DisposableEffect(voice, lifecycleOwner, provider, settings.getSelectedTTSProvider(), botCall) {
+    DisposableEffect(voice, lifecycleOwner, provider, settings.getSelectedTTSProvider()) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) voice.stop()
         }
@@ -99,23 +92,21 @@ internal fun rememberVoiceModeStarter(
             !provider.supportsServerVadVoiceMode -> R.string.chat_page_voice_unsupported_asr
             chatBlock == R.string.chat_page_voice_select_model -> R.string.chat_page_voice_select_model
             asr.state.value.isRecording -> R.string.chat_page_voice_finish_dictation
-            botCall && !tts.isAvailable.value -> R.string.bot_voice_configure_tts
             else -> chatBlock
         }
         when {
             blocked != null -> toaster.show(message = context.getString(blocked))
             !permission.allRequiredPermissionsGranted -> permission.requestPermissions()
             else -> {
-                val call = createBotCall()
-                if (!botCall || call != null) voice.start(
+                voice.start(
                     createAsr = { createVoiceAsr(context, client, checkNotNull(provider)) },
                     speak = if (tts.isAvailable.value) {
                         { reply ->
                             var text = reply
-                            if (call == null && settings.displaySetting.ttsOnlyReadQuoted) {
+                            if (settings.displaySetting.ttsOnlyReadQuoted) {
                                 text = text.extractQuotedContentAsText() ?: text
                             }
-                            if (call == null && settings.displaySetting.ttsOnlyReadOutsideBrackets) {
+                            if (settings.displaySetting.ttsOnlyReadOutsideBrackets) {
                                 text = text.removeBracketedContent() ?: text
                             }
                             text = text.stripMarkdown()
@@ -131,7 +122,6 @@ internal fun rememberVoiceModeStarter(
                         }
                     } else null,
                     stopSpeaking = tts::stop,
-                    botTurn = call?.let { it::turn },
                 )
             }
         }

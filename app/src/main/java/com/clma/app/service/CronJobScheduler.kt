@@ -10,8 +10,6 @@ import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
-import com.clma.app.data.botmode.routine.RoutineStore
-import com.clma.app.data.botmode.routine.nextAt
 import com.clma.app.data.datastore.SettingsStore
 import com.clma.app.data.db.entity.ScheduledJobEntity
 import com.clma.app.data.model.isBot
@@ -36,52 +34,39 @@ class CronJobScheduler(
     private val context: Context,
     private val repo: ScheduledJobRepository,
     private val settingsStore: SettingsStore? = null,
-    private val routineStore: RoutineStore? = null,
 ) {
     private val wm get() = WorkManager.getInstance(context)
 
     suspend fun schedule(job: ScheduledJobEntity, fromWorker: Boolean = false, recovery: Boolean = false) {
-        if (job.scheduleType == com.clma.app.data.botmode.BotRoutineTrigger.SCHEDULE_TYPE) {
+        if (job.scheduleType == com.clma.app.data.botmode.BotRoutineTrigger.SCHEDULE_TYPE || isBotAssistant(job)) {
             cancel(job.id)
             return
         }
         val nowMs = System.currentTimeMillis()
-        if (recovery && isBotAssistant(job)) return
-        val isBot = isBotRoutine(job)
-        val defaultZone = resolveDefaultZone()
-        val state = if (isBot) routineStore?.read()?.routines?.get(job.id) else null
-        if (job.scheduleType == "once" && state?.quota != null) return
-        val interval = state?.options?.interval
-        val basis = if (isBot) maxOf(nowMs, (job.lastRunAtMs ?: 0L) + 1) else nowMs
-        val nextRun = if (interval == null) {
-            nextRunMs(job, basis, defaultZone)
-        } else if (job.enabled && (job.maxRuns == null || job.runsSoFar < job.maxRuns)) {
-            val zone = job.timezone?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: defaultZone
-            interval.nextAt(maxOf(basis, job.startAtUnixMs ?: 0L), zone, job.endAtUnixMs)
-        } else null
+        val nextRun = nextRunMs(job, nowMs, resolveDefaultZone())
         if (nextRun == null) {
             if (!persistSchedule(job, terminalJobUpdate(job), recovery)) return
             if (recovery) return // Never cancel another delivery after reconciling a stale snapshot.
-            if (fromWorker || isBot) cancelExactAlarm(job.id) else cancel(job.id)
+            if (fromWorker) cancelExactAlarm(job.id) else cancel(job.id)
             return
         }
         val updated = job.copy(nextRunAtMs = nextRun)
         if (!persistSchedule(job, updated, recovery)) return
         if (recovery && repo.getById(job.id) != updated) return
-        enqueueRegular(job.id, nextRun, fromWorker, isBot, recovery)
+        enqueueRegular(job.id, nextRun, fromWorker, recovery)
     }
 
     // Recovery preserves an already-computed future slot instead of recomputing it and
     // never cancels an existing delivery. The normal create/edit flow retains REPLACE.
     internal suspend fun rearmPersistedForRecovery(job: ScheduledJobEntity, slot: Long) {
         if (repo.getById(job.id) != job || isBotAssistant(job)) return
-        enqueueRegular(job.id, slot, fromWorker = false, isBot = false, recovery = true)
+        enqueueRegular(job.id, slot, fromWorker = false, recovery = true)
     }
 
     private suspend fun persistSchedule(before: ScheduledJobEntity, after: ScheduledJobEntity, recovery: Boolean): Boolean =
         if (recovery) repo.updateIfUnchanged(before, after) else repo.updateIfSameScheduleType(after)
 
-    private fun enqueueRegular(jobId: String, nextRun: Long, fromWorker: Boolean, isBot: Boolean, recovery: Boolean) {
+    private fun enqueueRegular(jobId: String, nextRun: Long, fromWorker: Boolean, recovery: Boolean) {
         val delayMs = max(0L, nextRun - System.currentTimeMillis())
         val req = OneTimeWorkRequestBuilder<CronJobWorker>()
             .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
@@ -90,7 +75,6 @@ class CronJobScheduler(
                 .putLong(CronJobWorker.KEY_SCHEDULED_AT_MS, nextRun)
                 .build())
             .apply {
-                if (isBot) addTag(botWorkTag(jobId))
                 if (recovery) addTag("$CRON_RECOVERY_FALLBACK$jobId")
             }
             .build()
@@ -98,12 +82,6 @@ class CronJobScheduler(
             // A legacy delayed work for an earlier slot may still be ENQUEUED.
             // Use a distinct KEEP key for this exact slot rather than cancelling it.
             wm.enqueueUniqueWork("$CRON_RECOVERY_FALLBACK${jobId}_$nextRun", ExistingWorkPolicy.KEEP, req)
-            setExactAlarm(jobId, nextRun)
-            return
-        }
-        if (isBot) {
-            // Per-slot work lets the next occurrence reach the overlap gate while this slot runs.
-            wm.enqueueUniqueWork("${workNameFor(jobId)}_$nextRun", ExistingWorkPolicy.KEEP, req)
             setExactAlarm(jobId, nextRun)
             return
         }
@@ -122,6 +100,8 @@ class CronJobScheduler(
      * fires are bonus — they don't disturb the regular schedule's accounting.
      */
     suspend fun triggerNow(jobId: String) {
+        val job = repo.getById(jobId) ?: return
+        if (job.scheduleType == com.clma.app.data.botmode.BotRoutineTrigger.SCHEDULE_TYPE || isBotAssistant(job)) return
         val req = OneTimeWorkRequestBuilder<CronJobWorker>()
             .setInitialDelay(0L, TimeUnit.MILLISECONDS)
             .setInputData(Data.Builder()
@@ -129,8 +109,7 @@ class CronJobScheduler(
                 .putBoolean(CronJobWorker.KEY_MANUAL, true)
                 .build())
             .build()
-        if (repo.getById(jobId)?.let { isBotRoutine(it) } == true) wm.enqueue(req)
-        else wm.enqueueUniqueWork(manualWorkNameFor(jobId), ExistingWorkPolicy.REPLACE, req)
+        wm.enqueueUniqueWork(manualWorkNameFor(jobId), ExistingWorkPolicy.REPLACE, req)
     }
 
     fun cancel(jobId: String) {
@@ -145,9 +124,6 @@ class CronJobScheduler(
     suspend fun scheduleAllEnabled() {
         repo.getEnabled().forEach { schedule(it) }
     }
-
-    private suspend fun isBotRoutine(job: ScheduledJobEntity): Boolean =
-        job.mode == "llm" && isBotAssistant(job)
 
     private suspend fun isBotAssistant(job: ScheduledJobEntity): Boolean =
         settingsStore?.settingsFlow?.first { !it.init }?.assistants

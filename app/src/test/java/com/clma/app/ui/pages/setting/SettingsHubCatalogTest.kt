@@ -8,10 +8,9 @@ import org.junit.Test
 
 class SettingsHubCatalogTest {
     @Test
-    fun `bot mode is directly accessible from settings home and search`() {
-        assertEquals(listOf(SettingsHubItemId.BOT_MODE), settingsHubHomeItems)
-        assertEquals(Screen.SettingBotMode, settingsHubItems.getValue(SettingsHubItemId.BOT_MODE).route)
-        assertEquals(1, settingsHubSearchRows().count { it.first.id == SettingsHubItemId.BOT_MODE })
+    fun `retired mode has no entry on the hub or in search`() {
+        assertTrue(settingsHubHomeItems.isEmpty())
+        assertTrue(settingsHubSearchRows().none { it.first.route?.javaClass?.simpleName == "SettingBotMode" })
     }
 
     @Test

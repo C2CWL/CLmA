@@ -1,13 +1,11 @@
 package com.clma.app.data.repository
 
-import com.clma.app.data.botmode.routine.RoutineStore
 import com.clma.app.data.db.dao.ScheduledJobDao
 import com.clma.app.data.db.entity.ScheduledJobEntity
 import kotlinx.coroutines.flow.Flow
 
 class ScheduledJobRepository(
     private val dao: ScheduledJobDao,
-    private val routineStore: RoutineStore? = null,
 ) {
     suspend fun getAll(): List<ScheduledJobEntity> = dao.getAll()
     fun observeAll(): Flow<List<ScheduledJobEntity>> = dao.observeAll()
@@ -20,7 +18,6 @@ class ScheduledJobRepository(
         dao.updateIfUnchanged(expected, updated)
     suspend fun deleteById(id: String) {
         dao.deleteById(id)
-        routineStore?.delete(id)
     }
     suspend fun listFiltered(tag: String?, mode: String?, enabled: Boolean?): List<ScheduledJobEntity> =
         dao.listFiltered(tag, mode, enabled)
