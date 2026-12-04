@@ -1,14 +1,16 @@
 package com.clma.search
 
-import android.util.Log
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -22,13 +24,11 @@ import com.clma.search.extract.ScrapeSchema
 import com.clma.search.extract.WebExtractor
 import com.clma.search.net.hostIsBlockedLiteral
 import com.clma.search.net.withEgressGuard
-import okhttp3.Credentials
-import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
-import java.net.URLEncoder
+import java.io.IOException
 
-private const val TAG = "SearXNGService"
+private const val SEARCH_RESPONSE_LIMIT = 2 * 1024 * 1024
 
 object SearXNGService : SearchService<SearchServiceOptions.SearXNGOptions> {
     override val name: String = "SearXNG"
@@ -70,70 +70,36 @@ object SearXNGService : SearchService<SearchServiceOptions.SearXNGOptions> {
         commonOptions: SearchCommonOptions,
         serviceOptions: SearchServiceOptions.SearXNGOptions
     ): Result<SearchResult> = withContext(Dispatchers.IO) {
-        runCatching {
-            require(serviceOptions.url.isNotBlank()) {
-                "SearXNG URL cannot be empty"
-            }
-
-            val query = params["query"]?.jsonPrimitive?.content ?: error("query is required")
-
-            // 构建查询URL
-            val baseUrl = serviceOptions.url.trimEnd('/')
-            val encodedQuery = URLEncoder.encode(query, "UTF-8")
-            val url = "$baseUrl/search?q=$encodedQuery&format=json"
-                .toHttpUrl()
-                .newBuilder()
-                .apply {
-                    if (serviceOptions.engines.isNotBlank()) {
-                        addQueryParameter("engines", serviceOptions.engines)
-                    }
-                    if (serviceOptions.language.isNotBlank()) {
-                        addQueryParameter("language", serviceOptions.language)
-                    }
+        val request = try {
+            val query = (params["query"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+            require(!query.isNullOrBlank()) { "A SearXNG query is required" }
+            searXngSearchRequest(serviceOptions, query)
+        } catch (e: IllegalArgumentException) {
+            return@withContext Result.failure(e)
+        }
+        try {
+            httpClient.searXngSearchClient(request).newCall(request).await().use { response ->
+                if (!response.isSuccessful) {
+                    return@withContext Result.failure(IOException("SearXNG request failed with HTTP ${response.code}"))
                 }
-                .build()
-
-            // 发送请求
-            val request = Request.Builder()
-                .url(url)
-                .get()
-                .apply {
-                    // 添加HTTP Basic Auth支持
-                    if (serviceOptions.username.isNotBlank() && serviceOptions.password.isNotBlank()) {
-                        header("Authorization", Credentials.basic(serviceOptions.username, serviceOptions.password))
-                    }
+                val body = response.body.source()
+                if (body.request(SEARCH_RESPONSE_LIMIT.toLong() + 1L)) {
+                    return@withContext Result.failure(IOException("SearXNG response exceeded the size limit"))
                 }
-                .build()
-
-            Log.i(TAG, "search: $url")
-
-            val response = httpClient.newCall(request).await()
-            if (response.isSuccessful) {
-                val bodyRaw = response.body.string()
-                val searchResponse = runCatching {
-                    json.decodeFromString<SearXNGResponse>(bodyRaw)
-                }.onFailure {
-                    Log.e(TAG, "Failed to decode SearXNG response: $bodyRaw", it)
-                    error("Failed to decode SearXNG response: ${it.message}")
-                }.getOrThrow()
-
-                // 转换为标准格式，取前 N 个结果
-                val items = searchResponse.results
-                    .take(commonOptions.resultSize)
-                    .map { result ->
-                        SearchResultItem(
-                            title = result.title,
-                            url = result.url,
-                            text = result.content
-                        )
-                    }
-
-                return@withContext Result.success(SearchResult(items = items))
-            } else {
-                val errorBody = response.body.string()
-                Log.e(TAG, "SearXNG API error: ${response.code} - $errorBody")
-                error("SearXNG request failed with status ${response.code}")
+                val parsed = try {
+                    json.decodeFromString<SearXNGResponse>(body.readUtf8())
+                } catch (_: SerializationException) {
+                    return@withContext Result.failure(IOException("SearXNG returned invalid search results"))
+                }
+                Result.success(SearchResult(items = parsed.results.take(commonOptions.resultSize.coerceAtLeast(0)).map {
+                    SearchResultItem(title = it.title, url = it.url, text = it.content)
+                }))
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // HTTP and decoder exceptions can contain the requested URI or private response data.
+            Result.failure(IOException("Unable to complete the SearXNG request"))
         }
     }
 
@@ -142,15 +108,16 @@ object SearXNGService : SearchService<SearchServiceOptions.SearXNGOptions> {
         commonOptions: SearchCommonOptions,
         serviceOptions: SearchServiceOptions.SearXNGOptions
     ): Result<ScrapedResult> = withContext(Dispatchers.IO) {
-        runCatching {
+        try {
             val url = params["url"]?.jsonPrimitive?.contentOrNull?.trim()
             require(!url.isNullOrBlank()) { "url is required" }
             require(url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)) {
                 "url must be an absolute http(s) URL"
             }
-            require(!hostIsBlockedLiteral(url.toHttpUrlOrNull()?.host)) {
-                "blocked_private_address: $url"
-            }
+            val target = requireNotNull(url.toHttpUrlOrNull()?.takeIf {
+                it.encodedUsername.isEmpty() && it.encodedPassword.isEmpty()
+            }) { "url must be a valid http(s) URL without credentials" }
+            if (hostIsBlockedLiteral(target.host)) return@withContext Result.failure(IOException("blocked_private_address"))
             val mode = when (params["mode"]?.jsonPrimitive?.contentOrNull?.lowercase()) {
                 "text" -> ExtractMode.TEXT
                 "links" -> ExtractMode.LINKS
@@ -159,14 +126,15 @@ object SearXNGService : SearchService<SearchServiceOptions.SearXNGOptions> {
             }
 
             val request = Request.Builder()
-                .url(url)
+                .url(target)
+                .tag(PrivateSearXNGRequest::class.java, PrivateSearXNGRequest)
                 .header("User-Agent", ScrapeSchema.DEFAULT_USER_AGENT)
                 .get()
                 .build()
 
-            val guarded = httpClient.withEgressGuard()
+            val guarded = httpClient.searXngSearchClient(request).withEgressGuard()
             guarded.newCall(request).execute().use { resp ->
-                require(resp.isSuccessful) { "HTTP ${resp.code} from $url" }
+                require(resp.isSuccessful) { "HTTP ${resp.code}" }
                 val html = boundedBody(resp, SCRAPE_BODY_CAP)
                 val page = WebExtractor.extract(
                     html = html,
@@ -176,9 +144,9 @@ object SearXNGService : SearchService<SearchServiceOptions.SearXNGOptions> {
                     startIndex = 0,
                 )
                 require(page.text.isNotBlank() || mode != ExtractMode.ARTICLE) {
-                    "no readable content extracted from $url"
+                    "no readable content extracted"
                 }
-                ScrapedResult(
+                Result.success(ScrapedResult(
                     urls = listOf(
                         ScrapedResultUrl(
                             url = url,
@@ -190,8 +158,18 @@ object SearXNGService : SearchService<SearchServiceOptions.SearXNGOptions> {
                             ),
                         ),
                     ),
-                )
+                ))
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: IllegalArgumentException) {
+            Result.failure(IOException("SearXNG could not read the page"))
+        } catch (e: IOException) {
+            // Keep the existing blocked-target signal, without the destination from the DNS exception.
+            Result.failure(IOException(if (e.message?.startsWith("blocked_private_address:") == true)
+                "blocked_private_address" else "Unable to complete the SearXNG scrape"))
+        } catch (_: Exception) {
+            Result.failure(IOException("Unable to complete the SearXNG scrape"))
         }
     }
 

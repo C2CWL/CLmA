@@ -1,0 +1,7 @@
+<resources>
+    <string name="backup_archive_encryption">Encrypt the entire backup</string>
+    <string name="backup_archive_strong_password">Use a strong password of at least 12 characters. Keep it safe; it is required to restore this backup.</string>
+    <string name="backup_archive_remote_note">Protect the entire backup with the backup password below (12–256 characters). Backup passwords are not included in exported settings.</string>
+    <string name="backup_archive_unlock_failed">Incorrect backup password or damaged encrypted backup. Nothing was restored.</string>
+    <string name="backup_archive_unlock_prompt">Enter the password used to encrypt this entire backup.</string>
+</resources>

@@ -30,6 +30,8 @@ import com.clma.app.data.usage.UsageLedger
 import com.clma.app.data.usage.UsageLedgerDefaults
 import com.clma.app.data.usage.UsageStatsFactory
 import com.clma.app.data.usage.UsageWindow
+import java.time.LocalDate
+import java.time.ZoneId
 
 data class AppStats(
     val isLoading: Boolean = true,
@@ -61,7 +63,7 @@ class StatsVM(
     val ledgerStats = _ledgerStats.asStateFlow()
 
     /** How far back the ledger section reads; [setRange] reloads it. */
-    private val _range = MutableStateFlow(StatsRange.LAST_30)
+    private val _range = MutableStateFlow(StatsRange.TODAY)
     val range = _range.asStateFlow()
 
     /** assistant id -> display name, so the "by assistant" ranking shows names, not UUIDs. */
@@ -98,6 +100,7 @@ class StatsVM(
     /** Switches the ledger window and re-reads it. A no-op when the value is unchanged. */
     fun setRange(value: StatsRange) {
         if (_range.value == value) return
+        _ledgerStats.value = null
         _range.value = value
         viewModelScope.launch { loadLedger() }
     }
@@ -153,6 +156,9 @@ class StatsVM(
      * in as the fallback resolver.
      */
     private suspend fun loadLedger() {
+        val selectedRange = _range.value
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now(zone)
         val scope = settingsStore.settingsFlow.first { !it.init }.activeLibraryScope()
         _assistantNames.value = settingsStore.settingsFlow.value.assistants
             .filter { scope.allows(it.id.toString()) }
@@ -161,8 +167,9 @@ class StatsVM(
         runCatching {
             // Aligned to local midnight (see [UsageWindow]): the rows read are exactly the days
             // the charts plot, so "窗口总计" and "区间合计" cannot disagree by a partial day.
-            val sinceMs = UsageWindow.startEpochMillis(_range.value.days)
-            val rows = usageLedger.recordsSince(sinceMs)
+            val sinceMs = UsageWindow.startEpochMillis(today, selectedRange.days, zone)
+            val tomorrowMs = today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+            val rows = usageLedger.recordsSince(sinceMs).filter { it.createdAtMs < tomorrowMs }
             val conversationToAssistant = withContext(Dispatchers.IO) {
                 conversationDAO.getAll().first().associate { it.id to it.assistantId }
             }
@@ -170,9 +177,15 @@ class StatsVM(
                 records = rows.filter {
                     scope.allows(it.assistantId ?: conversationToAssistant[it.conversationId].orEmpty())
                 },
+                zone = zone,
+                today = today,
                 assistantOfConversation = conversationToAssistant::get,
             )
-        }.onSuccess { if (scope == settingsStore.settingsFlow.value.activeLibraryScope()) _ledgerStats.value = it }
+        }.onSuccess {
+            if (selectedRange == _range.value && scope == settingsStore.settingsFlow.value.activeLibraryScope()) {
+                _ledgerStats.value = it
+            }
+        }
     }
 
     /**
@@ -228,6 +241,7 @@ private const val ORCHESTRATION_RUN_LIMIT = 50
 
 /** The window the statistics page's ledger section covers. */
 enum class StatsRange(val days: Int) {
+    TODAY(1),
     LAST_7(7),
     LAST_30(30),
     LAST_90(90),

@@ -45,8 +45,8 @@ class ToolDisplayNamesTest {
             .filter { it.isFile && it.extension == "kt" }
             .flatMap { file -> pattern.findAll(file.readText()).map { it.groupValues[1] } }
             .toSet()
-        // A connection-test probe tool, never offered to an assistant.
-        val notUserFacing = setOf("get_current_time")
+        // Connection-test probe tools, never offered to an assistant.
+        val notUserFacing = setOf("get_current_time", "readiness_check")
         assertTrue("source scan found too few tools: ${found.size}", found.size > 100)
         val missing = (found - notUserFacing).filter { ToolDisplayNames.resFor(it) == null }.sorted()
         assertTrue("tools without display name: $missing", missing.isEmpty())

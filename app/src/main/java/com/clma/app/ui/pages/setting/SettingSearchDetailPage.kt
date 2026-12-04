@@ -41,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
@@ -61,6 +62,8 @@ import com.clma.search.SearchCommonOptions
 import com.clma.search.SearchResult
 import com.clma.search.SearchService
 import com.clma.search.SearchServiceOptions
+import com.clma.search.SearXNGAuthMode
+import com.clma.search.withSearchUrl
 import com.clma.search.limitedBy
 import org.koin.androidx.compose.koinViewModel
 import kotlin.uuid.Uuid
@@ -479,8 +482,9 @@ internal fun SearXNGOptions(
         OutlinedTextField(
             value = options.url,
             onValueChange = {
-                onUpdateOptions(options.copy(url = it))
+                onUpdateOptions(options.withSearchUrl(it))
             },
+            supportingText = { Text(stringResource(R.string.searxng_detail_url_note)) },
             modifier = Modifier.fillMaxWidth()
         )
     }
@@ -513,32 +517,60 @@ internal fun SearXNGOptions(
         )
     }
 
-    FormItem(
-        label = {
-            Text(stringResource(R.string.search_detail_username))
+    FormItem(label = { Text(stringResource(R.string.searxng_detail_auth)) }) {
+        val modes = SearXNGAuthMode.entries
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            modes.forEachIndexed { index, mode ->
+                SegmentedButton(
+                    shape = SegmentedButtonDefaults.itemShape(index, modes.size),
+                    onClick = { onUpdateOptions(options.copy(authMode = mode)) },
+                    selected = options.effectiveAuthMode == mode,
+                ) {
+                    Text(stringResource(when (mode) {
+                        SearXNGAuthMode.NONE -> R.string.searxng_detail_no_auth
+                        SearXNGAuthMode.BASIC -> R.string.searxng_detail_basic
+                        SearXNGAuthMode.BEARER -> R.string.searxng_detail_bearer
+                    }))
+                }
+            }
         }
-    ) {
-        OutlinedTextField(
-            value = options.username,
-            onValueChange = {
-                onUpdateOptions(options.copy(username = it))
-            },
-            modifier = Modifier.fillMaxWidth()
-        )
     }
 
-    FormItem(
-        label = {
-            Text(stringResource(R.string.search_detail_password))
+    when (options.effectiveAuthMode) {
+        SearXNGAuthMode.NONE -> Unit
+        SearXNGAuthMode.BASIC -> {
+            FormItem(label = { Text(stringResource(R.string.search_detail_username)) }) {
+                OutlinedTextField(
+                    value = options.username,
+                    onValueChange = { onUpdateOptions(options.copy(username = it)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                )
+            }
+            FormItem(label = { Text(stringResource(R.string.search_detail_password)) }) {
+                OutlinedTextField(
+                    value = options.password,
+                    onValueChange = { onUpdateOptions(options.copy(password = it)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                )
+            }
         }
-    ) {
-        OutlinedTextField(
-            value = options.password,
-            onValueChange = {
-                onUpdateOptions(options.copy(password = it))
-            },
-            modifier = Modifier.fillMaxWidth()
-        )
+        SearXNGAuthMode.BEARER -> {
+            FormItem(label = { Text(stringResource(R.string.searxng_detail_token)) }) {
+                OutlinedTextField(
+                    value = options.bearerToken,
+                    onValueChange = { onUpdateOptions(options.copy(bearerToken = it)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    supportingText = { Text(stringResource(R.string.searxng_detail_token_note)) },
+                )
+            }
+        }
     }
 }
 

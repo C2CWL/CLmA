@@ -5,6 +5,7 @@ import com.clma.common.android.LogCorrelation
 import com.clma.common.android.LogEntry
 import com.clma.common.android.LogLevel
 import com.clma.common.android.Logging
+import com.clma.search.PrivateSearXNGRequest
 import okhttp3.Call
 import okhttp3.EventListener
 import okhttp3.Interceptor
@@ -30,6 +31,16 @@ import kotlin.uuid.Uuid
 class RequestLoggingInterceptor(private val captureBodies: Boolean = true) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
+        if (request.tag(PrivateSearXNGRequest::class.java) != null) {
+            // This request may carry a private query, credentials or a sensitive response.
+            return try {
+                chain.proceed(request)
+            } catch (e: IOException) {
+                throw e // The SearXNG caller turns it into a non-sensitive error.
+            } catch (_: Throwable) {
+                throw IOException("Private SearXNG request failed")
+            }
+        }
         val startTime = System.nanoTime()
         val correlation = synchronized(correlations) { correlations[chain.call()] } ?: Logging.currentCorrelation()
         val requestBytes = runCatching {

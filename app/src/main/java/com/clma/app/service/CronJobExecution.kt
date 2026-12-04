@@ -191,6 +191,18 @@ private object CronJobRunningTracker {
     fun stop(jobId: String) { running.remove(jobId) }
 }
 
+internal fun isCronJobRunning(jobId: String): Boolean = CronJobRunningTracker.isRunning(jobId)
+
+internal suspend fun withCronMaintenanceClaim(jobId: String, block: suspend () -> Unit): Boolean {
+    if (!CronJobRunningTracker.start(jobId)) return false
+    try {
+        block()
+        return true
+    } finally {
+        CronJobRunningTracker.stop(jobId)
+    }
+}
+
 internal class CronJobExecution(
     private val applicationContext: Context,
     private val fromWorker: Boolean,
@@ -225,6 +237,8 @@ internal class CronJobExecution(
         val queuedSlot = inputData.keyValueMap[RoutineRunDelivery.QUEUED] as? Long
         val quotaRun = inputData.getString(RoutineRunDelivery.QUOTA)
         val isCatchup = inputData.getBoolean(RoutineRunDelivery.CATCHUP, false)
+        val recoveryRevision = inputData.getString(CRON_RECOVERY_REVISION)
+        val rearmRecovery = recoveryRevision == null || inputData.getBoolean(CRON_RECOVERY_FINAL, true)
         if ((!botRoutine || eventDelivery) && (queuedSlot != null || quotaRun != null)) return Result.success()
         if (botRoutine && !eventDelivery) {
             admitBotRun(jobId, enqueuedSlotMs, isManual, queuedSlot, quotaRun, isCatchup)?.let { return it }
@@ -244,6 +258,15 @@ internal class CronJobExecution(
             if (eventRoutine != eventDelivery) return Result.success()
             val trigger = BotRoutineTrigger.from(job)
             val botRoutine = job.mode == "llm" && isBotJob(job)
+            if (recoveryRevision != null &&
+                !acceptsCronRecovery(job, isBotJob(job), enqueuedSlotMs, recoveryRevision, nowMs)
+            ) return Result.success()
+            // Superseded alarm/old delayed worker cannot fire a slot the watchdog has
+            // skipped or the user edited. Explicit catchups still own their frozen slot.
+            val ordinaryRegular = !botRoutine && !eventRoutine && !isManual && !isCatchup
+            val durableSlot = if (ordinaryRegular) {
+                regularCronDeliverySlot(job, enqueuedSlotMs, nowMs) ?: return Result.success()
+            } else null
             if (eventRoutine) {
                 if (trigger == null || !botRoutine) return Result.success()
                 if (!isManual && (eventContext == null ||
@@ -276,7 +299,7 @@ internal class CronJobExecution(
             val manualRun = isManual || quotaRun != null && routine?.quota?.manual == true ||
                 queuedSlot != null && routine?.queuedManual == true
             val scheduledAtMs = quotaRow?.scheduledAtMs ?: queuedSlot
-                ?: computeRunSlot(isManual, job.nextRunAtMs, nowMs, enqueuedSlotMs)
+                ?: computeRunSlot(isManual, job.nextRunAtMs, nowMs, enqueuedSlotMs ?: durableSlot)
             val regularFire = !eventRoutine && !isManual && queuedSlot == null && quotaRun == null
 
             // Replay guard runs BEFORE the optimistic insert, else the insert self-matches.
@@ -284,7 +307,7 @@ internal class CronJobExecution(
             if (regularFire) {
                 val priorRow = runRepo.getForSlot(jobId, scheduledAtMs)
                 if (priorRow != null && shouldSuppressAsReplay(
-                        priorRow, scheduledAtMs, nowMs, slotIsExplicit = enqueuedSlotMs != null,
+                        priorRow, scheduledAtMs, nowMs, slotIsExplicit = enqueuedSlotMs != null || durableSlot != null,
                     )) {
                     Log.w(TAG, "doWork: suppressing likely WorkManager replay for $jobId " +
                             "(prior row ${priorRow.id} same scheduledAtMs=$scheduledAtMs outcome=${priorRow.outcome})")
@@ -310,7 +333,8 @@ internal class CronJobExecution(
                     // If the cursor already advanced, leave that successor alone.
                     if (job.nextRunAtMs == scheduledAtMs && priorRow.outcome != "waiting_quota") {
                         val priorOutcome = if (priorRow.finishedAtMs == null) "process_killed_replay" else priorRow.outcome
-                        advanceSchedule(job, priorRow.startedAtMs, priorOutcome)
+                        advanceSchedule(job, priorRow.startedAtMs, priorOutcome, recovery = recoveryRevision != null,
+                            rearm = rearmRecovery)
                     }
                     runRepo.trim(jobId, keep = historyRetentionFor(job.maxRuns))
                     return Result.success()
@@ -447,7 +471,7 @@ internal class CronJobExecution(
             // schedule continues unaffected.
             if (!eventRoutine) {
                 if (!botRoutine && !isManual) {
-                    advanceSchedule(job, nowMs, outcome)
+                    advanceSchedule(job, nowMs, outcome, recovery = recoveryRevision != null, rearm = rearmRecovery)
                 } else if (botRoutine && !manualRun && job.scheduleType == "once" && outcome != "waiting_quota") {
                     repo.getById(jobId)?.takeIf { it.scheduleType == "once" && it.atUnixMs == job.atUnixMs }
                         ?.let { advanceSchedule(it, nowMs, outcome) }
@@ -563,7 +587,10 @@ internal class CronJobExecution(
         }
     }
 
-    private suspend fun advanceSchedule(job: ScheduledJobEntity, startedAtMs: Long, outcome: String) {
+    private suspend fun advanceSchedule(
+        job: ScheduledJobEntity, startedAtMs: Long, outcome: String,
+        recovery: Boolean = false, rearm: Boolean = true,
+    ) {
         val runsSoFar = if (outcome == "success") runRepo.countSuccessful(job.id) else job.runsSoFar
         val maxReached = job.maxRuns != null && runsSoFar >= job.maxRuns
         val updated = job.copy(
@@ -571,7 +598,8 @@ internal class CronJobExecution(
             runsSoFar = runsSoFar,
             enabled = job.enabled && job.scheduleType != "once" && !maxReached,
         )
-        if (repo.updateIfSameScheduleType(updated) && updated.enabled) scheduler.schedule(updated, fromWorker = fromWorker)
+        val persisted = if (recovery) repo.updateIfUnchanged(job, updated) else repo.updateIfSameScheduleType(updated)
+        if (persisted && updated.enabled && rearm) scheduler.schedule(updated, fromWorker = fromWorker, recovery = recovery)
     }
 
     /** Only completed successes consume max_runs; an optimistic in-flight row does not. */

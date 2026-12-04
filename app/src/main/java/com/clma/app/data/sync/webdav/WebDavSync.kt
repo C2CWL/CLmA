@@ -6,6 +6,7 @@ import io.ktor.client.HttpClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.clma.app.data.sync.BackupManager
+import com.clma.app.data.sync.WholeBackupEncryption
 import com.clma.app.data.sync.BackupNaming
 import com.clma.app.data.datastore.WebDavConfig
 import com.clma.app.utils.fileSizeToString
@@ -32,22 +33,23 @@ class WebDavSync(
 
     suspend fun backup(config: WebDavConfig) = withContext(Dispatchers.IO) {
         val file = prepareBackupFile(config)
-        val client = getClient(config)
+        try {
+            val client = getClient(config)
 
-        // Ensure the backup directory exists
-        client.ensureCollectionExists().getOrThrow()
+            // Ensure the backup directory exists
+            client.ensureCollectionExists().getOrThrow()
 
-        // Upload the backup file
-        client.put(
-            path = file.name,
-            file = file,
-            contentType = "application/zip"
-        ).getOrThrow()
+            // Upload the backup file
+            client.put(
+                path = file.name,
+                file = file,
+                contentType = if (WholeBackupEncryption.isEncrypted(file)) "application/octet-stream" else "application/zip"
+            ).getOrThrow()
 
-        Log.i(TAG, "backup: Uploaded ${file.name} (${file.length().fileSizeToString()})")
-
-        // Clean up temp file
-        file.delete()
+            Log.i(TAG, "backup: Uploaded ${file.name} (${file.length().fileSizeToString()})")
+        } finally {
+            file.delete()
+        }
     }
 
     suspend fun listBackupFiles(config: WebDavConfig): List<WebDavBackupItem> = withContext(Dispatchers.IO) {
@@ -122,7 +124,7 @@ class WebDavSync(
         restoreFromBackupFile(file, config, encryptionPassword)
     }
 
-    suspend fun prepareBackupFile(config: WebDavConfig): File = backupManager.createBackup(config.items, config.encryptionPassword)
+    suspend fun prepareBackupFile(config: WebDavConfig): File = backupManager.createBackup(config.items, config.encryptionPassword, config.encryptEntireArchive)
 
     suspend fun restoreFromBackupFile(backupFile: File, config: WebDavConfig, encryptionPassword: String = config.encryptionPassword) = backupManager.stageRestore(
         archive = backupFile,

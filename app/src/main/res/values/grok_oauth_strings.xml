@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="grok_oauth_requesting">Requesting a sign-in code…</string>
+  <string name="grok_oauth_pending">Waiting for browser approval</string>
+  <string name="grok_oauth_copy_code">Copy sign-in code</string>
+  <string name="grok_oauth_continue">Continue in browser</string>
+  <string name="grok_oauth_browser_unavailable">Your browser could not open. Try again, or cancel this sign-in.</string>
+  <string name="grok_oauth_expired">The sign-in code expired. Request a new code to try again.</string>
+  <string name="grok_oauth_denied">This sign-in was denied. You can try again.</string>
+  <string name="grok_oauth_failed">Grok sign-in could not be completed. Please try again.</string>
+</resources>

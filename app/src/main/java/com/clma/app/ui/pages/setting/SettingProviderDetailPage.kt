@@ -88,7 +88,6 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -105,6 +104,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastFilter
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dokar.sonner.ToastType
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import com.clma.app.ui.components.ui.AppAlertDialog
@@ -147,6 +147,7 @@ import com.clma.app.ui.pages.setting.components.GrokProviderConfigure
 import com.clma.app.ui.pages.setting.components.ProviderConnectionTester
 import com.clma.app.ui.pages.setting.components.SettingProviderBalanceOption
 import com.clma.app.ui.pages.setting.components.isUsingDefaultBaseUrl
+import com.clma.app.ui.pages.setting.components.ProviderCatalogSnapshot
 import com.clma.app.ui.pages.setting.components.resetBaseUrlToDefault
 import com.clma.app.ui.theme.CustomColors
 import com.clma.app.ui.theme.extendColors
@@ -165,6 +166,7 @@ fun SettingProviderDetailPage(id: Uuid, vm: SettingVM = koinViewModel()) {
     val navController = LocalNavController.current
     val provider = settings.providers.find { it.id == id } ?: return
     val pager = rememberPagerState { 3 }
+    val catalog = remember(provider.id) { ProviderCatalogState() }
     val scope = rememberCoroutineScope()
     val toaster = LocalToaster.current
     val context = LocalContext.current
@@ -357,6 +359,7 @@ fun SettingProviderDetailPage(id: Uuid, vm: SettingVM = koinViewModel()) {
                 1 -> {
                     SettingProviderModelPage(
                         provider = provider,
+                        catalog = catalog,
                         onEdit = onEdit,
                         selectionMode = modelSelectionMode,
                         selectedModelIds = selectedModelIds,
@@ -489,6 +492,7 @@ private fun SettingProviderConfigPage(
     }
     var internalProvider by remember(provider) { mutableStateOf(provider) }
     var showDeleteDialog by remember { mutableStateOf(false) }
+    var showResetAddress by remember { mutableStateOf(false) }
     var balancePreview by remember(provider) { mutableStateOf<ProviderSetting?>(null) }
 
     Column(
@@ -503,6 +507,7 @@ private fun SettingProviderConfigPage(
             provider = internalProvider,
             onEdit = {
                 internalProvider = it
+                balancePreview = null
             }
         )
 
@@ -550,9 +555,7 @@ private fun SettingProviderConfigPage(
 
             Surface(
                 onClick = {
-                    if (!internalProvider.isUsingDefaultBaseUrl()) {
-                        internalProvider = internalProvider.resetBaseUrlToDefault()
-                    }
+                    showResetAddress = true
                 },
                 enabled = !internalProvider.isUsingDefaultBaseUrl(),
                 shape = RoundedCornerShape(12.dp),
@@ -591,6 +594,24 @@ private fun SettingProviderConfigPage(
     }
 
     // Delete confirmation dialog
+    if (showResetAddress) {
+        AppAlertDialog(
+            onDismissRequest = { showResetAddress = false },
+            title = { Text(stringResource(R.string.setting_model_page_reset_to_default)) },
+            text = { Text(stringResource(R.string.provider_destination_change_warning)) },
+            confirmButton = {
+                DialogPrimaryButton(onClick = {
+                    internalProvider = internalProvider.resetBaseUrlToDefault()
+                    balancePreview = null
+                    showResetAddress = false
+                }) { Text(stringResource(R.string.provider_destination_apply)) }
+            },
+            dismissButton = {
+                DialogSecondaryButton(onClick = { showResetAddress = false }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
+
     if (showDeleteDialog) {
         AppAlertDialog(
             onDismissRequest = { showDeleteDialog = false },
@@ -623,6 +644,7 @@ private fun SettingProviderConfigPage(
 @Composable
 private fun SettingProviderModelPage(
     provider: ProviderSetting,
+    catalog: ProviderCatalogState,
     onEdit: (ProviderSetting) -> Unit,
     selectionMode: Boolean,
     selectedModelIds: Set<Uuid>,
@@ -634,6 +656,7 @@ private fun SettingProviderModelPage(
 ) {
     ModelList(
         providerSetting = provider,
+        catalog = catalog,
         onUpdateProvider = onEdit,
         selectionMode = selectionMode,
         selectedModelIds = selectedModelIds,
@@ -667,9 +690,15 @@ private fun SettingProviderAdvancedPage(
     }
 }
 
+private class ProviderCatalogState {
+    var snapshot by mutableStateOf(ProviderCatalogSnapshot())
+    var loading by mutableStateOf(false)
+}
+
 @Composable
 private fun ModelList(
     providerSetting: ProviderSetting,
+    catalog: ProviderCatalogState,
     onUpdateProvider: (ProviderSetting) -> Unit,
     selectionMode: Boolean = false,
     selectedModelIds: Set<Uuid> = emptySet(),
@@ -680,32 +709,33 @@ private fun ModelList(
     onExitSelection: () -> Unit = {},
 ) {
     val providerManager = koinInject<ProviderManager>()
-    val toaster = LocalToaster.current
-    val modelList by produceState(emptyList(), providerSetting) {
-        runCatching {
-            value = providerManager.getProviderByType(providerSetting)
-                .listModels(providerSetting)
-                .sortedBy { it.modelId }
-                .toList()
-        }.onFailure { error ->
-            // runCatching catches Throwable, which includes CancellationException
-            // (e.g. when the user navigates away from the Models tab mid-fetch
-            // and Compose cancels this produceState's coroutine). Re-throw so
-            // we don't print a stack trace + show a toast for normal teardown.
-            if (error is kotlinx.coroutines.CancellationException) throw error
-            error.printStackTrace()
-            // Surface real failures (missing/invalid API key, providers like
-            // Minimax that return an HTTP 200 error envelope instead of a 4xx).
-            toaster.show(
-                error.message ?: "Failed to load models",
-                type = ToastType.Error
-            )
+    val scope = rememberCoroutineScope()
+    val modelList = catalog.snapshot.modelsFor(providerSetting)
+    val failed = catalog.snapshot.failedFor(providerSetting)
+    fun refreshModels() {
+        if (catalog.loading) return
+        catalog.loading = true
+        catalog.snapshot = catalog.snapshot.start()
+        scope.launch {
+            try {
+                val fetched = providerManager.getProviderByType(providerSetting).listModels(providerSetting)
+                catalog.snapshot = catalog.snapshot.success(providerSetting, fetched)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // A failing refresh never replaces the last success or exposes the provider error body.
+                catalog.snapshot = catalog.snapshot.failure(providerSetting)
+            } finally {
+                catalog.loading = false
+            }
         }
     }
     var expanded by rememberSaveable { mutableStateOf(true) }
     val lazyListState = rememberLazyListState()
     val reorderableLazyListState = rememberReorderableLazyListState(lazyListState) { from, to ->
-        onUpdateProvider(providerSetting.moveMove(from.index, to.index))
+        val first = providerSetting.models.indexOfFirst { it.id == from.key }
+        val last = providerSetting.models.indexOfFirst { it.id == to.key }
+        if (first >= 0 && last >= 0) onUpdateProvider(providerSetting.moveMove(first, last))
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -722,6 +752,20 @@ private fun ModelList(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             state = lazyListState
         ) {
+            if (!selectionMode) {
+                item {
+                    Column(Modifier.fillMaxWidth()) {
+                        TextButton(onClick = { refreshModels() }, enabled = !catalog.loading) {
+                            Text(stringResource(if (catalog.loading) R.string.provider_catalog_refreshing else R.string.provider_catalog_refresh))
+                        }
+                        if (failed) Text(
+                            stringResource(if (modelList.isEmpty()) R.string.provider_catalog_refresh_failed else R.string.provider_catalog_refresh_kept),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            }
             // 模型列表
             if (providerSetting.models.isEmpty()) {
                 item {

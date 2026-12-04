@@ -3195,6 +3195,11 @@ HARDLINE protections still apply: rm -rf /, mkfs, shutdown / reboot, dd to block
   <string name="assistant_page_sub_agent_archive_desc">New sub-agent conversations are filed into this folder, keeping them out of the main chat list. A folder with no conversations can still be deleted.</string>
   <string name="assistant_page_sub_agent_archive_none">Do not file</string>
   <string name="stats_page_daily_title">Daily usage</string>
+  <string name="stats_page_today">Today</string>
+  <string name="stats_page_today_empty">No usage recorded today</string>
+  <string name="stats_page_hourly_title">Hourly token usage</string>
+  <string name="stats_page_hourly_peak_on">Busiest hour · %1$s</string>
+  <string name="stats_page_hourly_average">Average per hour</string>
   <string name="stats_page_daily_window">Last %1$d days</string>
   <string name="stats_page_daily_total">Window total</string>
   <string name="stats_page_daily_average">Daily average</string>
@@ -3627,4 +3632,17 @@ HARDLINE protections still apply: rm -rf /, mkfs, shutdown / reboot, dd to block
   </plurals>
   <string name="virtual_display_release_failed">Some displays could not be closed. Try again.</string>
   <string name="attachment_inline_limit_kib">Attachment inline limit</string>
+    <string name="provider_destination_change">Change provider destination?</string>
+    <string name="provider_destination_apply">Apply destination</string>
+    <string name="provider_destination_change_warning">Existing keys, custom headers, model request overrides and the balance query will not be copied to the new destination. You can enter new credentials after this change.</string>
+    <string name="provider_account_imported">Service account imported. Check the selected project separately.</string>
+    <string name="provider_account_import_failed">Could not import a complete service account credential.</string>
+    <string name="provider_catalog_refresh">Refresh model catalog</string>
+    <string name="provider_catalog_refreshing">Refreshing model catalog…</string>
+    <string name="provider_catalog_refresh_failed">Could not read the model catalog. You can still add a model manually.</string>
+    <string name="provider_catalog_refresh_kept">Refresh failed. Showing the last successful catalog.</string>
+    <string name="provider_chat_readiness">Test chat readiness</string>
+    <string name="provider_chat_probe_description">Sends one short request to the selected model. This is separate from the model catalog and may use quota.</string>
+    <string name="provider_chat_probe_success">The model returned the expected response for this test.</string>
+    <string name="provider_chat_probe_failed">This test did not return the expected response. Check the address, credentials, model and request options.</string>
 </resources>

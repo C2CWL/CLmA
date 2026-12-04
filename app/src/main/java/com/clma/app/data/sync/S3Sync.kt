@@ -31,19 +31,20 @@ class S3Sync(
 
     suspend fun backupToS3(config: S3Config) = withContext(Dispatchers.IO) {
         val file = prepareBackupFile(config)
-        val client = getS3Client(config)
-        val key = BackupNaming.s3Key(file.name)
+        try {
+            val client = getS3Client(config)
+            val key = BackupNaming.s3Key(file.name)
 
-        client.putObject(
-            key = key,
-            file = file,
-            contentType = "application/zip"
-        ).getOrThrow()
+            client.putObject(
+                key = key,
+                file = file,
+                contentType = if (WholeBackupEncryption.isEncrypted(file)) "application/octet-stream" else "application/zip"
+            ).getOrThrow()
 
-        Log.i(TAG, "backupToS3: Uploaded ${file.name} (${file.length().fileSizeToString()})")
-
-        // Clean up temp file
-        file.delete()
+            Log.i(TAG, "backupToS3: Uploaded ${file.name} (${file.length().fileSizeToString()})")
+        } finally {
+            file.delete()
+        }
     }
 
     suspend fun listBackupFiles(config: S3Config): List<S3BackupItem> = withContext(Dispatchers.IO) {
@@ -102,7 +103,7 @@ class S3Sync(
         Log.i(TAG, "deleteS3BackupFile: Deleted ${item.key}")
     }
 
-    suspend fun prepareBackupFile(config: S3Config): File = backupManager.createBackup(config.items, config.encryptionPassword)
+    suspend fun prepareBackupFile(config: S3Config): File = backupManager.createBackup(config.items, config.encryptionPassword, config.encryptEntireArchive)
 
     suspend fun restoreFromBackupFile(backupFile: File, config: S3Config, encryptionPassword: String = config.encryptionPassword) = backupManager.stageRestore(
         archive = backupFile,

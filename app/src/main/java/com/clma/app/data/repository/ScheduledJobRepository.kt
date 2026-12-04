@@ -16,6 +16,8 @@ class ScheduledJobRepository(
     suspend fun upsert(job: ScheduledJobEntity) = dao.upsert(job)
     suspend fun update(job: ScheduledJobEntity) = dao.update(job)
     suspend fun updateIfSameScheduleType(job: ScheduledJobEntity): Boolean = dao.updateIfSameScheduleType(job)
+    suspend fun updateIfUnchanged(expected: ScheduledJobEntity, updated: ScheduledJobEntity): Boolean =
+        dao.updateIfUnchanged(expected, updated)
     suspend fun deleteById(id: String) {
         dao.deleteById(id)
         routineStore?.delete(id)

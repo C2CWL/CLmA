@@ -1,0 +1,7 @@
+<resources>
+    <string name="backup_archive_encryption">加密整个备份</string>
+    <string name="backup_archive_strong_password">请使用至少 12 个字符的强密码并妥善保管。恢复此备份时需要输入密码。</string>
+    <string name="backup_archive_remote_note">使用下方 12 至 256 个字符的备份密码加密整个备份。导出的设置不包含备份密码。</string>
+    <string name="backup_archive_unlock_failed">备份密码不正确，或加密备份已损坏。本次未恢复任何数据。</string>
+    <string name="backup_archive_unlock_prompt">请输入加密整个备份时使用的密码。</string>
+</resources>

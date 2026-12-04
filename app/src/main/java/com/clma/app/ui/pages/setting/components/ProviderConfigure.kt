@@ -74,7 +74,6 @@ import com.clma.llamacpp.LlamaCppCatalogEntry
 import com.clma.locallm.LocalRuntime
 import com.clma.app.R
 import com.clma.app.data.api.HuggingFaceModelSearch
-import com.clma.app.data.datastore.DEFAULT_PROVIDERS
 import me.rerere.hugeicons.stroke.View
 import me.rerere.hugeicons.stroke.ViewOff
 import com.clma.app.ui.context.LocalToaster
@@ -87,7 +86,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
-import kotlin.reflect.KClass
 
 @Composable
 fun ProviderConfigure(
@@ -95,6 +93,27 @@ fun ProviderConfigure(
     modifier: Modifier = Modifier,
     onEdit: (provider: ProviderSetting) -> Unit
 ) {
+    var routeChange by remember(provider.id) { mutableStateOf<ProviderSetting?>(null) }
+    val edit: (ProviderSetting) -> Unit = { next ->
+        if (provider.credentialDestinationChanged(next)) routeChange = next
+        else onEdit(next)
+    }
+    routeChange?.let { next ->
+        AppAlertDialog(
+            onDismissRequest = { routeChange = null },
+            title = { Text(stringResource(R.string.provider_destination_change)) },
+            text = { Text(stringResource(R.string.provider_destination_change_warning)) },
+            confirmButton = {
+                DialogPrimaryButton(onClick = {
+                    onEdit(provider.retargetCredentials(next))
+                    routeChange = null
+                }) { Text(stringResource(R.string.provider_destination_apply)) }
+            },
+            dismissButton = {
+                DialogSecondaryButton(onClick = { routeChange = null }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier
@@ -103,21 +122,21 @@ fun ProviderConfigure(
             ProviderSoftSegmentedRow(
                 options = ProviderSetting.Types.map { it to (it.simpleName ?: "") },
                 selected = provider::class,
-                onSelect = { onEdit(provider.convertTo(it)) },
+                onSelect = { edit(provider.convertTo(it)) },
             )
         }
 
         when (provider) {
             is ProviderSetting.OpenAI -> {
-                ProviderConfigureOpenAI(provider, onEdit)
+                ProviderConfigureOpenAI(provider, edit)
             }
 
             is ProviderSetting.Google -> {
-                ProviderConfigureGoogle(provider, onEdit)
+                ProviderConfigureGoogle(provider, edit)
             }
 
             is ProviderSetting.Claude -> {
-                ProviderConfigureClaude(provider, onEdit)
+                ProviderConfigureClaude(provider, edit)
             }
 
             is ProviderSetting.LlamaCppLocal -> {
@@ -131,150 +150,33 @@ fun ProviderConfigure(
     }
 }
 
-fun ProviderSetting.convertTo(type: KClass<out ProviderSetting>): ProviderSetting {
-    if (this::class == type) return this
+@Composable
+private fun ProviderBaseAddressField(value: String, onApply: (String) -> Unit) =
+    ProviderDraftAddressField(value, R.string.setting_provider_page_api_base_url, { canonicalProviderBase(it) != null }, onApply)
 
-    val apiKey = when (this) {
-        is ProviderSetting.OpenAI -> this.apiKey
-        is ProviderSetting.Google -> this.apiKey
-        is ProviderSetting.Claude -> this.apiKey
-        is ProviderSetting.LlamaCppLocal -> "" // on-device, no API key
-        is ProviderSetting.Codex -> "" // OAuth, no API key
-        is ProviderSetting.Grok -> "" // OAuth, no API key
-        is ProviderSetting.GeminiOAuth -> "" // OAuth, no API key
-    }
-    val sourceBaseUrl = when (this) {
-        is ProviderSetting.OpenAI -> this.baseUrl
-        is ProviderSetting.Google -> this.baseUrl
-        is ProviderSetting.Claude -> this.baseUrl
-        is ProviderSetting.LlamaCppLocal -> "" // on-device, no base URL
-        is ProviderSetting.Codex -> "" // OAuth, no base URL
-        is ProviderSetting.Grok -> "" // OAuth, no base URL
-        is ProviderSetting.GeminiOAuth -> "" // OAuth, no base URL
-    }
-    val targetDefaultBaseUrl = when (type) {
-        ProviderSetting.OpenAI::class -> ProviderSetting.OpenAI().baseUrl
-        ProviderSetting.Google::class -> ProviderSetting.Google().baseUrl
-        ProviderSetting.Claude::class -> ProviderSetting.Claude().baseUrl
-        else -> error("Unsupported provider type: $type")
-    }
-    val convertedBaseUrl = sourceBaseUrl.convertToTargetBaseUrl(targetDefaultBaseUrl)
-
-    return when (type) {
-        ProviderSetting.OpenAI::class -> ProviderSetting.OpenAI(
-            id = this.id, enabled = this.enabled, name = this.name, models = this.models,
-            balanceOption = this.balanceOption, customHeaders = this.customHeaders, builtIn = this.builtIn,
-            description = this.description, shortDescription = this.shortDescription,
-            apiKey = apiKey, baseUrl = convertedBaseUrl
-        )
-        ProviderSetting.Google::class -> ProviderSetting.Google(
-            id = this.id, enabled = this.enabled, name = this.name, models = this.models,
-            balanceOption = this.balanceOption, customHeaders = this.customHeaders, builtIn = this.builtIn,
-            description = this.description, shortDescription = this.shortDescription,
-            apiKey = apiKey, baseUrl = convertedBaseUrl
-        )
-        ProviderSetting.Claude::class -> ProviderSetting.Claude(
-            id = this.id, enabled = this.enabled, name = this.name, models = this.models,
-            balanceOption = this.balanceOption, customHeaders = this.customHeaders, builtIn = this.builtIn,
-            description = this.description, shortDescription = this.shortDescription,
-            apiKey = apiKey, baseUrl = convertedBaseUrl
-        )
-
-        else -> error("Unsupported provider type: $type")
-    }
-}
-
-internal fun ProviderSetting.defaultBaseUrlForReset(): String {
-    val defaultProvider = DEFAULT_PROVIDERS.find { it.id == id }
-    if (defaultProvider != null) {
-        when (this) {
-            is ProviderSetting.OpenAI -> if (defaultProvider is ProviderSetting.OpenAI) return defaultProvider.baseUrl
-            is ProviderSetting.Google -> if (defaultProvider is ProviderSetting.Google) return defaultProvider.baseUrl
-            is ProviderSetting.Claude -> if (defaultProvider is ProviderSetting.Claude) return defaultProvider.baseUrl
-            is ProviderSetting.LlamaCppLocal -> return "" // on-device, no base URL
-            is ProviderSetting.Codex -> return "" // OAuth, no base URL
-            is ProviderSetting.Grok -> return "" // OAuth, no base URL
-            is ProviderSetting.GeminiOAuth -> return "" // OAuth, no base URL
+@Composable
+private fun ProviderDraftAddressField(
+    value: String,
+    label: Int,
+    validate: (String) -> Boolean = { it.isNotBlank() },
+    onApply: (String) -> Unit,
+) {
+    var draft by remember(value) { mutableStateOf(value) }
+    val changed = draft.trim() != value
+    val valid = validate(draft.trim())
+    ProviderFilledTextField(
+        value = draft,
+        onValueChange = { draft = it },
+        label = stringResource(label),
+        maxLines = Int.MAX_VALUE,
+        isError = changed && !valid,
+    )
+    if (changed) {
+        TextButton(onClick = { onApply(draft.trim()) }, enabled = valid) {
+            Text(stringResource(R.string.provider_destination_apply))
         }
     }
-    return when (this) {
-        is ProviderSetting.OpenAI -> ProviderSetting.OpenAI().baseUrl
-        is ProviderSetting.Google -> ProviderSetting.Google().baseUrl
-        is ProviderSetting.Claude -> ProviderSetting.Claude().baseUrl
-        is ProviderSetting.LlamaCppLocal -> ""
-        is ProviderSetting.Codex -> ""
-        is ProviderSetting.Grok -> ""
-        is ProviderSetting.GeminiOAuth -> ""
-    }
 }
-
-internal fun ProviderSetting.resetBaseUrlToDefault(): ProviderSetting {
-    val defaultBaseUrl = defaultBaseUrlForReset()
-    return when (this) {
-        is ProviderSetting.OpenAI -> this.copy(baseUrl = defaultBaseUrl)
-        is ProviderSetting.Google -> this.copy(baseUrl = defaultBaseUrl)
-        is ProviderSetting.Claude -> this.copy(baseUrl = defaultBaseUrl)
-        is ProviderSetting.LlamaCppLocal -> this // no base URL to reset
-        is ProviderSetting.Codex -> this // no base URL to reset
-        is ProviderSetting.Grok -> this // no base URL to reset
-        is ProviderSetting.GeminiOAuth -> this // no base URL to reset
-    }
-}
-
-internal fun ProviderSetting.isUsingDefaultBaseUrl(): Boolean {
-    val baseUrl = when (this) {
-        is ProviderSetting.OpenAI -> this.baseUrl
-        is ProviderSetting.Google -> this.baseUrl
-        is ProviderSetting.Claude -> this.baseUrl
-        is ProviderSetting.LlamaCppLocal -> return true // no base URL concept
-        is ProviderSetting.Codex -> return true // no base URL concept
-        is ProviderSetting.Grok -> return true // no base URL concept
-        is ProviderSetting.GeminiOAuth -> return true // no base URL concept
-    }
-    return baseUrl == defaultBaseUrlForReset()
-}
-
-private fun String.convertToTargetBaseUrl(targetDefaultBaseUrl: String): String {
-    val sourceUrl = this.toHttpUrlOrNull() ?: return this
-    val sourceHost = sourceUrl.host.lowercase()
-    if (sourceHost in OFFICIAL_PROVIDER_HOSTS) return targetDefaultBaseUrl
-    val targetUrl = targetDefaultBaseUrl.toHttpUrlOrNull() ?: return this
-    val convertedPath = sourceUrl.encodedPath.convertToTargetPath(targetUrl.encodedPath)
-    return sourceUrl.newBuilder().encodedPath(convertedPath).build().toString()
-}
-
-private fun String.convertToTargetPath(targetPath: String): String {
-    val source = this.normalizePath()
-    val target = targetPath.normalizePath()
-    val replaced = when {
-        source.lowercase().endsWith(V1_BETA_SUFFIX) -> source.dropLast(V1_BETA_SUFFIX.length) + target
-        source.lowercase().endsWith(V1_SUFFIX) -> source.dropLast(V1_SUFFIX.length) + target
-        source.isBlank() -> target
-        else -> source + target
-    }
-    return replaced.normalizePath()
-}
-
-private fun String.normalizePath(): String {
-    val value = this.trim()
-    if (value.isEmpty() || value == "/") return ""
-    val path = if (value.startsWith("/")) value else "/$value"
-    return path.trimEnd('/')
-}
-
-private fun String.isValidBaseUrl(): Boolean = this.toHttpUrlOrNull() != null
-
-private const val OPENAI_OFFICIAL_HOST = "api.openai.com"
-private const val GOOGLE_OFFICIAL_HOST = "generativelanguage.googleapis.com"
-private const val CLAUDE_OFFICIAL_HOST = "api.anthropic.com"
-private const val V1_SUFFIX = "/v1"
-private const val V1_BETA_SUFFIX = "/v1beta"
-private val OFFICIAL_PROVIDER_HOSTS = setOf(
-    OPENAI_OFFICIAL_HOST,
-    GOOGLE_OFFICIAL_HOST,
-    CLAUDE_OFFICIAL_HOST
-)
-
 
 @Composable
 private fun <T> ProviderSoftSegmentedRow(
@@ -371,6 +273,8 @@ private fun ProviderConfigureOpenAI(
         maxLines = Int.MAX_VALUE,
     )
 
+    ProviderBaseAddressField(provider.baseUrl) { onEdit(provider.copy(baseUrl = it)) }
+
     var keyVisible by remember { mutableStateOf(false) }
     ProviderFilledTextField(
         value = provider.apiKey,
@@ -386,16 +290,10 @@ private fun ProviderConfigureOpenAI(
     )
 
     ProviderFilledTextField(
-        value = provider.baseUrl,
-        onValueChange = { onEdit(provider.copy(baseUrl = it.trim())) },
-        label = stringResource(R.string.setting_provider_page_api_base_url),
-        maxLines = Int.MAX_VALUE,
-        isError = provider.baseUrl.isNotBlank() && !provider.baseUrl.isValidBaseUrl(),
-    )
-
-    ProviderFilledTextField(
         value = if (provider.useResponseApi) provider.responsesPath else provider.chatCompletionsPath,
         onValueChange = {
+            val path = it.trim()
+            if (path.isNotEmpty() && !path.startsWith('/')) return@ProviderFilledTextField
             onEdit(
                 if (provider.useResponseApi) {
                     provider.copy(responsesPath = it.trim())
@@ -641,6 +539,8 @@ private fun ProviderConfigureClaude(
         maxLines = Int.MAX_VALUE,
     )
 
+    ProviderBaseAddressField(provider.baseUrl) { onEdit(provider.copy(baseUrl = it)) }
+
     var keyVisible by remember { mutableStateOf(false) }
     ProviderFilledTextField(
         value = provider.apiKey,
@@ -653,14 +553,6 @@ private fun ProviderConfigureClaude(
                 Icon(if (keyVisible) HugeIcons.ViewOff else HugeIcons.View, contentDescription = stringResource(if (keyVisible) R.string.accessibility_hide_password else R.string.accessibility_show_password))
             }
         },
-    )
-
-    ProviderFilledTextField(
-        value = provider.baseUrl,
-        onValueChange = { onEdit(provider.copy(baseUrl = it.trim())) },
-        label = stringResource(R.string.setting_provider_page_api_base_url),
-        maxLines = Int.MAX_VALUE,
-        isError = provider.baseUrl.isNotBlank() && !provider.baseUrl.isValidBaseUrl(),
     )
 
     Row(
@@ -729,16 +621,15 @@ private fun ProviderConfigureGoogle(
                 ?.readText()
                 ?: return@rememberLauncherForActivityResult
             val json = Json.parseToJsonElement(content).jsonObject
-            onEdit(
-                provider.copy(
-                    projectId = json["project_id"]?.jsonPrimitive?.contentOrNull?.ifEmpty { null } ?: provider.projectId,
-                    serviceAccountEmail = json["client_email"]?.jsonPrimitive?.contentOrNull?.ifEmpty { null } ?: provider.serviceAccountEmail,
-                    privateKey = json["private_key"]?.jsonPrimitive?.contentOrNull?.ifEmpty { null } ?: provider.privateKey,
-                )
-            )
-            toaster.show("Service account imported", type = ToastType.Success)
+            val email = json["client_email"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            val key = json["private_key"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            requireNotNull(email)
+            requireNotNull(key)
+            // Import only the new account material; choose the project separately.
+            onEdit(provider.copy(serviceAccountEmail = email, privateKey = key))
+            toaster.show(context.getString(R.string.provider_account_imported), type = ToastType.Success)
         } catch (e: Exception) {
-            toaster.show("Failed to import: ${e.message}", type = ToastType.Error)
+            toaster.show(context.getString(R.string.provider_account_import_failed), type = ToastType.Error)
         }
     }
 
@@ -770,19 +661,7 @@ private fun ProviderConfigureGoogle(
     }
 
     if (!provider.vertexAI) {
-        OutlinedTextField(
-            value = provider.baseUrl,
-            onValueChange = { onEdit(provider.copy(baseUrl = it.trim())) },
-            label = { Text(stringResource(R.string.setting_provider_page_api_base_url)) },
-            maxLines = Int.MAX_VALUE,
-            modifier = Modifier.fillMaxWidth(),
-            isError = provider.baseUrl.isNotBlank() && (
-                !provider.baseUrl.isValidBaseUrl() || !provider.baseUrl.endsWith("/v1beta")
-                ),
-            supportingText = if (!provider.baseUrl.endsWith("/v1beta")) {
-                { Text("The base URL usually ends with `/v1beta`") }
-            } else null,
-        )
+        ProviderBaseAddressField(provider.baseUrl) { onEdit(provider.copy(baseUrl = it)) }
     }
 
     Row(
@@ -855,19 +734,12 @@ private fun ProviderConfigureGoogle(
             },
         )
 
-        OutlinedTextField(
-            value = provider.location,
-            onValueChange = { onEdit(provider.copy(location = it.trim())) },
-            label = { Text(stringResource(R.string.setting_provider_page_location)) },
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        OutlinedTextField(
-            value = provider.projectId,
-            onValueChange = { onEdit(provider.copy(projectId = it.trim())) },
-            label = { Text(stringResource(R.string.setting_provider_page_project_id)) },
-            modifier = Modifier.fillMaxWidth(),
-        )
+        ProviderDraftAddressField(provider.location, R.string.setting_provider_page_location) {
+            onEdit(provider.copy(location = it))
+        }
+        ProviderDraftAddressField(provider.projectId, R.string.setting_provider_page_project_id) {
+            onEdit(provider.copy(projectId = it))
+        }
     }
 }
 

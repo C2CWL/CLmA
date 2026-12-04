@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -203,6 +204,16 @@ fun WebDavTab(
                             },
                             singleLine = true
                         )
+                    },
+                )
+                item(
+                    headlineContent = { Text(stringResource(R.string.backup_archive_encryption)) },
+                    supportingContent = { Text(stringResource(R.string.backup_archive_remote_note)) },
+                    trailingContent = {
+                        Switch(checked = webDavConfig.encryptEntireArchive,
+                            onCheckedChange = { enabled ->
+                                vm.updateSettings { it.copy(webDavConfig = it.webDavConfig.copy(encryptEntireArchive = enabled)) }
+                            })
                     },
                 )
                 item(

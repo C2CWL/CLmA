@@ -236,6 +236,16 @@ fun S3Tab(
                     },
                 )
                 item(
+                    headlineContent = { Text(stringResource(R.string.backup_archive_encryption)) },
+                    supportingContent = { Text(stringResource(R.string.backup_archive_remote_note)) },
+                    trailingContent = {
+                        Switch(checked = s3Config.encryptEntireArchive,
+                            onCheckedChange = { enabled ->
+                                vm.updateSettings { it.copy(s3Config = it.s3Config.copy(encryptEntireArchive = enabled)) }
+                            })
+                    },
+                )
+                item(
                     headlineContent = { Text(stringResource(R.string.backup_secrets_encryption_password)) },
                     supportingContent = {
                         var encVisible by remember { mutableStateOf(false) }

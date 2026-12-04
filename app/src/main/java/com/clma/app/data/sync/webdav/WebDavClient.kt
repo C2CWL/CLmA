@@ -2,6 +2,7 @@ package com.clma.app.data.sync.webdav
 
 import android.util.Log
 import android.util.Xml
+import com.clma.app.data.sync.WholeBackupEncryption
 import io.ktor.client.HttpClient
 import io.ktor.client.request.basicAuth
 import io.ktor.client.request.headers
@@ -167,11 +168,15 @@ class WebDavClient(
 
                 val channel = response.bodyAsChannel()
                 targetFile.outputStream().use { outputStream ->
-                    val buffer = ByteArray(8192)
+                    val buffer = ByteArray(64 * 1024)
+                    var total = 0L
                     while (!channel.isClosedForRead) {
                         val bytesRead = channel.readAvailable(buffer)
                         if (bytesRead > 0) {
+                            require(bytesRead <= WholeBackupEncryption.maxIncomingBackupBytes - total &&
+                                bytesRead.toLong() <= targetFile.usableSpace) { "Backup exceeds disk or size limit" }
                             outputStream.write(buffer, 0, bytesRead)
+                            total += bytesRead
                         }
                     }
                 }

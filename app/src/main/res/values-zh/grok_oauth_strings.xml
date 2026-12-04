@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="grok_oauth_requesting">正在请求登录验证码…</string>
+  <string name="grok_oauth_pending">等待浏览器确认</string>
+  <string name="grok_oauth_copy_code">复制登录验证码</string>
+  <string name="grok_oauth_continue">继续在浏览器中确认</string>
+  <string name="grok_oauth_browser_unavailable">未能打开浏览器。可以重试或取消本次登录。</string>
+  <string name="grok_oauth_expired">登录验证码已过期。请重新获取验证码后再试。</string>
+  <string name="grok_oauth_denied">本次登录未获授权。可以重新尝试。</string>
+  <string name="grok_oauth_failed">未能完成 Grok 登录。请重试。</string>
+</resources>

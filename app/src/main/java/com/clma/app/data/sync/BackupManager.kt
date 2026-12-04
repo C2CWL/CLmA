@@ -64,16 +64,26 @@ class BackupManager(
         )
     }
 
-    suspend fun createBackup(items: Collection<BackupItem>, encryptionPassword: String = ""): File = withContext(Dispatchers.IO) {
+    suspend fun createBackup(items: Collection<BackupItem>, encryptionPassword: String = "",
+        encryptEntireArchive: Boolean = false,
+    ): File = withContext(Dispatchers.IO) {
         val selected = BackupItem.normalize(items).toSet()
+        require(!encryptEntireArchive || WholeBackupEncryption.acceptsPassword(encryptionPassword)) {
+            context.getString(R.string.backup_archive_strong_password)
+        }
         val timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"))
         val archive = File.createTempFile("backup_${timestamp}_", ".zip", context.cacheDir)
         val staging = Files.createTempDirectory(context.cacheDir.toPath(), "backup-").toFile()
         try {
             val settings = settingsStore.settingsFlowRaw.first()
-            ZipOutputStream(FileOutputStream(archive)).use { zip ->
+            suspend fun writeZip(destination: java.io.OutputStream) = ZipOutputStream(destination).use { zip ->
                 zip.putNextEntry(ZipEntry("settings.json"))
-                zip.write(json.encodeToString(settings).toByteArray(Charsets.UTF_8))
+                // A whole-archive password is never included in another backup's settings.
+                val safeSettings = settings.copy(
+                    webDavConfig = settings.webDavConfig.copy(encryptionPassword = ""),
+                    s3Config = settings.s3Config.copy(encryptionPassword = ""),
+                )
+                zip.write(json.encodeToString(safeSettings).toByteArray(Charsets.UTF_8))
                 zip.closeEntry()
                 if (BackupItem.DATABASE in selected) {
                     usageLedger.initializeLifetimeUsage()
@@ -129,6 +139,15 @@ class BackupManager(
                     addFile(zip, secretsFile, BackupLayout.SECRETS_FILE)
                 }
             }
+            if (encryptEntireArchive) {
+                val password = encryptionPassword.toCharArray()
+                val job = currentCoroutineContext()
+                try {
+                    FileOutputStream(archive).buffered().use { encrypted ->
+                        WholeBackupEncryption.write(encrypted, password, { job.ensureActive() }, ::writeZip)
+                    }
+                } finally { password.fill('\u0000') }
+            } else FileOutputStream(archive).use { writeZip(it) }
             archive
         } catch (e: Throwable) {
             archive.delete()
@@ -183,6 +202,7 @@ class BackupManager(
             restoreMutex.withLock {
                 val restore = pendingRestore(context)
                 val staging = restore.createStagingDirectory()
+                var unlockedZip: File? = null
                 try {
                     val payload = File(staging, "payload")
                     val stagedDatabase = File(payload, "database/${SQLiteConfiguration.DATABASE_NAME}")
@@ -193,7 +213,27 @@ class BackupManager(
                     var restoredEntries = 0
                     val quota = RestoreQuota(availableBytes = { staging.usableSpace })
                     val restoreContext = currentCoroutineContext()
-                    ZipFile(archive).use { zip ->
+                    val zipSource = if (WholeBackupEncryption.isEncrypted(archive)) {
+                        require(encryptionPassword.isNotBlank()) {
+                            context.getString(R.string.backup_secrets_enter_password)
+                        }
+                        require(archive.length() <= WholeBackupEncryption.maxArchiveBytes)
+                        val decrypted = File.createTempFile("backup-unlocked-", ".zip", staging)
+                        unlockedZip = decrypted
+                        val password = encryptionPassword.toCharArray()
+                        try {
+                            archive.inputStream().buffered().use { source ->
+                                decrypted.outputStream().buffered().use { destination ->
+                                    WholeBackupEncryption.read(source, destination, password,
+                                        { restoreContext.ensureActive() }, { decrypted.usableSpace })
+                                }
+                            }
+                        } catch (_: WholeBackupEncryption.InvalidArchive) {
+                            throw java.io.IOException(context.getString(R.string.backup_archive_unlock_failed))
+                        } finally { password.fill('\u0000') }
+                        decrypted
+                    } else archive
+                    ZipFile(zipSource).use { zip ->
                         for (entry in zip.entries()) {
                             currentCoroutineContext().ensureActive()
                             quota.countEntry()
@@ -285,10 +325,12 @@ class BackupManager(
                         PendingRestore.writeDurably(settingsFile, json.encodeToString(settings))
                     }
                     currentCoroutineContext().ensureActive()
+                    unlockedZip?.let { check(it.delete() || !it.exists()) { "Could not remove temporary ZIP" } }
                     localSnapshots.beforeRestore(selected)
                     currentCoroutineContext().ensureActive()
                     restore.publish(staging)
                 } finally {
+                    unlockedZip?.delete()
                     staging.deleteRecursively()
                 }
             }

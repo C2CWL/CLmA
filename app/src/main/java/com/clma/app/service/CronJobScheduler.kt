@@ -40,12 +40,13 @@ class CronJobScheduler(
 ) {
     private val wm get() = WorkManager.getInstance(context)
 
-    suspend fun schedule(job: ScheduledJobEntity, fromWorker: Boolean = false) {
+    suspend fun schedule(job: ScheduledJobEntity, fromWorker: Boolean = false, recovery: Boolean = false) {
         if (job.scheduleType == com.clma.app.data.botmode.BotRoutineTrigger.SCHEDULE_TYPE) {
             cancel(job.id)
             return
         }
         val nowMs = System.currentTimeMillis()
+        if (recovery && isBotAssistant(job)) return
         val isBot = isBotRoutine(job)
         val defaultZone = resolveDefaultZone()
         val state = if (isBot) routineStore?.read()?.routines?.get(job.id) else null
@@ -59,33 +60,60 @@ class CronJobScheduler(
             interval.nextAt(maxOf(basis, job.startAtUnixMs ?: 0L), zone, job.endAtUnixMs)
         } else null
         if (nextRun == null) {
-            if (!repo.updateIfSameScheduleType(terminalJobUpdate(job))) return
+            if (!persistSchedule(job, terminalJobUpdate(job), recovery)) return
+            if (recovery) return // Never cancel another delivery after reconciling a stale snapshot.
             if (fromWorker || isBot) cancelExactAlarm(job.id) else cancel(job.id)
             return
         }
-        if (!repo.updateIfSameScheduleType(job.copy(nextRunAtMs = nextRun))) return
-        val delayMs = max(0L, nextRun - nowMs)
+        val updated = job.copy(nextRunAtMs = nextRun)
+        if (!persistSchedule(job, updated, recovery)) return
+        if (recovery && repo.getById(job.id) != updated) return
+        enqueueRegular(job.id, nextRun, fromWorker, isBot, recovery)
+    }
+
+    // Recovery preserves an already-computed future slot instead of recomputing it and
+    // never cancels an existing delivery. The normal create/edit flow retains REPLACE.
+    internal suspend fun rearmPersistedForRecovery(job: ScheduledJobEntity, slot: Long) {
+        if (repo.getById(job.id) != job || isBotAssistant(job)) return
+        enqueueRegular(job.id, slot, fromWorker = false, isBot = false, recovery = true)
+    }
+
+    private suspend fun persistSchedule(before: ScheduledJobEntity, after: ScheduledJobEntity, recovery: Boolean): Boolean =
+        if (recovery) repo.updateIfUnchanged(before, after) else repo.updateIfSameScheduleType(after)
+
+    private fun enqueueRegular(jobId: String, nextRun: Long, fromWorker: Boolean, isBot: Boolean, recovery: Boolean) {
+        val delayMs = max(0L, nextRun - System.currentTimeMillis())
         val req = OneTimeWorkRequestBuilder<CronJobWorker>()
             .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
             .setInputData(Data.Builder()
-                .putString(CronJobWorker.KEY_JOB_ID, job.id)
+                .putString(CronJobWorker.KEY_JOB_ID, jobId)
                 .putLong(CronJobWorker.KEY_SCHEDULED_AT_MS, nextRun)
                 .build())
-            .apply { if (isBot) addTag(botWorkTag(job.id)) }
+            .apply {
+                if (isBot) addTag(botWorkTag(jobId))
+                if (recovery) addTag("$CRON_RECOVERY_FALLBACK$jobId")
+            }
             .build()
+        if (recovery) {
+            // A legacy delayed work for an earlier slot may still be ENQUEUED.
+            // Use a distinct KEEP key for this exact slot rather than cancelling it.
+            wm.enqueueUniqueWork("$CRON_RECOVERY_FALLBACK${jobId}_$nextRun", ExistingWorkPolicy.KEEP, req)
+            setExactAlarm(jobId, nextRun)
+            return
+        }
         if (isBot) {
             // Per-slot work lets the next occurrence reach the overlap gate while this slot runs.
-            wm.enqueueUniqueWork("${workNameFor(job.id)}_$nextRun", ExistingWorkPolicy.KEEP, req)
-            setExactAlarm(job.id, nextRun)
+            wm.enqueueUniqueWork("${workNameFor(jobId)}_$nextRun", ExistingWorkPolicy.KEEP, req)
+            setExactAlarm(jobId, nextRun)
             return
         }
         // A worker must not REPLACE (cancel) itself while scheduling its successor.
         // A service execution can replace its old fallback with the next slot.
         // External edits also replace both old delivery paths.
-        if (!fromWorker) wm.cancelUniqueWork("cron_job_${job.id}_alarm")
+        if (!fromWorker) wm.cancelUniqueWork("cron_job_${jobId}_alarm")
         val policy = if (fromWorker) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.REPLACE
-        wm.enqueueUniqueWork(workNameFor(job.id), policy, req)
-        setExactAlarm(job.id, nextRun)
+        wm.enqueueUniqueWork(workNameFor(jobId), policy, req)
+        setExactAlarm(jobId, nextRun)
     }
 
     /**
@@ -107,6 +135,8 @@ class CronJobScheduler(
 
     fun cancel(jobId: String) {
         wm.cancelUniqueWork(workNameFor(jobId))
+        wm.cancelUniqueWork("$CRON_RECOVERY_NAME$jobId")
+        wm.cancelAllWorkByTag("$CRON_RECOVERY_FALLBACK$jobId")
         wm.cancelAllWorkByTag(botWorkTag(jobId))
         wm.cancelUniqueWork("cron_job_${jobId}_alarm")
         cancelExactAlarm(jobId)
@@ -117,7 +147,10 @@ class CronJobScheduler(
     }
 
     private suspend fun isBotRoutine(job: ScheduledJobEntity): Boolean =
-        job.mode == "llm" && settingsStore?.settingsFlow?.first { !it.init }?.assistants
+        job.mode == "llm" && isBotAssistant(job)
+
+    private suspend fun isBotAssistant(job: ScheduledJobEntity): Boolean =
+        settingsStore?.settingsFlow?.first { !it.init }?.assistants
             ?.any { it.isBot && it.id.toString() == job.assistantId } == true
 
     private fun resolveDefaultZone(): ZoneId {
