@@ -39,9 +39,8 @@ import com.clma.app.ui.theme.SettingsTab
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import com.clma.app.ui.theme.SettingsSegment
+import com.clma.app.ui.theme.SettingsSegmentedRow
 import com.clma.app.ui.theme.SettingsSwitch as Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -807,12 +806,12 @@ private fun WorkspaceAreaSelector(
         WorkspaceStorageArea.FILES to stringResource(R.string.workspace_detail_area_files),
         WorkspaceStorageArea.LINUX to stringResource(R.string.workspace_detail_area_rootfs),
     )
-    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+    SettingsSegmentedRow(modifier = Modifier.fillMaxWidth()) {
         areas.forEachIndexed { index, (area, label) ->
-            SegmentedButton(
+            SettingsSegment(
                 selected = selected == area,
                 onClick = { onSelected(area) },
-                shape = SegmentedButtonDefaults.itemShape(index, areas.size),
+
             ) {
                 Text(label)
             }

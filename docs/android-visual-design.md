@@ -10,7 +10,8 @@ Chat, the launch theme and the rest of the application retain their original the
 - Use a fixed compact `SettingsTopBar` with an unfilled mirrored back chevron.
   Reserve the large headline for the settings hub. Use `SettingsTabBar` and
   `SettingsTab` for subordinate pages with multiple tabs; don't use a Material
-  selection pill.
+  selection pill. For in-page switches between sections or modes use the shared
+  scrolling tabs or inset segmented rows.
 - Use 16 dp page insets, 12 dp group spacing and 20 dp group corners. Place
   related options into one `CardGroup` with inset dividers. Allow text and rows
   to grow with font scale and translation. Use `SettingsSwitch` for toggle rows.

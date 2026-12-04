@@ -24,8 +24,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SecondaryTabRow
-import androidx.compose.material3.Tab
+import com.clma.app.ui.theme.SettingsScrollingTabs
+import com.clma.app.ui.theme.SettingsScrollingTab
 import androidx.compose.material3.Text
 import com.clma.app.ui.theme.SettingsTopBar
 import androidx.compose.runtime.Composable
@@ -82,10 +82,8 @@ fun DebugPage(vm: DebugVM = koinViewModel()) {
                 .fillMaxSize()
                 .padding(contentPadding)
         ) {
-            SecondaryTabRow(
-                selectedTabIndex = state.currentPage,
-            ) {
-                Tab(
+            SettingsScrollingTabs {
+                SettingsScrollingTab(
                     selected = state.currentPage == 0,
                     onClick = {
                         scope.launch {
@@ -96,7 +94,7 @@ fun DebugPage(vm: DebugVM = koinViewModel()) {
                         Text("Main")
                     }
                 )
-                Tab(
+                SettingsScrollingTab(
                     selected = state.currentPage == 1,
                     onClick = {
                         scope.launch {
@@ -107,7 +105,7 @@ fun DebugPage(vm: DebugVM = koinViewModel()) {
                         Text("Colors")
                     }
                 )
-                Tab(
+                SettingsScrollingTab(
                     selected = state.currentPage == 2,
                     onClick = {
                         scope.launch {
@@ -118,7 +116,7 @@ fun DebugPage(vm: DebugVM = koinViewModel()) {
                         Text("Logging")
                     }
                 )
-                Tab(
+                SettingsScrollingTab(
                     selected = state.currentPage == 3,
                     onClick = {
                         scope.launch {

@@ -31,9 +31,8 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import com.clma.app.ui.theme.SettingsSegment
+import com.clma.app.ui.theme.SettingsSegmentedRow
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.material3.Text
@@ -387,10 +386,10 @@ private fun OpenRouterRoutingSection(
     // Sort
     val sortOptions = listOf(null, "price", "throughput", "latency")
     val sortLabels = listOf("Auto", "Price", "Throughput", "Latency")
-    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+    SettingsSegmentedRow(modifier = Modifier.fillMaxWidth()) {
         sortOptions.forEachIndexed { index, option ->
-            SegmentedButton(
-                shape = SegmentedButtonDefaults.itemShape(index = index, count = sortOptions.size),
+            SettingsSegment(
+
                 selected = routing.sort == option,
                 onClick = { onChange(routing.copy(sort = option)) },
                 label = {
@@ -581,13 +580,10 @@ private fun ProviderConfigureClaude(
 
     if (provider.promptCaching) {
         Text(stringResource(R.string.setting_provider_page_claude_prompt_cache_ttl))
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+        SettingsSegmentedRow(modifier = Modifier.fillMaxWidth()) {
             ClaudePromptCacheTtl.entries.forEachIndexed { index, ttl ->
-                SegmentedButton(
-                    shape = SegmentedButtonDefaults.itemShape(
-                        index = index,
-                        count = ClaudePromptCacheTtl.entries.size
-                    ),
+                SettingsSegment(
+
                     label = {
                         Text(
                             when (ttl) {

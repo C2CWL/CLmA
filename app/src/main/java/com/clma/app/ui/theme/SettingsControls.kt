@@ -2,6 +2,10 @@ package com.clma.app.ui.theme
 
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -15,6 +19,9 @@ import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -22,6 +29,8 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.clma.app.ui.pages.setting.settingsPageContainerColor
@@ -113,4 +122,107 @@ internal fun SettingsSwitch(
                 .background(Color.White.copy(alpha = if (enabled) 1f else 0.65f), CircleShape))
         }
     }
+}
+
+/** Shared inset treatment for in-page choices and tab strips without Material outlines. */
+@Composable
+internal fun SettingsSegmentedRow(
+    modifier: Modifier = Modifier,
+    content: @Composable RowScope.() -> Unit,
+) {
+    Row(
+        modifier.fillMaxWidth().selectableGroup().clip(SettingsDesign.SearchShape)
+            .background(MaterialTheme.colorScheme.surfaceVariant).padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        content = content,
+    )
+}
+
+@Composable
+internal fun RowScope.SettingsSegment(
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    label: @Composable () -> Unit,
+) {
+    SettingsSegmentContent(
+        selected, modifier.weight(1f), enabled,
+        Modifier.selectable(selected, enabled = enabled, role = Role.Tab, onClick = onClick),
+        label,
+    )
+}
+
+@Composable
+internal fun RowScope.SettingsSegment(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    label: @Composable () -> Unit,
+) {
+    SettingsSegmentContent(
+        checked, modifier.weight(1f), enabled,
+        Modifier.toggleable(checked, enabled = enabled, role = Role.Checkbox, onValueChange = onCheckedChange),
+        label,
+    )
+}
+
+@Composable
+private fun SettingsSegmentContent(
+    selected: Boolean,
+    modifier: Modifier,
+    enabled: Boolean,
+    interaction: Modifier,
+    label: @Composable () -> Unit,
+) {
+    val tint = if (selected) SettingsDesign.primary() else SettingsDesign.secondary()
+    Box(
+        modifier.heightIn(min = 44.dp).clip(SettingsDesign.BadgeShape)
+            .background(if (selected) SettingsDesign.card() else Color.Transparent)
+            .then(interaction).padding(horizontal = 6.dp, vertical = 5.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        CompositionLocalProvider(LocalContentColor provides tint.copy(alpha = if (enabled) 1f else 0.55f)) {
+            ProvideTextStyle(MaterialTheme.typography.labelMedium.copy(
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                textAlign = TextAlign.Center,
+            )) { label() }
+        }
+    }
+}
+
+@Composable
+internal fun SettingsScrollingTabs(
+    modifier: Modifier = Modifier,
+    minTabWidth: Dp = 64.dp,
+    content: @Composable () -> Unit,
+) {
+    CompositionLocalProvider(LocalSettingsTabMinWidth provides minTabWidth) {
+        Row(
+            modifier.fillMaxWidth().selectableGroup().horizontalScroll(rememberScrollState())
+                .padding(horizontal = SettingsDesign.PageInset, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) { content() }
+    }
+}
+
+private val LocalSettingsTabMinWidth = staticCompositionLocalOf { 64.dp }
+
+@Composable
+internal fun SettingsScrollingTab(
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    text: @Composable () -> Unit,
+) {
+    val target = remember { BringIntoViewRequester() }
+    LaunchedEffect(selected) { if (selected) target.bringIntoView() }
+    SettingsSegmentContent(
+        selected = selected,
+        modifier = modifier.bringIntoViewRequester(target).widthIn(min = LocalSettingsTabMinWidth.current),
+        enabled = true,
+        interaction = Modifier.selectable(selected, role = Role.Tab, onClick = onClick),
+        label = text,
+    )
 }

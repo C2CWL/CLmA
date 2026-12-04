@@ -9,8 +9,8 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import com.clma.app.ui.theme.SettingsTopBar
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SecondaryScrollableTabRow
-import androidx.compose.material3.Tab
+import com.clma.app.ui.theme.SettingsScrollingTabs
+import com.clma.app.ui.theme.SettingsScrollingTab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -50,7 +50,6 @@ fun BackupPage(initialTab: Int = 0, vm: BackupVM = koinViewModel()) {
                     BackButton()
                 },
 
-
             )
         },
 
@@ -61,37 +60,33 @@ fun BackupPage(initialTab: Int = 0, vm: BackupVM = koinViewModel()) {
                 .fillMaxSize()
                 .padding(contentPadding)
         ) {
-            SecondaryScrollableTabRow(
-                selectedTabIndex = pagerState.currentPage,
-                containerColor = CustomColors.topBarColors.containerColor,
-                edgePadding = 4.dp,
-            ) {
-                Tab(
+            SettingsScrollingTabs {
+                SettingsScrollingTab(
                     selected = pagerState.currentPage == 0,
                     onClick = { scope.launch { pagerState.animateScrollToPage(0) } },
                     text = { Text(stringResource(R.string.backup_page_import_export)) }
                 )
-                Tab(
+                SettingsScrollingTab(
                     selected = pagerState.currentPage == 1,
                     onClick = { scope.launch { pagerState.animateScrollToPage(1) } },
                     text = { Text(stringResource(R.string.backup_page_webdav_backup)) }
                 )
-                Tab(
+                SettingsScrollingTab(
                     selected = pagerState.currentPage == 2,
                     onClick = { scope.launch { pagerState.animateScrollToPage(2) } },
                     text = { Text(stringResource(R.string.backup_page_s3_backup)) }
                 )
-                Tab(
+                SettingsScrollingTab(
                     selected = pagerState.currentPage == 3,
                     onClick = { scope.launch { pagerState.animateScrollToPage(3) } },
                     text = { Text(stringResource(R.string.backup_page_reminder)) }
                 )
-                Tab(
+                SettingsScrollingTab(
                     selected = pagerState.currentPage == 4,
                     onClick = { scope.launch { pagerState.animateScrollToPage(4) } },
                     text = { Text(stringResource(R.string.local_snapshot_title)) }
                 )
-                Tab(
+                SettingsScrollingTab(
                     selected = pagerState.currentPage == 5,
                     onClick = { scope.launch { pagerState.animateScrollToPage(5) } },
                     text = { Text(stringResource(R.string.storage_usage_title)) }

@@ -46,10 +46,9 @@ import com.clma.app.subagent.SubAgentDefaults
 import com.clma.app.subagent.SubAgentDispatchProfile
 import com.clma.app.subagent.SubAgentDispatchProfileRules
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
+import com.clma.app.ui.theme.SettingsSegment
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import com.clma.app.ui.theme.SettingsSegmentedRow
 import com.clma.app.ui.theme.SettingsSwitch as Switch
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.Text
@@ -178,7 +177,6 @@ fun SettingSubAgentsPage(
             SettingsTopBar(
                 title = { Text(stringResource(R.string.setting_sub_agents_page_title)) },
                 navigationIcon = { BackButton() },
-
 
             )
         },
@@ -649,11 +647,11 @@ private fun SurfaceGroup(
             stringResource(R.string.setting_sub_agents_page_surface_mode_inherit),
             stringResource(R.string.setting_sub_agents_page_surface_mode_own),
         )
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+        SettingsSegmentedRow(modifier = Modifier.fillMaxWidth()) {
             options.forEachIndexed { index, label ->
                 val selected = (index == 1) == own
-                SegmentedButton(
-                    shape = SegmentedButtonDefaults.itemShape(index, options.size),
+                SettingsSegment(
+
                     selected = selected,
                     onClick = {
                         if (!selected) onOwnChange(index == 1)

@@ -16,9 +16,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import com.clma.app.ui.theme.SettingsSegment
+import com.clma.app.ui.theme.SettingsSegmentedRow
 import com.clma.app.ui.theme.SettingsSwitch as Switch
 import androidx.compose.material3.Text
 import me.rerere.hugeicons.stroke.ArrowRight01
@@ -60,7 +59,6 @@ import com.clma.app.ui.components.ui.SettingSlider
 import com.clma.app.ui.components.ui.parseIntInRange
 import com.clma.app.utils.plus
 import org.koin.androidx.compose.koinViewModel
-
 
 /**
  * 运行与上下文: how one turn runs — wall-clock budget, tool-step ceiling, parsing tool calls out of
@@ -272,7 +270,7 @@ private fun AutoCompactionSettingItem(
                     if (settings.compactionEngine == CompactionEngine.LOCAL) {
                         Text(stringResource(R.string.setting_compaction_engine_local_desc))
                     }
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    SettingsSegmentedRow(modifier = Modifier.fillMaxWidth()) {
                         val engines = listOf(
                             CompactionEngine.MODEL to stringResource(R.string.setting_compaction_engine_model),
                             CompactionEngine.TOMC to "TOMC",
@@ -280,8 +278,8 @@ private fun AutoCompactionSettingItem(
                             CompactionEngine.LOCAL to stringResource(R.string.setting_compaction_engine_local),
                         )
                         engines.forEachIndexed { index, (engine, label) ->
-                            SegmentedButton(
-                                shape = SegmentedButtonDefaults.itemShape(index, engines.size),
+                            SettingsSegment(
+
                                 selected = settings.compactionEngine == engine,
                                 onClick = { vm.updateSettings { it.copy(compactionEngine = engine) } },
                             ) { Text(label) }
@@ -352,7 +350,7 @@ private fun AutoCompactionSettingItem(
                 supportingContent = {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(stringResource(R.string.setting_model_page_auto_compaction_threshold_desc))
-                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        SettingsSegmentedRow(modifier = Modifier.fillMaxWidth()) {
                             val modes = listOf(
                                 AutoCompactionThresholdMode.PERCENT to
                                     stringResource(R.string.setting_model_page_auto_compaction_mode_percent),
@@ -360,8 +358,8 @@ private fun AutoCompactionSettingItem(
                                     stringResource(R.string.setting_model_page_auto_compaction_mode_tokens),
                             )
                             modes.forEachIndexed { index, (mode, label) ->
-                                SegmentedButton(
-                                    shape = SegmentedButtonDefaults.itemShape(index, modes.size),
+                                SettingsSegment(
+
                                     selected = settings.autoCompactionThresholdMode == mode,
                                     onClick = {
                                         if (settings.autoCompactionThresholdMode != mode) {
@@ -558,7 +556,6 @@ private fun AutoCompactionSettingItem(
         }
     }
 }
-
 
 @Composable
 private fun TimezoneSettingItem(

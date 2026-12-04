@@ -41,7 +41,7 @@ internal fun SettingsChrome(content: @Composable () -> Unit) {
         MaterialTheme(
             colorScheme = scheme,
             shapes = Shapes(
-                extraSmall = SettingsDesign.BadgeShape,
+                extraSmall = SettingsDesign.SearchShape,
                 small = SettingsDesign.SearchShape,
                 medium = SettingsDesign.SearchShape,
                 large = SettingsDesign.CardShape,

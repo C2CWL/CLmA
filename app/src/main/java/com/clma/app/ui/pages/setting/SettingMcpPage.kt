@@ -42,13 +42,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SecondaryTabRow
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
+import com.clma.app.ui.theme.SettingsScrollingTabs
+import com.clma.app.ui.theme.SettingsSegment
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import com.clma.app.ui.theme.SettingsSegmentedRow
 import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.Tab
+import com.clma.app.ui.theme.SettingsScrollingTab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -165,7 +164,6 @@ fun SettingMcpPage(vm: SettingVM = koinViewModel()) {
                         Icon(HugeIcons.Add01, stringResource(R.string.add))
                     }
                 },
-
 
             )
         },
@@ -462,11 +460,8 @@ private fun McpServerConfigModal(state: EditState<McpServerConfig>) {
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                SecondaryTabRow(
-                    selectedTabIndex = pagerState.currentPage,
-                    containerColor = Color.Transparent
-                ) {
-                    Tab(
+                SettingsScrollingTabs {
+                    SettingsScrollingTab(
                         selected = pagerState.currentPage == 0,
                         onClick = {
                             scope.launch {
@@ -477,7 +472,7 @@ private fun McpServerConfigModal(state: EditState<McpServerConfig>) {
                             Text(stringResource(R.string.setting_mcp_page_basic_settings))
                         }
                     )
-                    Tab(
+                    SettingsScrollingTab(
                         selected = pagerState.currentPage == 1,
                         onClick = {
                             scope.launch {
@@ -635,12 +630,12 @@ private fun McpCommonOptionsConfigure(
                 is McpServerConfig.SseTransportServer -> 1
             }
 
-            SingleChoiceSegmentedButtonRow(
+            SettingsSegmentedRow(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 transportTypes.forEachIndexed { index, type ->
-                    SegmentedButton(
-                        shape = SegmentedButtonDefaults.itemShape(index, transportTypes.size),
+                    SettingsSegment(
+
                         onClick = {
                             if (index != currentTypeIndex) {
                                 val newConfig = when (index) {

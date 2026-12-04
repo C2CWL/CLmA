@@ -24,9 +24,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import com.clma.app.ui.theme.SettingsSegment
+import com.clma.app.ui.theme.SettingsSegmentedRow
 import com.clma.app.ui.theme.SettingsSwitch as Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -115,7 +114,6 @@ fun SettingSearchDetailPage(
                         }
                     }
                 },
-
 
             )
         },
@@ -379,12 +377,12 @@ internal fun TavilyOptions(
         }
     ) {
         val depthOptions = listOf("basic", "advanced")
-        SingleChoiceSegmentedButtonRow(
+        SettingsSegmentedRow(
             modifier = Modifier.fillMaxWidth()
         ) {
             depthOptions.forEachIndexed { index, depth ->
-                SegmentedButton(
-                    shape = SegmentedButtonDefaults.itemShape(index = index, count = depthOptions.size),
+                SettingsSegment(
+
                     onClick = {
                         onUpdateOptions(options.copy(depth = depth))
                     },
@@ -452,10 +450,10 @@ internal fun DoubaoOptions(
 
     FormItem(label = { Text("Mode") }) {
         val modes = DoubaoSearchMode.entries
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+        SettingsSegmentedRow(modifier = Modifier.fillMaxWidth()) {
             modes.forEachIndexed { index, mode ->
-                SegmentedButton(
-                    shape = SegmentedButtonDefaults.itemShape(index, modes.size),
+                SettingsSegment(
+
                     onClick = { onUpdateOptions(options.copy(mode = mode)) },
                     selected = options.mode == mode
                 ) {
@@ -516,10 +514,10 @@ internal fun SearXNGOptions(
 
     FormItem(label = { Text(stringResource(R.string.searxng_detail_auth)) }) {
         val modes = SearXNGAuthMode.entries
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+        SettingsSegmentedRow(modifier = Modifier.fillMaxWidth()) {
             modes.forEachIndexed { index, mode ->
-                SegmentedButton(
-                    shape = SegmentedButtonDefaults.itemShape(index, modes.size),
+                SettingsSegment(
+
                     onClick = { onUpdateOptions(options.copy(authMode = mode)) },
                     selected = options.effectiveAuthMode == mode,
                 ) {
@@ -596,12 +594,12 @@ internal fun SearchLinkUpOptions(
         }
     ) {
         val depthOptions = listOf("standard", "deep")
-        SingleChoiceSegmentedButtonRow(
+        SettingsSegmentedRow(
             modifier = Modifier.fillMaxWidth()
         ) {
             depthOptions.forEachIndexed { index, depth ->
-                SegmentedButton(
-                    shape = SegmentedButtonDefaults.itemShape(index = index, count = depthOptions.size),
+                SettingsSegment(
+
                     onClick = {
                         onUpdateOptions(options.copy(depth = depth))
                     },
@@ -854,7 +852,6 @@ internal fun BochaOptions(
         }
     )
 }
-
 
 @Composable
 internal fun TinyfishOptions(
