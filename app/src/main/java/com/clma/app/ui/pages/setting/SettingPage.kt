@@ -189,14 +189,6 @@ fun SettingPage(
                         ProviderConfigWarningCard(navController)
                     }
                 }
-                item("home_settings") {
-                    HubLeafGroup(
-                        itemIds = settingsHubHomeItems,
-                        settings = settings,
-                        status = statusSource,
-                        onOpen = ::openItem,
-                    )
-                }
                 item("categories_title") {
                     Text(
                         text = stringResource(R.string.setting_hub_categories),
@@ -322,20 +314,9 @@ private fun HubLeafGroup(
     onOpen: (SettingsHubItemId) -> Unit,
 ) {
     // Resolve composable summaries before entering CardGroup's non-@Composable DSL builder.
-    val visibleItems = if (settings.displaySetting.botModeEnabled) {
-        itemIds - setOf(SettingsHubItemId.ASSISTANT, SettingsHubItemId.SCHEDULED)
-    } else itemIds
-    if (visibleItems.isEmpty()) return
-    val rows = visibleItems.map { itemId ->
-        val summary = if (itemId == SettingsHubItemId.BOT_MODE) {
-            stringResource(
-                if (settings.displaySetting.botModeEnabled) R.string.setting_hub_summary_on
-                else R.string.setting_hub_summary_off,
-            )
-        } else {
-            hubItemSummary(itemId, settings, requireNotNull(status))
-        }
-        Triple(itemId, settingsHubItems.getValue(itemId), summary)
+    if (itemIds.isEmpty()) return
+    val rows = itemIds.map { itemId ->
+        Triple(itemId, settingsHubItems.getValue(itemId), hubItemSummary(itemId, settings, requireNotNull(status)))
     }
     CardGroup {
         rows.forEach { (itemId, def, summary) ->
@@ -477,7 +458,6 @@ private fun hubItemSummary(id: SettingsHubItemId, settings: Settings, status: Hu
 
     val display = settings.displaySetting
     return when (id) {
-        SettingsHubItemId.BOT_MODE -> onOff(display.botModeEnabled)
         SettingsHubItemId.PROVIDERS -> {
             val enabled = settings.providers.count { it.enabled }
             if (enabled == 0) stringResource(R.string.setting_hub_summary_none)
@@ -575,7 +555,6 @@ private fun hubItemSummary(id: SettingsHubItemId, settings: Settings, status: Hu
 }
 
 private fun hubItemIcon(id: SettingsHubItemId): ImageVector = when (id) {
-    SettingsHubItemId.BOT_MODE -> HugeIcons.Robot01
     SettingsHubItemId.PROVIDERS -> HugeIcons.IdCard
     SettingsHubItemId.MODELS -> HugeIcons.Star
     SettingsHubItemId.ASSISTANT -> HugeIcons.Robot01

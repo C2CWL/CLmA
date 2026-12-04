@@ -1,7 +1,6 @@
 package com.clma.app.ui.pages.setting
 
 import com.clma.app.data.botmode.isInActiveLibrary
-import com.clma.app.Screen
 import android.content.Context
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box
@@ -88,17 +87,13 @@ fun SettingsSearchPage(vm: SettingVM = koinViewModel()) {
     val dynamicEntries = remember(entries, settings, workspaces, skills) {
         settingsSearchDynamicEntries(userContentOf(settings, workspaces, skills), entries)
     }
-    val botMode = settings.displaySetting.botModeEnabled
-    val filtered: List<SettingsSearchItem> = remember(entries, dynamicEntries, query, botMode) {
-        val visibleEntries = if (botMode) {
-            entries.filter { it.route != Screen.Assistant && it.route != Screen.SettingScheduledJobs }
-        } else entries
+    val filtered: List<SettingsSearchItem> = remember(entries, dynamicEntries, query) {
         val q = query.trim()
         if (q.isEmpty()) {
             // Empty query: hub pages only — nested rows would drown the list.
-            visibleEntries.filter { it.parentTitleRes == null }
+            entries.filter { it.parentTitleRes == null }
         } else {
-            rankSettingsSearch(q, visibleEntries + dynamicEntries, text, englishText).take(MAX_RESULTS)
+            rankSettingsSearch(q, entries + dynamicEntries, text, englishText).take(MAX_RESULTS)
         }
     }
 

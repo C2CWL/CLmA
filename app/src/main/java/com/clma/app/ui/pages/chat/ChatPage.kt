@@ -25,11 +25,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.WindowInsets
-import com.clma.app.data.botmode.isBotAssistantId
-import com.clma.app.ui.pages.chat.botmode.BotQuotaCard
-import com.clma.app.ui.pages.chat.botmode.BotHandoffDetails
-import com.clma.app.data.botmode.settings.availableBotChatModel
-import com.clma.app.data.botmode.settings.fallbackLabel
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -106,7 +101,6 @@ import me.rerere.hugeicons.stroke.Cancel01
 import me.rerere.hugeicons.stroke.LeftToRightListBullet
 import me.rerere.hugeicons.stroke.PlusSign
 import com.clma.app.R
-import com.clma.app.data.model.BotMascotChoice
 import com.clma.app.costguards.TokenBudgetTracker
 import com.clma.app.data.usage.TurnFooter
 import com.clma.app.data.datastore.ChatLayout
@@ -127,9 +121,6 @@ import com.clma.app.Screen
 import com.clma.app.data.datastore.shouldKeepScreenOn
 import com.clma.app.ui.components.ai.ChatInput
 import com.clma.app.ui.components.ai.ChatConversationSettingsPanel
-import com.clma.app.data.botmode.withBotUnreadClearedConversation
-import com.clma.app.ui.pages.bot.BotChatChrome
-import com.clma.app.data.botmode.withBotUnreadClearedForAssistant
 import com.composables.icons.lucide.MessageSquare
 import com.composables.icons.lucide.EllipsisVertical
 import com.composables.icons.lucide.X
@@ -406,11 +397,7 @@ private fun formatElapsed(seconds: Long): String {
     return "%d:%02d".format(minutes, remaining)
 }
 
-/**
- * The chat surface itself (list, input, sheets). Classic [ChatPage] calls it with its own title
- * bars; Bot mode's BotChatPage passes [botChrome] to swap only the chrome — no drawer, its own
- * bar — while sending, streaming, approvals and attachments stay exactly the same code.
- */
+/** The ordinary chat surface shared by single- and two-pane layouts. */
 @Composable
 internal fun ChatPageContent(
     onStartVoiceMode: () -> Unit,
@@ -430,8 +417,7 @@ internal fun ChatPageContent(
     onDismissError: (Uuid) -> Unit,
     onClearAllErrors: () -> Unit,
     onInputFocusChanged: (Boolean) -> Unit = {},
-    botChrome: BotChatChrome? = null,
-    onOpenDrawer: () -> Unit = {}, // Bot chat intentionally has no left drawer.
+    onOpenDrawer: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     // 换会话「先藏 → 落到底 → 再露」（学 Kelivo）：旧会话随页面淡出，新会话的消息列表
@@ -457,36 +443,10 @@ internal fun ChatPageContent(
     val turnFooters by vm.turnFooters.collectAsStateWithLifecycle()
     var previewMode by rememberSaveable { mutableStateOf(false) }
     val assistant = AssistantResolver.forConversation(setting, conversation.assistantId).assistant
-    val botChat = setting.isBotAssistantId(conversation.assistantId)
-    val reviewAnchor = if (botChat) vm.botReviewAnchor.collectAsStateWithLifecycle(initialValue = null).value else null
-    val displayedConversation = remember(conversation, reviewAnchor) {
-        val anchorIndex = if (reviewAnchor == null) -1 else conversation.messageNodes.indexOfFirst {
-            it.currentMessage.id == reviewAnchor
-        }
-        if (anchorIndex < 0) conversation else conversation.copy(
-            messageNodes = conversation.messageNodes.mapIndexed { index, node ->
-                if (index <= anchorIndex || node.role != com.clma.ai.core.MessageRole.ASSISTANT) node
-                else node.copy(messages = node.messages.map { message ->
-                    message.copy(parts = message.getTools(), translation = null, annotations = emptyList())
-                })
-            },
-        )
-    }
-    val geminiLayout = botChrome == null && setting.displaySetting.effectiveChatLayout == ChatLayout.GEMINI
+    val geminiLayout = setting.displaySetting.effectiveChatLayout == ChatLayout.GEMINI
     val compressAndContinueLabel = stringResource(R.string.chat_suggestion_compress_continue)
     var showFilesSheet by remember { mutableStateOf(false) }
     var showConversationSettings by remember { mutableStateOf(false) }
-    // Clear Bot-mode unread for this conversation / assistant while the chat is open.
-    LaunchedEffect(conversation.id, setting.assistantId, setting.displaySetting.botModeEnabled) {
-        if (botChrome != null || !setting.displaySetting.botModeEnabled) return@LaunchedEffect
-        val ds = setting.displaySetting
-        val cleared = ds
-            .withBotUnreadClearedConversation(conversation.id)
-            .withBotUnreadClearedForAssistant(setting.assistantId)
-        if (cleared != ds) {
-            vm.updateSettings(setting.copy(displaySetting = cleared))
-        }
-    }
     val attachmentPickerActions = rememberChatAttachmentPickerActions(
         inputState = inputState,
         setting = setting,
@@ -550,63 +510,10 @@ internal fun ChatPageContent(
                 // places its content over the top bar, and the conversation has to scroll UNDER the
                 // title and fade out behind it.
                 topBar = {},
-                bottomBar = composer@{
-                    if (botChrome?.archived == true) {
-                        Text(
-                            text = stringResource(R.string.bot_threads_restore_before_sending),
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                        return@composer
-                    }
+                bottomBar = {
                     val messageQueue by vm.messageQueue.collectAsStateWithLifecycle()
                     val voiceState by vm.voiceSession.state.collectAsStateWithLifecycle()
-                    val modelSwitchNotice = if (botChat) vm.botModelSwitchNotice.collectAsStateWithLifecycle().value else null
-                    val quotaWait = if (botChat) vm.botQuotaWait.collectAsStateWithLifecycle(initialValue = null).value else null
-                    val visibleQuotaWait = remember(quotaWait, conversation.assistantId, conversation.messageNodes) {
-                        quotaWait?.takeIf { it.matches(conversation) }
-                    }
-                    val botPaused = if (botChat) {
-                        val pauseState = remember(vm, conversation.assistantId) { vm.observeBotPaused(conversation.assistantId) }
-                        pauseState.collectAsStateWithLifecycle(initialValue = false).value
-                    } else false
                     ChatInput(
-                        statusContent = {
-                            if (botChat) {
-                                val handoffs = remember(vm, conversation.assistantId) {
-                                    vm.observeBotHandoffs(conversation.assistantId)
-                                }.collectAsStateWithLifecycle(initialValue = emptyList()).value
-                                BotHandoffDetails(
-                                    handoffs = handoffs,
-                                    conversationId = conversation.id,
-                                    assistants = setting.assistants,
-                                    canOpen = vm::canOpenBotHandoff,
-                                    onOpen = { botId, chatId ->
-                                        navController.navigate(Screen.BotChat(botId.toString(), chatId.toString()))
-                                    },
-                                )
-                            }
-                            if (botChat && conversation.chatModelId != null &&
-                                setting.availableBotChatModel(conversation.chatModelId) == null
-                            ) {
-                                val fallback = setting.resolveChatModel(conversation.chatModelId, conversation.assistantId)
-                                Text(
-                                    if (fallback == null) stringResource(R.string.bot_fallback_no_default)
-                                    else stringResource(R.string.bot_fallback_using_default, fallback.fallbackLabel()),
-                                )
-                            }
-                            modelSwitchNotice?.let { Text(it) }
-                            if (botPaused) Text(stringResource(R.string.bot_quota_paused_message))
-                            visibleQuotaWait?.let { wait ->
-                                BotQuotaCard(
-                                    wait = wait,
-                                    mascot = assistant.botMascot,
-                                    busy = loadingJob != null || botPaused,
-                                    onCancel = { vm.cancelBotQuotaWait(wait.id) },
-                                    onRetry = { vm.retryBotQuotaWait(wait.id) },
-                                )
-                            }
-                        },
                         onStartVoiceMode = onStartVoiceMode,
                         onInputFocusChanged = onInputFocusChanged,
                         voiceState = voiceState,
@@ -622,14 +529,13 @@ internal fun ChatPageContent(
                         settings = setting,
                         hazeState = hazeState,
                         completionProviders = completionProviders,
-                        botReplySuggestion = botChrome?.replySuggestion,
                         onCancelClick = {
                             vm.stopGeneration()
                         },
                         onSendClick = {
                             // Settings.dummy() is still standing in for the real settings: nothing
                             // resolves yet, so do nothing (the draft stays) rather than misreport.
-                            if (setting.init || (botPaused && !inputState.isEditing())) return@ChatInput
+                            if (setting.init) return@ChatInput
                             if (currentChatModel == null) {
                                 toaster.show(
                                     context.getString(R.string.chat_select_model_first),
@@ -656,7 +562,6 @@ internal fun ChatPageContent(
                             inputState.clearInput()
                         },
                         onLongSendClick = {
-                            if (botPaused && !inputState.isEditing()) return@ChatInput
                             if (inputState.isEditing()) {
                                 vm.handleMessageEdit(
                                     parts = inputState.getContents(),
@@ -735,30 +640,14 @@ internal fun ChatPageContent(
                 Box(modifier = Modifier.fillMaxSize()) {
                     ChatList(
                         revealAlpha = { listReveal.value },
-                        botMessageContent = if (botChrome != null) {
-                            { message ->
-                                BotChatMessageContent(
-                                    message = message,
-                                    conversation = conversation,
-                                    loading = loadingJob != null,
-                                    onWidgetResponse = vm::submitBotWidget,
-                                )
-                            }
-                        } else null,
-                        botMascot = botChrome?.mascot ?: BotMascotChoice.NONE,
                         innerPadding = listInset,
-                        conversation = displayedConversation,
+                        conversation = conversation,
                         turnFooters = turnFooters,
                         state = chatListState,
                         loading = loadingJob != null,
                         processingStatus = processingStatus,
                         previewMode = previewMode,
-                        // Bot chat: user bubbles, plain-text replies.
-                        settings = if (botChrome == null) {
-                            setting
-                        } else {
-                            setting.copy(displaySetting = setting.displaySetting.copy(showAssistantBubble = false))
-                        },
+                        settings = setting,
                         hazeState = hazeState,
                         errors = errors,
                         onDismissError = onDismissError,
@@ -773,11 +662,7 @@ internal fun ChatPageContent(
                         onForkMessage = {
                             scope.launch {
                                 val fork = vm.forkMessage(message = it)
-                                if (botChrome != null) {
-                                    botChrome.onOpenConversation(fork.id)
-                                } else {
-                                    navigateToChatPage(navController, chatId = fork.id, isTemporary = fork.isTemporary)
-                                }
+                                navigateToChatPage(navController, chatId = fork.id, isTemporary = fork.isTemporary)
                             }
                         },
                         onDelete = {
@@ -820,8 +705,6 @@ internal fun ChatPageContent(
                         onRerunTool = { toolCallId ->
                             vm.rerunTool(toolCallId)
                         },
-                        pinnedMessageIds = botChrome?.pinnedMessageIds.orEmpty(),
-                        onTogglePin = botChrome?.onTogglePin,
                         onToggleFavorite = { node ->
                             vm.toggleMessageFavorite(node)
                         },
@@ -853,8 +736,7 @@ internal fun ChatPageContent(
                     // CLEAN 与 MODERN 都走顶栏面板，不需要顶部溶解。
                     val chatLayout = setting.displaySetting.effectiveChatLayout
                     val cleanLayout = chatLayout != ChatLayout.ORIGINAL
-                    // Bot chat's bar is an opaque panel of its own, like the clean layouts.
-                    val topDissolve = !cleanLayout && botChrome == null
+                    val topDissolve = !cleanLayout
 
                     // Top dissolve: extends below the title bar so incoming/outgoing messages
                     // fade in/out smoothly instead of clipping abruptly at the bar's bottom edge.
@@ -869,7 +751,7 @@ internal fun ChatPageContent(
                     }
                     // 现代的顶栏是一块悬浮卡片，和屏幕顶边之间留了状态栏那一条；
                     // 给那一条一层很短的淡出，免得消息文字滚到状态栏图标底下。
-                    if (chatLayout == ChatLayout.MODERN && botChrome == null) {
+                    if (chatLayout == ChatLayout.MODERN) {
                         val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
                         Box(
                             modifier = Modifier
@@ -927,11 +809,7 @@ internal fun ChatPageContent(
                             .fillMaxWidth()
                             .onSizeChanged { topBarHeightPx = it.height },
                     ) {
-                        if (botChrome != null) {
-                            // Measured like every bar here, so whatever the bot bar shows under
-                            // itself (the task chip) pushes the list down instead of covering it.
-                            botChrome.topBar()
-                        } else if (geminiLayout) {
+                        if (geminiLayout) {
                             Row(
                                 modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,

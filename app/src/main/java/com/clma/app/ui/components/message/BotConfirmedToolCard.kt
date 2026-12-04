@@ -16,10 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -32,9 +29,6 @@ import com.clma.app.data.botmode.BotAppSettingsTool
 import com.clma.app.data.botmode.BotBatchTool
 import com.clma.app.data.botmode.BotConfirmedChatTools
 import com.clma.app.data.datastore.SettingsStore
-import com.clma.app.service.ChatService
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import kotlin.uuid.Uuid
 
@@ -146,13 +140,9 @@ private fun SettingReceipt(
         return
     }
     val store = koinInject<SettingsStore>()
-    val service = koinInject<ChatService>()
     val settings by store.settingsFlow.collectAsStateWithLifecycle()
     val receipt = settings.displaySetting.botSettingReceipts[change.setting.id]
         ?.takeIf { it.token == applied.token && applied.token.startsWith("$conversationId:") }
-    val scope = rememberCoroutineScope()
-    var undoInProgress by remember(applied.token) { mutableStateOf(false) }
-    var undoFailed by remember(applied.token) { mutableStateOf(false) }
 
     @StringRes val status = when {
         receipt?.undone == true -> R.string.bot_setting_undone
@@ -160,27 +150,4 @@ private fun SettingReceipt(
         else -> R.string.bot_setting_changed_since
     }
     Text(stringResource(status))
-    if (receipt != null && !receipt.undone) {
-        TextButton(
-            enabled = !undoInProgress,
-            onClick = {
-                undoInProgress = true
-                undoFailed = false
-                scope.launch {
-                    try {
-                        service.undoBotSetting(conversationId, tool.toolCallId)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        undoFailed = true
-                    } finally {
-                        undoInProgress = false
-                    }
-                }
-            },
-        ) {
-            Text(stringResource(if (undoInProgress) R.string.bot_setting_undoing else R.string.bot_setting_undo))
-        }
-    }
-    if (undoFailed) Text(stringResource(R.string.bot_setting_undo_failed), color = MaterialTheme.colorScheme.error)
 }

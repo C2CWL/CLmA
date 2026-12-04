@@ -16,19 +16,8 @@ import kotlin.uuid.Uuid
 import org.koin.java.KoinJavaComponent
 
 class BotQuotaResumeWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    override suspend fun doWork(): Result {
-        val conversationId = inputData.getString(CONVERSATION_ID)?.let(Uuid::parse) ?: return Result.failure()
-        val chatService = KoinJavaComponent.getKoin().get<ChatService>()
-        return try {
-            if (chatService.resumeBotQuotaWait(conversationId, id.toString(), automatic = true)) {
-                Result.success()
-            } else {
-                Result.retry()
-            }
-        } catch (_: IOException) {
-            Result.retry()
-        }
-    }
+    // WorkManager persists the worker class name across upgrades. Retired Bot work is inert.
+    override suspend fun doWork(): Result = Result.success()
 
     companion object {
         private const val CONVERSATION_ID = "conversation_id"

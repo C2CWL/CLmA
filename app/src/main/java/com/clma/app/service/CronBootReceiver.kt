@@ -16,7 +16,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import com.clma.app.data.botmode.routine.RoutineRunDelivery
-import com.clma.app.data.botmode.routine.RoutineStore
 import com.clma.app.data.model.isBot
 import com.clma.app.data.datastore.SettingsStore
 import com.clma.app.data.db.entity.ScheduledJobRunEntity
@@ -37,7 +36,6 @@ class CronBootReceiver : BroadcastReceiver(), KoinComponent {
     private val repo: ScheduledJobRepository by inject()
     private val runRepo: ScheduledJobRunRepository by inject()
     private val settingsStore: SettingsStore by inject()
-    private val routineStore: RoutineStore by inject()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -50,7 +48,6 @@ class CronBootReceiver : BroadcastReceiver(), KoinComponent {
         val pending = goAsync()
         scope.launch {
             try {
-                RoutineRunDelivery.recoverOnBoot(context, routineStore)
                 if (alarmPermissionChanged) {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
                         context.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
@@ -62,11 +59,6 @@ class CronBootReceiver : BroadcastReceiver(), KoinComponent {
 
                 sweepStrandedRunRows(context)
                 applyCatchupAndSchedule(context)
-                if (action == Intent.ACTION_BOOT_COMPLETED || action == "android.intent.action.QUICKBOOT_POWERON") {
-                    runCatching {
-                        BotRoutineEvents.dispatch(context, com.clma.app.data.botmode.BotRoutineEventKind.BOOT)
-                    }
-                }
 
                 // Phase 12 — fire any boot-completed workflows. The dispatcher reads the
                 // boot trigger family which has been bound to current matching workflows
@@ -94,7 +86,13 @@ class CronBootReceiver : BroadcastReceiver(), KoinComponent {
 
     private suspend fun sweepStrandedRunRows(context: Context) {
         val cutoff = System.currentTimeMillis() - 30L * 60_000L
-        val stranded = runRepo.getStranded(stalenessMs = cutoff)
+        val archivedBotIds = settingsStore.settingsFlowRaw.first().assistants
+            .filter { it.isBot }.mapTo(hashSetOf()) { it.id.toString() }
+        val stranded = runRepo.getStranded(stalenessMs = cutoff).filter { run ->
+            val job = repo.getById(run.jobId)
+            job == null || (job.assistantId !in archivedBotIds &&
+                job.scheduleType != com.clma.app.data.botmode.BotRoutineTrigger.SCHEDULE_TYPE)
+        }
         if (stranded.isEmpty()) return
 
         for (row in stranded) {
@@ -144,17 +142,10 @@ class CronBootReceiver : BroadcastReceiver(), KoinComponent {
         val customTz = settings.customTimezone
         val bots = settings.assistants.filter { it.isBot }.mapTo(hashSetOf()) { it.id.toString() }
         val defaultZone = customTz?.let { runCatching { java.time.ZoneId.of(it) }.getOrNull() } ?: java.time.ZoneId.systemDefault()
-        val routineStates = runCatching { routineStore.read().routines }.getOrDefault(emptyMap())
         for (job in repo.getEnabled()) {
-            if (job.scheduleType == com.clma.app.data.botmode.BotRoutineTrigger.SCHEDULE_TYPE) continue
-            // The cron expression on interval rows is a compatibility placeholder.
-            if (job.mode == "llm" && job.assistantId in bots && routineStates[job.id]?.let {
-                    it.options.interval != null || job.scheduleType == "once" && it.quota != null
-                } == true
-            ) {
-                if (job.scheduleType != "once") scheduler.schedule(job)
-                continue
-            }
+            if (job.scheduleType == com.clma.app.data.botmode.BotRoutineTrigger.SCHEDULE_TYPE ||
+                job.assistantId in bots
+            ) continue
             // Compute catchup plan based on the job's last fire vs now.
             val plan = CatchupPlanner.plan(job, lastRunMs = job.lastRunAtMs, nowMs = nowMs, defaultZone = defaultZone)
 

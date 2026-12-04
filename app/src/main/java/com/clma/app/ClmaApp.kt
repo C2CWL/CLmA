@@ -58,6 +58,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
 import org.koin.android.ext.android.get
 import org.koin.android.ext.koin.androidContext
@@ -69,7 +72,6 @@ import java.util.concurrent.TimeUnit
 
 private const val TAG = "ClmaApp"
 
-const val BOT_WAIT_NOTIFICATION_CHANNEL_ID = "bot_condition_waits"
 const val CHAT_COMPLETED_NOTIFICATION_CHANNEL_ID = "chat_completed"
 const val CHAT_LIVE_UPDATE_NOTIFICATION_CHANNEL_ID = "chat_live_update"
 const val WEB_SERVER_NOTIFICATION_CHANNEL_ID = "web_server"
@@ -114,11 +116,10 @@ class ClmaApp : Application() {
         installProxyAwareNetworkClients()
         observeLocalSnapshots()
         initWorkManager()
-        get<AppScope>().launch(Dispatchers.IO) {
-            com.clma.app.data.botmode.memory.BotMemoryWorker.observeBots(this@ClmaApp, get<SettingsStore>())
-        }
         // Retire the periodic probe persisted by older builds.
         WorkManager.getInstance(this).cancelUniqueWork("telegram_bot_health")
+        WorkManager.getInstance(this).cancelUniqueWork("bot-thread-cleanup")
+        WorkManager.getInstance(this).cancelUniqueWork("bot_daily_brief")
         this.createNotificationChannel()
         com.clma.app.data.ai.tools.local.VirtualDisplayController.initialize(this)
         com.clma.app.service.VirtualDisplayNotifications.observe(this, get<AppScope>())
@@ -132,22 +133,7 @@ class ClmaApp : Application() {
         // Restore any headless conversation IDs that survived a process kill; must run
         // before any cron worker fires so mark/unmark are consistent.
         HeadlessConversations.init(this)
-        get<AppScope>().launch(Dispatchers.IO) {
-            try {
-                com.clma.app.data.botmode.board.BotBoardWorker.observe(this@ClmaApp)
-            } catch (error: java.io.IOException) {
-                Log.w(TAG, "Could not observe local board", error)
-            } catch (error: kotlinx.serialization.SerializationException) {
-                Log.w(TAG, "Could not read local board", error)
-            }
-        }
-        // Bot routine runs parked on an approval card (they outlive the worker that parked them).
-        com.clma.app.data.botmode.BotRoutineApprovals.init(this)
-        com.clma.app.service.BotThreadCleanupWorker.schedule(this)
         com.clma.app.service.CronReconcileWorker.observe(this, get<AppScope>(), get(), get())
-        get<AppScope>().launch(Dispatchers.IO) {
-            com.clma.app.service.BotDailyBriefWorker.observeSchedule(this@ClmaApp)
-        }
 
         // Sweep orphan headless conversations created by workers that were killed mid-execute.
         sweepOrphanHeadlessConversations()
@@ -181,7 +167,6 @@ class ClmaApp : Application() {
 
         // ChatService registers lifecycle observers and must be constructed on main.
         eagerlyInitChatService()
-        get<com.clma.app.data.botmode.local.BotLocalRuntime>()
 
         // Initialise the agent's `~` workspace at /data/data/<pkg>/files/workspace/.
         // Tools resolve `~` and `~/foo` paths to this dir, giving the LLM a stable
@@ -209,7 +194,6 @@ class ClmaApp : Application() {
         // table and reconciles broadcast receivers / time_cron schedules with
         // every change. With zero enabled workflows, no receivers are registered.
         startWorkflowRegistry()
-        com.clma.app.service.BotRoutineEvents.start(this)
 
         // Phase-17 stability — register a network-change monitor that evicts OkHttp's
         // connection pool on every default-network transition. Fixes the post-Termux-
@@ -363,42 +347,20 @@ class ClmaApp : Application() {
      * We clear the persisted set at the end regardless — if a conversation doesn't exist in
      * DB there's nothing to clean up, and stale IDs only confuse future sweeps.
      */
-    /**
-     * A Bot routine whose resume was running when the process died: its turn cannot be picked
-     * up safely (a tool may have half-run), so the run is closed as interrupted instead.
-     */
-    private suspend fun settleInterruptedRoutineResumes() {
-        val approvals = com.clma.app.data.botmode.BotRoutineApprovals
-        val stuck = approvals.parked.value.filter { it.resuming }
-        if (stuck.isEmpty()) return
-        val runRepo = get<com.clma.app.data.repository.ScheduledJobRunRepository>()
-        for (run in stuck) {
-            runCatching {
-                runRepo.update(
-                    com.clma.app.data.db.entity.ScheduledJobRunEntity(
-                        id = run.runId,
-                        jobId = run.jobId,
-                        mode = run.mode,
-                        scheduledAtMs = run.scheduledAtMs,
-                        startedAtMs = run.startedAtMs,
-                        finishedAtMs = System.currentTimeMillis(),
-                        outcome = "process_killed_replay",
-                        conversationId = run.conversationId,
-                        errorMessage = "interrupted while resuming after approval",
-                    )
-                )
-            }.onFailure { Log.w(TAG, "settleInterruptedRoutineResumes: ${run.runId}", it) }
-            approvals.remove(run.conversationId)
-        }
+    /** Read only the archived identifiers needed to protect conversations from the orphan sweep. */
+    private fun archivedRoutineConversations(): Set<String> {
+        val raw = getSharedPreferences("bot_routine_approvals", MODE_PRIVATE)
+            .getString("parked_runs", null) ?: return emptySet()
+        return JsonInstant.parseToJsonElement(raw).jsonArray
+            .map { it.jsonObject.getValue("conversationId").jsonPrimitive.content }
+            .toSet()
     }
 
     private fun sweepOrphanHeadlessConversations() {
         get<AppScope>().launch(Dispatchers.IO) {
             runCatching {
-                // A parked Bot routine conversation is the user's pending work, never an orphan
-                // (read before settling, so an interrupted resume keeps its conversation too).
-                val parked = com.clma.app.data.botmode.BotRoutineApprovals.conversationIds()
-                settleInterruptedRoutineResumes()
+                // A corrupt legacy snapshot also stops the sweep instead of risking data loss.
+                val parked = archivedRoutineConversations()
                 val orphanIds = HeadlessConversations.activeIds().filterNot { it.toString() in parked }
                 if (orphanIds.isEmpty()) {
                     HeadlessConversations.clearAll()
@@ -623,12 +585,6 @@ class ClmaApp : Application() {
             .build()
         notificationManager.createNotificationChannel(chatCompletedChannel)
 
-        notificationManager.createNotificationChannel(
-            NotificationChannelCompat.Builder(
-                BOT_WAIT_NOTIFICATION_CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_LOW,
-            ).setName(getString(R.string.bot_wait_channel)).build()
-        )
-
         val chatLiveUpdateChannel = NotificationChannelCompat
             .Builder(
                 CHAT_LIVE_UPDATE_NOTIFICATION_CHANNEL_ID,
@@ -655,12 +611,7 @@ class ClmaApp : Application() {
             .build()
         notificationManager.createNotificationChannel(floatingBallChannel)
 
-        val botRoutineChannel = NotificationChannelCompat
-            .Builder(com.clma.app.service.BOT_ROUTINE_NOTIFICATION_CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_HIGH)
-            .setName(getString(R.string.notification_channel_bot_routines))
-            .setVibrationEnabled(true)
-            .build()
-        notificationManager.createNotificationChannel(botRoutineChannel)
+
     }
 
     override fun onTerminate() {

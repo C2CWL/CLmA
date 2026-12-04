@@ -28,6 +28,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -139,7 +140,6 @@ import com.clma.app.ui.pages.setting.SettingPreferencesNetworkPage
 import com.clma.app.ui.pages.setting.SettingPreferencesUIPage
 import com.clma.app.ui.pages.setting.SettingColorModePage
 import com.clma.app.ui.pages.setting.SettingFontsPage
-import com.clma.app.ui.pages.setting.SettingBotModePage
 import com.clma.app.ui.pages.setting.SettingChatLayoutPage
 import com.clma.app.ui.pages.setting.SettingRuntimePage
 import com.clma.app.ui.pages.setting.SettingThemePage
@@ -171,20 +171,14 @@ import com.clma.app.ui.theme.syncSplashTheme
 import com.clma.app.utils.CrashHandler
 import com.clma.app.utils.openUsageAccessSettings
 import com.clma.app.utils.resolveInitialChatStack
-import com.clma.app.ui.pages.bot.BOT_MODE_ROOT_PREF_KEY
-import com.clma.app.data.botmode.ensureBotLibrary
 import com.clma.app.data.botmode.isInLibrary
 import com.clma.app.data.botmode.isInActiveLibrary
 import com.clma.app.data.botmode.activeLibraryScope
-import com.clma.app.data.botmode.withAssistantInLibrary
-import com.clma.app.ui.pages.bot.BotHomePage
-import com.clma.app.ui.pages.bot.BotChatPage
-import com.clma.app.ui.pages.bot.conversationLinkTarget
 import com.clma.app.ui.pages.bot.initialRootStack
 import com.clma.app.ui.pages.bot.libraryGuardedStack
 import com.clma.app.ui.pages.bot.routeConversationId
 import com.clma.app.ui.pages.bot.isStackResetTo
-import com.clma.app.ui.pages.bot.reconcileRootStack
+import com.clma.app.ui.pages.bot.reconcileClassicRootStack
 import com.clma.app.ui.pages.bot.resetStackTo
 import okhttp3.OkHttpClient
 import org.koin.android.ext.android.inject
@@ -240,7 +234,7 @@ class RouteActivity : FragmentActivity() {
             handleIntent(intent)
         }
         setContent {
-            RikkahubTheme(useBotColors = true) {
+            RikkahubTheme() {
                 @OptIn(coil3.annotation.ExperimentalCoilApi::class)
                 setSingletonImageLoaderFactory { context ->
                     ImageLoader.Builder(context)
@@ -333,23 +327,13 @@ class RouteActivity : FragmentActivity() {
             val id = runCatching { Uuid.parse(conversationId) }.getOrNull() ?: return@launch
             val owner = conversationRepo.getAssistantIdOfConversation(id)
             val settings = settingsStore.settingsFlow.first { !it.init }
-            val destination = conversationLinkTarget(conversationId, owner, settings)
-            val botMode = destination is Screen.BotChat
-            if (botMode != settings.displaySetting.botModeEnabled) {
-                settingsStore.update { current ->
-                    current.copy(displaySetting = current.displaySetting.copy(botModeEnabled = botMode))
-                        .withAssistantInLibrary(botMode)
-                }
-            }
-            if (botMode != (backStack.firstOrNull() == Screen.BotHome)) {
-                backStack.clear()
-                if (botMode) backStack.add(Screen.BotHome)
-            }
+            if (owner != null && !settings.isInLibrary(owner, bot = false)) return@launch
+            val destination = Screen.Chat(conversationId)
             // Replaces the stack — the same semantics as the drawer's clearAndNavigate — instead
             // of stacking another chat: repeated taps used to pile up chat entries.
             if (!isStackResetTo(backStack, destination)) {
                 resetStackTo(backStack, destination)
-                if (!botMode && readBooleanPreference(HOME_AS_START_PAGE_PREF_KEY, false)) {
+                if (readBooleanPreference(HOME_AS_START_PAGE_PREF_KEY, false)) {
                     backStack.add(0, Screen.Home)
                 }
             }
@@ -411,39 +395,22 @@ class RouteActivity : FragmentActivity() {
             )
         }
 
-        // Bot mode has its own root (Bot home). The real settings load asynchronously, so the
-        // cold-start root comes from a synchronous pref mirror; the effect below corrects it.
         val useHomeAsStartPage by rememberSharedPreferenceBoolean(HOME_AS_START_PAGE_PREF_KEY, false)
         val initialStack = remember {
             initialRootStack(
-                botMode = readBooleanPreference(BOT_MODE_ROOT_PREF_KEY, false),
                 chatIds = initialChatIds,
                 deepLinkConversationId = deepLinkConversationId,
                 useHomeAsStartPage = useHomeAsStartPage,
             )
         }
-        val backStack = rememberNavBackStack(*initialStack.toTypedArray())
-        val botModeEnabled = settings.displaySetting.botModeEnabled
-        LaunchedEffect(settings.init, botModeEnabled, useHomeAsStartPage) {
+        // Version the saveable key so an upgrade does not decode removed navigator types.
+        // This resets only the old Activity back stack, not conversations or other saved data.
+        val backStack = key("classic-navigation-v2") {
+            rememberNavBackStack(*initialStack.toTypedArray())
+        }
+        LaunchedEffect(settings.init, useHomeAsStartPage) {
             if (settings.init) return@LaunchedEffect
-            writeBooleanPreference(BOT_MODE_ROOT_PREF_KEY, botModeEnabled)
-            // Separate libraries: Bot mode sets up its own (with a main bot) on first use, and
-            // the current assistant always belongs to the active library.
-            val mainName = getString(R.string.bot_main_default_name)
-            val mainPrompt = getString(R.string.bot_main_default_prompt)
-            val fix: (Settings) -> Settings = { s ->
-                val withLibrary = if (botModeEnabled) {
-                    s.ensureBotLibrary { Assistant(name = mainName, systemPrompt = mainPrompt, enableMemory = true) }
-                } else {
-                    s
-                }
-                withLibrary.withAssistantInLibrary(botModeEnabled)
-            }
-            if (fix(settings) != settings) settingsStore.update { current ->
-                if (current.displaySetting.botModeEnabled == botModeEnabled) fix(current) else current
-            }
-            if (settingsStore.settingsFlow.value.displaySetting.botModeEnabled != botModeEnabled) return@LaunchedEffect
-            reconcileRootStack(backStack, botModeEnabled, useHomeAsStartPage) {
+            reconcileClassicRootStack(backStack, useHomeAsStartPage) {
                 Screen.Chat(
                     if (readBooleanPreference("create_new_conversation_on_start", true)) {
                         Uuid.random().toString()
@@ -474,8 +441,7 @@ class RouteActivity : FragmentActivity() {
             if (!gettingStartedSeen && !settings.init && !settings.hasConfiguredModel() &&
                 backStack.size == 1 &&
                 (backStack.firstOrNull() is Screen.Chat ||
-                    backStack.firstOrNull() == Screen.Home ||
-                    backStack.firstOrNull() == Screen.BotHome)
+                    backStack.firstOrNull() == Screen.Home)
             ) {
                 backStack.add(Screen.GettingStarted)
             }
@@ -502,8 +468,7 @@ class RouteActivity : FragmentActivity() {
                         (gettingStartedSeen || settings.hasConfiguredModel()) &&
                         backStack.size == 1 &&
                         (backStack.firstOrNull() is Screen.Chat ||
-                            backStack.firstOrNull() == Screen.Home ||
-                            backStack.firstOrNull() == Screen.BotHome),
+                            backStack.firstOrNull() == Screen.Home),
                 )
                 TTSController()
                 Box(
@@ -542,36 +507,21 @@ class RouteActivity : FragmentActivity() {
                                     fadeIn(Motion.enter(Motion.PAGE)) togetherWith fadeOut(Motion.exit(Motion.FAST))
                                 }
                             ) { key ->
-                                val target by produceState<Screen?>(null, key, settings.init, settings.activeLibraryScope()) {
-                                    value = null
+                                val allowed by produceState(false, key, settings.init, settings.activeLibraryScope()) {
+                                    value = false
                                     if (!settings.init) {
                                         val owner = conversationRepo.getAssistantIdOfConversation(Uuid.parse(key.id))
-                                        if (owner == null || settings.isInLibrary(owner, botModeEnabled)) {
-                                            value = if (botModeEnabled) {
-                                                conversationLinkTarget(key.id, owner, settings)
-                                            } else key
-                                        }
+                                        value = owner == null || settings.isInLibrary(owner, bot = false)
                                     }
                                 }
-                                when (val route = target) {
-                                    is Screen.BotChat -> if (botModeEnabled) BotChatPage(
-                                        botId = Uuid.parse(route.botId),
-                                        conversationId = Uuid.parse(route.conversationId),
-                                        text = key.text,
-                                        files = key.files.map { it.toUri() },
-                                    )
-                                    is Screen.Chat -> if (!botModeEnabled) {
-                                        ChatPage(
-                                            id = Uuid.parse(key.id),
-                                            text = key.text,
-                                            files = key.files.map { it.toUri() },
-                                            nodeId = key.nodeId?.let { Uuid.parse(it) },
-                                            messageId = key.messageId?.let { Uuid.parse(it) },
-                                            isTemporary = key.isTemporary,
-                                        )
-                                    }
-                                    else -> Unit
-                                }
+                                if (allowed) ChatPage(
+                                    id = Uuid.parse(key.id),
+                                    text = key.text,
+                                    files = key.files.map { it.toUri() },
+                                    nodeId = key.nodeId?.let { Uuid.parse(it) },
+                                    messageId = key.messageId?.let { Uuid.parse(it) },
+                                    isTemporary = key.isTemporary,
+                                )
                             }
 
                             entry<Screen.ShareHandler> { key ->
@@ -594,7 +544,7 @@ class RouteActivity : FragmentActivity() {
                             }
 
                             entry<Screen.Assistant> {
-                                if (!botModeEnabled) AssistantPage()
+                                AssistantPage()
                             }
 
                             entry<Screen.AssistantDetail> { key ->
@@ -617,11 +567,7 @@ class RouteActivity : FragmentActivity() {
 
                             entry<Screen.AssistantMemory> { key ->
                                 if (!settings.init && settings.isInActiveLibrary(Uuid.parse(key.id))) {
-                                    if (settings.isInLibrary(Uuid.parse(key.id), bot = true)) {
-                                        com.clma.app.ui.pages.bot.memory.BotMemoryPage(key.id)
-                                    } else {
-                                        AssistantMemoryPage(key.id)
-                                    }
+                                    AssistantMemoryPage(key.id)
                                 }
                             }
 
@@ -657,54 +603,6 @@ class RouteActivity : FragmentActivity() {
 
                             entry<Screen.Translator> {
                                 TranslatorPage()
-                            }
-
-                            entry<Screen.BotFeedback> {
-                                com.clma.app.ui.pages.bot.settings.BotFeedbackPage()
-                            }
-                            entry<Screen.BotSettings> {
-                                com.clma.app.ui.pages.bot.settings.BotSettingsPage()
-                            }
-
-                            entry<Screen.BotHome> {
-                                BotHomePage()
-                            }
-
-                            entry<Screen.BotInbox> {
-                                if (botModeEnabled && !settings.init) {
-                                    com.clma.app.ui.pages.bot.BotInboxPage(
-                                        settings.assistants.filter { it.isBot }.associate { it.id to it.name },
-                                    )
-                                }
-                            }
-
-                            entry<Screen.BotChat> { key ->
-                                val permitted by produceState(false, key, settings.init, settings.activeLibraryScope()) {
-                                    value = false
-                                    if (settings.init) return@produceState
-                                    val owner = conversationRepo.getAssistantIdOfConversation(Uuid.parse(key.conversationId))
-                                    value = botModeEnabled && settings.isInLibrary(owner ?: Uuid.parse(key.botId), bot = true)
-                                }
-                                if (botModeEnabled && permitted) {
-                                    BotChatPage(
-                                        botId = Uuid.parse(key.botId),
-                                        conversationId = Uuid.parse(key.conversationId),
-                                        text = key.text,
-                                        files = key.files.map { it.toUri() },
-                                    )
-                                }
-                            }
-
-                            entry<Screen.BotInfo> { key ->
-                                if (botModeEnabled && settings.isInLibrary(Uuid.parse(key.botId), bot = true)) com.clma.app.ui.pages.bot.BotInfoPage(
-                                    botId = key.botId,
-                                    conversationId = key.conversationId,
-                                    routineId = key.routineId,
-                                )
-                            }
-
-                            entry<Screen.BotChannel> { key ->
-                                if (botModeEnabled) com.clma.app.ui.pages.bot.BotChannelPage(channelId = key.channelId)
                             }
 
                             entry<Screen.Setting> {
@@ -761,10 +659,6 @@ class RouteActivity : FragmentActivity() {
 
                             entry<Screen.SettingFonts> {
                                 SettingFontsPage()
-                            }
-
-                            entry<Screen.SettingBotMode> {
-                                SettingBotModePage()
                             }
 
                             entry<Screen.SettingChatLayout> {
@@ -850,7 +744,7 @@ class RouteActivity : FragmentActivity() {
                             }
 
                             entry<Screen.SettingScheduledJobs> {
-                                if (!botModeEnabled) com.clma.app.ui.pages.setting.scheduledjobs.ScheduledJobsScreen()
+                                com.clma.app.ui.pages.setting.scheduledjobs.ScheduledJobsScreen()
                             }
 
                             entry<Screen.SettingBrowser> {
@@ -870,7 +764,7 @@ class RouteActivity : FragmentActivity() {
                             }
 
                             entry<Screen.ScheduledJobDetail> { key ->
-                                if (!botModeEnabled) com.clma.app.ui.pages.setting.scheduledjobs.ScheduledJobDetailScreen(jobId = key.id)
+                                com.clma.app.ui.pages.setting.scheduledjobs.ScheduledJobDetailScreen(jobId = key.id)
                             }
 
                             entry<Screen.SettingDoctor> {
@@ -1070,41 +964,6 @@ sealed interface Screen : NavKey {
     @Serializable
     data object Setting : Screen
 
-    /** Bot mode root: bot list / channels / settings tabs. Classic mode never shows it. */
-    @Serializable
-    data object BotHome : Screen
-
-    @Serializable
-    data object BotInbox : Screen
-
-    @Serializable
-    data object BotFeedback : Screen
-
-    @Serializable
-    data object BotSettings : Screen
-
-    /** One bot's conversation in Bot mode (its own chrome, no classic drawer). */
-    @Serializable
-    data class BotChat(
-        val botId: String,
-        val conversationId: String,
-        // Composer prefill (share sheet in Bot mode), same encoding as [Chat.text] / [Chat.files].
-        val text: String? = null,
-        val files: List<String> = emptyList(),
-    ) : Screen
-
-    /** A bot's info page in Bot mode (model, prompt, memory, approvals, apps, displays...). */
-    @Serializable
-    data class BotInfo(
-        val botId: String,
-        val conversationId: String? = null,
-        val routineId: String? = null,
-    ) : Screen
-
-    /** One Bot-mode channel: its members and a message box that reaches them. */
-    @Serializable
-    data class BotChannel(val channelId: String) : Screen
-
     @Serializable
     data object SettingsSearch : Screen
 
@@ -1143,9 +1002,6 @@ sealed interface Screen : NavKey {
 
     @Serializable
     data object SettingFonts : Screen
-
-    @Serializable
-    data object SettingBotMode : Screen
 
     @Serializable
     data object SettingChatLayout : Screen

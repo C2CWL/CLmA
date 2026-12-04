@@ -102,9 +102,6 @@ class SettingsSearchIndexTest {
         assertEquals(Screen.SettingColorMode, routeOf(R.string.setting_display_page_amoled_dark_mode_title))
         assertEquals(Screen.SettingFonts, routeOf(R.string.setting_display_page_ui_font_scale_title))
         assertEquals(Screen.SettingChatLayout, routeOf(R.string.setting_display_page_clean_layout_title))
-        assertEquals(Screen.SettingBotMode, routeOf(R.string.bot_mode_setting_title))
-        assertEquals(Screen.BotSettings, routeOf(R.string.bot_mode_channels_title))
-        assertEquals(Screen.BotSettings, routeOf(R.string.bot_mode_team_title))
         assertEquals(Screen.SettingPreferencesGeneral, routeOf(R.string.error_auto_dismiss_title))
         assertEquals(Screen.SettingRuntime, routeOf(R.string.setting_model_page_turn_budget))
         assertEquals(Screen.SettingRuntime, routeOf(R.string.setting_model_page_max_tool_steps))
@@ -113,11 +110,9 @@ class SettingsSearchIndexTest {
     }
 
     @Test
-    fun `daily brief sources open Bot settings`() {
-        val entries = settingsSearchIndex(developerMode = false)
-        listOf(R.string.bot_brief_calendar, R.string.bot_brief_calendar_reminders, R.string.bot_brief_mail).forEach { title ->
-            assertEquals(Screen.BotSettings, entries.single { it.titleRes == title }.route)
-        }
+    fun `retired Bot settings have no search results`() {
+        val retired = setOf("SettingBotMode", "BotSettings", "BotFeedback")
+        assertFalse(settingsSearchIndex(developerMode = true).any { it.route.javaClass.simpleName in retired })
     }
 
     @Test

@@ -3,10 +3,8 @@ package com.clma.app.di
 import com.clma.app.ui.pages.assistant.AssistantVM
 import org.koin.android.ext.koin.androidContext
 import com.clma.app.ui.pages.assistant.detail.AssistantDetailVM
-import com.clma.app.ui.pages.assistant.detail.BotAssistantMigrationVM
 import com.clma.app.ui.pages.backup.BackupVM
 import com.clma.app.ui.pages.chat.ChatDrawerVM
-import com.clma.app.ui.pages.bot.BotHomeVM
 import com.clma.app.ui.pages.chat.ChatVM
 import com.clma.app.ui.pages.debug.DebugVM
 import com.clma.app.ui.pages.developer.DeveloperVM
@@ -52,29 +50,6 @@ val viewModelModule = module {
         )
     }
     viewModelOf(::ChatDrawerVM)
-    viewModelOf(::BotHomeVM)
-    viewModel<com.clma.app.ui.pages.bot.BotInfoVM> {
-        com.clma.app.ui.pages.bot.BotInfoVM(
-            botId = it.get(),
-            settingsStore = get(),
-            conversationRepo = get(),
-            scheduledJobRepository = get(),
-            scheduledJobRunRepository = get(),
-            chatService = get(),
-            cronJobScheduler = get(),
-            routineStore = get(),
-            appContext = androidContext(),
-        )
-    }
-    viewModel<com.clma.app.ui.pages.bot.BotChannelVM> {
-        com.clma.app.ui.pages.bot.BotChannelVM(
-            channelId = it.get(),
-            settingsStore = get(),
-            conversationRepo = get(),
-            chatService = get(),
-            context = androidContext(),
-        )
-    }
     viewModelOf(::SettingVM)
     viewModelOf(::DebugVM)
     viewModelOf(::DeveloperVM)
@@ -93,14 +68,6 @@ val viewModelModule = module {
         )
     }
     viewModelOf(::TranslatorVM)
-    viewModel<BotAssistantMigrationVM> {
-        BotAssistantMigrationVM(
-            context = androidContext(),
-            settingsStore = get(),
-            conversationRepo = get(),
-            chatService = get(),
-        )
-    }
     viewModel<ShareHandlerVM> {
         ShareHandlerVM(
             text = it.get(),

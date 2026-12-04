@@ -127,15 +127,6 @@ class ChatVM(
         chatService.enqueueVoiceMessage(_conversationId, it)
     }
 
-    internal fun createBotVoiceCall(botId: Uuid, name: String) = BotVoiceCall(
-        context, chatService,
-        targets = { text -> listOf(BotVoiceCall.Target(botId, name, _conversationId, text)) },
-        isAvailable = {
-            conversation.value.assistantId == botId &&
-                settingsStore.settingsFlow.value.assistants.any { it.id == botId && it.isBot }
-        },
-    )
-
     // 异步任务 (从ChatService获取，响应式)
     val conversationJob: StateFlow<Job?> =
         chatService
@@ -279,48 +270,9 @@ class ChatVM(
     // 错误状态
     val errors: StateFlow<List<ChatError>> = chatService.errors
 
-    fun submitBotWidget(
-        messageId: Uuid,
-        toolCallId: String,
-        buttonId: String?,
-        date: String?,
-        formValues: JsonObject?,
-    ) = chatService.submitBotWidget(_conversationId, messageId, toolCallId, buttonId, date, formValues)
-
     fun dismissError(id: Uuid) = chatService.dismissError(id)
 
     fun clearAllErrors() = chatService.clearAllErrors()
-
-    internal fun observeBotHandoffs(botId: Uuid) = chatService.observeBotHandoffs(_conversationId, botId)
-
-    internal val botReviewAnchor = chatService.observeBotReviewAnchor(_conversationId)
-
-    internal suspend fun canOpenBotHandoff(conversationId: Uuid, botId: Uuid) =
-        chatService.canOpenBotHandoff(conversationId, botId)
-
-    internal val botModelSwitchNotice = chatService.observeBotModelSwitch(_conversationId)
-
-    internal val botQuotaWait = chatService.observeBotQuotaWait(_conversationId)
-
-    internal fun observeBotPaused(botId: Uuid) = chatService.observeBotPaused(botId)
-
-    internal fun cancelBotQuotaWait(id: String) = runQuotaAction {
-        chatService.cancelBotQuotaWait(_conversationId, id)
-    }
-
-    internal fun retryBotQuotaWait(id: String) = runQuotaAction {
-        chatService.resumeBotQuotaWait(_conversationId, id, automatic = false)
-    }
-
-    private fun runQuotaAction(action: suspend () -> Unit) = viewModelScope.launch {
-        try {
-            action()
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            chatService.addError(e, _conversationId, title = context.getString(R.string.error_title_operation))
-        }
-    }
 
     val messageQueue = chatService.getMessageQueueFlow(_conversationId)
 
@@ -356,9 +308,6 @@ class ChatVM(
             settings.copy(displaySetting = display.copy(botUnreadEntries = display.botUnreadEntries - entry))
         }
     }
-
-    internal suspend fun suggestBotReply(source: Conversation): String? =
-        if (source.id == _conversationId) chatService.suggestBotReply(source) else null
 
     fun setSearchMode(mode: SearchMode) {
         val target = conversation.value
