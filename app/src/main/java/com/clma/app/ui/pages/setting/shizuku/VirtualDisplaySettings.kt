@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import com.clma.app.ui.theme.SettingsDesign
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -132,34 +134,44 @@ internal fun VirtualDisplaySettings() {
                 Text(stringResource(R.string.virtual_display_enable_notifications))
             }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            DisplaySpecField(width, { width = it }, R.string.virtual_display_width)
-            DisplaySpecField(height, { height = it }, R.string.virtual_display_height)
-            DisplaySpecField(density, { density = it }, R.string.virtual_display_density)
-        }
-        Button(
-            enabled = !busy && spec != null,
-            onClick = {
-                val (w, h, dpi) = spec ?: return@Button
-                busy = true
-                error = null
-                scope.launch {
-                    try {
-                        val result = withContext(Dispatchers.IO) {
-                            VirtualDisplayController.create(context.applicationContext, w, h, dpi)
-                        }
-                        if (result is VirtualDisplayController.Result.Error) {
-                            error = result.message
-                        } else {
-                            preferences.edit().putInt("width", w).putInt("height", h).putInt("density", dpi).apply()
-                        }
-                    } finally {
-                        busy = false
-                    }
-                }
-            },
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = SettingsDesign.CardShape,
+            color = SettingsDesign.card(),
         ) {
-            Text(stringResource(R.string.virtual_display_create_manual))
+            Column(
+                modifier = Modifier.padding(SettingsDesign.RowInset),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                DisplaySpecField(width, { width = it }, R.string.virtual_display_width)
+                DisplaySpecField(height, { height = it }, R.string.virtual_display_height)
+                DisplaySpecField(density, { density = it }, R.string.virtual_display_density)
+                Button(
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy && spec != null,
+                    onClick = {
+                        val (w, h, dpi) = spec ?: return@Button
+                        busy = true
+                        error = null
+                        scope.launch {
+                            try {
+                                val result = withContext(Dispatchers.IO) {
+                                    VirtualDisplayController.create(context.applicationContext, w, h, dpi)
+                                }
+                                if (result is VirtualDisplayController.Result.Error) {
+                                    error = result.message
+                                } else {
+                                    preferences.edit().putInt("width", w).putInt("height", h).putInt("density", dpi).apply()
+                                }
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    },
+                ) {
+                    Text(stringResource(R.string.virtual_display_create_manual))
+                }
+            }
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         if (displays.isEmpty()) {

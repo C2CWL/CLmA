@@ -1,13 +1,15 @@
-package com.clma.app.ui.pages.history;
+package com.clma.app.ui.pages.history
 
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Pin
 import me.rerere.hugeicons.stroke.PinOff
 import me.rerere.hugeicons.stroke.GlobalSearch
 import me.rerere.hugeicons.stroke.Delete01
+import me.rerere.hugeicons.stroke.Message01
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,11 +18,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -33,7 +32,6 @@ import androidx.compose.material3.SwipeToDismissBoxState
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,6 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -52,6 +51,9 @@ import com.clma.app.R
 import com.clma.app.Screen
 import com.clma.app.data.model.Conversation
 import com.clma.app.ui.components.nav.BackButton
+import com.clma.app.ui.components.ui.AppAlertDialog
+import com.clma.app.ui.theme.SettingsDesign
+import com.clma.app.ui.theme.SettingsTopBar
 import com.clma.app.ui.context.LocalNavController
 import com.clma.app.utils.navigateToChatPage
 import com.clma.app.utils.plus
@@ -69,7 +71,7 @@ fun HistoryPage(vm: HistoryVM = koinViewModel()) {
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            SettingsTopBar(
                 title = {
                     Text(stringResource(R.string.history_page_title))
                 },
@@ -97,14 +99,33 @@ fun HistoryPage(vm: HistoryVM = koinViewModel()) {
                 }
             )
         },
+        containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = {
             SnackbarHost(hostState = snackbarHostState)
         }
     ) { contentPadding ->
         val snackMessageDeleted = stringResource(R.string.history_page_conversation_deleted)
         val snackMessageUndo = stringResource(R.string.history_page_undo)
+        if (conversations.isEmpty()) {
+            Box(Modifier.fillMaxSize().padding(contentPadding), contentAlignment = Alignment.Center) {
+                Column(
+                    modifier = Modifier.padding(SettingsDesign.PageInset),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    HistoryBadge(pinned = false, size = 48)
+                    Text(
+                        stringResource(R.string.chat_page_no_conversations),
+                        color = SettingsDesign.secondary(),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                }
+            }
+            return@Scaffold
+        }
         LazyColumn(
-            contentPadding = contentPadding + PaddingValues(16.dp),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = contentPadding + PaddingValues(horizontal = SettingsDesign.PageInset, vertical = SettingsDesign.GroupGap),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             items(conversations, key = { it.id }) { conversation ->
@@ -138,7 +159,7 @@ fun HistoryPage(vm: HistoryVM = koinViewModel()) {
     }
 
     if (showDeleteAllDialog) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { showDeleteAllDialog = false },
             title = { Text(stringResource(R.string.history_page_delete_all_conversations)) },
             text = { Text(stringResource(R.string.history_page_delete_all_confirmation)) },
@@ -149,7 +170,7 @@ fun HistoryPage(vm: HistoryVM = koinViewModel()) {
                         showDeleteAllDialog = false
                     }
                 ) {
-                    Text(stringResource(R.string.history_page_delete))
+                    Text(stringResource(R.string.history_page_delete), color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
@@ -197,7 +218,7 @@ private fun SwipeableConversationItem(
                     .fillMaxSize()
                     .background(
                         MaterialTheme.colorScheme.errorContainer,
-                        RoundedCornerShape(25)
+                        SettingsDesign.CardShape
                     )
                     .padding(horizontal = 20.dp),
                 contentAlignment = Alignment.CenterEnd
@@ -229,48 +250,51 @@ private fun ConversationItem(
 ) {
     Surface(
         onClick = onClick,
-        tonalElevation = 2.dp,
-        shape = RoundedCornerShape(25),
-        modifier = modifier
+        shape = SettingsDesign.CardShape,
+        color = SettingsDesign.card(),
+        contentColor = SettingsDesign.primary(),
+        modifier = modifier.fillMaxWidth(),
     ) {
-        ListItem(
-            headlineContent = {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    if (conversation.isPinned) {
-                        Icon(
-                            imageVector = HugeIcons.Pin,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                    Text(
-                        text = conversation.title.ifBlank { stringResource(R.string.history_page_new_conversation) }
-                            .trim(),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                }
-            },
-            supportingContent = {
-                Text(conversation.createAt.toLocalDateTime())
-            },
-            trailingContent = {
-                IconButton(
-                    onClick = onTogglePin
-                ) {
-                    Icon(
-                        if (conversation.isPinned) HugeIcons.PinOff else HugeIcons.Pin,
-                        contentDescription = if (conversation.isPinned) stringResource(R.string.history_page_unpin) else stringResource(
-                            R.string.history_page_pin
-                        )
-                    )
-                }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = SettingsDesign.RowInset, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            HistoryBadge(pinned = conversation.isPinned, size = 34)
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    text = conversation.title.ifBlank { stringResource(R.string.history_page_new_conversation) }.trim(),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Text(
+                    conversation.createAt.toLocalDateTime(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SettingsDesign.secondary(),
+                )
             }
-        )
+            IconButton(onClick = onTogglePin) {
+                Icon(
+                    if (conversation.isPinned) HugeIcons.PinOff else HugeIcons.Pin,
+                    contentDescription = stringResource(
+                        if (conversation.isPinned) R.string.history_page_unpin else R.string.history_page_pin
+                    ),
+                    tint = if (conversation.isPinned) SettingsDesign.badgeTint(0) else SettingsDesign.secondary(),
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HistoryBadge(pinned: Boolean, size: Int) {
+    val tint = SettingsDesign.badgeTint(if (pinned) 0 else 5)
+    Box(
+        modifier = Modifier.size(size.dp).clip(SettingsDesign.BadgeShape).background(tint.copy(alpha = 0.15f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(if (pinned) HugeIcons.Pin else HugeIcons.Message01, null, Modifier.size((size / 2).dp), tint = tint)
     }
 }

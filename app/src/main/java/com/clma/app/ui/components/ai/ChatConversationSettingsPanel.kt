@@ -29,13 +29,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -73,6 +74,8 @@ import com.clma.app.subagent.SubAgentDispatchProfile
 import com.clma.app.ui.components.ui.AppDropdownMenu
 import com.clma.app.ui.components.ui.AppDropdownMenuItem
 import com.clma.app.ui.context.LocalNavController
+import com.clma.app.ui.theme.SettingsChrome
+import com.clma.app.ui.theme.SettingsDesign
 import com.composables.icons.lucide.Bot
 import com.composables.icons.lucide.List
 import com.composables.icons.lucide.Lucide
@@ -108,7 +111,7 @@ fun ChatConversationSettingsPanel(
     onCompressContext: (additionalPrompt: String, targetTokens: Int, keepRecentMessages: Int) -> Deferred<Result<Unit>>,
     onOpenMessageOutline: () -> Unit,
     modifier: Modifier = Modifier,
-) {
+) = SettingsChrome {
     val scope = rememberCoroutineScope()
     val navController = LocalNavController.current
     val approvalPrefs = koinInject<ToolApprovalPreferences>()
@@ -171,24 +174,24 @@ fun ChatConversationSettingsPanel(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp)
+                    .padding(horizontal = SettingsDesign.PageInset, vertical = 4.dp)
                     .heightIn(max = 520.dp),
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                tonalElevation = 2.dp,
+                shape = SettingsDesign.CardShape,
+                color = MaterialTheme.colorScheme.background,
+                tonalElevation = 0.dp,
                 shadowElevation = 8.dp,
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
-                        .padding(top = 10.dp, bottom = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                        .padding(top = 14.dp, bottom = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(SettingsDesign.GroupGap),
                 ) {
                     Text(
                         text = stringResource(R.string.chat_conversation_settings),
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 14.dp),
@@ -209,9 +212,9 @@ fun ChatConversationSettingsPanel(
                         )
                         HorizontalDivider(
                             modifier = Modifier.padding(start = 50.dp, end = 12.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                            color = SettingsDesign.divider(),
                         )
-                        ListItem(
+                        ConversationSettingsRow(
                             leadingContent = {
                                 SettingsIconBadge(icon = { Icon(HugeIcons.Package01, null, Modifier.size(16.dp)) })
                             },
@@ -246,7 +249,7 @@ fun ChatConversationSettingsPanel(
                                     )
                                 }
                             },
-                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+
                             modifier = Modifier.clickable { showCompressDialog = true },
                         )
                     }
@@ -275,7 +278,7 @@ fun ChatConversationSettingsPanel(
                         if (workspaces.isNotEmpty()) {
                             HorizontalDivider(
                                 modifier = Modifier.padding(start = 50.dp, end = 12.dp),
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                                color = SettingsDesign.divider(),
                             )
                             WorkspacePickerListItem(
                                 assistant = assistant,
@@ -313,7 +316,7 @@ fun ChatConversationSettingsPanel(
                         )
                         HorizontalDivider(
                             modifier = Modifier.padding(start = 50.dp, end = 12.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                            color = SettingsDesign.divider(),
                         )
                         DispatchProfileRow(
                             profile = dispatchProfile,
@@ -325,10 +328,10 @@ fun ChatConversationSettingsPanel(
                         )
                         HorizontalDivider(
                             modifier = Modifier.padding(start = 50.dp, end = 12.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                            color = SettingsDesign.divider(),
                         )
                         val grantCount = rememberChatGrantCount(conversation.id)
-                        ListItem(
+                        ConversationSettingsRow(
                             leadingContent = {
                                 SettingsIconBadge(
                                     containerColor = MaterialTheme.colorScheme.tertiaryContainer,
@@ -373,14 +376,14 @@ fun ChatConversationSettingsPanel(
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             },
-                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+
                             modifier = Modifier.clickable { showPresetSheet = true },
                         )
 
                         if (settings.mcpServers.isNotEmpty()) {
                             HorizontalDivider(
                                 modifier = Modifier.padding(start = 50.dp, end = 12.dp),
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                                color = SettingsDesign.divider(),
                             )
                             McpPickerListItem(
                                 assistant = assistant,
@@ -393,7 +396,7 @@ fun ChatConversationSettingsPanel(
 
                         HorizontalDivider(
                             modifier = Modifier.padding(start = 50.dp, end = 12.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                            color = SettingsDesign.divider(),
                         )
                         val modeAndLorebookCount =
                             if (assistant.allowConversationPromptInjection) {
@@ -405,7 +408,7 @@ fun ChatConversationSettingsPanel(
                             assistant.quickMessageIds.size +
                                 modeAndLorebookCount +
                                 assistant.enabledSkills.size
-                        ListItem(
+                        ConversationSettingsRow(
                             leadingContent = {
                                 SettingsIconBadge {
                                     Icon(Lucide.Package, null, Modifier.size(16.dp))
@@ -430,7 +433,7 @@ fun ChatConversationSettingsPanel(
                                     )
                                 }
                             },
-                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+
                             modifier = Modifier.clickable { showInjectionSheet = true },
                         )
                     }
@@ -510,21 +513,19 @@ private fun AgentModeHint(agentModeEnabled: Boolean) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp),
-        shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+        shape = SettingsDesign.SearchShape,
+        color = SettingsDesign.card(),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
             horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
-            Icon(
-                imageVector = Lucide.Bot,
-                contentDescription = null,
-                modifier = Modifier
-                    .padding(top = 1.dp)
-                    .size(13.dp),
-                tint = tint.copy(alpha = 0.85f),
-            )
+            SettingsIconBadge(
+                containerColor = tint.copy(alpha = 0.12f),
+                contentColor = tint,
+            ) {
+                Icon(Lucide.Bot, contentDescription = null, modifier = Modifier.size(16.dp))
+            }
             Text(
                 text = if (agentModeEnabled) {
                     stringResource(R.string.chat_conversation_settings_hint_agent)
@@ -532,7 +533,7 @@ private fun AgentModeHint(agentModeEnabled: Boolean) {
                     stringResource(R.string.chat_conversation_settings_hint_chat)
                 },
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                color = SettingsDesign.secondary(),
             )
         }
     }
@@ -548,12 +549,12 @@ private fun SettingsGroupCard(
             text = title,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+            color = SettingsDesign.secondary(),
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
         )
         Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surface,
+            shape = SettingsDesign.CardShape,
+            color = SettingsDesign.card(),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column { content() }
@@ -563,14 +564,14 @@ private fun SettingsGroupCard(
 
 @Composable
 private fun SettingsIconBadge(
-    containerColor: Color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+    containerColor: Color = MaterialTheme.colorScheme.primary.copy(alpha = 0.13f),
     contentColor: Color = MaterialTheme.colorScheme.primary,
     icon: @Composable () -> Unit,
 ) {
     Box(
         modifier = Modifier
             .size(32.dp)
-            .clip(RoundedCornerShape(9.dp))
+            .clip(SettingsDesign.BadgeShape)
             .background(containerColor),
         contentAlignment = Alignment.Center,
     ) {
@@ -581,13 +582,42 @@ private fun SettingsIconBadge(
 }
 
 @Composable
+private fun ConversationSettingsRow(
+    headlineContent: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    leadingContent: (@Composable () -> Unit)? = null,
+    supportingContent: (@Composable () -> Unit)? = null,
+    trailingContent: (@Composable () -> Unit)? = null,
+) {
+    Row(
+        modifier.fillMaxWidth().heightIn(min = SettingsDesign.RowHeight)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        leadingContent?.invoke()
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            CompositionLocalProvider(LocalContentColor provides SettingsDesign.primary()) {
+                ProvideTextStyle(MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium), headlineContent)
+            }
+            if (supportingContent != null) {
+                CompositionLocalProvider(LocalContentColor provides SettingsDesign.secondary()) {
+                    ProvideTextStyle(MaterialTheme.typography.bodySmall, supportingContent)
+                }
+            }
+        }
+        trailingContent?.invoke()
+    }
+}
+
+@Composable
 private fun SettingsActionRow(
     icon: ImageVector,
     title: String,
     subtitle: String,
     onClick: () -> Unit,
 ) {
-    ListItem(
+    ConversationSettingsRow(
         leadingContent = {
             SettingsIconBadge {
                 Icon(icon, null, Modifier.size(16.dp))
@@ -611,7 +641,7 @@ private fun SettingsActionRow(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         },
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+
         modifier = Modifier.clickable(onClick = onClick),
     )
 }
@@ -623,7 +653,7 @@ private fun ApprovalModeRow(
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
-        ListItem(
+        ConversationSettingsRow(
             leadingContent = {
                 SettingsIconBadge {
                     Icon(HugeIcons.Tick02, null, Modifier.size(16.dp))
@@ -655,7 +685,7 @@ private fun ApprovalModeRow(
                     }
                 }
             },
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+
             modifier = Modifier.clickable { open = true },
         )
         AppDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -684,7 +714,7 @@ private fun DispatchProfileRow(
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
-        ListItem(
+        ConversationSettingsRow(
             leadingContent = {
                 SettingsIconBadge {
                     Icon(Lucide.Bot, null, Modifier.size(16.dp))
@@ -716,7 +746,7 @@ private fun DispatchProfileRow(
                     }
                 }
             },
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+
             modifier = Modifier.clickable { open = true },
         )
         AppDropdownMenu(expanded = open, onDismissRequest = { open = false }) {

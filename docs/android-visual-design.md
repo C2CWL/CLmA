@@ -21,3 +21,20 @@ Chat, the launch theme and the rest of the application retain their original the
   Default models, Provider → configuration / models / advanced, Backup and
   Assistant → memory. Check tab selection, switching, long labels, dark/OLED
   and chat after navigating back. A successful build is not a visual review.
+
+## Sidebar tools and conversation actions
+
+- Apply the same suite to the independent routes opened by the bottom-left
+  shortcuts (Favorites, Tools, More and Settings), and to the conversation search
+  opened from the drawer. The actual chat timeline, composer and wallpaper are
+  not opted into the scoped theme.
+- Use the inset action menu for New/Temporary chat, sidebar Tools/More, and
+  folder/conversation long-press. Keep popup anchoring, the configured popup
+  animation, action order and enabled state; visually separate destructive actions.
+- In batch mode, keep a visible selection count and circle checkmarks, separate
+  normal and destructive actions, and let labels wrap at large font scales.
+- In manual review, open both top-right menus, both bottom-left menus and a
+  long-pressed conversation. Enter batch mode, select multiple items, cancel,
+  and open each of the Favorites, Translate, Image/Video, Start, History,
+  Statistics, Connectors and Virtual Display routes. Confirm the original chat
+  appearance when returning.

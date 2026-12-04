@@ -42,12 +42,13 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DrawerDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import com.clma.app.ui.theme.SettingsSwitch as Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.SheetValue
@@ -85,13 +86,15 @@ import me.rerere.hugeicons.stroke.FolderAdd
 import me.rerere.hugeicons.stroke.LookTop
 import me.rerere.hugeicons.stroke.PencilEdit01
 import com.clma.app.R
-import com.clma.app.ui.components.ui.AppDropdownMenu
+import com.clma.app.ui.components.ui.FeatureActionMenu
 import com.clma.app.ui.components.ui.AppMenuEntry
 import com.clma.app.Screen
 import com.clma.app.data.datastore.DrawerStyle
 import com.clma.app.data.datastore.Settings
 import com.clma.app.data.datastore.getCurrentAssistant
 import com.clma.app.ui.theme.LocalDarkMode
+import com.clma.app.ui.theme.SettingsChrome
+import com.clma.app.ui.theme.SettingsDesign
 import com.clma.app.data.model.Assistant
 import com.clma.app.data.model.Avatar
 import com.clma.app.data.model.Conversation
@@ -711,7 +714,7 @@ fun ChatDrawerContent(
     }
 
     // 助手选择面板：点助手名字 / 导轨里的当前助手打开。
-    if (showAssistantSheet) {
+    if (showAssistantSheet) SettingsChrome {
         AssistantPickerSheet(
             settings = settings,
             currentAssistant = drawerAssistant,
@@ -725,7 +728,7 @@ fun ChatDrawerContent(
 
     // 昵称编辑对话框
     nicknameEditState.EditStateContent { nickname, onUpdate ->
-        AlertDialog(
+        DrawerActionDialog(
             onDismissRequest = {
                 nicknameEditState.dismiss()
             },
@@ -781,89 +784,93 @@ fun ChatDrawerContent(
                 }
             }
         }
-        ModalBottomSheet(
-            onDismissRequest = {
-                showMoveToFolderSheet = false
-                conversationToMoveFolder = null
-                batchMove = false
-            },
-            sheetState = folderSheetState
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 400.dp)
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+        SettingsChrome {
+            ModalBottomSheet(
+                onDismissRequest = {
+                    showMoveToFolderSheet = false
+                    conversationToMoveFolder = null
+                    batchMove = false
+                },
+                sheetState = folderSheetState,
+                shape = SettingsDesign.CardShape,
+                containerColor = MaterialTheme.colorScheme.background,
             ) {
-                Text(
-                    text = stringResource(R.string.chat_page_move_to_folder),
-                    style = MaterialTheme.typography.titleLarge,
-                )
-                if (batchMove) {
-                    Text(
-                        text = stringResource(R.string.chat_page_selected_count, selectedIds.size),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-
-                // 移出文件夹（未归类）
-                Surface(
-                    onClick = { doMove(null) },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.medium,
-                    color = if (conversationToMoveFolder?.folderId == null) {
-                        MaterialTheme.colorScheme.surfaceVariant
-                    } else {
-                        MaterialTheme.colorScheme.surface
-                    },
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 400.dp)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Icon(HugeIcons.Folder01, null)
+                    Text(
+                        text = stringResource(R.string.chat_page_move_to_folder),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    if (batchMove) {
                         Text(
-                            text = stringResource(R.string.chat_page_remove_from_folder),
-                            style = MaterialTheme.typography.titleMedium,
+                            text = stringResource(R.string.chat_page_selected_count, selectedIds.size),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                }
 
-                LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(folders) { folder ->
-                        val isCurrent = folder.id == conversationToMoveFolder?.folderId
-                        Surface(
-                            onClick = { doMove(folder.id) },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = MaterialTheme.shapes.medium,
-                            color = if (isCurrent) {
-                                MaterialTheme.colorScheme.surfaceVariant
-                            } else {
-                                MaterialTheme.colorScheme.surface
-                            },
-                            tonalElevation = if (isCurrent) 2.dp else 0.dp
+                    // 移出文件夹（未归类）
+                    Surface(
+                        onClick = { doMove(null) },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.medium,
+                        color = if (conversationToMoveFolder?.folderId == null) {
+                            MaterialTheme.colorScheme.surfaceVariant
+                        } else {
+                            MaterialTheme.colorScheme.surface
+                        },
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            Icon(HugeIcons.Folder01, null)
+                            Text(
+                                text = stringResource(R.string.chat_page_remove_from_folder),
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                        }
+                    }
+
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(folders) { folder ->
+                            val isCurrent = folder.id == conversationToMoveFolder?.folderId
+                            Surface(
+                                onClick = { doMove(folder.id) },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = MaterialTheme.shapes.medium,
+                                color = if (isCurrent) {
+                                    MaterialTheme.colorScheme.surfaceVariant
+                                } else {
+                                    MaterialTheme.colorScheme.surface
+                                },
+                                tonalElevation = if (isCurrent) 2.dp else 0.dp
                             ) {
-                                Icon(HugeIcons.Folder01, null)
-                                Text(
-                                    text = folder.name,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(16.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Icon(HugeIcons.Folder01, null)
+                                    Text(
+                                        text = folder.name,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
                         }
                     }
@@ -877,9 +884,9 @@ fun ChatDrawerContent(
         var name by remember { mutableStateOf("") }
         var archive by remember { mutableStateOf(false) }
         var submitting by remember { mutableStateOf(false) }
-        AlertDialog(
+        DrawerActionDialog(
             onDismissRequest = {
-                if (submitting) return@AlertDialog
+                if (submitting) return@DrawerActionDialog
                 showCreateFolderDialog = false
                 batchMove = false
             },
@@ -963,7 +970,7 @@ fun ChatDrawerContent(
     folderToRename?.let { folder ->
         var name by remember(folder.id) { mutableStateOf(folder.name) }
         var archive by remember(folder.id) { mutableStateOf(archiveFolderId == folder.id) }
-        AlertDialog(
+        DrawerActionDialog(
             onDismissRequest = { folderToRename = null },
             title = { Text(stringResource(R.string.chat_page_rename_folder)) },
             text = {
@@ -1007,7 +1014,7 @@ fun ChatDrawerContent(
     // 重命名会话对话框（顶部标题点击与本抽屉的 Rename 菜单项共享同一个目标状态）
     conversationToRename?.let { conversation ->
         var title by remember(conversation.id) { mutableStateOf(conversation.title) }
-        AlertDialog(
+        DrawerActionDialog(
             onDismissRequest = { drawerVm.dismissRenameConversation() },
             title = { Text(stringResource(R.string.chat_page_rename_chat)) },
             text = {
@@ -1049,7 +1056,7 @@ fun ChatDrawerContent(
     // 批量删除确认
     if (showDeleteSelectedDialog) {
         var submitting by remember { mutableStateOf(false) }
-        AlertDialog(
+        DrawerActionDialog(
             onDismissRequest = {
                 if (!submitting) showDeleteSelectedDialog = false
             },
@@ -1093,7 +1100,7 @@ fun ChatDrawerContent(
 
     // 删除文件夹确认
     folderToDelete?.let { folder ->
-        AlertDialog(
+        DrawerActionDialog(
             onDismissRequest = { folderToDelete = null },
             title = { Text(stringResource(R.string.chat_page_delete_folder)) },
             text = { Text(stringResource(R.string.chat_page_delete_folder_confirm, folder.name)) },
@@ -1201,6 +1208,25 @@ fun ChatDrawerContent(
 }
 
 @Composable
+private fun DrawerActionDialog(
+    onDismissRequest: () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    title: @Composable () -> Unit,
+    text: @Composable () -> Unit,
+    dismissButton: @Composable () -> Unit,
+) = SettingsChrome {
+    AlertDialog(
+        onDismissRequest = onDismissRequest,
+        confirmButton = confirmButton,
+        title = title,
+        text = text,
+        dismissButton = dismissButton,
+        shape = SettingsDesign.CardShape,
+        containerColor = SettingsDesign.card(),
+    )
+}
+
+@Composable
 private fun SelectionActionBar(
     count: Int,
     isAllSelected: Boolean,
@@ -1211,7 +1237,7 @@ private fun SelectionActionBar(
     onCreateAndMove: () -> Unit,
     onMoveToAssistant: () -> Unit,
     capsule: Boolean = false,
-) {
+) = SettingsChrome {
     val canAct = count > 0
     val colors = MaterialTheme.colorScheme
     Column(
@@ -1219,15 +1245,15 @@ private fun SelectionActionBar(
             .fillMaxWidth()
             .then(
                 if (capsule) {
-                    Modifier
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(drawerCapsuleColor())
-                        .padding(horizontal = 10.dp, vertical = 10.dp)
+                    Modifier.shadow(5.dp, SettingsDesign.CardShape)
                 } else {
-                    Modifier.padding(horizontal = 2.dp, vertical = 2.dp)
+                    Modifier
                 }
-            ),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            )
+            .clip(SettingsDesign.CardShape)
+            .background(SettingsDesign.card())
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         // 顶行：全选 / 已选择 / 取消（方块胶囊，避免挤在一行文字链里）
         Row(
@@ -1237,9 +1263,9 @@ private fun SelectionActionBar(
         ) {
             Surface(
                 onClick = onToggleSelectAll,
-                shape = RoundedCornerShape(10.dp),
-                color = colors.surfaceContainerHighest,
-                contentColor = colors.onSurface,
+                shape = SettingsDesign.BadgeShape,
+                color = colors.primary.copy(alpha = 0.10f),
+                contentColor = colors.primary,
             ) {
                 Text(
                     text = stringResource(
@@ -1247,13 +1273,13 @@ private fun SelectionActionBar(
                         else R.string.chat_page_select_all
                     ),
                     style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
                 )
             }
             Text(
                 text = stringResource(R.string.chat_page_selected_count, count),
                 style = MaterialTheme.typography.labelMedium,
-                color = colors.onSurfaceVariant,
+                color = SettingsDesign.secondary(),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
@@ -1261,17 +1287,19 @@ private fun SelectionActionBar(
             )
             Surface(
                 onClick = onCancel,
-                shape = RoundedCornerShape(10.dp),
+                shape = SettingsDesign.BadgeShape,
                 color = Color.Transparent,
                 contentColor = colors.primary,
             ) {
                 Text(
                     text = stringResource(R.string.chat_page_exit_multi_select),
                     style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
                 )
             }
         }
+
+        HorizontalDivider(color = SettingsDesign.divider())
 
         // 2×2 满字标签动作格：图标 + 完整文案，不再水平截断
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1335,34 +1363,33 @@ private fun SelectionActionButton(
     }
     val container = when {
         !enabled -> colors.surfaceContainerHighest.copy(alpha = 0.45f)
-        isDestructive -> colors.errorContainer.copy(alpha = 0.55f)
-        else -> colors.surfaceContainerHighest
+        isDestructive -> colors.error.copy(alpha = 0.10f)
+        else -> colors.surfaceVariant
     }
 
     Surface(
         onClick = onClick,
         enabled = enabled,
-        shape = RoundedCornerShape(12.dp),
+        shape = SettingsDesign.SearchShape,
         color = container,
         contentColor = contentColor,
         modifier = modifier,
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 8.dp),
         ) {
             Icon(
                 imageVector = icon,
-                contentDescription = label,
+                contentDescription = null,
                 modifier = Modifier.size(18.dp),
+                tint = if (enabled && !isDestructive) colors.primary else contentColor,
             )
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
         }
     }
@@ -1434,7 +1461,7 @@ private fun FolderBar(
                             )
                         }
                     }
-                    AppDropdownMenu(
+                    FeatureActionMenu(
                         expanded = menuExpanded,
                         onDismissRequest = { menuExpanded = false },
                         items = folderItems,
@@ -1553,9 +1580,6 @@ private fun AssistantItem(
 }
 
 /** 胶囊底色。比面板亮一档，但不加描边和阴影——它不该再读成一张卡。 */
-@Composable
-private fun drawerCapsuleColor(): Color = MaterialTheme.colorScheme.surfaceContainerHighest
-
 /**
  * 让列表在顶部/底部控件所在的那一段淡出。
  *

@@ -12,10 +12,10 @@ import me.rerere.hugeicons.stroke.Zap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,13 +27,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
 import com.clma.app.ui.theme.SettingsTopBar
+import com.clma.app.ui.theme.SettingsDesign
+import com.clma.app.ui.theme.SettingsSegment
+import com.clma.app.ui.theme.SettingsSegmentedRow
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -67,7 +70,6 @@ import com.clma.app.data.usage.UsageStatBucket
 import com.clma.app.data.usage.UsageStatsFactory
 import com.clma.app.ui.components.message.formatCost
 import com.clma.app.ui.components.nav.BackButton
-import com.clma.app.ui.theme.CustomColors
 import com.clma.app.utils.plus
 import org.koin.androidx.compose.koinViewModel
 import java.time.DayOfWeek
@@ -85,18 +87,14 @@ fun StatsPage(vm: StatsVM = koinViewModel()) {
     val conversationTitles by vm.conversationTitles.collectAsStateWithLifecycle()
     val range by vm.range.collectAsStateWithLifecycle()
 
-
     Scaffold(
-
         topBar = {
             SettingsTopBar(
                 title = { Text(stringResource(R.string.stats_page_title)) },
                 navigationIcon = { BackButton() },
-
-
             )
         },
-        containerColor = CustomColors.topBarColors.containerColor,
+        containerColor = MaterialTheme.colorScheme.background,
     ) { padding ->
         if (stats.isLoading) {
             Box(
@@ -110,8 +108,8 @@ fun StatsPage(vm: StatsVM = koinViewModel()) {
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = padding + PaddingValues(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = padding + PaddingValues(horizontal = SettingsDesign.PageInset, vertical = SettingsDesign.GroupGap),
+                verticalArrangement = Arrangement.spacedBy(SettingsDesign.GroupGap),
             ) {
                 item {
                     StatsRangeSelector(
@@ -125,7 +123,6 @@ fun StatsPage(vm: StatsVM = koinViewModel()) {
                             byDay = ledger.byDay,
                             todayByHour = ledger.todayByHour,
                             windowDays = range.days,
-                            modifier = Modifier.padding(horizontal = 8.dp),
                         )
                     }
                     item {
@@ -133,13 +130,11 @@ fun StatsPage(vm: StatsVM = koinViewModel()) {
                             byDay = ledger.byDay,
                             todayByHour = ledger.todayByHour,
                             windowDays = range.days,
-                            modifier = Modifier.padding(horizontal = 8.dp),
                         )
                     }
                 }
                 item {
                     Column(
-                        modifier = Modifier.padding(horizontal = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         StatsSectionHeader(
@@ -156,7 +151,6 @@ fun StatsPage(vm: StatsVM = koinViewModel()) {
                             view = ledger,
                             assistantNames = assistantNames,
                             windowDays = range.days,
-                            modifier = Modifier.padding(horizontal = 8.dp),
                         )
                     }
                 }
@@ -165,12 +159,26 @@ fun StatsPage(vm: StatsVM = koinViewModel()) {
                         OrchestrationSection(
                             trees = trees,
                             conversationTitles = conversationTitles,
-                            modifier = Modifier.padding(horizontal = 8.dp),
                         )
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun StatsCard(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = SettingsDesign.CardShape,
+        color = SettingsDesign.card(),
+        contentColor = SettingsDesign.primary(),
+    ) {
+        Column(content = content)
     }
 }
 
@@ -201,7 +209,7 @@ private fun DailyUsageChartCard(
         else UsageDaySeries.fillWindow(byDay, windowDays, LocalDate.now()).reversed()
     }
 
-    Card(modifier = modifier.fillMaxWidth(), colors = CustomColors.cardColorsOnSurfaceContainer) {
+    StatsCard(modifier = modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -237,41 +245,32 @@ private fun DailyUsageChartCard(
                 val totalCalls = days.sumOf { it.callCount }
                 val busiest = days.maxByOrNull { it.totalTokens }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    DailyMetric(
-                        modifier = Modifier.weight(1f),
-                        label = stringResource(R.string.stats_page_daily_total),
-                        value = formatCompactTokens(totalTokens),
-                    )
-                    DailyMetric(
-                        modifier = Modifier.weight(1f),
-                        label = stringResource(
-                            if (windowDays == StatsRange.TODAY.days) R.string.stats_page_hourly_average
-                            else R.string.stats_page_daily_average
-                        ),
-                        // Calendar average: the filled series always spans the whole window.
-                        value = formatCompactTokens(totalTokens / days.size),
-                    )
-                    DailyMetric(
-                        modifier = Modifier.weight(1f),
-                        // The date matters as much as the figure — "MM-dd" from the ISO key.
-                        label = busiest?.let {
-                            stringResource(
-                                if (windowDays == StatsRange.TODAY.days) R.string.stats_page_hourly_peak_on
-                                else R.string.stats_page_daily_peak_on,
-                                it.key.takeLast(5),
-                            )
-                        } ?: stringResource(R.string.stats_page_daily_peak),
-                        value = formatCompactTokens(busiest?.totalTokens ?: 0L),
-                    )
-                    DailyMetric(
-                        modifier = Modifier.weight(1f),
-                        label = stringResource(R.string.stats_page_daily_calls),
-                        value = formatCompactCount(totalCalls.toLong()),
-                    )
+                val metrics = listOf(
+                    stringResource(R.string.stats_page_daily_total) to formatCompactTokens(totalTokens),
+                    stringResource(
+                        if (windowDays == StatsRange.TODAY.days) R.string.stats_page_hourly_average
+                        else R.string.stats_page_daily_average
+                    ) to formatCompactTokens(totalTokens / days.size),
+                    (busiest?.let {
+                        stringResource(
+                            if (windowDays == StatsRange.TODAY.days) R.string.stats_page_hourly_peak_on
+                            else R.string.stats_page_daily_peak_on,
+                            it.key.takeLast(5),
+                        )
+                    } ?: stringResource(R.string.stats_page_daily_peak)) to formatCompactTokens(busiest?.totalTokens ?: 0L),
+                    stringResource(R.string.stats_page_daily_calls) to formatCompactCount(totalCalls.toLong()),
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    metrics.chunked(2).forEach { pair ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            pair.forEach { (label, value) ->
+                                DailyMetric(modifier = Modifier.weight(1f), label = label, value = value)
+                            }
+                        }
+                    }
                 }
 
                 val inputColor = MaterialTheme.colorScheme.primary
@@ -302,16 +301,9 @@ private fun StatsRangeSelector(
     onSelect: (StatsRange) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp)
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    SettingsSegmentedRow(modifier = modifier) {
         StatsRange.entries.forEach { range ->
-            FilterChip(
+            SettingsSegment(
                 selected = range == selected,
                 onClick = { onSelect(range) },
                 label = { Text(statsRangeLabel(range.days)) },
@@ -346,7 +338,7 @@ private fun StatsCallsCard(
         if (windowDays == StatsRange.TODAY.days) todayByHour
         else UsageDaySeries.fillWindow(byDay, windowDays, LocalDate.now()).reversed()
     }
-    Card(modifier = modifier.fillMaxWidth(), colors = CustomColors.cardColorsOnSurfaceContainer) {
+    StatsCard(modifier = modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -390,14 +382,17 @@ private fun StatsCallsCard(
 
 @Composable
 private fun DailyMetric(modifier: Modifier = Modifier, label: String, value: String) {
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(text = value, style = MaterialTheme.typography.titleSmall)
+    Column(
+        modifier = modifier.clip(SettingsDesign.SearchShape)
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Text(text = value, style = MaterialTheme.typography.titleMedium)
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            color = SettingsDesign.secondary(),
         )
     }
 }
@@ -440,12 +435,7 @@ private fun StatsSectionHeader(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(18.dp),
-        )
+        MetricIcon(icon)
         Text(
             text = title,
             style = MaterialTheme.typography.titleMedium,
@@ -538,7 +528,7 @@ private fun StatsOverview(stats: AppStats, modifier: Modifier = Modifier) {
 
 @Composable
 private fun StatCard(metric: OverviewMetric, modifier: Modifier = Modifier) {
-    Card(modifier = modifier, colors = CustomColors.cardColorsOnSurfaceContainer) {
+    StatsCard(modifier = modifier) {
         Column(
             modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -562,7 +552,7 @@ private fun StatCard(metric: OverviewMetric, modifier: Modifier = Modifier) {
 /** The odd metric out: a full-width card with the icon beside the number rather than above it. */
 @Composable
 private fun StatCardWide(metric: OverviewMetric, modifier: Modifier = Modifier) {
-    Card(modifier = modifier, colors = CustomColors.cardColorsOnSurfaceContainer) {
+    StatsCard(modifier = modifier) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -586,21 +576,31 @@ private fun StatCardWide(metric: OverviewMetric, modifier: Modifier = Modifier) 
     }
 }
 
-/** The soft round chip every overview card leads with, so the icons read as one family. */
+/** Series and metrics share the same inset icon treatment as the feature destinations. */
 @Composable
 private fun MetricIcon(icon: ImageVector) {
+    val tint = SettingsDesign.badgeTint(
+        when (icon) {
+            HugeIcons.Message01 -> 1
+            HugeIcons.ArrowDown01 -> 2
+            HugeIcons.ArrowUp01, HugeIcons.Zap -> 3
+            HugeIcons.Rocket01 -> 4
+            HugeIcons.Database02, HugeIcons.Robot01 -> 5
+            else -> 0
+        }
+    )
     Box(
         modifier = Modifier
-            .size(28.dp)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.primaryContainer),
+            .size(32.dp)
+            .clip(SettingsDesign.BadgeShape)
+            .background(tint.copy(alpha = 0.15f)),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-            modifier = Modifier.size(16.dp),
+            tint = tint,
+            modifier = Modifier.size(17.dp),
         )
     }
 }
@@ -638,7 +638,7 @@ private fun OrchestrationSection(
         )
 
         if (trees.isEmpty()) {
-            Card(colors = CustomColors.cardColorsOnSurfaceContainer) {
+            StatsCard() {
                 Text(
                     text = stringResource(R.string.stats_page_orchestration_empty),
                     modifier = Modifier.padding(16.dp),
@@ -667,7 +667,7 @@ private fun OrchestrationTreeCard(
     var expanded by remember { mutableStateOf(false) }
     val shown = if (expanded) tree.children else tree.children.take(ORCHESTRATION_COLLAPSED_ROWS)
 
-    Card(modifier = modifier, colors = CustomColors.cardColorsOnSurfaceContainer) {
+    StatsCard(modifier = modifier) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -729,12 +729,12 @@ private fun OrchestrationTreeCard(
                 } else {
                     stringResource(R.string.stats_page_orchestration_expand, tree.children.size)
                 }
-                Text(
-                    text = toggle,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.clickable { expanded = !expanded },
-                )
+                TextButton(
+                    onClick = { expanded = !expanded },
+                    shape = SettingsDesign.SearchShape,
+                ) {
+                    Text(toggle, style = MaterialTheme.typography.labelMedium)
+                }
             }
         }
     }
@@ -815,7 +815,7 @@ private fun LedgerStatsSection(
         )
 
         if (view.total.callCount == 0) {
-            Card(colors = CustomColors.cardColorsOnSurfaceContainer) {
+            StatsCard() {
                 Text(
                     text = statsEmptyLabel(windowDays),
                     modifier = Modifier.padding(16.dp),
@@ -903,7 +903,7 @@ private fun LedgerSummaryCard(view: LedgerStatsView, modifier: Modifier = Modifi
     val total = view.total
     val cost = ledgerCostText(total.providerCostUsd, total.costMicros)
 
-    Card(modifier = modifier, colors = CustomColors.cardColorsOnSurfaceContainer) {
+    StatsCard(modifier = modifier) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -977,14 +977,15 @@ private fun LedgerBucketCard(
     var expanded by remember { mutableStateOf(false) }
     val shown = if (expanded) buckets else buckets.take(LEDGER_COLLAPSED_ROWS)
 
-    Card(modifier = modifier, colors = CustomColors.cardColorsOnSurfaceContainer) {
+    StatsCard(modifier = modifier) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(text = title, style = MaterialTheme.typography.titleSmall)
 
-            shown.forEach { bucket ->
+            shown.forEachIndexed { index, bucket ->
+                if (index > 0) HorizontalDivider(color = SettingsDesign.divider())
                 LedgerBucketRow(
                     bucket = bucket,
                     share = view.shareOfTokens(bucket),

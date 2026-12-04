@@ -533,15 +533,21 @@ class RouteActivity : FragmentActivity() {
                             }
 
                             entry<Screen.History> {
-                                HistoryPage()
+                                SettingsChrome {
+                                    HistoryPage()
+                                }
                             }
 
                             entry<Screen.Favorite> {
-                                FavoritePage()
+                                SettingsChrome {
+                                    FavoritePage()
+                                }
                             }
 
                             entry<Screen.Home> {
-                                HomePage()
+                                SettingsChrome {
+                                    HomePage()
+                                }
                             }
 
                             entry<Screen.Assistant> {
@@ -623,7 +629,9 @@ class RouteActivity : FragmentActivity() {
                             }
 
                             entry<Screen.Translator> {
-                                TranslatorPage()
+                                SettingsChrome {
+                                    TranslatorPage()
+                                }
                             }
 
                             entry<Screen.Setting> {
@@ -651,11 +659,15 @@ class RouteActivity : FragmentActivity() {
                             }
 
                             entry<Screen.ImageGen> {
-                                ImageGenPage()
+                                SettingsChrome {
+                                    ImageGenPage()
+                                }
                             }
 
                             entry<Screen.VideoGen> {
-                                VideoGenPage()
+                                SettingsChrome {
+                                    VideoGenPage()
+                                }
                             }
 
                             entry<Screen.WebView> { key ->
@@ -979,7 +991,9 @@ class RouteActivity : FragmentActivity() {
                             }
 
                             entry<Screen.MessageSearch> {
-                                SearchPage()
+                                SettingsChrome {
+                                    SearchPage()
+                                }
                             }
 
                             entry<Screen.Stats> {

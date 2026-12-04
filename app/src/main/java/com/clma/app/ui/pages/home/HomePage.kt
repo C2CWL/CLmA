@@ -1,28 +1,24 @@
 package com.clma.app.ui.pages.home
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -35,33 +31,32 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.clma.app.R
 import com.clma.app.Screen
 import com.clma.app.ui.components.ui.Greeting
 import com.clma.app.ui.context.LocalNavController
-import com.clma.app.ui.pages.chat.MeshGradientBackground
-import com.clma.app.ui.theme.LocalDarkMode
+import com.clma.app.ui.theme.SettingsDesign
+import com.clma.app.ui.theme.SettingsTopBar
 import com.clma.app.utils.base64Encode
 import com.clma.app.utils.navigateToChatPage
 import com.composables.icons.lucide.ArrowUp
 import com.composables.icons.lucide.BookOpen
 import com.composables.icons.lucide.Bot
 import com.composables.icons.lucide.CodeXml
+import com.composables.icons.lucide.ChevronRight
 import com.composables.icons.lucide.FolderOpen
 import com.composables.icons.lucide.Lightbulb
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Menu
 import com.composables.icons.lucide.Mic
 import com.composables.icons.lucide.Plus
-import com.composables.icons.lucide.Sparkles
 
 const val HOME_AS_START_PAGE_PREF_KEY = "home_as_start_page_enabled"
 
@@ -70,7 +65,6 @@ private data class HomePrompt(
     val titleRes: Int,
     val subtitleRes: Int,
     val promptRes: Int,
-    val tint: @Composable () -> Color,
 )
 
 /** A calm, standalone starting page.
@@ -79,24 +73,19 @@ private data class HomePrompt(
 @Composable
 fun HomePage() {
     val navController = LocalNavController.current
-    val darkMode = LocalDarkMode.current
     val keyboard = LocalSoftwareKeyboardController.current
     var draft by remember { mutableStateOf("") }
     val scrollState = rememberScrollState()
 
     val prompts = listOf(
         HomePrompt(Lucide.FolderOpen, R.string.home_prompt_workspace_title,
-            R.string.home_prompt_workspace_sub, R.string.home_prompt_workspace_text,
-            { Color(0xFF74C7A6) }),
+            R.string.home_prompt_workspace_sub, R.string.home_prompt_workspace_text),
         HomePrompt(Lucide.CodeXml, R.string.home_prompt_script_title,
-            R.string.home_prompt_script_sub, R.string.home_prompt_script_text,
-            { Color(0xFFB39DFF) }),
+            R.string.home_prompt_script_sub, R.string.home_prompt_script_text),
         HomePrompt(Lucide.BookOpen, R.string.home_prompt_project_title,
-            R.string.home_prompt_project_sub, R.string.home_prompt_project_text,
-            { Color(0xFFE8B563) }),
+            R.string.home_prompt_project_sub, R.string.home_prompt_project_text),
         HomePrompt(Lucide.Lightbulb, R.string.home_prompt_git_title,
-            R.string.home_prompt_git_sub, R.string.home_prompt_git_text,
-            { Color(0xFF6FAFE8) }),
+            R.string.home_prompt_git_sub, R.string.home_prompt_git_text),
     )
 
     fun newChat() {
@@ -109,186 +98,126 @@ fun HomePage() {
         navigateToChatPage(navigator = navController, initText = text.trim().base64Encode(), isTemporary = true)
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        if (darkMode) {
-            MeshGradientBackground(modifier = Modifier.fillMaxSize())
-        } else {
-            Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
-        }
-
+    Column(
+        modifier = Modifier.fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .navigationBarsPadding()
+            .imePadding(),
+    ) {
+        SettingsTopBar(
+            title = { Text(stringResource(R.string.home_drawer_entry)) },
+            navigationIcon = {
+                IconButton(onClick = { navController.navigate(Screen.Setting) }) {
+                    Icon(Lucide.Menu, contentDescription = stringResource(R.string.settings))
+                }
+            },
+            actions = {
+                IconButton(onClick = { newChat() }) {
+                    Icon(Lucide.Plus, contentDescription = stringResource(R.string.home_new_chat))
+                }
+                IconButton(onClick = { navController.navigate(Screen.Assistant) }) {
+                    Icon(Lucide.Bot, contentDescription = stringResource(R.string.home_assistant))
+                }
+            },
+        )
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding(),
+            modifier = Modifier.weight(1f).fillMaxWidth()
+                .verticalScroll(scrollState)
+                .padding(horizontal = SettingsDesign.PageInset, vertical = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(SettingsDesign.GroupGap),
         ) {
-            // Top bar: menu + new chat + assistant switcher
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)),
-                    modifier = Modifier.size(48.dp).clickable { navController.navigate(Screen.Setting) },
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(Lucide.Menu, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
-                    }
-                }
-                Spacer(Modifier.width(12.dp))
-                Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)),
-                    modifier = Modifier.clickable { newChat() },
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 11.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            stringResource(R.string.home_new_chat),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                }
-                Spacer(Modifier.weight(1f))
-                Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)),
-                    modifier = Modifier.clickable { navController.navigate(Screen.Assistant) },
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            Lucide.Bot, contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            stringResource(R.string.home_assistant),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                }
-            }
+            Greeting(
+                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold),
+            )
+            Text(
+                stringResource(R.string.home_subtitle),
+                style = MaterialTheme.typography.bodyLarge,
+                color = SettingsDesign.secondary(),
+            )
 
-            // Center: greeting + prompt grid
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .verticalScroll(scrollState)
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = SettingsDesign.card(),
+                shape = SettingsDesign.CardShape,
             ) {
-                Greeting(
-                    style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Light),
-                )
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    stringResource(R.string.home_subtitle),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(28.dp))
-
-                for (i in prompts.indices step 2) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        for (p in prompts.subList(i, minOf(i + 2, prompts.size))) {
-                            val promptText = stringResource(p.promptRes)
-                            HomePromptCard(
-                                prompt = p,
-                                modifier = Modifier.weight(1f),
-                                onClick = { start(promptText) },
+                Column {
+                    prompts.forEachIndexed { index, prompt ->
+                        if (index > 0) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(start = 64.dp, end = SettingsDesign.RowInset),
+                                color = SettingsDesign.divider(),
                             )
                         }
+                        val promptText = stringResource(prompt.promptRes)
+                        HomePromptRow(prompt, index, onClick = { start(promptText) })
                     }
-                    Spacer(Modifier.height(14.dp))
                 }
             }
+        }
 
-            // Bottom: floating composer
-            Surface(
-                shape = RoundedCornerShape(28.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-                    .heightIn(min = 60.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        Lucide.Plus, contentDescription = null,
-                        modifier = Modifier.padding(start = 16.dp).size(22.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    TextField(
-                        value = draft,
-                        onValueChange = { draft = it },
-                        placeholder = {
-                            Text(
-                                stringResource(R.string.home_composer_hint),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        },
-                        singleLine = true,
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = Color.Transparent,
-                            unfocusedContainerColor = Color.Transparent,
-                            disabledContainerColor = Color.Transparent,
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent,
-                        ),
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(
-                            color = MaterialTheme.colorScheme.onSurface,
-                        ),
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (draft.isBlank()) {
-                        Icon(
-                            Lucide.Mic, contentDescription = null,
-                            modifier = Modifier.padding(end = 18.dp).size(22.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        // Bottom: floating composer
+        Surface(
+            shape = SettingsDesign.CardShape,
+            color = SettingsDesign.card(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = SettingsDesign.PageInset, vertical = 12.dp)
+                .heightIn(min = 60.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Lucide.Plus, contentDescription = null,
+                    modifier = Modifier.padding(start = 16.dp).size(22.dp),
+                    tint = SettingsDesign.secondary(),
+                )
+                TextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    placeholder = {
+                        Text(
+                            stringResource(R.string.home_composer_hint),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                    } else {
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier
-                                .padding(end = 12.dp)
-                                .size(40.dp)
-                                .clickable {
-                                    start(draft)
-                                    draft = ""
-                                    keyboard?.hide()
-                                },
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    Lucide.ArrowUp, contentDescription = null,
-                                    modifier = Modifier.size(20.dp),
-                                    tint = MaterialTheme.colorScheme.onPrimary,
-                                )
-                            }
+                    },
+                    singleLine = true,
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                        disabledContainerColor = Color.Transparent,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent,
+                    ),
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(
+                        color = MaterialTheme.colorScheme.onSurface,
+                    ),
+                    modifier = Modifier.weight(1f),
+                )
+                if (draft.isBlank()) {
+                    Icon(
+                        Lucide.Mic, contentDescription = null,
+                        modifier = Modifier.padding(end = 18.dp).size(22.dp),
+                        tint = SettingsDesign.secondary(),
+                    )
+                } else {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .padding(end = 12.dp)
+                            .size(40.dp)
+                            .clickable {
+                                start(draft)
+                                draft = ""
+                                keyboard?.hide()
+                            },
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Lucide.ArrowUp, contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                            )
                         }
                     }
                 }
@@ -298,43 +227,45 @@ fun HomePage() {
 }
 
 @Composable
-private fun HomePromptCard(
+private fun HomePromptRow(
     prompt: HomePrompt,
-    modifier: Modifier = Modifier,
+    index: Int,
     onClick: () -> Unit,
 ) {
-    val tint = prompt.tint()
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.62f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)),
-        modifier = modifier
-            .heightIn(min = 108.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick),
+    val tint = SettingsDesign.badgeTint(index)
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = SettingsDesign.RowHeight)
+            .padding(horizontal = SettingsDesign.RowInset, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Surface(shape = RoundedCornerShape(12.dp), color = tint.copy(alpha = 0.16f)) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(34.dp)) {
-                    Icon(prompt.icon, contentDescription = null, modifier = Modifier.size(19.dp), tint = tint)
-                }
+        Surface(shape = SettingsDesign.BadgeShape, color = tint.copy(alpha = 0.16f)) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(36.dp)) {
+                Icon(prompt.icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = tint)
             }
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
             Text(
                 stringResource(prompt.titleRes),
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Start,
+                color = SettingsDesign.primary(),
             )
             Text(
                 stringResource(prompt.subtitleRes),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Start,
+                color = SettingsDesign.secondary(),
             )
         }
+        Icon(
+            Lucide.ChevronRight,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+            tint = SettingsDesign.secondary(),
+        )
     }
 }
