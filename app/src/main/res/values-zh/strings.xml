@@ -2230,7 +2230,7 @@ HARDLINE 保护仍然生效：rm -rf /、mkfs、shutdown / reboot、向块设备
   <string name="log_page_correlation">会话和请求 ID</string>
   <string name="log_page_request_bytes">请求正文：%1$d 字节</string>
   <string name="log_page_prompt_cache_diagnostics">提示词缓存诊断</string>
-  <string name="log_page_prompt_cache_diagnostics_desc">对比 OpenAI 兼容聊天请求，不记录请求正文。开关状态会保留。</string>
+  <string name="log_page_prompt_cache_diagnostics_desc">对比 OpenAI 兼容的 Chat Completions 和 Responses 请求，不记录请求正文。开关状态会保留。</string>
   <string name="log_page_earlier_logs">之前的日志</string>
   <string name="log_page_earlier_logs_desc">来自之前的应用会话，最新的在前（共 %1$d 行）</string>
   <string name="codex_provider_description">使用 OpenAI Codex OAuth 和 Responses API。此集成依赖 Codex 服务兼容性。</string>
