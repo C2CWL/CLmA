@@ -10,8 +10,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -38,22 +36,21 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ContainedLoadingIndicator
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.SheetValue
@@ -68,6 +65,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -110,6 +110,12 @@ import com.clma.app.ui.components.ui.FormItem
 import com.clma.app.ui.components.ui.ImagePreviewDialog
 import com.clma.app.ui.components.ui.OutlinedNumberInput
 import com.clma.app.ui.context.LocalToaster
+import com.clma.app.ui.theme.SettingsDesign
+import com.clma.app.ui.theme.SettingsSegment
+import com.clma.app.ui.theme.SettingsSegmentedRow
+import com.clma.app.ui.theme.SettingsTab
+import com.clma.app.ui.theme.SettingsTabBar
+import com.clma.app.ui.theme.SettingsTopBar
 import com.clma.app.utils.ImageUtils
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
@@ -140,8 +146,9 @@ fun ImageGenPage(
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
+            SettingsTopBar(
                 title = {
                     Text(stringResource(R.string.imggen_page_title))
                 },
@@ -203,8 +210,8 @@ private fun BottomBar(
     pagerState: PagerState,
     scope: CoroutineScope
 ) {
-    NavigationBar {
-        NavigationBarItem(
+    SettingsTabBar {
+        SettingsTab(
             selected = 0 == pagerState.currentPage,
             label = {
                 Text(stringResource(R.string.imggen_page_title))
@@ -219,7 +226,7 @@ private fun BottomBar(
             }
         )
 
-        NavigationBarItem(
+        SettingsTab(
             selected = 1 == pagerState.currentPage,
             label = {
                 Text(stringResource(R.string.imggen_page_gallery))
@@ -285,7 +292,7 @@ private fun ImageGenScreen(
                         modifier = Modifier
                             .weight(1f)
                             .aspectRatio(1f)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(SettingsDesign.CardShape)
                             .clickable { showPreview = true },
                         contentScale = ContentScale.Crop
                     )
@@ -362,10 +369,7 @@ private fun InputBar(
             }
         }
 
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+    GenerationComposer(modifier) {
         if (referenceImages.isNotEmpty()) {
             ReferenceImagesRow(
                 images = referenceImages,
@@ -375,17 +379,10 @@ private fun InputBar(
 
         // Local, IME-safe state; the collected StateFlow value lags a frame behind the IME.
         val promptField = rememberSyncedTextField(prompt, key = Unit, onValueChange = vm::updatePrompt)
-        OutlinedTextField(
+        GenerationPromptField(
             value = promptField.value,
             onValueChange = promptField::onValueChange,
-            placeholder = { Text(stringResource(R.string.imggen_page_prompt_placeholder)) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 140.dp),
-            minLines = 1,
-            maxLines = 5,
-            shape = MaterialTheme.shapes.large,
-            textStyle = MaterialTheme.typography.bodySmall,
+            hint = stringResource(R.string.imggen_page_prompt_placeholder),
         )
 
         Row(
@@ -595,23 +592,16 @@ private fun ImageGalleryScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         if (selectionMode) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                TextButton(onClick = { clearSelection() }, enabled = !isDeleting) {
-                    Text(stringResource(R.string.imggen_page_cancel))
-                }
-                Text(
-                    if (isDeleting) stringResource(R.string.imggen_page_deleting)
-                    else stringResource(R.string.imggen_page_selected_count, selectedImages.size)
-                )
-                TextButton(
-                    onClick = { showDeleteDialog = true },
-                    enabled = selectedImages.isNotEmpty() && !isDeleting
-                ) { Text(stringResource(R.string.imggen_page_delete)) }
-            }
+            GenerationSelectionBar(
+                summary = if (isDeleting) stringResource(R.string.imggen_page_deleting)
+                    else stringResource(R.string.imggen_page_selected_count, selectedImages.size),
+                cancelText = stringResource(R.string.imggen_page_cancel),
+                deleteText = stringResource(R.string.imggen_page_delete),
+                onCancel = { clearSelection() },
+                onDelete = { showDeleteDialog = true },
+                canCancel = !isDeleting,
+                canDelete = selectedImages.isNotEmpty() && !isDeleting,
+            )
         }
 
         PullToRefreshBox(
@@ -620,34 +610,16 @@ private fun ImageGalleryScreen(
             state = pullToRefreshState
         ) {
             if (generatedImages.itemCount == 0) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Icon(
-                            imageVector = HugeIcons.Image03,
-                            contentDescription = null,
-                            modifier = Modifier.size(64.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Text(
-                            text = stringResource(R.string.imggen_page_no_generated_images),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                }
+                GenerationGalleryEmpty(
+                    icon = HugeIcons.Image03,
+                    title = stringResource(R.string.imggen_page_no_generated_images),
+                )
             } else {
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(2),
-                    contentPadding = PaddingValues(16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(SettingsDesign.PageInset),
+                    horizontalArrangement = Arrangement.spacedBy(SettingsDesign.GroupGap),
+                    verticalArrangement = Arrangement.spacedBy(SettingsDesign.GroupGap),
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     items(
@@ -660,6 +632,8 @@ private fun ImageGalleryScreen(
                             var showPreview by remember { mutableStateOf(false) }
 
                             Card(
+                                shape = SettingsDesign.CardShape,
+                                colors = CardDefaults.cardColors(containerColor = SettingsDesign.card()),
                                 modifier = Modifier.fillMaxWidth().combinedClickable(
                                     onClick = {
                                         if (selectionMode) toggleSelection(it) else showPreview = true
@@ -800,7 +774,6 @@ private fun ImageGalleryScreen(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SettingsBottomSheet(
     vm: ImgGenVM,
@@ -813,81 +786,210 @@ private fun SettingsBottomSheet(
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.background,
+        shape = SettingsDesign.CardShape,
         sheetState = sheetState,
         dragHandle = { BottomSheetDefaults.DragHandle() }
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-                .imePadding(),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(horizontal = SettingsDesign.PageInset, vertical = 8.dp)
+                .imePadding()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(SettingsDesign.GroupGap)
         ) {
             Text(
                 text = stringResource(R.string.imggen_page_settings_title),
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
             )
 
-            FormItem(
-                label = { Text(stringResource(R.string.imggen_page_model_selection)) },
-                description = { Text(stringResource(R.string.imggen_page_model_selection_desc)) }
-            ) {
-                ModelSelector(
-                    modelId = settings.imageGenerationModelId,
-                    providers = settings.providers,
-                    type = ModelType.IMAGE,
-                    onlyIcon = false,
-                    onSelect = { model ->
-                        scope.launch {
-                            vm.settingsStore.update { oldSettings ->
-                                oldSettings.copy(imageGenerationModelId = model.id)
+            GenerationOptionsGroup {
+                FormItem(
+                    label = { Text(stringResource(R.string.imggen_page_model_selection)) },
+                    description = { Text(stringResource(R.string.imggen_page_model_selection_desc)) }
+                ) {
+                    ModelSelector(
+                        modelId = settings.imageGenerationModelId,
+                        providers = settings.providers,
+                        type = ModelType.IMAGE,
+                        onlyIcon = false,
+                        onSelect = { model ->
+                            scope.launch {
+                                vm.settingsStore.update { oldSettings ->
+                                    oldSettings.copy(imageGenerationModelId = model.id)
+                                }
                             }
                         }
-                    }
-                )
-            }
+                    )
+                }
 
-            FormItem(
-                label = { Text(stringResource(R.string.imggen_page_generation_count)) },
-                description = { Text(stringResource(R.string.imggen_page_generation_count_desc)) }
-            ) {
-                OutlinedNumberInput(
-                    value = numberOfImages,
-                    onValueChange = vm::updateNumberOfImages,
-                    modifier = Modifier.width(120.dp)
-                )
-            }
-
-            FormItem(
-                label = { Text(stringResource(R.string.imggen_page_aspect_ratio)) },
-                description = { Text(stringResource(R.string.imggen_page_aspect_ratio_desc)) }
-            ) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                GenerationOptionDivider()
+                FormItem(
+                    label = { Text(stringResource(R.string.imggen_page_generation_count)) },
+                    description = { Text(stringResource(R.string.imggen_page_generation_count_desc)) }
                 ) {
-                    ImageAspectRatio.entries.forEach { ratio ->
-                        FilterChip(
-                            selected = aspectRatio == ratio,
-                            onClick = { vm.updateAspectRatio(ratio) },
-                            label = {
-                                Text(
-                                    stringResource(
-                                        when (ratio) {
-                                            ImageAspectRatio.SQUARE -> R.string.imggen_page_aspect_ratio_square
-                                            ImageAspectRatio.LANDSCAPE -> R.string.imggen_page_aspect_ratio_landscape
-                                            ImageAspectRatio.PORTRAIT -> R.string.imggen_page_aspect_ratio_portrait
-                                        }
+                    OutlinedNumberInput(
+                        value = numberOfImages,
+                        onValueChange = vm::updateNumberOfImages,
+                        modifier = Modifier.width(120.dp)
+                    )
+                }
+
+                GenerationOptionDivider()
+                FormItem(
+                    label = { Text(stringResource(R.string.imggen_page_aspect_ratio)) },
+                    description = { Text(stringResource(R.string.imggen_page_aspect_ratio_desc)) }
+                ) {
+                    SettingsSegmentedRow {
+                        ImageAspectRatio.entries.forEach { ratio ->
+                            SettingsSegment(
+                                selected = aspectRatio == ratio,
+                                onClick = { vm.updateAspectRatio(ratio) },
+                                label = {
+                                    Text(
+                                        stringResource(
+                                            when (ratio) {
+                                                ImageAspectRatio.SQUARE -> R.string.imggen_page_aspect_ratio_square
+                                                ImageAspectRatio.LANDSCAPE -> R.string.imggen_page_aspect_ratio_landscape
+                                                ImageAspectRatio.PORTRAIT -> R.string.imggen_page_aspect_ratio_portrait
+                                            }
+                                        )
                                     )
-                                )
-                            }
-                        )
+                                }
+                            )
+                        }
                     }
                 }
+
             }
 
             Spacer(modifier = Modifier.height(16.dp))
+        }
+    }
+}
+
+
+/** Shared chrome for the two standalone generation canvases, not the chat composer. */
+@Composable
+internal fun GenerationComposer(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = SettingsDesign.CardShape,
+        color = SettingsDesign.card(),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) { content() }
+    }
+}
+
+@Composable
+internal fun GenerationPromptField(
+    value: TextFieldValue,
+    onValueChange: (TextFieldValue) -> Unit,
+    hint: String,
+) {
+    TextField(
+        value = value,
+        onValueChange = onValueChange,
+        placeholder = { Text(hint) },
+        modifier = Modifier.fillMaxWidth().heightIn(max = 140.dp),
+        minLines = 1,
+        maxLines = 5,
+        shape = SettingsDesign.SearchShape,
+        textStyle = MaterialTheme.typography.bodyMedium,
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+        ),
+    )
+}
+
+@Composable
+internal fun GenerationOptionsGroup(content: @Composable () -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = SettingsDesign.CardShape,
+        color = SettingsDesign.card(),
+    ) {
+        Column(
+            modifier = Modifier.padding(SettingsDesign.RowInset),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) { content() }
+    }
+}
+
+@Composable
+internal fun GenerationOptionDivider() {
+    HorizontalDivider(color = SettingsDesign.divider())
+}
+
+
+@Composable
+internal fun GenerationSelectionBar(
+    summary: String,
+    cancelText: String,
+    deleteText: String,
+    onCancel: () -> Unit,
+    onDelete: () -> Unit,
+    canCancel: Boolean = true,
+    canDelete: Boolean = true,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth()
+            .padding(horizontal = SettingsDesign.PageInset, vertical = 8.dp),
+        shape = SettingsDesign.CardShape,
+        color = SettingsDesign.card(),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextButton(onClick = onCancel, enabled = canCancel) { Text(cancelText) }
+            Text(
+                text = summary,
+                style = MaterialTheme.typography.titleSmall,
+                textAlign = TextAlign.Center,
+                color = SettingsDesign.primary(),
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onDelete, enabled = canDelete) {
+                Text(deleteText, color = if (canDelete) MaterialTheme.colorScheme.error else Color.Unspecified)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun GenerationGalleryEmpty(icon: ImageVector, title: String) {
+    val tint = SettingsDesign.badgeTint(0)
+    Box(
+        modifier = Modifier.fillMaxSize().padding(SettingsDesign.PageInset),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Surface(shape = SettingsDesign.SearchShape, color = tint.copy(alpha = 0.14f)) {
+                Box(modifier = Modifier.size(52.dp), contentAlignment = Alignment.Center) {
+                    Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(26.dp))
+                }
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                textAlign = TextAlign.Center,
+                color = SettingsDesign.secondary(),
+            )
         }
     }
 }

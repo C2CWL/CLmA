@@ -65,23 +65,21 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.MultiChoiceSegmentedButtonRow
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import com.clma.app.ui.theme.SettingsTabBar
+import com.clma.app.ui.theme.SettingsTab
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SecondaryTabRow
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import com.clma.app.ui.theme.SettingsScrollingTabs
+import com.clma.app.ui.theme.SettingsSegment
+import com.clma.app.ui.theme.SettingsSegmentedRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
-import top.yukonga.miuix.kmp.basic.Switch
-import androidx.compose.material3.Tab
+import com.clma.app.ui.theme.SettingsSwitch as Switch
+import com.clma.app.ui.theme.SettingsScrollingTab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import com.clma.app.ui.theme.SettingsTopBar
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.rememberSwipeToDismissBoxState
@@ -204,11 +202,11 @@ fun SettingProviderDetailPage(id: Uuid, vm: SettingVM = koinViewModel()) {
     Scaffold(
         containerColor = CustomColors.topBarColors.containerColor,
         topBar = {
-            TopAppBar(
+            SettingsTopBar(
                 navigationIcon = {
                     BackButton()
                 },
-                colors = CustomColors.topBarColors,
+
                 title = {
                     if (modelSelectionMode && pager.currentPage == 1) {
                         Text(
@@ -297,10 +295,8 @@ fun SettingProviderDetailPage(id: Uuid, vm: SettingVM = koinViewModel()) {
             )
         },
         bottomBar = {
-            NavigationBar(
-                containerColor = CustomColors.cardColorsOnSurfaceContainer.containerColor
-            ) {
-                NavigationBarItem(
+            SettingsTabBar {
+                SettingsTab(
                     selected = pager.currentPage == 0,
                     label = { Text(stringResource(id = R.string.setting_provider_page_configuration)) },
                     icon = { Icon(HugeIcons.Tools, null) },
@@ -310,7 +306,7 @@ fun SettingProviderDetailPage(id: Uuid, vm: SettingVM = koinViewModel()) {
                         }
                     }
                 )
-                NavigationBarItem(
+                SettingsTab(
                     selected = pager.currentPage == 1,
                     label = { Text(stringResource(id = R.string.setting_provider_page_models)) },
                     icon = { Icon(HugeIcons.Package01, null) },
@@ -320,7 +316,7 @@ fun SettingProviderDetailPage(id: Uuid, vm: SettingVM = koinViewModel()) {
                         }
                     }
                 )
-                NavigationBarItem(
+                SettingsTab(
                     selected = pager.currentPage == 2,
                     label = { Text(stringResource(id = R.string.setting_provider_page_advanced_settings)) },
                     icon = { Icon(HugeIcons.Settings03, null) },
@@ -953,11 +949,8 @@ private fun ModelSettingsForm(
     }
 
     Column {
-        SecondaryTabRow(
-            selectedTabIndex = pagerState.currentPage,
-            containerColor = Color.Transparent,
-        ) {
-            Tab(
+        SettingsScrollingTabs {
+            SettingsScrollingTab(
                 selected = pagerState.currentPage == 0,
                 onClick = {
                     scope.launch {
@@ -966,7 +959,7 @@ private fun ModelSettingsForm(
                 },
                 text = { Text(stringResource(R.string.setting_provider_page_basic_settings)) }
             )
-            Tab(
+            SettingsScrollingTab(
                 selected = pagerState.currentPage == 1,
                 onClick = {
                     scope.launch {
@@ -975,7 +968,7 @@ private fun ModelSettingsForm(
                 },
                 text = { Text(stringResource(R.string.setting_provider_page_advanced_settings)) }
             )
-            Tab(
+            SettingsScrollingTab(
                 selected = pagerState.currentPage == 2,
                 onClick = {
                     scope.launch {
@@ -984,7 +977,7 @@ private fun ModelSettingsForm(
                 },
                 text = { Text(stringResource(R.string.setting_page_built_in_tools)) }
             )
-            Tab(
+            SettingsScrollingTab(
                 selected = pagerState.currentPage == 3,
                 onClick = {
                     scope.launch {
@@ -1483,12 +1476,12 @@ private fun ModelTypeSelector(
         stringResource(R.string.setting_provider_page_model_type),
         style = MaterialTheme.typography.titleSmall
     )
-    SingleChoiceSegmentedButtonRow(
+    SettingsSegmentedRow(
         modifier = Modifier.fillMaxWidth()
     ) {
         ModelType.entries.forEachIndexed { index, type ->
-            SegmentedButton(
-                shape = SegmentedButtonDefaults.itemShape(index, ModelType.entries.size),
+            SettingsSegment(
+
                 label = {
                     Text(
                         text = stringResource(
@@ -1521,13 +1514,13 @@ private fun ModelModalitySelector(
             stringResource(R.string.setting_provider_page_input_modality),
             style = MaterialTheme.typography.titleSmall
         )
-        MultiChoiceSegmentedButtonRow(
+        SettingsSegmentedRow(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Modality.entries.forEachIndexed { index, modality ->
-                SegmentedButton(
+                SettingsSegment(
                     checked = modality in inputModalities,
-                    shape = SegmentedButtonDefaults.itemShape(index, Modality.entries.size),
+
                     onCheckedChange = {
                         if (it) {
                             onUpdateInputModalities(inputModalities + modality)
@@ -1554,13 +1547,13 @@ private fun ModelModalitySelector(
             stringResource(R.string.setting_provider_page_output_modality),
             style = MaterialTheme.typography.titleSmall
         )
-        MultiChoiceSegmentedButtonRow(
+        SettingsSegmentedRow(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Modality.entries.forEachIndexed { index, modality ->
-                SegmentedButton(
+                SettingsSegment(
                     checked = modality in outputModalities,
-                    shape = SegmentedButtonDefaults.itemShape(index, Modality.entries.size),
+
                     onCheckedChange = {
                         if (it) {
                             onUpdateOutputModalities(outputModalities + modality)
@@ -1631,13 +1624,13 @@ fun ModalAbilitySelector(
         stringResource(R.string.setting_provider_page_abilities),
         style = MaterialTheme.typography.titleSmall
     )
-    MultiChoiceSegmentedButtonRow(
+    SettingsSegmentedRow(
         modifier = Modifier.fillMaxWidth(),
     ) {
         ModelAbility.entries.forEachIndexed { index, ability ->
-            SegmentedButton(
+            SettingsSegment(
                 checked = ability in abilities,
-                shape = SegmentedButtonDefaults.itemShape(index, ModelAbility.entries.size),
+
                 onCheckedChange = {
                     if (it) {
                         onUpdateAbilities(abilities + ability)
@@ -1709,7 +1702,6 @@ private fun ModelCard(
     }
     val swipeToDismissBoxState = rememberSwipeToDismissBoxState()
     val scope = rememberCoroutineScope()
-
 
     if (dialogState.isEditing) {
         dialogState.currentState?.let { editingModel ->
@@ -1899,7 +1891,6 @@ private fun ModelCard(
         }
     }
 }
-
 
 @Composable
 private fun ModelCardCheckmark(checked: Boolean) {

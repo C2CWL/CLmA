@@ -77,6 +77,7 @@ fun ChatMessageNerdLine(
                 hazeState = hazeState,
                 modifier = modifier,
                 onShowTrace = if (showTrace) ({ traceOpen = true }) else null,
+                messageModelId = message.modelId,
             )
         } else if (finishTime != null) {
             Text(

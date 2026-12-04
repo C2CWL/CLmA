@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Scaffold as MiuixScaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,6 +37,7 @@ import com.clma.app.data.files.SkillManager
 import com.clma.app.data.files.SkillMetadata
 import com.clma.app.data.repository.WorkspaceRepository
 import com.clma.app.ui.theme.SettingsChrome
+import com.clma.app.ui.theme.SettingsTopBar
 import com.clma.app.ui.theme.SettingsDesign
 import com.clma.app.ui.components.ui.CardGroup
 import com.clma.app.ui.context.LocalNavController
@@ -57,7 +57,6 @@ fun SettingsSearchPage(vm: SettingVM = koinViewModel()) = SettingsChrome {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val pageColor = settingsPageContainerColor()
     val title = stringResource(R.string.settings_search_page_title)
-    val titleColor = settingsPrimaryTextColor()
     val focusRequester = remember { FocusRequester() }
     var query by remember { mutableStateOf("") }
 
@@ -99,10 +98,8 @@ fun SettingsSearchPage(vm: SettingVM = koinViewModel()) = SettingsChrome {
 
     MiuixScaffold(
         topBar = {
-            SmallTopAppBar(
-                title = title,
-                color = pageColor,
-                titleColor = titleColor,
+            SettingsTopBar(
+                title = { androidx.compose.material3.Text(title) },
                 navigationIcon = { SettingsBackButton() },
             )
         },

@@ -10,25 +10,23 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material3.BottomAppBar
+import com.clma.app.ui.theme.SettingsTabBar
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LargeFlexibleTopAppBar
+import com.clma.app.ui.theme.SettingsTopBar
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBarItem
+import com.clma.app.ui.theme.SettingsTab
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.OutlinedButton
 import com.clma.app.Screen
 import com.clma.app.ui.context.LocalNavController
-import top.yukonga.miuix.kmp.basic.Switch
+import com.clma.app.ui.theme.SettingsSwitch as Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -62,7 +60,6 @@ import kotlin.uuid.Uuid
 @Composable
 fun SettingModelPage(initialTab: Int = 0, vm: SettingVM = koinViewModel()) {
     val settings by vm.settings.collectAsStateWithLifecycle()
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     // initialTab: 0 = models, 1 = prompts (settings search deep-links here).
     val pagerState = rememberPagerState(initialPage = initialTab.coerceIn(0, 1)) { 2 }
     val scope = rememberCoroutineScope()
@@ -70,24 +67,22 @@ fun SettingModelPage(initialTab: Int = 0, vm: SettingVM = koinViewModel()) {
     Scaffold(
         containerColor = CustomColors.topBarColors.containerColor,
         topBar = {
-            LargeFlexibleTopAppBar(
+            SettingsTopBar(
                 title = { Text(stringResource(R.string.setting_hub_default_model)) },
                 navigationIcon = { BackButton() },
-                scrollBehavior = scrollBehavior,
-                colors = CustomColors.topBarColors,
+
+
             )
         },
         bottomBar = {
-            BottomAppBar(
-                containerColor = CustomColors.cardColorsOnSurfaceContainer.containerColor
-            ) {
-                NavigationBarItem(
+            SettingsTabBar {
+                SettingsTab(
                     selected = pagerState.currentPage == 0,
                     onClick = { scope.launch { pagerState.animateScrollToPage(0) } },
                     icon = { Icon(HugeIcons.AiMagic, null) },
                     label = { Text(stringResource(R.string.setting_model_page_tab_model)) }
                 )
-                NavigationBarItem(
+                SettingsTab(
                     selected = pagerState.currentPage == 1,
                     onClick = { scope.launch { pagerState.animateScrollToPage(1) } },
                     icon = { Icon(HugeIcons.AiEditing, null) },
@@ -95,7 +90,7 @@ fun SettingModelPage(initialTab: Int = 0, vm: SettingVM = koinViewModel()) {
                 )
             }
         },
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+
     ) { contentPadding ->
         HorizontalPager(
             state = pagerState,

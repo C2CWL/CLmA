@@ -16,9 +16,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import com.clma.app.ui.theme.SettingsSegment
+import com.clma.app.ui.theme.SettingsSegmentedRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -106,27 +105,27 @@ fun BackgroundPicker(
         }
     ) {
         // Segmented control: common / dark / light
-        SingleChoiceSegmentedButtonRow(
+        SettingsSegmentedRow(
             modifier = Modifier.fillMaxWidth()
         ) {
-            SegmentedButton(
+            SettingsSegment(
                 selected = selectedSlot == BackgroundSlot.COMMON,
                 onClick = { selectedSlot = BackgroundSlot.COMMON },
-                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
+
             ) {
                 Text(stringResource(R.string.assistant_page_background_slot_common))
             }
-            SegmentedButton(
+            SettingsSegment(
                 selected = selectedSlot == BackgroundSlot.DARK,
                 onClick = { selectedSlot = BackgroundSlot.DARK },
-                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
+
             ) {
                 Text(stringResource(R.string.assistant_page_background_slot_dark))
             }
-            SegmentedButton(
+            SettingsSegment(
                 selected = selectedSlot == BackgroundSlot.LIGHT,
                 onClick = { selectedSlot = BackgroundSlot.LIGHT },
-                shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
+
             ) {
                 Text(stringResource(R.string.assistant_page_background_slot_light))
             }
