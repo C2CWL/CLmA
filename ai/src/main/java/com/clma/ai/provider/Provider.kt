@@ -122,6 +122,8 @@ data class TextGenerationParams(
     @Transient val promptCacheSystemSections: PromptCacheSystemSections? = null,
     /** Opt-in diagnostic hint from the unprojected chat, not sent to the provider. */
     @Transient val promptCacheFirstTurn: Boolean? = null,
+    /** App separated trusted leading instructions from turn-local memory for the native API. */
+    @Transient val nativeResponsesCacheLayout: Boolean = false,
     /** Retain refusal metadata for chat turns that can wait for a quota reset. */
     @Transient val captureQuotaRefusal: Boolean = false,
 )

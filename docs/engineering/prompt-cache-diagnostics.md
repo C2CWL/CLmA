@@ -66,3 +66,15 @@ does not establish a fresh-chat baseline.
   not prove the provider used the same cache shard or retained the entry.
 
 No request text, URLs, API keys, header values or cache key values are emitted.
+
+### Native OpenAI Responses
+
+For chat requests sent directly to the official OpenAI Responses endpoint on
+GPT‑6.2 and newer, CLmA places the leading trusted instructions in the first
+`developer` input item. Only turn-local memory and its cold-index references
+are sent as top-level `instructions`; OpenAI appends these after input and bills
+them uncached. This keeps the preceding input eligible for reuse when only
+memory changes. The wire diagnostics still compare `input` and the top-level
+instructions separately. Older models, unknown gateways, and explicit request
+overrides retain the prior layout. Changing tools or earlier input items can
+still reduce cache hits. See [OpenAI's prefix guide](https://developers.openai.com/api/docs/guides/keep-prefix-unchanged#how-to-update-integrations-to-avoid-prefix-changes).

@@ -10,6 +10,7 @@ import com.clma.ai.provider.Model
 import com.clma.ai.provider.ModelAbility
 import com.clma.ai.provider.ProviderSetting
 import com.clma.ai.provider.TextGenerationParams
+import com.clma.ai.provider.supportsNativeResponsesCacheLayout
 import com.clma.ai.provider.TextGenerationResult
 import com.clma.ai.provider.providers.PartGroup
 import com.clma.ai.provider.providers.groupPartsByToolBoundary
@@ -450,6 +451,13 @@ class ResponseAPI(
     ): JsonObject {
         val host = providerSetting.baseUrl.toHttpUrl().host
         val capabilities = resolveResponseProviderCapabilities(host)
+        val nativeCacheLayout = params.nativeResponsesCacheLayout &&
+            supportsNativeResponsesCacheLayout(providerSetting, params.model.modelId, params.customBody)
+        fun UIMessage.systemText() = parts.filterIsInstance<UIMessagePart.Text>()
+            .filter { it.text.isNotEmpty() }.joinToString("\n") { it.text }
+        val leading = messages.firstOrNull { it.role == MessageRole.SYSTEM && !it.isResponseTurnReference }?.systemText()
+        val references = messages.filter { it.role == MessageRole.SYSTEM && it.isResponseTurnReference }
+            .map { it.systemText() }.filter { it.isNotBlank() }
         return buildJsonObject {
             put("model", params.model.modelId)
             put("stream", stream)
@@ -461,21 +469,31 @@ class ResponseAPI(
             }
             if (params.maxTokens != null) put("max_output_tokens", params.maxTokens)
 
-            // system instructions
-            if (messages.any { it.role == MessageRole.SYSTEM }) {
-                val parts = messages.first { it.role == MessageRole.SYSTEM }.parts
-                put(
-                    "instructions",
-                    parts.filterIsInstance<UIMessagePart.Text>()
-                        .filter { it.text.isNotEmpty() }
-                        .joinToString("\n") { it.text })
+            // On native GPT-6.2+ the stable developer item participates in the input prefix;
+            // per-turn memory belongs in native top-level instructions, not replayed history.
+            if (nativeCacheLayout) {
+                if (references.isNotEmpty()) put("instructions", references.joinToString("\n"))
+            } else if (leading != null || references.isNotEmpty()) {
+                // If a route or custom-body change invalidated eligibility, never discard memory.
+                put("instructions", (listOfNotNull(leading) + references).joinToString("\n"))
             }
 
-            // messages
             val inputModalities = if (supportsResponseAudioVideo(providerSetting.baseUrl, host, params.model.modelId)) {
                 params.model.inputModalities
             } else params.model.inputModalities - Modality.VIDEO - Modality.AUDIO
-            put("input", buildMessages(messages, inputModalities, rawAudioBase64 = host == "openrouter.ai"))
+            val input = buildMessages(messages, inputModalities, rawAudioBase64 = host == "openrouter.ai")
+            if (nativeCacheLayout && !leading.isNullOrBlank()) {
+                put("input", buildJsonArray {
+                    add(buildJsonObject {
+                        put("type", "message")
+                        put("role", "developer")
+                        put("content", leading)
+                    })
+                    input.forEach { add(it) }
+                })
+            } else {
+                put("input", input)
+            }
 
             // reasoning
             if (params.model.abilities.contains(ModelAbility.REASONING)) {
