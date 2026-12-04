@@ -3,6 +3,7 @@ package com.clma.app.ui.components.ai
 import android.net.Uri
 import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,6 +31,7 @@ import com.clma.app.utils.ImageUtils
 import com.clma.app.utils.classifyChatAttachment
 import com.clma.app.utils.guessMimeFromFileName
 import org.koin.compose.koinInject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -46,8 +48,7 @@ private const val MAX_AUDIO_ATTACHMENT_BYTES = 20L * 1024 * 1024
 
 internal data class ChatAttachmentPickerActions(
     val onTakePicture: () -> Unit,
-    val onPickImage: () -> Unit,
-    val onPickVideo: () -> Unit,
+    val onPickVisualMedia: () -> Unit,
     val onPickAudio: () -> Unit,
     val onPickFile: () -> Unit,
 )
@@ -122,68 +123,85 @@ internal fun rememberChatAttachmentPickerActions(
             preCropTempFile = null
         }
     )
-    val imagePickerLauncher =
-        rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { selectedUris ->
-            if (selectedUris.isNotEmpty()) {
-                Log.d("ImagePickButton", "Selected URIs: $selectedUris")
-                scope.launch {
-                    if (setting.displaySetting.skipCropImage) {
-                        inputState.addImages(filesManager.createChatFilesByContents(selectedUris))
-                        onAttachmentAdded()
-                    } else if (selectedUris.size == 1) {
-                        val tempFile = File(context.appTempFolder, "pick_temp_${System.currentTimeMillis()}.jpg")
-                        runCatching {
-                            val source = selectedUris.first()
-                            withContext(Dispatchers.IO) {
-                                // HEIF/HEIC（尤其 HDR HEIF）交给 UCrop 前先解码转为 JPEG，规避裁剪解码失败
-                                val converted = ImageUtils.isHeifImage(context, source) &&
-                                    ImageUtils.convertHeifToJpeg(context, source, tempFile)
-                                if (!converted) {
-                                    context.contentResolver.openInputStream(source)?.use { input ->
-                                        tempFile.outputStream().use { output -> input.copyTo(output) }
-                                    } ?: error("Failed to open input stream for $source")
-                                }
-                            }
-                            preCropTempFile?.delete()
-                            preCropTempFile = tempFile
-                            launchImageCrop(tempFile.toUri())
-                        }.onFailure {
-                            tempFile.delete()
-                            Log.e("ImagePickButton", "Failed to copy image to temp, falling back", it)
-                            launchImageCrop(selectedUris.first())
-                        }
-                    } else {
-                        inputState.addImages(filesManager.createChatFilesByContents(selectedUris))
-                        onAttachmentAdded()
-                    }
-                }
-            } else {
-                Log.d("ImagePickButton", "No images selected")
-            }
-        }
-
-    val videoPickerLauncher =
-        rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { selectedUris ->
+    val visualMediaPickerLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { selectedUris ->
+            if (selectedUris.isEmpty()) return@rememberLauncherForActivityResult
             scope.launch {
-                val accepted = selectedUris.filterNot { uri ->
-                    val size = withContext(Dispatchers.IO) { filesManager.getFileSize(uri) }
-                    if (size != null && size > MAX_VIDEO_ATTACHMENT_BYTES) {
-                        toaster.show(
-                            resources.getString(
-                                R.string.chat_input_attachment_too_large,
-                                resources.getString(R.string.video),
-                                size / (1024 * 1024),
-                            ),
-                            type = ToastType.Error,
-                        )
-                        true
-                    } else {
-                        false
+                val selected = withContext(Dispatchers.IO) {
+                    selectedUris.map { uri ->
+                        val name = filesManager.getFileNameFromUri(uri)
+                            ?: uri.lastPathSegment?.substringAfterLast('/')
+                            ?: "file"
+                        val mime = filesManager.getFileMimeType(uri)
+                            ?: guessMimeFromFileName(name)
+                            ?: "application/octet-stream"
+                        PickedVisual(uri, name, classifyChatAttachment(name, mime))
                     }
                 }
-                if (accepted.isNotEmpty()) {
-                    inputState.addVideos(filesManager.createChatFilesByContents(accepted))
-                    onAttachmentAdded()
+                val only = selected.singleOrNull()
+                if (only?.kind == ChatAttachmentKind.IMAGE && !setting.displaySetting.skipCropImage) {
+                    val tempFile = File(context.appTempFolder, "pick_temp_${System.currentTimeMillis()}.jpg")
+                    try {
+                        withContext(Dispatchers.IO) {
+                            val converted = ImageUtils.isHeifImage(context, only.uri) &&
+                                ImageUtils.convertHeifToJpeg(context, only.uri, tempFile)
+                            if (!converted) {
+                                context.contentResolver.openInputStream(only.uri)?.use { input ->
+                                    tempFile.outputStream().use { output -> input.copyTo(output) }
+                                } ?: error("Failed to open picked image")
+                            }
+                        }
+                        preCropTempFile?.delete()
+                        preCropTempFile = tempFile
+                        launchImageCrop(tempFile.toUri())
+                    } catch (e: CancellationException) {
+                        tempFile.delete()
+                        throw e
+                    } catch (e: Exception) {
+                        tempFile.delete()
+                        Log.e(TAG, "Failed to prepare picked image for cropping", e)
+                        launchImageCrop(only.uri)
+                    }
+                } else {
+                    // The picker can return images and videos interleaved. Never group by MIME.
+                    // Import one item at a time so a failed copy cannot shift types or order.
+                    val attachments = selected.mapNotNull { entry ->
+                        if (entry.kind != ChatAttachmentKind.IMAGE && entry.kind != ChatAttachmentKind.VIDEO) {
+                            toaster.show(
+                                resources.getString(R.string.chat_input_file_read_failed, entry.name),
+                                type = ToastType.Error,
+                            )
+                            return@mapNotNull null
+                        }
+                        if (entry.kind == ChatAttachmentKind.VIDEO) {
+                            val size = withContext(Dispatchers.IO) { filesManager.getFileSize(entry.uri) }
+                            if (size != null && size > MAX_VIDEO_ATTACHMENT_BYTES) {
+                                toaster.show(
+                                    resources.getString(
+                                        R.string.chat_input_attachment_too_large,
+                                        resources.getString(R.string.video),
+                                        size / (1024 * 1024),
+                                    ),
+                                    type = ToastType.Error,
+                                )
+                                return@mapNotNull null
+                            }
+                        }
+                        val localUri = filesManager.createChatFilesByContents(listOf(entry.uri)).firstOrNull()
+                        if (localUri == null) {
+                            toaster.show(
+                                resources.getString(R.string.chat_input_file_read_failed, entry.name),
+                                type = ToastType.Error,
+                            )
+                            return@mapNotNull null
+                        }
+                        if (entry.kind == ChatAttachmentKind.IMAGE) UIMessagePart.Image(localUri.toString())
+                        else UIMessagePart.Video(localUri.toString())
+                    }
+                    if (attachments.isNotEmpty()) {
+                        inputState.messageContent = inputState.messageContent + attachments
+                        onAttachmentAdded()
+                    }
                 }
             }
         }
@@ -214,9 +232,8 @@ internal fun rememberChatAttachmentPickerActions(
             }
         }
 
-    // Prefer GetMultipleContents over OpenMultipleDocuments: several OEM document UIs
-    // mishandle ACTION_OPEN_DOCUMENT + */*, while GET_CONTENT is what the image/video
-    // buttons already use successfully. Any format is accepted; media is reclassified.
+    // Keep GetMultipleContents for the generic file entry: some OEM document UIs
+    // mishandle ACTION_OPEN_DOCUMENT + */*. Media selected here is still reclassified.
     val filePickerLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
             if (uris.isEmpty()) {
@@ -286,11 +303,19 @@ internal fun rememberChatAttachmentPickerActions(
 
     return ChatAttachmentPickerActions(
         onTakePicture = onTakePicture,
-        onPickImage = { imagePickerLauncher.launch("image/*") },
-        onPickVideo = { videoPickerLauncher.launch("video/*") },
+        onPickVisualMedia = {
+            visualMediaPickerLauncher.launch(
+                PickVisualMediaRequest.Builder()
+                    .setMediaType(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
+                    .setOrderedSelection(true)
+                    .build()
+            )
+        },
         onPickAudio = { audioPickerLauncher.launch("audio/*") },
         onPickFile = { filePickerLauncher.launch("*/*") },
     )
 }
+
+private data class PickedVisual(val uri: Uri, val name: String, val kind: ChatAttachmentKind)
 
 private const val TAG = "ChatAttachmentPicker"

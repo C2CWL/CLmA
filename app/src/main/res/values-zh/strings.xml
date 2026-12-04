@@ -626,6 +626,7 @@
   <string name="permission_notification_desc">发送通知</string>
   <string name="permission_permanently_denied">已永久拒绝</string>
   <string name="permission_required">必需</string>
+  <string name="chat_pick_photos_and_videos">照片和视频</string>
   <string name="photo">照片</string>
   <string name="pin_chat">置顶聊天</string>
   <string name="pinned_chats">置顶聊天</string>

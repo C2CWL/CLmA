@@ -1094,8 +1094,7 @@ private fun ChatFilesPickerSheet(
             assistant = assistant,
             onDismiss = onDismiss,
             onTakePic = attachmentPickerActions.onTakePicture,
-            onPickImage = attachmentPickerActions.onPickImage,
-            onPickVideo = attachmentPickerActions.onPickVideo,
+            onPickVisualMedia = attachmentPickerActions.onPickVisualMedia,
             onPickAudio = attachmentPickerActions.onPickAudio,
             onPickFile = attachmentPickerActions.onPickFile,
             onStartVoiceMode = if (
