@@ -11,11 +11,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import top.yukonga.miuix.kmp.basic.TopAppBar as MiuixTopAppBar
+import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Scaffold as MiuixScaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,7 +38,8 @@ import com.clma.app.data.db.entity.WorkspaceEntity
 import com.clma.app.data.files.SkillManager
 import com.clma.app.data.files.SkillMetadata
 import com.clma.app.data.repository.WorkspaceRepository
-import com.clma.app.ui.components.nav.BackButton
+import com.clma.app.ui.theme.SettingsChrome
+import com.clma.app.ui.theme.SettingsDesign
 import com.clma.app.ui.components.ui.CardGroup
 import com.clma.app.ui.context.LocalNavController
 import kotlinx.coroutines.Dispatchers
@@ -52,7 +52,7 @@ import java.util.Locale
 private const val MAX_RESULTS = 200
 
 @Composable
-fun SettingsSearchPage(vm: SettingVM = koinViewModel()) {
+fun SettingsSearchPage(vm: SettingVM = koinViewModel()) = SettingsChrome {
     val navController = LocalNavController.current
     val context = LocalContext.current
     val settings by vm.settings.collectAsStateWithLifecycle()
@@ -104,13 +104,11 @@ fun SettingsSearchPage(vm: SettingVM = koinViewModel()) {
 
     MiuixScaffold(
         topBar = {
-            MiuixTopAppBar(
+            SmallTopAppBar(
                 title = title,
-                largeTitle = title,
                 color = pageColor,
                 titleColor = titleColor,
-                largeTitleColor = titleColor,
-                navigationIcon = { BackButton() },
+                navigationIcon = { SettingsBackButton() },
             )
         },
         containerColor = pageColor,
@@ -125,10 +123,10 @@ fun SettingsSearchPage(vm: SettingVM = koinViewModel()) {
                 onValueChange = { query = it },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 6.dp)
+                    .padding(horizontal = SettingsDesign.PageInset, vertical = 6.dp)
                     .focusRequester(focusRequester),
                 placeholder = { Text(stringResource(R.string.settings_search_placeholder)) },
-                shape = RoundedCornerShape(13.dp),
+                shape = SettingsDesign.SearchShape,
                 singleLine = true,
             )
 
@@ -147,7 +145,7 @@ fun SettingsSearchPage(vm: SettingVM = koinViewModel()) {
                 } else {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(8.dp),
+                        contentPadding = PaddingValues(horizontal = SettingsDesign.PageInset, vertical = 8.dp),
                     ) {
                         item {
                             CardGroup {
