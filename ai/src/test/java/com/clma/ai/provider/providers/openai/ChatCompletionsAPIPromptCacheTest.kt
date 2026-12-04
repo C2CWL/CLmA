@@ -64,6 +64,24 @@ class ChatCompletionsAPIPromptCacheTest {
             .map { it.jsonObject }
 
     @Test
+    fun `chat completions emits a trailing reference as system without changing preceding history`() {
+        val route = ProviderSetting.OpenAI(baseUrl = "https://example.test/codex/v1", cacheStableReferenceContext = true)
+        val params = TextGenerationParams(model = Model(modelId = "fixture"))
+        val history = multiTurn()
+        fun wire(messages: List<UIMessage>) = buildRequest(messages, params, route)["messages"]!!.jsonArray
+        val first = wire(history + UIMessage.system("reference v1").copy(isSynthetic = true))
+        val newer = wire(history + listOf(
+            UIMessage.assistant("next answer"),
+            UIMessage.user("third question"),
+            UIMessage.system("reference v2").copy(isSynthetic = true),
+        ))
+        assertEquals(wire(history).toList(), first.dropLast(1))
+        assertEquals(first.dropLast(1), newer.take(history.size))
+        assertEquals("system", newer.last().jsonObject["role"]!!.jsonPrimitive.content)
+        assertEquals("reference v2", newer.last().jsonObject["content"]!!.jsonPrimitive.content)
+    }
+
+    @Test
     fun `openrouter anthropic model marks system and second-to-last user turn`() {
         val request = buildRequest(
             messages = multiTurn(),

@@ -1,12 +1,66 @@
 package com.clma.app.data.ai
 
+import com.clma.ai.core.MessageRole
+import com.clma.ai.provider.ProviderSetting
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.Assert.assertTrue
 
 class SystemPromptBuilderTest {
     private val builder = SystemPromptBuilder()
+
+    private fun requestSections(provider: ProviderSetting, memory: String = "hot v1", cold: String? = "index v1") =
+        builder.buildRequestSections(
+            provider = provider,
+            assistantPrompt = "Fixed instructions",
+            memoryPrompt = memory,
+            toolPrompts = listOf("Tool docs"),
+            systemAddendum = "Trusted surface instructions",
+            coldMemoryIndex = cold,
+            policyPrompt = "Approval required",
+            finalStepInstruction = "Stop using tools",
+        )
+
+    @Test
+    fun `opted in chat completions keeps the prefix stable when reference data changes`() {
+        val provider = ProviderSetting.OpenAI(cacheStableReferenceContext = true, baseUrl = "https://example.test/codex/v1")
+        val first = requestSections(provider)
+        val second = requestSections(provider, "hot v2", "index v2")
+        assertEquals(first.stable, second.stable)
+        assertEquals(first.volatile, second.volatile)
+        assertTrue(second.stable.contains("Fixed instructions"))
+        assertTrue(second.volatile.contains("Trusted surface instructions\n\nStop using tools"))
+        assertTrue(second.volatile.endsWith("Approval required"))
+        val tail = checkNotNull(second.tail)
+        assertEquals(MessageRole.SYSTEM, tail.role)
+        assertTrue(tail.isSynthetic)
+        assertTrue(tail.toText().endsWith("hot v2\nindex v2"))
+        assertFalse(tail.toText().contains("Approval required"))
+        assertNull(requestSections(provider, "", null).tail)
+    }
+
+    @Test
+    fun `default responses and openrouter retain the legacy system prompt layout`() {
+        val providers = listOf(
+            ProviderSetting.OpenAI(),
+            ProviderSetting.OpenAI(useResponseApi = true, cacheStableReferenceContext = true),
+            ProviderSetting.OpenAI(baseUrl = "https://openrouter.ai/api/v1", cacheStableReferenceContext = true),
+        )
+        val expected = builder.buildSections(
+            assistantPrompt = "Fixed instructions",
+            memoryPrompt = "hot v1",
+            toolPrompts = listOf("Tool docs"),
+            systemAddendum = "Trusted surface instructions\n\nindex v1\n\nStop using tools",
+            policyPrompt = "Approval required",
+        )
+        for (provider in providers) {
+            val result = requestSections(provider)
+            assertEquals(expected, result.stable to result.volatile)
+            assertNull(result.tail)
+        }
+    }
 
     @Test
     fun `build orders stable sections (assistant, tools) before volatile (memory, addendum)`() {

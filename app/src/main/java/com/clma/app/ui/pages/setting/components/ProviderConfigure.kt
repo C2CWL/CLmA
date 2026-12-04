@@ -360,6 +360,25 @@ private fun ProviderConfigureOpenAI(
             onChange = { onEdit(provider.copy(routing = it)) },
         )
     }
+    if (!provider.useResponseApi && provider.baseUrl.toHttpUrlOrNull()?.host != "openrouter.ai") {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(stringResource(R.string.setting_provider_page_cache_stable_reference_context))
+                Text(
+                    stringResource(R.string.setting_provider_page_cache_stable_reference_context_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            Switch(
+                checked = provider.cacheStableReferenceContext,
+                onCheckedChange = { onEdit(provider.copy(cacheStableReferenceContext = it)) },
+            )
+        }
+    }
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,

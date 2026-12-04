@@ -1596,6 +1596,8 @@
   <string name="setting_model_page_prompt_ocr">OCR Recognition</string>
   <string name="setting_model_page_prompt_compress">Context Compression</string>
   <string name="setting_display_page_bubble_opacity_title">Bubble Opacity</string>
+  <string name="setting_provider_page_cache_stable_reference_context">Keep memory out of the cached prefix</string>
+  <string name="setting_provider_page_cache_stable_reference_context_desc">Move memory and the cold-memory index after chat history without changing their role. Enable only if your Chat Completions gateway preserves late system messages.</string>
   <string name="setting_provider_page_include_history_reasoning">Include History Reasoning</string>
   <!-- fork (agent) strings preserved from merge -->
   <string name="assistant_page_local_tools_audio_info_desc">Read ringer mode, music-active state, headphone connection, and output devices.</string>
