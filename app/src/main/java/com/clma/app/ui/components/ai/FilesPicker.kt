@@ -87,8 +87,7 @@ internal fun FilesPicker(
     state: ChatInputState,
     onDismiss: () -> Unit,
     onTakePic: () -> Unit,
-    onPickImage: () -> Unit,
-    onPickVideo: () -> Unit,
+    onPickVisualMedia: () -> Unit,
     onPickAudio: () -> Unit,
     onPickFile: () -> Unit,
     onStartVoiceMode: (() -> Unit)? = null,
@@ -112,9 +111,7 @@ internal fun FilesPicker(
         ) {
             TakePicButton(onLaunchCamera = onTakePic)
 
-            ImagePickButton(onClick = onPickImage)
-
-            VideoPickButton(onClick = onPickVideo)
+            VisualMediaPickButton(onClick = onPickVisualMedia)
 
             if (supportsAudio) {
                 AudioPickButton(onClick = onPickAudio)
@@ -306,11 +303,11 @@ internal fun InjectionQuickConfigSheet(
 }
 
 @Composable
-private fun ImagePickButton(onClick: () -> Unit = {}) {
+private fun VisualMediaPickButton(onClick: () -> Unit = {}) {
     BigIconTextButton(icon = {
         Icon(HugeIcons.Image02, null)
     }, text = {
-        Text(stringResource(R.string.photo))
+        Text(stringResource(R.string.chat_pick_photos_and_videos))
     }) {
         onClick()
     }
@@ -324,17 +321,6 @@ fun TakePicButton(onLaunchCamera: () -> Unit = {}) {
         Text(stringResource(R.string.take_picture))
     }) {
         onLaunchCamera()
-    }
-}
-
-@Composable
-fun VideoPickButton(onClick: () -> Unit = {}) {
-    BigIconTextButton(icon = {
-        Icon(HugeIcons.Video01, null)
-    }, text = {
-        Text(stringResource(R.string.video))
-    }) {
-        onClick()
     }
 }
 
