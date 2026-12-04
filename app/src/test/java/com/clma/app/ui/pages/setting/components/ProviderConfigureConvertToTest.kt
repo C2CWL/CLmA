@@ -13,7 +13,7 @@ import kotlin.uuid.Uuid
 
 class ProviderConfigureConvertToTest {
     @Test
-    fun `convertTo should keep common fields and switch official endpoint to target default`() {
+    fun `convertTo should switch official endpoint to target default and clear destination-bound credentials`() {
         val model = Model(
             id = Uuid.random(),
             modelId = "gpt-custom",
@@ -43,9 +43,9 @@ class ProviderConfigureConvertToTest {
         assertEquals(original.enabled, google.enabled)
         assertEquals(original.name, google.name)
         assertEquals(original.models, google.models)
-        assertEquals(original.balanceOption, google.balanceOption)
-        assertEquals(original.customHeaders, google.customHeaders)
-        assertEquals(original.apiKey, google.apiKey)
+        assertEquals(BalanceOption(), google.balanceOption)
+        assertTrue(google.customHeaders.isEmpty())
+        assertEquals("", google.apiKey)
         assertEquals("https://generativelanguage.googleapis.com/v1beta", google.baseUrl)
     }
 
