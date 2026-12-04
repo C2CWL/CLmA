@@ -2439,7 +2439,7 @@ HARDLINE protections still apply: rm -rf /, mkfs, shutdown / reboot, dd to block
   <string name="log_page_correlation">Session and request IDs</string>
   <string name="log_page_request_bytes">Request body: %1$d bytes</string>
   <string name="log_page_prompt_cache_diagnostics">Prompt cache diagnostics</string>
-  <string name="log_page_prompt_cache_diagnostics_desc">Compare OpenAI-compatible chat requests without logging their contents. The choice is remembered.</string>
+  <string name="log_page_prompt_cache_diagnostics_desc">Compare OpenAI-compatible Chat Completions and Responses requests without logging their contents. The choice is remembered.</string>
   <string name="log_page_earlier_logs">Earlier logs</string>
   <string name="log_page_earlier_logs_desc">From previous app sessions, newest first (%1$d lines)</string>
   <string name="codex_provider_description">Uses the OpenAI Codex OAuth and Responses API flow. This integration depends on Codex service compatibility.</string>

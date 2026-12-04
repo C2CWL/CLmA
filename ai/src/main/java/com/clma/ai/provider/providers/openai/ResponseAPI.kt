@@ -77,6 +77,7 @@ import okhttp3.sse.EventSourceListener
 import okhttp3.sse.EventSources
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Clock
 
 private const val TAG = "ResponseAPI"
@@ -224,6 +225,13 @@ class ResponseAPI(
             .configureSessionHeaders(providerSetting.baseUrl, params.sessionId)
             .build()
 
+        val cacheTrace = PromptCacheDiagnostics.begin(
+            params.sessionId, providerSetting.id.toString(), request.url.toString(), requestBody,
+            streaming = false, purpose = params.promptCacheDiagnosticPurpose,
+            systemSections = params.promptCacheSystemSections?.inputs,
+            layout = PromptCacheRequestLayout.RESPONSES,
+        )
+
         // await() waits for the response headers; reading the body can still block.
         client.newCall(request).await().use { response ->
             if (!response.isSuccessful) {
@@ -237,7 +245,7 @@ class ResponseAPI(
             val bodyStr = response.body.string()
             Log.i(TAG, "generateText: response_chars=${bodyStr.length}")
             val bodyJson = json.parseToJsonElement(bodyStr).jsonObject
-            parseResponseOutput(bodyJson)
+            parseResponseOutput(bodyJson).also { cacheTrace?.reportUsage?.invoke(it.usage) }
         }
     }
 
@@ -264,6 +272,13 @@ class ResponseAPI(
             .configureSessionHeaders(providerSetting.baseUrl, params.sessionId)
             .build()
 
+        val cacheTrace = PromptCacheDiagnostics.begin(
+            params.sessionId, providerSetting.id.toString(), request.url.toString(), requestBody,
+            streaming = true, purpose = params.promptCacheDiagnosticPurpose,
+            systemSections = params.promptCacheSystemSections?.inputs,
+            layout = PromptCacheRequestLayout.RESPONSES,
+        )
+        val cacheUsage = cacheTrace?.let { AtomicReference<TokenUsage?>() }
         val completionReceived = AtomicBoolean(false)
         val canceledByCollector = AtomicBoolean(false)
         val receivedMeaningfulOutput = AtomicBoolean(false)
@@ -272,6 +287,7 @@ class ResponseAPI(
 
         fun sendChunks(chunks: Iterable<StreamChunk>) {
             chunks.forEach { chunk ->
+                if (chunk is StreamChunk.Usage) cacheUsage?.set(chunk.usage)
                 trySend(chunk).onFailure { e ->
                     Log.w(TAG, "onEvent: chunk dropped (${e?.message})")
                 }
@@ -412,6 +428,7 @@ class ResponseAPI(
         awaitClose {
             canceledByCollector.set(true)
             eventSource.cancel()
+            cacheTrace?.reportUsage?.invoke(cacheUsage?.get())
         }
         // trySend 在缓冲满时会静默丢弃 delta，导致回复中间缺字 (#1295)，因此缓冲必须无界
     }.buffer(Channel.UNLIMITED).flowOn(Dispatchers.IO)
@@ -820,7 +837,6 @@ class ResponseAPI(
     }
 
     internal fun parseResponseOutput(jsonObject: JsonObject): TextGenerationResult {
-        println(jsonObject)
         val outputs = jsonObject["output"]?.jsonArray ?: error("output not found")
         val parts = arrayListOf<UIMessagePart>()
 

@@ -45,10 +45,11 @@ object PromptCacheDiagnostics {
         streaming: Boolean,
         purpose: PromptCacheDiagnosticPurpose,
         systemSections: Map<PromptCacheSystemSection, String>?,
+        layout: PromptCacheRequestLayout = PromptCacheRequestLayout.CHAT_COMPLETIONS,
     ): RequestTrace? {
         val active = tracker ?: return null
         if (sessionId == null) return null // No reliable conversation to compare against.
-        val sample = active.record(sessionId, providerId, endpoint, body, purpose, systemSections)
+        val sample = active.record(sessionId, providerId, endpoint, body, purpose, systemSections, layout)
         if (tracker !== active) return null
         Logging.log(TAG, "request=${sample.id} series=${sample.series} purpose=${purpose.name.lowercase()} " +
             "stream=$streaming ${sample.fields}")
@@ -69,6 +70,8 @@ internal fun formatCacheUsage(usage: TokenUsage?): String = if (usage == null) {
         "cacheMiss=${usage.cacheMissTokens ?: "unreported"}"
 }
 
+internal enum class PromptCacheRequestLayout { CHAT_COMPLETIONS, RESPONSES }
+
 internal class PromptCachePrefixTracker {
     private companion object {
         const val MAX_SERIES = 24
@@ -76,6 +79,8 @@ internal class PromptCachePrefixTracker {
         // Not all gateways fold these fields into the model prompt, so compare them separately.
         val OPTIONS = setOf("prompt_cache_key", "prompt_cache_retention", "provider", "response_format",
             "tool_choice", "parallel_tool_calls", "functions", "function_call")
+        val RESPONSES_OPTIONS = OPTIONS + setOf("text", "previous_response_id", "conversation",
+            "reasoning", "include", "truncation")
     }
 
     private val key = SecretKeySpec(ByteArray(32).also { SecureRandom().nextBytes(it) }, "HmacSHA256")
@@ -84,12 +89,13 @@ internal class PromptCachePrefixTracker {
     private var serial = 0L
 
     internal data class Sample(val id: String, val series: String, val fields: String)
-    private data class Scope(
-        val session: String,
+    private data class Scope(val session: String, val route: Route)
+    private data class Route(
         val provider: String,
         val endpoint: String,
         val model: Fingerprint?,
         val purpose: PromptCacheDiagnosticPurpose,
+        val layout: PromptCacheRequestLayout,
     )
     private data class Fingerprint(val hash: String, val bytes: Long)
     private data class MessageFingerprint(
@@ -104,6 +110,7 @@ internal class PromptCachePrefixTracker {
         val systemSections: Map<PromptCacheSystemSection, Fingerprint>?,
         val messageCount: Int?,
         val tools: Fingerprint?,
+        val instructions: Fingerprint?,
         val options: Fingerprint,
     )
     private data class Entry(val id: String, val series: String, val snapshot: Snapshot)
@@ -115,37 +122,73 @@ internal class PromptCachePrefixTracker {
         body: JsonObject,
         purpose: PromptCacheDiagnosticPurpose,
         systemSections: Map<PromptCacheSystemSection, String>? = null,
+        layout: PromptCacheRequestLayout = PromptCacheRequestLayout.CHAT_COMPLETIONS,
     ): Sample {
         val mac = Mac.getInstance("HmacSHA256").apply { init(key) }
-        val scope = Scope(session, provider, endpoint, body["model"]?.let { fingerprint(it, mac) }, purpose)
-        val messages = body["messages"] as? JsonArray
+        val responses = layout == PromptCacheRequestLayout.RESPONSES
+        val scope = Scope(session, Route(provider, endpoint, body["model"]?.let { fingerprint(it, mac) }, purpose, layout))
+        val messages = if (responses) {
+            when (val input = body["input"]) {
+                is JsonArray -> input
+                is JsonPrimitive -> input.takeIf { it.isString }?.let { JsonArray(listOf(it)) }
+                else -> null
+            }
+        } else body["messages"] as? JsonArray
+        val options = if (responses) RESPONSES_OPTIONS else OPTIONS
         val current = Snapshot(
             messages = messages.orEmpty().asSequence().take(MAX_MESSAGES).map { element ->
-                val obj = element as? JsonObject
-                val role = when (val value = (obj?.get("role") as? JsonPrimitive)?.contentOrNull) {
-                    "system", "developer", "user", "assistant", "tool" -> value
-                    else -> "other"
-                }
-                val toolCall = if (role == "tool") obj?.get("tool_call_id")?.let { fingerprint(it, mac) } else null
-                val text = (obj?.get("content") as? JsonPrimitive)?.contentOrNull
-                val projected = role == "tool" &&
-                    text?.startsWith("$TOOL_OUTPUT_PROJECTION_MARKER Older result (") == true
-                // Signature on the final wire body, not proof of who authored the text.
-                val reminder = role == "user" && text != null &&
-                    text.startsWith(CONTEXT_BUDGET_REMINDER_PREFIX) && text.endsWith("</context_reminder>")
-                MessageFingerprint(fingerprint(element, mac), role, toolCall, projected, reminder)
+                messageFingerprint(element, mac, responses)
             }.toList(),
             systemSections = systemSections?.mapValues { (_, text) -> fingerprint(JsonPrimitive(text), mac) },
             messageCount = messages?.size,
             tools = body["tools"]?.let { fingerprint(it, mac) },
-            options = fingerprint(JsonObject(body.filterKeys { it in OPTIONS }), mac),
+            instructions = if (responses) body["instructions"]?.let { fingerprint(it, mac) } else null,
+            options = fingerprint(JsonObject(body.filterKeys { it in options }), mac),
         )
         return compareAndStore(scope, current)
+    }
+
+    private fun messageFingerprint(element: JsonElement, mac: Mac, responses: Boolean): MessageFingerprint {
+        val obj = element as? JsonObject
+        val type = if (responses) (obj?.get("type") as? JsonPrimitive)?.contentOrNull else null
+        val role = when (type) {
+            "function_call_output" -> "tool"
+            "function_call", "reasoning" -> "assistant"
+            else -> when (val value = (obj?.get("role") as? JsonPrimitive)?.contentOrNull) {
+                "system", "developer", "user", "assistant", "tool" -> value
+                else -> if (responses && element is JsonPrimitive && element.isString) "user" else "other"
+            }
+        }
+        val toolCall = if (role == "tool") {
+            obj?.get(if (responses) "call_id" else "tool_call_id")?.let { fingerprint(it, mac) }
+        } else null
+        val content = if (type == "function_call_output") obj?.get("output") else obj?.get("content")
+        val text = ((content ?: element) as? JsonPrimitive)?.contentOrNull
+        val projected = role == "tool" &&
+            text?.startsWith("$TOOL_OUTPUT_PROJECTION_MARKER Older result (") == true
+        // Signature on the final wire body, not proof of who authored the text.
+        val reminder = role == "user" && text != null &&
+            text.startsWith(CONTEXT_BUDGET_REMINDER_PREFIX) && text.endsWith("</context_reminder>")
+        return MessageFingerprint(fingerprint(element, mac), role, toolCall, projected, reminder)
+    }
+
+    private fun changedSystemInputs(old: Snapshot, current: Snapshot): String {
+        val oldInputs = old.systemSections ?: return "unavailable"
+        val newInputs = current.systemSections ?: return "unavailable"
+        return PromptCacheSystemSection.entries.filter { oldInputs[it] != newInputs[it] }
+            .joinToString(",") { it.name.lowercase() }.ifEmpty { "none" }
     }
 
     @Synchronized
     private fun compareAndStore(scope: Scope, current: Snapshot): Sample {
         val prior = previous[scope]
+        val responses = scope.route.layout == PromptCacheRequestLayout.RESPONSES
+        // A first request has no same-session predecessor. Compare static blocks with the last
+        // observed chat on this local route, without joining the series or comparing user content.
+        val firstResponsesChat = responses && prior == null && scope.route.purpose == PromptCacheDiagnosticPurpose.CHAT
+        val reference = if (firstResponsesChat) {
+            previous.entries.lastOrNull { it.key.route == scope.route }?.value
+        } else null
         // Random prefix prevents unrelated sessions in retained logs from sharing request IDs.
         val id = "$runId-${++serial}"
         val series = prior?.series ?: id
@@ -179,16 +222,8 @@ internal class PromptCachePrefixTracker {
             val source = if (changeKind == "rewrite" && before != null && after != null) {
                 buildString {
                     append(" oldRole=${before.role} newRole=${after.role}")
-                    if (common == 0 && before.role == "system" && after.role == "system") {
-                        val oldInputs = old.systemSections
-                        val newInputs = current.systemSections
-                        val changed = if (oldInputs == null || newInputs == null) {
-                            "unavailable"
-                        } else {
-                            PromptCacheSystemSection.entries.filter { oldInputs[it] != newInputs[it] }
-                                .joinToString(",") { it.name.lowercase() }.ifEmpty { "none" }
-                        }
-                        append(" systemInputsChanged=$changed")
+                    if (!responses && common == 0 && before.role == "system" && after.role == "system") {
+                        append(" systemInputsChanged=${changedSystemInputs(old, current)}")
                     }
                     if (before.toolCall != null && before.toolCall == after.toolCall) {
                         val projection = when {
@@ -211,9 +246,30 @@ internal class PromptCachePrefixTracker {
                 "change=$changeKind oldMessageHash=${before?.wire?.hash ?: "-"} " +
                 "newMessageHash=${after?.wire?.hash ?: "-"}$source$reminderSource"
         }
+        val responseFields = if (responses) buildString {
+            val baseline = old ?: reference?.snapshot
+            append(" layout=responses instructionsBytes=${current.instructions?.bytes ?: 0}")
+            append(" toolsBytes=${current.tools?.bytes ?: 0}")
+            append(" measuredItems=${current.messages.size}")
+            append(" inputItemBytes=${current.messages.sumOf { it.wire.bytes }}")
+            append(" userItemBytes=${current.messages.sumOf { if (it.role == "user") it.wire.bytes else 0L }}")
+            val sections = current.systemSections?.entries?.joinToString(",") { (name, fingerprint) ->
+                "${name.name.lowercase()}:${fingerprint.bytes}"
+            }
+            append(" systemInputBytes=${sections?.ifEmpty { "none" } ?: "unavailable"}")
+            append(" instructionsChanged=${baseline?.let { it.instructions != current.instructions } ?: "unknown"}")
+            if (baseline != null) append(" systemInputsChanged=${changedSystemInputs(baseline, current)}")
+            if (firstResponsesChat) {
+                append(" reference=${reference?.id ?: "none"}")
+                reference?.snapshot?.let {
+                    append(" referenceToolsChanged=${it.tools != current.tools}")
+                    append(" referenceOptionsChanged=${it.options != current.options}")
+                }
+            }
+        } else ""
         return Sample(id, series,
             "previous=${prior?.id ?: "none"} messages=${current.messageCount ?: "unavailable"} " +
-                "toolsChanged=${toolsChanged ?: "unknown"} optionsChanged=${optionsChanged ?: "unknown"} $comparison")
+                "toolsChanged=${toolsChanged ?: "unknown"} optionsChanged=${optionsChanged ?: "unknown"} $comparison$responseFields")
     }
 
     private val runId = Random.nextLong().toULong().toString(16)
