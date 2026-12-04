@@ -652,7 +652,7 @@ class SettingsStore(
                     runCatching { JsonInstant.decodeFromString<List<SearchServiceOptions>>(raw) }.getOrElse {
                         // Unknown sealed subtypes (e.g. removed "rikkahub" search) fail the
                         // whole list decode — fall back to the built-in default.
-                        Log.w(TAG, "Failed to decode searchServices, using default", it)
+                        Log.w(TAG, "Failed to decode searchServices, using default")
                         listOf(SearchServiceOptions.DEFAULT)
                     }
                 } ?: listOf(SearchServiceOptions.DEFAULT),
@@ -1571,6 +1571,7 @@ data class WebDavConfig(
     // write by BackupItem.normalize.
     val items: List<BackupItem> = BackupItem.selectable,
     val encryptionPassword: String = "",
+    val encryptEntireArchive: Boolean = false,
 )
 
 @Serializable

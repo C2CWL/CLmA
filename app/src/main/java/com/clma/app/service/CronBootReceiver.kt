@@ -166,9 +166,7 @@ class CronBootReceiver : BroadcastReceiver(), KoinComponent {
                     .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
                     .setInputData(Data.Builder()
                         .putString(CronJobWorker.KEY_JOB_ID, job.id)
-                        .apply {
-                            if (job.mode == "llm" && job.assistantId in bots) putBoolean(RoutineRunDelivery.CATCHUP, true)
-                        }
+                        .putBoolean(RoutineRunDelivery.CATCHUP, true)
                         // Once shares its original slot with the regular fallback; cron
                         // catchups each own their planned recovery time, not the next tick.
                         .putLong(

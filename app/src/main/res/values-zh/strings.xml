@@ -2895,6 +2895,11 @@ HARDLINE 保护仍然生效：rm -rf /、mkfs、shutdown / reboot、向块设备
   <string name="assistant_page_sub_agent_archive_desc">新派发的子智能体会话会归入此文件夹，不再混在主聊天列表；没有对话的文件夹仍可删除。</string>
   <string name="assistant_page_sub_agent_archive_none">不归入</string>
   <string name="stats_page_daily_title">每日用量</string>
+  <string name="stats_page_today">今日</string>
+  <string name="stats_page_today_empty">今天暂无用量记录</string>
+  <string name="stats_page_hourly_title">每小时用量</string>
+  <string name="stats_page_hourly_peak_on">峰值时段 · %1$s</string>
+  <string name="stats_page_hourly_average">小时均值</string>
   <string name="stats_page_daily_window">近 %1$d 天</string>
   <string name="stats_page_daily_total">区间合计</string>
   <string name="stats_page_daily_average">日均</string>
@@ -3614,4 +3619,17 @@ HARDLINE 保护仍然生效：rm -rf /、mkfs、shutdown / reboot、向块设备
   </plurals>
   <string name="virtual_display_release_failed">有虚拟屏未能关闭，请重试。</string>
   <string name="attachment_inline_limit_kib">附件内联大小上限</string>
+    <string name="provider_destination_change">更换供应商地址？</string>
+    <string name="provider_destination_apply">应用地址</string>
+    <string name="provider_destination_change_warning">旧密钥、自定义请求头、模型请求参数和余额查询不会带到新地址。更换后可重新填写凭据。</string>
+    <string name="provider_account_imported">已导入服务账号，请单独核对项目。</string>
+    <string name="provider_account_import_failed">无法导入完整的服务账号凭据。</string>
+    <string name="provider_catalog_refresh">刷新模型目录</string>
+    <string name="provider_catalog_refreshing">正在刷新模型目录…</string>
+    <string name="provider_catalog_refresh_failed">未能读取模型目录，仍可手动添加模型。</string>
+    <string name="provider_catalog_refresh_kept">刷新失败，继续显示上次取得的模型目录。</string>
+    <string name="provider_chat_readiness">测试聊天可用性</string>
+    <string name="provider_chat_probe_description">向选中的模型发送一次简短请求，可能消耗额度。这与刷新模型目录无关。</string>
+    <string name="provider_chat_probe_success">模型返回了此测试所需的响应。</string>
+    <string name="provider_chat_probe_failed">本次测试没有返回所需的响应，请检查地址、凭据、模型和请求选项。</string>
 </resources>

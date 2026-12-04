@@ -19,9 +19,12 @@ import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,7 +38,13 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dokar.sonner.ToastType
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import com.clma.app.data.sync.WholeBackupEncryption
 import com.clma.app.R
 import com.clma.app.data.sync.BackupItem
 import com.clma.app.data.sync.BackupLayout
@@ -66,6 +75,8 @@ fun ImportExportTab(
     var isRestoring by remember { mutableStateOf(false) }
     var showImportConfirmDialog by remember { mutableStateOf(false) }
 
+    var encryptEntireArchive by remember { mutableStateOf(false) }
+    var restoringEncryptedArchive by remember { mutableStateOf(false) }
     var showExportPasswordDialog by remember { mutableStateOf(false) }
     var exportPassword by remember { mutableStateOf("") }
     var exportPasswordConfirm by remember { mutableStateOf("") }
@@ -76,49 +87,60 @@ fun ImportExportTab(
     var restorePasswordVisible by remember { mutableStateOf(false) }
     var pendingRestoreFile by remember { mutableStateOf<File?>(null) }
 
+    val pendingOnExit by rememberUpdatedState(pendingRestoreFile)
+    DisposableEffect(Unit) {
+        onDispose { pendingOnExit?.delete() }
+    }
+
     // 导入类型：local 为本地备份，chatbox 为 Chatbox 导入，cherry 为 Cherry Studio 导入
     var importType by remember { mutableStateOf("local") }
 
-    // 创建文件保存的launcher
-    val createDocumentLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/zip")
-    ) { uri ->
-        uri?.let { targetUri ->
-            scope.launch {
-                isExporting = true
-                runCatching {
-                    val pwd = if (BackupItem.SECRETS in selectedBackupItems) exportPassword else ""
-                    val exportFile = vm.exportToFile(pwd)
-
-                    context.contentResolver.openOutputStream(targetUri)?.use { outputStream ->
-                        FileInputStream(exportFile).use { inputStream ->
-                            inputStream.copyTo(outputStream)
+    fun exportTo(target: android.net.Uri?, protect: Boolean) {
+        val password = exportPassword
+        exportPassword = ""
+        exportPasswordConfirm = ""
+        if (target == null) return
+        scope.launch {
+            isExporting = true
+            try {
+                val exportedSize = withContext(Dispatchers.IO) {
+                    val exportFile = vm.exportToFile(password, encryptEntireArchive = protect)
+                    try {
+                        checkNotNull(context.contentResolver.openOutputStream(target, "wt")).use { output ->
+                            FileInputStream(exportFile).use { input ->
+                                val buffer = ByteArray(64 * 1024)
+                                while (true) {
+                                    currentCoroutineContext().ensureActive()
+                                    val count = input.read(buffer)
+                                    if (count < 0) break
+                                    output.write(buffer, 0, count)
+                                }
+                            }
                         }
+                        exportFile.length()
+                    } finally {
+                        exportFile.delete()
                     }
-
-                    val exportedSize = exportFile.length()
-                    exportFile.delete()
-
-                    toaster.show(
-                        context.getString(
-                            R.string.backup_page_export_success_size,
-                            exportedSize.fileSizeToString(),
-                        ),
-                        type = ToastType.Success
-                    )
-                }.onFailure { e ->
-                    e.printStackTrace()
-                    toaster.show(
-                        context.getString(R.string.backup_page_restore_failed, e.message ?: ""),
-                        type = ToastType.Error
-                    )
                 }
+                toaster.show(context.getString(R.string.backup_page_export_success_size,
+                    exportedSize.fileSizeToString()), type = ToastType.Success)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                toaster.show(context.getString(R.string.backup_page_restore_failed, error.message.orEmpty()),
+                    type = ToastType.Error)
+            } finally {
                 isExporting = false
-                exportPassword = ""
-                exportPasswordConfirm = ""
             }
         }
     }
+
+    val createDocumentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/zip")
+    ) { exportTo(it, protect = false) }
+    val createEncryptedDocumentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { exportTo(it, protect = true) }
 
     val performLocalRestore: (File, String) -> Unit = { tempFile, pwd ->
         scope.launch {
@@ -154,13 +176,29 @@ fun ImportExportTab(
                         isRestoring = true
                         val tempFile =
                             File(context.cacheDir, "temp_restore_${System.currentTimeMillis()}.zip")
-                        val copyOk = runCatching {
-                            context.contentResolver.openInputStream(sourceUri)?.use { inputStream ->
-                                FileOutputStream(tempFile).use { outputStream ->
-                                    inputStream.copyTo(outputStream)
+                        val copyOk = try {
+                            withContext(Dispatchers.IO) {
+                                val budget = WholeBackupEncryption.maxIncomingBackupBytes
+                                checkNotNull(context.contentResolver.openInputStream(sourceUri)).use { source ->
+                                    FileOutputStream(tempFile).use { output ->
+                                        val buffer = ByteArray(64 * 1024)
+                                        var total = 0L
+                                        while (true) {
+                                            currentCoroutineContext().ensureActive()
+                                            val count = source.read(buffer)
+                                            if (count < 0) break
+                                            require(count <= budget - total && count.toLong() <= tempFile.usableSpace)
+                                            output.write(buffer, 0, count)
+                                            total += count
+                                        }
+                                    }
                                 }
                             }
-                        }.isSuccess
+                            true
+                        } catch (cancelled: CancellationException) {
+                            tempFile.delete()
+                            throw cancelled
+                        } catch (_: Exception) { false }
 
                         if (!copyOk) {
                             tempFile.delete()
@@ -172,14 +210,18 @@ fun ImportExportTab(
                             return@launch
                         }
 
-                        val hasEncryptedSecrets = runCatching {
+                        val entireArchiveEncrypted = withContext(Dispatchers.IO) {
+                            runCatching { WholeBackupEncryption.isEncrypted(tempFile) }.getOrDefault(false)
+                        }
+                        val hasEncryptedSecrets = !entireArchiveEncrypted && runCatching {
                             java.util.zip.ZipFile(tempFile).use { zip ->
                                 zip.getEntry(BackupLayout.SECRETS_FILE) != null
                             }
                         }.getOrDefault(false)
 
                         isRestoring = false
-                        if (hasEncryptedSecrets && BackupItem.SECRETS in selectedBackupItems) {
+                        if (entireArchiveEncrypted || hasEncryptedSecrets && BackupItem.SECRETS in selectedBackupItems) {
+                            restoringEncryptedArchive = entireArchiveEncrypted
                             pendingRestoreFile = tempFile
                             restorePassword = ""
                             restorePasswordVisible = false
@@ -288,9 +330,17 @@ fun ImportExportTab(
                     },
                 )
                 item(
+                    headlineContent = { Text(stringResource(R.string.backup_archive_encryption)) },
+                    supportingContent = { Text(stringResource(R.string.backup_archive_strong_password)) },
+                    trailingContent = {
+                        Switch(checked = encryptEntireArchive, enabled = !isExporting,
+                            onCheckedChange = { encryptEntireArchive = it })
+                    },
+                )
+                item(
                     onClick = if (!isExporting) {
                         {
-                            if (BackupItem.SECRETS in selectedBackupItems) {
+                            if (encryptEntireArchive || BackupItem.SECRETS in selectedBackupItems) {
                                 exportPassword = ""
                                 exportPasswordConfirm = ""
                                 exportPasswordVisible = false
@@ -406,7 +456,7 @@ fun ImportExportTab(
                     onClick = {
                         showImportConfirmDialog = false
                         importType = "local"
-                        openDocumentLauncher.launch(arrayOf("application/zip"))
+                        openDocumentLauncher.launch(arrayOf("application/zip", "application/octet-stream", "application/x-zip-compressed"))
                     }
                 ) {
                     Text(stringResource(R.string.confirm))
@@ -422,17 +472,23 @@ fun ImportExportTab(
 
     if (showExportPasswordDialog) {
         val passwordMismatch = exportPasswordConfirm.isNotEmpty() && exportPassword != exportPasswordConfirm
-        val canConfirm = exportPassword.isNotBlank() && exportPassword == exportPasswordConfirm
+        val canConfirm = exportPassword == exportPasswordConfirm &&
+            if (encryptEntireArchive) WholeBackupEncryption.acceptsPassword(exportPassword) else exportPassword.isNotBlank()
         AlertDialog(
-            onDismissRequest = { showExportPasswordDialog = false },
+            onDismissRequest = {
+                showExportPasswordDialog = false
+                exportPassword = ""
+                exportPasswordConfirm = ""
+            },
             title = { Text(stringResource(R.string.backup_secrets_password_dialog_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(stringResource(R.string.backup_secrets_password_required))
+                    Text(stringResource(if (encryptEntireArchive) R.string.backup_archive_strong_password
+                        else R.string.backup_secrets_password_required))
                     OutlinedTextField(
                         modifier = Modifier.fillMaxWidth(),
                         value = exportPassword,
-                        onValueChange = { exportPassword = it },
+                        onValueChange = { exportPassword = if (encryptEntireArchive) it.take(256) else it },
                         label = { Text(stringResource(R.string.backup_secrets_encryption_password)) },
                         placeholder = { Text(stringResource(R.string.backup_secrets_encryption_password_hint)) },
                         visualTransformation = if (exportPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
@@ -447,7 +503,7 @@ fun ImportExportTab(
                     OutlinedTextField(
                         modifier = Modifier.fillMaxWidth(),
                         value = exportPasswordConfirm,
-                        onValueChange = { exportPasswordConfirm = it },
+                        onValueChange = { exportPasswordConfirm = if (encryptEntireArchive) it.take(256) else it },
                         label = { Text(stringResource(R.string.backup_secrets_confirm_password)) },
                         isError = passwordMismatch,
                         supportingText = if (passwordMismatch) {
@@ -464,7 +520,9 @@ fun ImportExportTab(
                         showExportPasswordDialog = false
                         val timestamp = LocalDateTime.now()
                             .format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"))
-                        createDocumentLauncher.launch(BackupNaming.localExportFileName(timestamp))
+                        val fileName = BackupNaming.localExportFileName(timestamp)
+                        if (encryptEntireArchive) createEncryptedDocumentLauncher.launch(fileName.removeSuffix(".zip") + ".clmab")
+                        else createDocumentLauncher.launch(fileName)
                     },
                     enabled = canConfirm
                 ) {
@@ -472,7 +530,11 @@ fun ImportExportTab(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showExportPasswordDialog = false }) {
+                TextButton(onClick = {
+                    showExportPasswordDialog = false
+                    exportPassword = ""
+                    exportPasswordConfirm = ""
+                }) {
                     Text(stringResource(R.string.cancel))
                 }
             },
@@ -489,7 +551,8 @@ fun ImportExportTab(
             title = { Text(stringResource(R.string.backup_secrets_password_dialog_restore_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(stringResource(R.string.backup_secrets_enter_password))
+                    Text(stringResource(if (restoringEncryptedArchive) R.string.backup_archive_unlock_prompt
+                        else R.string.backup_secrets_enter_password))
                     OutlinedTextField(
                         modifier = Modifier.fillMaxWidth(),
                         value = restorePassword,
@@ -512,6 +575,7 @@ fun ImportExportTab(
                     onClick = {
                         val fileToRestore = pendingRestoreFile
                         val pwd = restorePassword
+                        restorePassword = ""
                         showRestorePasswordDialog = false
                         pendingRestoreFile = null
                         if (fileToRestore != null) {

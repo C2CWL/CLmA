@@ -1,6 +1,7 @@
 package com.clma.app.data.usage
 
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 
 /**
@@ -48,6 +49,8 @@ data class UsageStatBucket(
      * execution excluded by construction — the denominator a throughput figure should use.
      */
     val generationMs: Long,
+    /** Snapshot label for a provider/model pair; no live provider configuration lookup. */
+    val modelProviderName: String? = null,
 ) {
     val totalTokens: Long get() = inputTokens + outputTokens
 
@@ -85,6 +88,8 @@ data class LedgerStatsView(
     val byProvider: List<UsageStatBucket>,
     val byModel: List<UsageStatBucket>,
     val byAssistant: List<UsageStatBucket>,
+    val todayByHour: List<UsageStatBucket> = emptyList(),
+    val byProviderModel: List<UsageStatBucket> = emptyList(),
 ) {
     /** This bucket's share of the window's tokens, 0f when the window is empty. */
     fun shareOfTokens(bucket: UsageStatBucket): Float =
@@ -131,6 +136,7 @@ object UsageStatsFactory {
     fun build(
         records: List<UsageRecordEntity>,
         zone: ZoneId = ZoneId.systemDefault(),
+        today: LocalDate = LocalDate.now(zone),
         assistantOfConversation: (String) -> String? = { null },
     ): LedgerStatsView {
         if (records.isEmpty()) return LedgerStatsView.EMPTY
@@ -147,6 +153,23 @@ object UsageStatsFactory {
         val byProvider = group(records) { it.providerId ?: UNKNOWN_KEY }.sortedWith(RANKING)
 
         val byModel = group(records) { it.modelId ?: UNKNOWN_KEY }.sortedWith(RANKING)
+        val modelPairs = LinkedHashMap<Pair<String?, String?>, Acc>()
+        val hours = Array(24) { Acc() }
+        var hasToday = false
+        for (row in records) {
+            modelPairs.getOrPut(row.providerId to row.modelId) { Acc() }.add(row)
+            val localTime = Instant.ofEpochMilli(row.createdAtMs).atZone(zone)
+            if (localTime.toLocalDate() == today) {
+                hours[localTime.hour].add(row)
+                hasToday = true
+            }
+        }
+        val todayByHour = if (!hasToday) emptyList() else hours.mapIndexed { hour, acc ->
+            acc.toBucket(hour.toString().padStart(2, '0') + ":00")
+        }
+        val byProviderModel = modelPairs.map { (key, acc) ->
+            acc.toBucket(key.second ?: UNKNOWN_KEY).copy(modelProviderName = key.first)
+        }.sortedWith(RANKING.thenBy { it.modelProviderName })
 
         val byAssistant = group(records) { row ->
             row.assistantId
@@ -161,6 +184,8 @@ object UsageStatsFactory {
             byProvider = byProvider,
             byModel = byModel,
             byAssistant = byAssistant,
+            todayByHour = todayByHour,
+            byProviderModel = byProviderModel,
         )
     }
 

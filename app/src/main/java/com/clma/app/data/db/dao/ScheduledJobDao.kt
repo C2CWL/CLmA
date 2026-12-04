@@ -38,6 +38,14 @@ interface ScheduledJobDao {
         return true
     }
 
+    /** Recovery must not replace a concurrent edit, pause, or live cursor advance. */
+    @Transaction
+    suspend fun updateIfUnchanged(expected: ScheduledJobEntity, updated: ScheduledJobEntity): Boolean {
+        if (getById(expected.id) != expected) return false
+        update(updated)
+        return true
+    }
+
     @Delete
     suspend fun delete(job: ScheduledJobEntity)
 

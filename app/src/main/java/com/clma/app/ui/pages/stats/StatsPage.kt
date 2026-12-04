@@ -126,6 +126,7 @@ fun StatsPage(vm: StatsVM = koinViewModel()) {
                     item {
                         DailyUsageChartCard(
                             byDay = ledger.byDay,
+                            todayByHour = ledger.todayByHour,
                             windowDays = range.days,
                             modifier = Modifier.padding(horizontal = 8.dp),
                         )
@@ -133,6 +134,7 @@ fun StatsPage(vm: StatsVM = koinViewModel()) {
                     item {
                         StatsCallsCard(
                             byDay = ledger.byDay,
+                            todayByHour = ledger.todayByHour,
                             windowDays = range.days,
                             modifier = Modifier.padding(horizontal = 8.dp),
                         )
@@ -189,6 +191,7 @@ fun StatsPage(vm: StatsVM = koinViewModel()) {
 @Composable
 private fun DailyUsageChartCard(
     byDay: List<UsageStatBucket>,
+    todayByHour: List<UsageStatBucket>,
     windowDays: Int,
     modifier: Modifier = Modifier,
 ) {
@@ -196,8 +199,9 @@ private fun DailyUsageChartCard(
     // that silently stitches active days together, so the series is filled to a continuous
     // calendar first — a quiet day is a zero bar, and the average below divides by the window
     // length rather than by the number of days that happened to have rows.
-    val days = remember(byDay, windowDays) {
-        UsageDaySeries.fillWindow(byDay, windowDays, LocalDate.now()).reversed()
+    val days = remember(byDay, todayByHour, windowDays) {
+        if (windowDays == StatsRange.TODAY.days) todayByHour
+        else UsageDaySeries.fillWindow(byDay, windowDays, LocalDate.now()).reversed()
     }
 
     Card(modifier = modifier.fillMaxWidth(), colors = CustomColors.cardColorsOnSurfaceContainer) {
@@ -211,20 +215,23 @@ private fun DailyUsageChartCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = stringResource(R.string.stats_page_daily_title),
+                    text = stringResource(
+                        if (windowDays == StatsRange.TODAY.days) R.string.stats_page_hourly_title
+                        else R.string.stats_page_daily_title
+                    ),
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.weight(1f),
                 )
                 Text(
-                    text = stringResource(R.string.stats_page_daily_window, windowDays),
+                    text = statsRangeLabel(windowDays),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
 
-            if (byDay.isEmpty()) {
+            if (byDay.isEmpty() || days.isEmpty()) {
                 Text(
-                    text = stringResource(R.string.stats_page_ledger_empty, windowDays),
+                    text = statsEmptyLabel(windowDays),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -244,7 +251,10 @@ private fun DailyUsageChartCard(
                     )
                     DailyMetric(
                         modifier = Modifier.weight(1f),
-                        label = stringResource(R.string.stats_page_daily_average),
+                        label = stringResource(
+                            if (windowDays == StatsRange.TODAY.days) R.string.stats_page_hourly_average
+                            else R.string.stats_page_daily_average
+                        ),
                         // Calendar average: the filled series always spans the whole window.
                         value = formatCompactTokens(totalTokens / days.size),
                     )
@@ -252,7 +262,11 @@ private fun DailyUsageChartCard(
                         modifier = Modifier.weight(1f),
                         // The date matters as much as the figure — "MM-dd" from the ISO key.
                         label = busiest?.let {
-                            stringResource(R.string.stats_page_daily_peak_on, it.key.takeLast(5))
+                            stringResource(
+                                if (windowDays == StatsRange.TODAY.days) R.string.stats_page_hourly_peak_on
+                                else R.string.stats_page_daily_peak_on,
+                                it.key.takeLast(5),
+                            )
                         } ?: stringResource(R.string.stats_page_daily_peak),
                         value = formatCompactTokens(busiest?.totalTokens ?: 0L),
                     )
@@ -294,7 +308,8 @@ private fun StatsRangeSelector(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp),
+            .padding(horizontal = 8.dp)
+            .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -302,11 +317,21 @@ private fun StatsRangeSelector(
             FilterChip(
                 selected = range == selected,
                 onClick = { onSelect(range) },
-                label = { Text(stringResource(R.string.stats_page_daily_window, range.days)) },
+                label = { Text(statsRangeLabel(range.days)) },
             )
         }
     }
 }
+
+@Composable
+private fun statsRangeLabel(windowDays: Int): String =
+    if (windowDays == StatsRange.TODAY.days) stringResource(R.string.stats_page_today)
+    else stringResource(R.string.stats_page_daily_window, windowDays)
+
+@Composable
+private fun statsEmptyLabel(windowDays: Int): String =
+    if (windowDays == StatsRange.TODAY.days) stringResource(R.string.stats_page_today_empty)
+    else stringResource(R.string.stats_page_ledger_empty, windowDays)
 
 /**
  * The call-count trend as its own card, mirroring the "API requests" card on the DeepSeek
@@ -315,12 +340,14 @@ private fun StatsRangeSelector(
 @Composable
 private fun StatsCallsCard(
     byDay: List<UsageStatBucket>,
+    todayByHour: List<UsageStatBucket>,
     windowDays: Int,
     modifier: Modifier = Modifier,
 ) {
     // Same fill as the token chart: quiet days are zero points, not missing ones.
-    val days = remember(byDay, windowDays) {
-        UsageDaySeries.fillWindow(byDay, windowDays, LocalDate.now()).reversed()
+    val days = remember(byDay, todayByHour, windowDays) {
+        if (windowDays == StatsRange.TODAY.days) todayByHour
+        else UsageDaySeries.fillWindow(byDay, windowDays, LocalDate.now()).reversed()
     }
     Card(modifier = modifier.fillMaxWidth(), colors = CustomColors.cardColorsOnSurfaceContainer) {
         Column(
@@ -338,14 +365,14 @@ private fun StatsCallsCard(
                     modifier = Modifier.weight(1f),
                 )
                 Text(
-                    text = stringResource(R.string.stats_page_daily_window, windowDays),
+                    text = statsRangeLabel(windowDays),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            if (byDay.isEmpty()) {
+            if (byDay.isEmpty() || days.isEmpty()) {
                 Text(
-                    text = stringResource(R.string.stats_page_ledger_empty, windowDays),
+                    text = statsEmptyLabel(windowDays),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -787,13 +814,13 @@ private fun LedgerStatsSection(
             icon = HugeIcons.Database02,
             title = stringResource(R.string.stats_page_ledger_title),
             // The real selected window — the header used to claim "last 90 days" regardless.
-            trailing = stringResource(R.string.stats_page_daily_window, windowDays),
+            trailing = statsRangeLabel(windowDays),
         )
 
         if (view.total.callCount == 0) {
             Card(colors = CustomColors.cardColorsOnSurfaceContainer) {
                 Text(
-                    text = stringResource(R.string.stats_page_ledger_empty, windowDays),
+                    text = statsEmptyLabel(windowDays),
                     modifier = Modifier.padding(16.dp),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -832,8 +859,11 @@ private fun LedgerStatsSection(
             )
             LedgerBucketCard(
                 title = stringResource(R.string.stats_page_ledger_by_model),
-                buckets = view.byModel,
+                buckets = view.byProviderModel,
                 view = view,
+                subtitleOf = { bucket ->
+                    bucket.modelProviderName ?: stringResource(R.string.stats_page_ledger_unknown)
+                },
                 labelOf = { key ->
                     if (key == UsageStatsFactory.UNKNOWN_KEY) {
                         stringResource(R.string.stats_page_ledger_unknown)
@@ -945,6 +975,7 @@ private fun LedgerBucketCard(
     view: LedgerStatsView,
     labelOf: @Composable (String) -> String,
     modifier: Modifier = Modifier,
+    subtitleOf: (@Composable (UsageStatBucket) -> String)? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
     val shown = if (expanded) buckets else buckets.take(LEDGER_COLLAPSED_ROWS)
@@ -961,6 +992,7 @@ private fun LedgerBucketCard(
                     bucket = bucket,
                     share = view.shareOfTokens(bucket),
                     label = labelOf(bucket.key),
+                    subtitle = subtitleOf?.invoke(bucket),
                 )
             }
 
@@ -986,6 +1018,7 @@ private fun LedgerBucketRow(
     bucket: UsageStatBucket,
     share: Float,
     label: String,
+    subtitle: String? = null,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         // D10b - the label owns its own line and the numbers move below the share bar: five
@@ -1008,6 +1041,13 @@ private fun LedgerBucketRow(
                 style = MaterialTheme.typography.labelLarge,
             )
         }
+        if (subtitle != null) Text(
+            text = subtitle,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
         Box(
             modifier = Modifier
                 .fillMaxWidth()

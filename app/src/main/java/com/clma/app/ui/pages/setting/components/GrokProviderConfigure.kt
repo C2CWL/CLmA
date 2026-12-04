@@ -1,5 +1,7 @@
 package com.clma.app.ui.pages.setting.components
 
+import android.content.ClipData
+import android.os.PersistableBundle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,12 +28,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dokar.sonner.ToastType
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import com.clma.app.ui.components.ui.AppAlertDialog
 import com.clma.app.ui.components.ui.DialogPrimaryButton
@@ -53,6 +60,15 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
 
+// Navigation 3 scopes this ViewModel to the provider details entry. Opening a browser or
+// recreating the Activity keeps the entry alive; popping the entry actually ends the login.
+private class GrokLoginEntry(private val manager: GrokOAuthManager) : ViewModel() {
+    fun begin() = manager.startLogin(this)
+    fun continueInBrowser() = manager.continueLogin(this)
+    fun cancel() = manager.cancel(this)
+    override fun onCleared() = cancel()
+}
+
 @Composable
 fun GrokProviderConfigure(
     provider: ProviderSetting.Grok,
@@ -61,31 +77,33 @@ fun GrokProviderConfigure(
     val repository = koinInject<GrokAccountRepository>()
     val oauthManager = koinInject<GrokOAuthManager>()
     val providerManager = koinInject<ProviderManager>()
+    val login: GrokLoginEntry = viewModel { GrokLoginEntry(oauthManager) }
+    val clipboard = LocalClipboard.current
     val accounts by repository.accounts.collectAsStateWithLifecycle()
     val oauthStatus by oauthManager.status.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val toaster = LocalToaster.current
     val context = LocalContext.current
+    val loginInProgress = oauthStatus is GrokOAuthStatus.Starting ||
+        oauthStatus is GrokOAuthStatus.AwaitingApproval
     val canEnable = accounts.any { it.enabled && it.tokenStatus != GrokTokenStatus.INVALID }
 
     LaunchedEffect(oauthStatus) {
         when (val status = oauthStatus) {
             is GrokOAuthStatus.Success -> {
-                runCatching {
-                    providerManager.getProviderByType(provider).listModels(provider)
-                }.onSuccess { models ->
+                try {
+                    val models = providerManager.getProviderByType(provider).listModels(provider)
                     onEdit(provider.copy(models = mergeGrokModels(provider.models, models)))
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    // The account is authorized even if loading models fails.
                 }
                 toaster.show(
                     context.getString(R.string.grok_oauth_success),
                     type = ToastType.Success,
                 )
-                oauthManager.consumeResult()
-            }
-
-            is GrokOAuthStatus.Error -> {
-                toaster.show(status.message, type = ToastType.Error)
-                oauthManager.consumeResult()
+                oauthManager.consumeResult(status)
             }
 
             else -> Unit
@@ -109,16 +127,27 @@ fun GrokProviderConfigure(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
-        Button(
-            onClick = oauthManager::startLogin,
-            modifier = Modifier.fillMaxWidth(),
-            enabled = oauthStatus !is GrokOAuthStatus.Starting &&
-                oauthStatus !is GrokOAuthStatus.AwaitingApproval,
-        ) {
-            Text(stringResource(R.string.grok_sign_in))
+        if (!loginInProgress) {
+            Button(
+                onClick = login::begin,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.grok_sign_in))
+            }
         }
 
         when (val status = oauthStatus) {
+            GrokOAuthStatus.Starting -> {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                Text(
+                    text = stringResource(R.string.grok_oauth_requesting),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                TextButton(onClick = login::cancel) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+
             is GrokOAuthStatus.AwaitingApproval -> {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -134,6 +163,11 @@ fun GrokProviderConfigure(
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Text(
+                            text = stringResource(R.string.grok_oauth_pending),
+                            style = MaterialTheme.typography.titleMedium,
+                            textAlign = TextAlign.Center,
+                        )
+                        Text(
                             text = stringResource(R.string.grok_enter_code_prompt),
                             style = MaterialTheme.typography.bodyMedium,
                             textAlign = TextAlign.Center,
@@ -143,17 +177,40 @@ fun GrokProviderConfigure(
                             style = MaterialTheme.typography.headlineMedium,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                         )
-                        Text(
-                            text = status.verificationUri,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        TextButton(onClick = oauthManager::cancel) {
+                        val codeLabel = stringResource(R.string.grok_oauth_copy_code)
+                        TextButton(onClick = {
+                            scope.launch {
+                                val entry = ClipData.newPlainText(codeLabel, status.userCode)
+                                entry.description.extras = PersistableBundle().apply {
+                                    putBoolean("android.content.extra.IS_SENSITIVE", true)
+                                }
+                                clipboard.setClipEntry(ClipEntry(entry))
+                            }
+                        }) {
+                            Text(codeLabel)
+                        }
+                        if (status.browserUnavailable) {
+                            Text(
+                                text = stringResource(R.string.grok_oauth_browser_unavailable),
+                                style = MaterialTheme.typography.bodyMedium,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                        OutlinedButton(onClick = login::continueInBrowser) {
+                            Text(stringResource(R.string.grok_oauth_continue))
+                        }
+                        TextButton(onClick = login::cancel) {
                             Text(stringResource(R.string.cancel))
                         }
                     }
                 }
             }
+
+            is GrokOAuthStatus.Error -> Text(
+                text = stringResource(status.message),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
 
             else -> Unit
         }
@@ -233,7 +290,8 @@ fun GrokProviderConfigure(
                                 }
                         }
                     },
-                    onReauthenticate = oauthManager::startLogin,
+                    canReauthenticate = !loginInProgress,
+                    onReauthenticate = login::begin,
                     onDelete = {
                         scope.launch {
                             repository.delete(account.id)
@@ -268,6 +326,7 @@ private fun GrokAccountCard(
     account: GrokAccount,
     onEnabledChange: (Boolean) -> Unit,
     onRefresh: () -> Unit,
+    canReauthenticate: Boolean,
     onReauthenticate: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -373,7 +432,7 @@ private fun GrokAccountCard(
                 TextButton(onClick = onRefresh) {
                     Text(stringResource(R.string.grok_refresh))
                 }
-                TextButton(onClick = onReauthenticate) {
+                TextButton(onClick = onReauthenticate, enabled = canReauthenticate) {
                     Text(stringResource(R.string.grok_reauthenticate))
                 }
                 TextButton(onClick = { showDeleteConfirmation = true }) {

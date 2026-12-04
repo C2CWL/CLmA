@@ -114,11 +114,12 @@ class BackupVM(
         webDavSync.deleteBackupFile(settings.value.webDavConfig, item)
     }
 
-    suspend fun exportToFile(encryptionPassword: String = ""): File {
+    suspend fun exportToFile(encryptionPassword: String = "", encryptEntireArchive: Boolean = false): File {
         val file = webDavSync.prepareBackupFile(
             settings.value.webDavConfig.copy(
                 items = localBackupItems.value,
                 encryptionPassword = encryptionPassword,
+                encryptEntireArchive = encryptEntireArchive,
             )
         )
         recordBackupTime()

@@ -36,6 +36,12 @@ interface ScheduledJobRunDao {
     @Query("SELECT * FROM scheduled_job_runs WHERE finishedAtMs IS NULL AND startedAtMs < :stalenessMs")
     suspend fun getStranded(stalenessMs: Long): List<ScheduledJobRunEntity>
 
+    @Query(
+        "UPDATE scheduled_job_runs SET finishedAtMs = :finishedAtMs, outcome = 'process_killed_replay', " +
+            "errorMessage = 'worker terminated mid-execute' WHERE id = :id AND finishedAtMs IS NULL AND startedAtMs < :cutoff"
+    )
+    suspend fun finishStrandedRecovery(id: String, cutoff: Long, finishedAtMs: Long): Int
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(row: ScheduledJobRunEntity)
 

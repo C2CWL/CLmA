@@ -246,7 +246,15 @@ sealed class SearchServiceOptions {
         val language: String = "",
         val username: String = "",
         val password: String = "",
-    ) : SearchServiceOptions()
+        val authMode: SearXNGAuthMode? = null,
+        val bearerToken: String = "",
+    ) : SearchServiceOptions() {
+        // Existing profiles used Basic automatically when both fields were populated.
+        val effectiveAuthMode: SearXNGAuthMode
+            get() = authMode ?: if (username.isNotBlank() && password.isNotBlank()) SearXNGAuthMode.BASIC else SearXNGAuthMode.NONE
+
+        override fun toString(): String = "SearXNGOptions(id=$id, authMode=$effectiveAuthMode)"
+    }
 
     @Serializable
     @SerialName("linkup")

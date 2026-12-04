@@ -2,6 +2,9 @@ package com.clma.app.data.sync.s3
 
 import android.util.Log
 import android.util.Xml
+import com.clma.app.data.sync.WholeBackupEncryption
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import io.ktor.client.HttpClient
 import io.ktor.client.request.headers
 import io.ktor.client.request.prepareRequest
@@ -179,7 +182,17 @@ class S3Client(
 
                 response.bodyAsChannel().toInputStream().use { input ->
                     targetFile.outputStream().use { output ->
-                        input.copyTo(output)
+                        val buffer = ByteArray(64 * 1024)
+                        var total = 0L
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            require(count <= WholeBackupEncryption.maxIncomingBackupBytes - total &&
+                                count.toLong() <= targetFile.usableSpace) { "Backup exceeds disk or size limit" }
+                            output.write(buffer, 0, count)
+                            total += count
+                        }
                     }
                 }
                 Log.d(TAG, "downloadObjectToFile success: downloaded ${targetFile.length()} bytes")

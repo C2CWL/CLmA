@@ -66,6 +66,44 @@ class UsageStatsViewTest {
         assertEquals(0f, view.shareOfTokens(view.total), 0f)
     }
 
+    @Test
+    fun `today groups local hours and keeps quiet hours without outside dates`() {
+        val view = UsageStatsFactory.build(
+            listOf(
+                row("previous", atMs = Instant.parse("2026-12-03T15:59:59Z").toEpochMilli(), input = 1),
+                row("first", atMs = Instant.parse("2026-12-03T16:00:00Z").toEpochMilli(), input = 3),
+                row("later", atMs = Instant.parse("2026-12-04T03:30:00Z").toEpochMilli(), input = 7),
+                row("next", atMs = Instant.parse("2026-12-04T16:00:00Z").toEpochMilli(), input = 20),
+            ),
+            zone = ZoneId.of("Asia/Shanghai"),
+            today = java.time.LocalDate.parse("2026-12-04"),
+        )
+
+        assertEquals(24, view.todayByHour.size)
+        assertEquals("00:00", view.todayByHour.first().key)
+        assertEquals("23:00", view.todayByHour.last().key)
+        assertEquals(3L, view.todayByHour[0].inputTokens)
+        assertEquals(0, view.todayByHour[1].callCount)
+        assertEquals(7L, view.todayByHour[11].inputTokens)
+        assertEquals(2, view.todayByHour.sumOf { it.callCount })
+    }
+
+    @Test
+    fun `same model at different providers uses historical names and separate totals`() {
+        val view = UsageStatsFactory.build(listOf(
+            row("a", providerId = "Deleted provider", modelId = "shared-model", input = 5),
+            row("b", providerId = "Deleted provider", modelId = "shared-model", input = 7),
+            row("c", providerId = "Another provider", modelId = "shared-model", input = 20),
+            row("d", providerId = null, modelId = "shared-model", input = 1),
+        ), utc)
+
+        assertEquals(listOf("Another provider", "Deleted provider", null), view.byProviderModel.map { it.modelProviderName })
+        assertEquals(listOf("shared-model", "shared-model", "shared-model"), view.byProviderModel.map { it.key })
+        assertEquals(listOf(20L, 12L, 1L), view.byProviderModel.map { it.inputTokens })
+        assertEquals(view.total.totalTokens, view.byProviderModel.sumOf { it.totalTokens })
+        assertEquals(1, view.byModel.size)
+    }
+
     // ---- provider ------------------------------------------------------------------------
 
     @Test
