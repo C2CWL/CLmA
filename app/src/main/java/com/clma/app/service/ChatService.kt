@@ -2643,11 +2643,8 @@ class ChatService(
                 maxSteps = (com.clma.app.data.ai.limits.ConversationToolStepLimits
                     .get(conversation.id)
                     ?: com.clma.app.data.ai.limits.ToolRuntimeLimits.maxToolSteps),
-                // Read once per call so the surface that wrote the addendum (Telegram bot,
-                // anything else) gets its runtime context into the system prompt without
-                // having to plumb a parameter all the way through sendMessage. Returns null
-                // for in-app conversations that didn't register one.
-                systemAddendum = buildEffectiveSystemAddendum(conversationId, surfaceAssistant),
+                systemAddendum = com.clma.app.data.ai.tools.ConversationSystemAddendum.get(conversationId),
+                coldMemoryIndex = readColdMemoryIndexPrompt(surfaceAssistant),
                 progressPrompt = progressPrompt,
                 recordBotTrace = !conversation.isTemporary,
                 isToolAutoApproved = { toolName ->
@@ -3277,20 +3274,6 @@ class ChatService(
             }.onFailure { e ->
                 Log.d(TAG, "flushAutomationPlaybook($fileName) failed: ${e.message}")
             }
-        }
-    }
-
-    private suspend fun buildEffectiveSystemAddendum(
-        conversationId: Uuid,
-        surfaceAssistant: Assistant,
-    ): String? {
-        val baseAddendum = com.clma.app.data.ai.tools.ConversationSystemAddendum.get(conversationId)
-        val coldMemoryIndexPrompt = readColdMemoryIndexPrompt(surfaceAssistant)
-        return when {
-            baseAddendum.isNullOrBlank() && coldMemoryIndexPrompt.isNullOrBlank() -> null
-            baseAddendum.isNullOrBlank() -> coldMemoryIndexPrompt
-            coldMemoryIndexPrompt.isNullOrBlank() -> baseAddendum
-            else -> "$baseAddendum\n\n$coldMemoryIndexPrompt"
         }
     }
 

@@ -978,6 +978,7 @@ class GenerationLoop(
         // chat_id is 12345") without polluting the user message body — without this the
         // preamble is replayed in user history every turn, burning ~80 tokens × N turns.
         systemAddendum: String? = null,
+        coldMemoryIndex: String? = null,
         conversationSystemPrompt: String? = null,
         conversationId: Uuid? = null,
         conversationModeInjectionIds: Set<Uuid> = emptySet(),
@@ -1249,10 +1250,9 @@ class GenerationLoop(
                     suspend fun sendModelRequest(recoverToolOutputs: Boolean) = generateInternal(
                         assistant = assistant,
                         settings = settings,
-                        systemAddendum = if (finalSummaryStep) {
-                            listOfNotNull(systemAddendum, SubAgentFinalStepPolicy.INSTRUCTION)
-                                .joinToString("\n\n")
-                        } else systemAddendum,
+                        systemAddendum = systemAddendum,
+                        coldMemoryIndex = coldMemoryIndex,
+                        finalStepInstruction = SubAgentFinalStepPolicy.INSTRUCTION.takeIf { finalSummaryStep },
                         messages = messages,
                         injectedNotices = injections + listOfNotNull(repeatReminder?.let {
                             "<system-reminder>${it.reminder}</system-reminder>"
@@ -2317,6 +2317,8 @@ class GenerationLoop(
         assistant: Assistant,
         settings: Settings,
         systemAddendum: String? = null,
+        coldMemoryIndex: String? = null,
+        finalStepInstruction: String? = null,
         messages: List<UIMessage>,
         onUpdateMessages: suspend (List<UIMessage>) -> Unit,
         transformers: List<MessageTransformer>,
@@ -2410,40 +2412,34 @@ class GenerationLoop(
         val approvalLine = if (approvalLines.isEmpty()) "" else approvalLines.joinToString("; ") +
             ". Call directly; do not request an extra conversational confirmation. Safety constraints still apply."
         val runtimePolicy = RuntimePolicyPrompt.render(approvalLine, dispatchLine, maxToolSteps)
-        val traceSystemSections = PromptCacheDiagnostics.isEnabled()
-        var cacheSystemSections: PromptCacheSystemSections? = null
+        // Conversation-level override replaces the assistant prompt when enabled.
+        val effectiveSystemPrompt = if (assistant.allowConversationSystemPrompt && !conversationSystemPrompt.isNullOrBlank()) {
+            conversationSystemPrompt
+        } else {
+            assistant.systemPrompt
+        }
+        val memoryPrompt = if (!assistant.isBot && assistant.enableMemory) buildMemoryPrompt(memories) else ""
+        inspectionMemoryPrompt = memoryPrompt
+        val toolPrompts = tools.map { tool -> tool.systemPrompt(model, messages) }
+        val cacheSystemSections = if (PromptCacheDiagnostics.isEnabled()) PromptCacheSystemSections(mapOf(
+            PromptCacheSystemSection.ASSISTANT to effectiveSystemPrompt,
+            PromptCacheSystemSection.TOOLS to distinctToolPrompts(toolPrompts).joinToString("\n"),
+            PromptCacheSystemSection.MEMORY to memoryPrompt,
+            PromptCacheSystemSection.ADDENDUM to listOfNotNull(systemAddendum, coldMemoryIndex, finalStepInstruction)
+                .filter { it.isNotBlank() }.joinToString("\n\n"),
+            PromptCacheSystemSection.POLICY to runtimePolicy,
+        ).filterValues { it.isNotBlank() }) else null
+        val (stableSystem, volatileSystem, referenceTail) = systemPromptBuilder.buildRequestSections(
+            provider = provider,
+            assistantPrompt = effectiveSystemPrompt,
+            memoryPrompt = memoryPrompt,
+            toolPrompts = toolPrompts,
+            systemAddendum = systemAddendum,
+            coldMemoryIndex = coldMemoryIndex,
+            policyPrompt = runtimePolicy,
+            finalStepInstruction = finalStepInstruction,
+        )
         val internalMessages = buildList {
-            // Conversation-level system prompt override (upstream): when the assistant
-            // allows it and the conversation supplies one, it replaces the assistant prompt.
-            val effectiveSystemPrompt =
-                if (assistant.allowConversationSystemPrompt && !conversationSystemPrompt.isNullOrBlank()) {
-                    conversationSystemPrompt
-                } else {
-                    assistant.systemPrompt
-                }
-            val memoryPrompt = if (!assistant.isBot && assistant.enableMemory) {
-                buildMemoryPrompt(memories = memories)
-            } else ""
-            inspectionMemoryPrompt = memoryPrompt
-            val toolPrompts = tools.map { tool -> tool.systemPrompt(model, messages) }
-            if (traceSystemSections) {
-                cacheSystemSections = PromptCacheSystemSections(mapOf(
-                    PromptCacheSystemSection.ASSISTANT to effectiveSystemPrompt,
-                    PromptCacheSystemSection.TOOLS to distinctToolPrompts(toolPrompts).joinToString("\n"),
-                    PromptCacheSystemSection.MEMORY to memoryPrompt,
-                    PromptCacheSystemSection.ADDENDUM to systemAddendum.orEmpty(),
-                    PromptCacheSystemSection.POLICY to runtimePolicy,
-                ).filterValues { it.isNotBlank() })
-            }
-            // Recent chats are available through tools only: putting their changing titles
-            // and dates here would rewrite the prefix before the conversation history.
-            val (stableSystem, volatileSystem) = systemPromptBuilder.buildSections(
-                assistantPrompt = effectiveSystemPrompt,
-                memoryPrompt = memoryPrompt,
-                toolPrompts = toolPrompts,
-                systemAddendum = systemAddendum,
-                policyPrompt = runtimePolicy,
-            )
             val systemParts = buildList {
                 if (stableSystem.isNotBlank()) add(UIMessagePart.Text(stableSystem))
                 // Middle slot, only when there is a real system prompt. Workspace reminders and
@@ -2527,7 +2523,10 @@ class GenerationLoop(
             }
             // Estimate and inject after tool-output projection so the reminder reports the
             // request that will actually be sent, not the stale raw tool outputs.
-            val withProgress = injectProgressCard(projectedMessages, progressPrompt)
+            // Append after transforms (which assume the system prompt is leading) and after the
+            // complete history, so an update cannot invalidate retained history or split tool pairs.
+            val withReferences = if (referenceTail == null) projectedMessages else projectedMessages + referenceTail
+            val withProgress = injectProgressCard(withReferences, progressPrompt)
             return applyContextBudgetReminderAfterProjection(
                 messages = withProgress,
                 enabled = assistant.enableCompactContextTool,
