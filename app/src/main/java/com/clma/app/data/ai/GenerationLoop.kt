@@ -1335,7 +1335,8 @@ class GenerationLoop(
                         if (failure is CancellationException || messages != beforeRequest) throw failure
                         if (videoBridge?.fallBackAfterVideoRejection(failure) == true) {
                             requestModel()
-                        } else if (toolsInternal.any { it.name == "tool_output_read" } &&
+                        } else if (ModelAbility.TOOL in model.abilities &&
+                            toolsInternal.any { it.name == "tool_output_read" } &&
                             (failure.isContextLimitError() || failure.isRequestTooLarge())
                         ) {
                             try {
@@ -2428,7 +2429,7 @@ class GenerationLoop(
             if (traceSystemSections) {
                 cacheSystemSections = PromptCacheSystemSections(mapOf(
                     PromptCacheSystemSection.ASSISTANT to effectiveSystemPrompt,
-                    PromptCacheSystemSection.TOOLS to toolPrompts.joinToString("\n"),
+                    PromptCacheSystemSection.TOOLS to distinctToolPrompts(toolPrompts).joinToString("\n"),
                     PromptCacheSystemSection.MEMORY to memoryPrompt,
                     PromptCacheSystemSection.ADDENDUM to systemAddendum.orEmpty(),
                     PromptCacheSystemSection.POLICY to runtimePolicy,
@@ -2501,7 +2502,8 @@ class GenerationLoop(
         )
 
         fun projectRequest(request: List<UIMessage>): List<UIMessage> {
-            val projectedMessages = if (tools.none { it.name == "tool_output_read" }) {
+            val canReadSavedOutputs = ModelAbility.TOOL in model.abilities && tools.any { it.name == "tool_output_read" }
+            val projectedMessages = if (!canReadSavedOutputs) {
                 request
             } else {
                 val inputBudget = MicroCompaction.inputBudget(settings.getEffectiveContextLength(model), assistant.maxTokens)
@@ -2510,6 +2512,7 @@ class GenerationLoop(
                     request, inputBudget,
                     isReadable = { File(outputDir, it).isFile },
                     recoverFromOverflow = recoverToolOutputs,
+                    trimPriorTurnOutputs = stepIndex == 0 && previewRequest == null,
                 ) { id, text ->
                     val safe = redactToolOutputValues(listOf(UIMessagePart.Text(text)))
                         .filterIsInstance<UIMessagePart.Text>().joinToString("\n") { it.text }

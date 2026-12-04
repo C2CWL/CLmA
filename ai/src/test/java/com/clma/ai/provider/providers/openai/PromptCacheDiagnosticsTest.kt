@@ -198,7 +198,7 @@ class PromptCacheDiagnosticsTest {
         val result = """{"type":"function_call_output","call_id":"private id","output":"private output"}"""
         val body = """{"model":"test","input":[$result]}"""
         recordResponses(body)
-        val marker = "$TOOL_OUTPUT_PROJECTION_MARKER Older result (~700 tokens). Private reference."
+        val marker = "$TOOL_OUTPUT_PROJECTION_MARKER Saved tool result (~700 tokens). Private reference."
         val projectedBody = body.replace("private output", marker)
         val projected = recordResponses(projectedBody)
         assertTrue(projected.fields.contains("firstChangedMessage=0 change=rewrite"))

@@ -164,8 +164,10 @@ internal class PromptCachePrefixTracker {
         } else null
         val content = if (type == "function_call_output") obj?.get("output") else obj?.get("content")
         val text = ((content ?: element) as? JsonPrimitive)?.contentOrNull
-        val projected = role == "tool" &&
-            text?.startsWith("$TOOL_OUTPUT_PROJECTION_MARKER Older result (") == true
+        val projected = role == "tool" && text != null && (
+            text.startsWith("$TOOL_OUTPUT_PROJECTION_MARKER Older result (") ||
+                text.startsWith("$TOOL_OUTPUT_PROJECTION_MARKER Saved tool result (")
+            )
         // Signature on the final wire body, not proof of who authored the text.
         val reminder = role == "user" && text != null &&
             text.startsWith(CONTEXT_BUDGET_REMINDER_PREFIX) && text.endsWith("</context_reminder>")

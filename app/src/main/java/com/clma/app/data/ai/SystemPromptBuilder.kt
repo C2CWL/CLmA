@@ -1,5 +1,8 @@
 package com.clma.app.data.ai
 
+/** Avoid repeating shared tool instructions; keep each distinct block in its original order. */
+internal fun distinctToolPrompts(prompts: List<String>): List<String> = prompts.distinct()
+
 /**
  * Single place for assembling the system prompt that is sent to every provider.
  *
@@ -47,7 +50,7 @@ class SystemPromptBuilder {
             if (toolPrompts.isNotEmpty()) {
                 if (isNotEmpty()) appendLine()
                 appendLine("Tool cost guidance: prefer low-cost text tools before expensive visual or broad tools. Use read_window_tree/browser_get_text before screenshots when text is enough, and avoid repeating high-cost tools unless the state likely changed.")
-                toolPrompts.forEachIndexed { index, toolPrompt ->
+                distinctToolPrompts(toolPrompts).forEachIndexed { index, toolPrompt ->
                     if (index > 0) appendLine()
                     append(toolPrompt)
                 }

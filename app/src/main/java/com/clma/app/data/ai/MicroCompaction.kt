@@ -1,6 +1,7 @@
 package com.clma.app.data.ai
 
 import androidx.collection.LruCache
+import com.clma.ai.core.MessageRole
 import com.clma.ai.provider.TOOL_OUTPUT_PROJECTION_MARKER
 import com.clma.ai.ui.UIMessage
 import com.clma.ai.ui.UIMessagePart
@@ -24,6 +25,7 @@ internal class MicroCompaction {
         inputBudget: Long?,
         isReadable: (String) -> Boolean = { true },
         recoverFromOverflow: Boolean = false,
+        trimPriorTurnOutputs: Boolean = false,
         spill: (String, String) -> String?,
     ): Projection {
         val slots = buildList {
@@ -57,17 +59,30 @@ internal class MicroCompaction {
             } else true
         }
         val projected = applyReplacements()
-        if (unprojected.isEmpty() || (!recoverFromOverflow &&
-                (inputBudget == null || ContextBudgetPlanner.estimateContextTokens(projected).toLong() < inputBudget))
-        ) return Projection(projected, 0)
-
-        // Rewrite eligible history as one batch so that each result leaving the
-        // recent tail does not independently invalidate the prefix.
-        var newResults = 0
-        for (slot in unprojected) {
-            val text = eligibleText(slot.tool) ?: continue
+        if (unprojected.isEmpty()) return Projection(projected, 0)
+        val underPressure = recoverFromOverflow || (inputBudget != null &&
+            ContextBudgetPlanner.estimateContextTokens(projected).toLong() >= inputBudget)
+        val candidates = if (underPressure) {
+            unprojected
+        } else if (trimPriorTurnOutputs) {
+            val userIndex = messages.indexOfLast { it.role == MessageRole.USER && !it.isSynthetic }
+            unprojected.takeWhile { it.message < userIndex }
+        } else {
+            return Projection(projected, 0)
+        }
+        val eligible = candidates.mapNotNull { slot ->
+            val text = eligibleText(slot.tool) ?: return@mapNotNull null
             val tokens = ContextBudgetPlanner.estimateTextTokens(text)
-            if (tokens < MIN_RESULT_TOKENS) continue
+            if (tokens < MIN_RESULT_TOKENS) null else Triple(slot, text, tokens)
+        }
+        if (!underPressure && eligible.sumOf { (_, _, tokens) -> tokens } < MIN_PRIOR_TURN_OUTPUT_TOKENS) {
+            return Projection(projected, 0)
+        }
+
+        // Rewrite eligible history as a batch. Early trimming happens at a user-turn boundary,
+        // never one result at a time as it leaves the recent tail in a warm tool loop.
+        var newResults = 0
+        for ((slot, text, tokens) in eligible) {
             val digest = digest(text)
             val file = spill("micro-$digest", text) ?: continue
             val notice = "$TOOL_OUTPUT_PROJECTION_MARKER Saved tool result (~$tokens tokens). " +
@@ -94,6 +109,8 @@ internal class MicroCompaction {
     companion object {
         private const val KEEP_RECENT = 6
         private const val MIN_RESULT_TOKENS = 600L
+        // Small reductions aren't worth rewriting a potentially warm prefix at a turn boundary.
+        private const val MIN_PRIOR_TURN_OUTPUT_TOKENS = 16_000L
 
         // Leave room for tool schemas and estimation error, as well as an explicit
         // output allowance when configured. Unknown windows must not trigger a batch.
