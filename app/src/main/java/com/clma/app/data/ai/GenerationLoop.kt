@@ -2581,6 +2581,10 @@ class GenerationLoop(
             sessionId = (conversationId ?: Uuid.random()).toString(),
             promptCacheDiagnosticPurpose = PromptCacheDiagnosticPurpose.CHAT,
             promptCacheSystemSections = cacheSystemSections,
+            promptCacheFirstTurn = if (cacheSystemSections != null) {
+                conversationId != null && stepIndex == 0 && !continuationFromPartial &&
+                    preStreamMessages.singleOrNull { !it.isSynthetic }?.role == MessageRole.USER
+            } else null,
         )
         val firstRequest = projectRequest(internalMessages)
         val sentTools = if (ModelAbility.TOOL in model.abilities) tools else emptyList()

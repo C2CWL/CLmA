@@ -120,6 +120,8 @@ data class TextGenerationParams(
     @Transient val promptCacheDiagnosticPurpose: PromptCacheDiagnosticPurpose = PromptCacheDiagnosticPurpose.UNSPECIFIED,
     /** System assembly inputs, only populated when cache diagnostics are enabled. Never sent. */
     @Transient val promptCacheSystemSections: PromptCacheSystemSections? = null,
+    /** Opt-in diagnostic hint from the unprojected chat, not sent to the provider. */
+    @Transient val promptCacheFirstTurn: Boolean? = null,
     /** Retain refusal metadata for chat turns that can wait for a quota reset. */
     @Transient val captureQuotaRefusal: Boolean = false,
 )

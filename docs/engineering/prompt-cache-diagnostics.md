@@ -38,3 +38,31 @@ To validate, keep the same model, tools and conversation. Change a memory betwee
 turns and compare the **first** request for each turn, not aggregate tool-step hits. The leading
 system message and retained history should remain unchanged; confirm cache usage with the
 provider. This does not change context-compaction thresholds or guarantee cache retention.
+
+### Compare the first requests of two new chats
+
+While the existing cache diagnostics switch is on, open two independent chats
+without restarting the app. Use the same provider, route, model, assistant,
+tools and input text. Find the two `firstChatStage=opening_turn` entries, then
+match each entry's `request` to its cache usage line. That stage is a client
+hint (no prior transcript in the unprojected chat and step zero), not proof of
+a brand-new provider cache. Resuming a chat after an app restart therefore
+does not establish a fresh-chat baseline.
+
+- `firstRef` points to an earlier opening request on the same effective route,
+  not to history included in the new chat. `firstRefAgeMs` is elapsed time in
+  this process. A tool continuation never replaces that reference.
+- `wireLeadSystemBytes`, `wireTailSystemBytes`, `wireInstructionsBytes`,
+  `wireToolBytes` and `wireUserBytes` describe bytes from the serialized
+  client request, not tokens. `wireSystemSections` breaks down known portions
+  of system prompt assembly.
+- `firstRefLeadingSystemChanged`, `firstRefInstructionsChanged`,
+  `firstRefSystemInputsChanged`, `firstRefToolsChanged` and
+  `firstRefOptionFields` identify which sections differ. The common wire-item
+  count and first differing item/role do not estimate a provider's token match.
+- `cacheRoutingHint` only indicates whether a cache key was present;
+  `cacheCoveragePct` uses the provider-reported hit count. It is
+  `unreported` when the provider omits it, not zero. Matching wire data does
+  not prove the provider used the same cache shard or retained the entry.
+
+No request text, URLs, API keys, header values or cache key values are emitted.

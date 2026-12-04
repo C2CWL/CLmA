@@ -229,6 +229,7 @@ class ResponseAPI(
             params.sessionId, providerSetting.id.toString(), request.url.toString(), requestBody,
             streaming = false, purpose = params.promptCacheDiagnosticPurpose,
             systemSections = params.promptCacheSystemSections?.inputs,
+            firstTurn = params.promptCacheFirstTurn,
             layout = PromptCacheRequestLayout.RESPONSES,
         )
 
@@ -276,6 +277,7 @@ class ResponseAPI(
             params.sessionId, providerSetting.id.toString(), request.url.toString(), requestBody,
             streaming = true, purpose = params.promptCacheDiagnosticPurpose,
             systemSections = params.promptCacheSystemSections?.inputs,
+            firstTurn = params.promptCacheFirstTurn,
             layout = PromptCacheRequestLayout.RESPONSES,
         )
         val cacheUsage = cacheTrace?.let { AtomicReference<TokenUsage?>() }
