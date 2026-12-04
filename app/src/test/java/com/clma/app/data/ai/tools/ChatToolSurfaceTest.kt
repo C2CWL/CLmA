@@ -85,6 +85,47 @@ class ChatToolSurfaceTest {
     }
 
     @Test
+    fun `opening an already retrieved tool does not reorder or refill the wire list`() = runBlocking {
+        val ranked = (0..ToolRankFusion.DEFAULT_TURN_TOOL_BUDGET).map { "ranked_$it" }
+        val surface = ChatToolSurface(
+            fixed = listOf(fakeTool("core")),
+            catalog = catalogWith(*ranked.toTypedArray()),
+            activation = ToolActivationState(),
+            rankedNames = ranked,
+        )
+        val before = surface.tools()
+        before.first { it.name == "tool_open" }.execute(buildJsonObject {
+            put("names", JsonArray(listOf(JsonPrimitive(ranked[1]))))
+        })
+        assertEquals(before, surface.tools())
+        assertFalse(surface.tools().any { it.name == ranked.last() })
+        before.first { it.name == "tool_close" }.execute(buildJsonObject {
+            put("names", JsonArray(listOf(JsonPrimitive(ranked[1]))))
+        })
+        assertEquals(before, surface.tools())
+        // An unlisted entry still attaches immediately when explicitly requested.
+        before.first { it.name == "tool_open" }.execute(buildJsonObject {
+            put("names", JsonArray(listOf(JsonPrimitive(ranked.last()))))
+        })
+        assertEquals(before.map { it.name } + ranked.last(), surface.tools().map { it.name })
+    }
+
+    @Test
+    fun `LRU refresh preserves wire order and closing an active-only tool keeps the others ordered`() {
+        val catalog = catalogWith("a", "b", "c", "retrieved")
+        val activation = ToolActivationState(linkedSetOf("a", "b"))
+        val surface = ChatToolSurface(emptyList(), catalog, activation, rankedNames = listOf("retrieved"))
+        val before = surface.tools()
+        activation.activate(catalog, listOf("a"))
+        assertEquals(listOf("b", "a"), activation.active().toList())
+        assertEquals(before, surface.tools())
+        activation.activate(catalog, listOf("c"))
+        assertEquals(before.map { it.name } + "c", surface.tools().map { it.name })
+        activation.deactivate(catalog, listOf("a"))
+        assertEquals((before.map { it.name } + "c").filterNot { it == "a" }, surface.tools().map { it.name })
+    }
+
+    @Test
     fun `an unopened catalogued tool exposes its schema for the interception envelope`() {
         val surface = ChatToolSurface(
             fixed = emptyList(),
