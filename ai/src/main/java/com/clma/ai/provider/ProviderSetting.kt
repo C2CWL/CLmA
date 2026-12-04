@@ -68,6 +68,8 @@ sealed class ProviderSetting {
         // OpenRouter only: provider-routing preferences emitted as the `provider` object.
         var routing: OpenRouterRouting = OpenRouterRouting(),
         var responsesPath: String = "/responses",
+        // Opt in only on Chat Completions gateways that preserve trailing system messages.
+        var cacheStableReferenceContext: Boolean = false,
     ) : ProviderSetting() {
         override fun addModel(model: Model): ProviderSetting {
             return copy(models = models + model)

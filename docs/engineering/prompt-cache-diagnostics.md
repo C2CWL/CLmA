@@ -25,3 +25,16 @@ assembly inputs (the cold-memory index is part of `addendum`); it does not sum t
 The tracker is process-local and bounded. A local reference does not prove the proxy used
 the same upstream account, route or cache. If static blocks match but the provider reports
 low hits, investigate the gateway or backend rather than assuming the app rewrote its prefix.
+
+## Cross-turn cache reuse on compatible Chat Completions gateways
+
+For a gateway that preserves late system messages, enable **Keep memory out of the cached
+prefix** in its provider settings. Only hot memories and the cold-memory index move; they
+remain request-only system context. Assistant instructions, the trusted addendum and
+runtime policy stay in the leading prompt. Responses and OpenRouter keep the existing layout.
+The first request after turning this on can be cold because the layout changes once.
+
+To validate, keep the same model, tools and conversation. Change a memory between two user
+turns and compare the **first** request for each turn, not aggregate tool-step hits. The leading
+system message and retained history should remain unchanged; confirm cache usage with the
+provider. This does not change context-compaction thresholds or guarantee cache retention.
