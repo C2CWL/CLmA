@@ -11,14 +11,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.LargeFlexibleTopAppBar
+import com.clma.app.ui.theme.SettingsTopBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,7 +28,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -63,7 +61,6 @@ fun ScheduledJobDetailScreen(
     val nav = LocalNavController.current
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val snackbarHostState = remember { SnackbarHostState() }
 
     var job by remember { mutableStateOf<ScheduledJobEntity?>(null) }
@@ -79,10 +76,10 @@ fun ScheduledJobDetailScreen(
     if (current == null) {
         Scaffold(
             topBar = {
-                LargeFlexibleTopAppBar(
+                SettingsTopBar(
                     title = { Text(stringResource(R.string.setting_page_scheduled_jobs)) },
                     navigationIcon = { BackButton() },
-                    colors = CustomColors.topBarColors,
+
                 )
             },
             containerColor = CustomColors.topBarColors.containerColor,
@@ -123,11 +120,11 @@ fun ScheduledJobDetailScreen(
 
     Scaffold(
         topBar = {
-            LargeFlexibleTopAppBar(
+            SettingsTopBar(
                 title = { Text(current.name) },
                 navigationIcon = { BackButton() },
-                scrollBehavior = scrollBehavior,
-                colors = CustomColors.topBarColors,
+
+
             )
         },
         // Sticky bottom bar so Run-now / Edit / Delete stay reachable as history grows.
@@ -183,7 +180,7 @@ fun ScheduledJobDetailScreen(
             }
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+
         containerColor = CustomColors.topBarColors.containerColor,
     ) { innerPadding ->
         LazyColumn(

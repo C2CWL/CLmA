@@ -48,7 +48,7 @@ import com.clma.app.data.datastore.Settings
 import com.clma.app.data.datastore.resolveChatModel
 import com.clma.app.data.model.Conversation
 import com.clma.app.data.usage.TurnFooter
-import com.clma.app.ui.components.ui.AppDropdownMenu
+import com.clma.app.ui.components.ui.FeatureActionMenu
 import com.clma.app.ui.components.ui.AppMenuEntry
 import com.composables.icons.lucide.EllipsisVertical
 import com.composables.icons.lucide.History
@@ -143,7 +143,7 @@ internal fun GeminiChatDrawer(
                                     IconButton(onClick = { showTitleMenu = true }) {
                                         Icon(Lucide.EllipsisVertical, stringResource(R.string.accessibility_chat_options), Modifier.size(24.dp))
                                     }
-                                    AppDropdownMenu(
+                                    FeatureActionMenu(
                                         expanded = showTitleMenu,
                                         onDismissRequest = { showTitleMenu = false },
                                         items = listOf(

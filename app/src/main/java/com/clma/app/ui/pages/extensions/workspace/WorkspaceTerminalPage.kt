@@ -27,9 +27,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SecondaryScrollableTabRow
+import com.clma.app.ui.theme.SettingsScrollingTabs
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
+import com.clma.app.ui.theme.SettingsScrollingTab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -170,12 +170,9 @@ private fun WorkspaceTerminalContent(
                 BackButton()
                 Box(modifier = Modifier.weight(1f)) {
                     if (selectedTab != null) {
-                        SecondaryScrollableTabRow(
-                            selectedTabIndex = selectedIndex,
+                        SettingsScrollingTabs(
                             modifier = Modifier.fillMaxWidth(),
-                            edgePadding = 0.dp,
                             minTabWidth = 160.dp,
-                            containerColor = MaterialTheme.colorScheme.surface,
                         ) {
                             state.tabs.forEach { tab ->
                                 val tabDescription = stringResource(
@@ -184,7 +181,7 @@ private fun WorkspaceTerminalContent(
                                 )
                                 val tabTitle = tab.title ?: tabDescription
                                 val isSelected = selectedTab.id == tab.id
-                                Tab(
+                                SettingsScrollingTab(
                                     selected = isSelected,
                                     onClick = { onSelectTab(tab.id) },
                                     modifier = Modifier

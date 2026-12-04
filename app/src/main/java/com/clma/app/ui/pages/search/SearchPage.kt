@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -26,12 +25,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeFlexibleTopAppBar
+import com.clma.app.ui.theme.SettingsTopBar
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.TopAppBarDefaults
+import com.clma.app.ui.theme.SettingsSegment
+import com.clma.app.ui.theme.SettingsSegmentedRow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,7 +39,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.ImeAction
@@ -56,7 +52,7 @@ import com.clma.app.data.db.fts.MessageSearchResult
 import com.clma.app.data.db.fts.MessageSearchSort
 import com.clma.app.ui.components.nav.BackButton
 import com.clma.app.ui.context.LocalNavController
-import com.clma.app.ui.theme.CustomColors
+import com.clma.app.ui.theme.SettingsDesign
 import com.clma.app.Screen
 import com.clma.app.utils.plus
 import com.clma.app.utils.toLocalDateTime
@@ -69,7 +65,6 @@ fun SearchPage(vm: SearchVM = koinViewModel()) {
     val navController = LocalNavController.current
     val focusRequester = remember { FocusRequester() }
     var showRebuildDialog by remember { mutableStateOf(false) }
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     LaunchedEffect(Unit) {
         focusRequester.requestFocus()
@@ -100,7 +95,7 @@ fun SearchPage(vm: SearchVM = koinViewModel()) {
 
     Scaffold(
         topBar = {
-            LargeFlexibleTopAppBar(
+            SettingsTopBar(
                 navigationIcon = { BackButton() },
                 title = { Text(stringResource(R.string.search_page_title)) },
                 actions = {
@@ -118,12 +113,9 @@ fun SearchPage(vm: SearchVM = koinViewModel()) {
                         )
                     }
                 },
-                scrollBehavior = scrollBehavior,
-                colors = CustomColors.topBarColors,
             )
         },
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        containerColor = CustomColors.topBarColors.containerColor,
+        containerColor = MaterialTheme.colorScheme.background,
     ) { contentPadding ->
         Column(
             modifier = Modifier
@@ -138,7 +130,7 @@ fun SearchPage(vm: SearchVM = koinViewModel()) {
                     .padding(horizontal = 16.dp, vertical = 8.dp)
                     .focusRequester(focusRequester),
                 placeholder = { Text(stringResource(R.string.search_page_placeholder)) },
-                shape = RoundedCornerShape(50),
+                shape = SettingsDesign.SearchShape,
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(
@@ -146,20 +138,16 @@ fun SearchPage(vm: SearchVM = koinViewModel()) {
                 ),
             )
 
-            SingleChoiceSegmentedButtonRow(
+            SettingsSegmentedRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
                     .padding(bottom = 8.dp),
             ) {
-                MessageSearchScope.entries.forEachIndexed { index, scope ->
-                    SegmentedButton(
+                MessageSearchScope.entries.forEach { scope ->
+                    SettingsSegment(
                         selected = vm.searchScope == scope,
                         onClick = { vm.onScopeChange(scope) },
-                        shape = SegmentedButtonDefaults.itemShape(
-                            index = index,
-                            count = MessageSearchScope.entries.size,
-                        ),
                     ) {
                         Text(
                             stringResource(
@@ -346,8 +334,8 @@ private fun SearchResultItem(
 
     Surface(
         onClick = onClick,
-        color = CustomColors.listItemColors.containerColor,
-        shape = MaterialTheme.shapes.large,
+        color = SettingsDesign.card(),
+        shape = SettingsDesign.CardShape,
     ) {
         Column(
             modifier = Modifier

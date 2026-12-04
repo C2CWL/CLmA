@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import top.yukonga.miuix.kmp.basic.SmallTopAppBar as MiuixTopAppBar
 import top.yukonga.miuix.kmp.basic.Scaffold as MiuixScaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -24,6 +23,7 @@ import com.clma.app.R
 import com.clma.app.ui.context.LocalNavController
 import com.clma.app.ui.hooks.rememberAmoledDarkMode
 import com.clma.app.ui.theme.SettingsChrome
+import com.clma.app.ui.theme.SettingsTopBar
 import com.clma.app.ui.theme.SettingsDesign
 import com.clma.app.ui.theme.LocalDarkMode
 import com.clma.app.utils.plus
@@ -58,9 +58,9 @@ internal fun settingsSecondaryTextColor(): Color = SettingsDesign.secondary()
 internal fun settingsIconTint(): Color = SettingsDesign.secondary()
 
 @Composable
-internal fun SettingsBackButton() {
+internal fun SettingsBackButton(modifier: Modifier = Modifier) {
     val nav = LocalNavController.current
-    IconButton(onClick = { nav.popBackStack() }) {
+    IconButton(onClick = { nav.popBackStack() }, modifier = modifier) {
         Icon(
             imageVector = HugeIcons.ArrowLeft01,
             modifier = Modifier.scale(scaleX = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f, scaleY = 1f),
@@ -81,13 +81,10 @@ internal fun SettingSubPageScaffold(
     content: LazyListScope.() -> Unit,
 ) = SettingsChrome {
     val pageColor = settingsPageContainerColor()
-    val titleColor = settingsPrimaryTextColor()
     MiuixScaffold(
         topBar = {
-            MiuixTopAppBar(
-                title = title,
-                color = pageColor,
-                titleColor = titleColor,
+            SettingsTopBar(
+                title = { androidx.compose.material3.Text(title) },
                 navigationIcon = { SettingsBackButton() },
             )
         },

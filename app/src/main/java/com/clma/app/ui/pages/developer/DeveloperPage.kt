@@ -11,16 +11,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.BottomAppBar
+import com.clma.app.ui.theme.SettingsTabBar
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBarItem
+import com.clma.app.ui.theme.SettingsTab
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
+import com.clma.app.ui.theme.SettingsSwitch as Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import com.clma.app.ui.theme.SettingsTopBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,7 +48,7 @@ fun DeveloperPage(vm: DeveloperVM = koinViewModel()) {
     val scope = rememberCoroutineScope()
     Scaffold(
         topBar = {
-            TopAppBar(
+            SettingsTopBar(
                 title = {
                     Text(
                         text = "Developer Page",
@@ -58,8 +58,8 @@ fun DeveloperPage(vm: DeveloperVM = koinViewModel()) {
             )
         },
         bottomBar = {
-            BottomAppBar {
-                NavigationBarItem(
+            SettingsTabBar {
+                SettingsTab(
                     selected = pager.currentPage == 0,
                     onClick = { scope.launch { pager.animateScrollToPage(0) } },
                     label = {

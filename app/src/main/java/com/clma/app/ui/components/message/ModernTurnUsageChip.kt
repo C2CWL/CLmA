@@ -6,21 +6,24 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,17 +31,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.clma.app.R
+import com.clma.app.data.datastore.findModelById
+import com.clma.app.data.datastore.getEffectiveContextLength
 import com.clma.app.data.usage.TurnFooter
 import com.clma.app.data.usage.TurnUsageView
 import com.clma.app.data.usage.UsageCallView
 import com.clma.app.ui.components.ui.FrostedPlateSpec
 import com.clma.app.ui.components.ui.frostedPlate
 import com.clma.app.ui.components.ui.modernTonal
+import com.clma.app.ui.context.LocalSettings
 import com.clma.app.ui.pages.chat.compactTokenCountText
 import com.clma.app.ui.pages.chat.isChineseLocale
 import com.clma.app.ui.pages.chat.isTraditionalChineseLocale
@@ -48,14 +59,15 @@ import dev.chrisbanes.haze.HazeState
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.CoinsDollar
 import kotlin.math.roundToInt
+import kotlin.uuid.Uuid
+import kotlinx.coroutines.delay
+import java.text.NumberFormat
 
 private val UsageChipCorner = RoundedCornerShape(10.dp)
-private val UsagePopoverCorner = RoundedCornerShape(12.dp)
 
 /**
  * Modern-layout reply footer: a compact tonal chip (finish time + total tokens) on the action
- * row. Tap opens an anchored 「本回合用量」 popover with a 2-column summary grid (and optional
- * per-call rows). Wallpaper uses the same frost/plate treatment as [ChatMessageNerdLine]; the
+ * row. Tap opens an anchored 「本回合用量」 popover with grouped metrics and an untruncated, scrollable per-call list. Wallpaper uses the same frost/plate treatment as [ChatMessageNerdLine]; the
  * popover stays an opaque elevated surface so text stays readable over a photo.
  */
 @Composable
@@ -66,6 +78,7 @@ internal fun ModernTurnUsageChip(
     hazeState: HazeState? = null,
     modifier: Modifier = Modifier,
     onShowTrace: (() -> Unit)? = null,
+    messageModelId: Uuid? = null,
 ) {
     val usage = footer.usage
     if (usage == null) {
@@ -87,6 +100,7 @@ internal fun ModernTurnUsageChip(
     }
 
     var expanded by remember { mutableStateOf(false) }
+    var anchorInWindow by remember { mutableStateOf<Rect?>(null) }
     val locale = LocalConfiguration.current.locales[0]
     val total = usage.inputTokens + usage.outputTokens
     val totalText = compactTokenCountText(
@@ -100,12 +114,12 @@ internal fun ModernTurnUsageChip(
         UsageLineInk.SECONDARY -> MaterialTheme.colorScheme.onSurfaceVariant
     }.copy(alpha = if (photoShown) style.inkAlpha else 0.85f)
 
-    Box(modifier = modifier) {
+    Box(modifier = modifier.onGloballyPositioned { anchorInWindow = it.boundsInWindow() }) {
         UsageChipSurface(
             photoShown = photoShown,
             style = style,
             hazeState = hazeState,
-            onClick = { expanded = true },
+            onClick = { expanded = !expanded },
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -140,17 +154,19 @@ internal fun ModernTurnUsageChip(
             }
         }
 
-        DropdownMenu(
+        UsageCardPopup(
             expanded = expanded,
-            onDismissRequest = { expanded = false },
-            shape = UsagePopoverCorner,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 0.dp,
-            shadowElevation = 10.dp,
-            border = null,
+            anchorInWindow = { anchorInWindow },
+            onDismiss = { expanded = false },
         ) {
-            TurnUsagePopoverContent(usage = usage, footer = footer)
+            TurnUsagePopoverContent(
+                usage = usage,
+                footer = footer,
+                messageModelId = messageModelId,
+                modifier = Modifier.weight(1f, fill = false),
+            )
             if (onShowTrace != null) {
+                UsageDivider(Modifier.padding(horizontal = 13.dp))
                 TextButton(onClick = {
                     expanded = false
                     onShowTrace()
@@ -206,137 +222,189 @@ private fun UsageChipSurface(
 }
 
 @Composable
-private fun TurnUsagePopoverContent(usage: TurnUsageView, footer: TurnFooter) {
+private fun TurnUsagePopoverContent(
+    usage: TurnUsageView,
+    footer: TurnFooter,
+    messageModelId: Uuid?,
+    modifier: Modifier = Modifier,
+) {
     val locale = LocalConfiguration.current.locales[0]
-    val chinese = isChineseLocale(locale)
-    val traditional = isTraditionalChineseLocale(locale)
-    fun tok(n: Long) = compactTokenCountText(n, chinese, traditional)
-
-    Column(
-        modifier = Modifier
-            .widthIn(min = 200.dp, max = 280.dp)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+    val number = remember(locale) { NumberFormat.getIntegerInstance(locale) }
+    val colors = MaterialTheme.colorScheme
+    val parts = remember(usage.calls) { usageCardInput(usage.calls) }
+    val reasoning = remember(usage.calls) {
+        usage.calls.sumOf { (it.reasoningTokens ?: 0).coerceIn(0, it.outputTokens.coerceAtLeast(0)).toLong() }
+    }
+    val settings = LocalSettings.current
+    val model = settings.findModelById(messageModelId)
+    val window = model?.let { settings.getEffectiveContextLength(it) }?.takeIf { it > 0 }
+    val contextTokens = model?.let { usageCardLastContext(usage.calls, it.modelId) }
+    val elapsed = formatTurnElapsed(footer) ?: stringResource(R.string.chat_message_turn_value_na)
+    val speed = usage.tokensPerSecond?.let { "${it.toFixed(1)} tok/s" }
+        ?: stringResource(R.string.chat_message_turn_value_na)
+    val cost = turnCostText(usage.providerCostUsd, usage.costMicros)
+    val segments = listOf(
+        parts.hits to colors.primary,
+        parts.writes to colors.tertiary,
+        parts.uncached to colors.onSurfaceVariant.copy(alpha = 0.46f),
+        parts.unknown to colors.outlineVariant,
+    )
+    LazyColumn(
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 13.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        Text(
-            text = stringResource(R.string.chat_message_turn_usage_title),
-            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-
-        val cacheText = if (usage.cacheReported && usage.cachePromptTokens > 0) {
-            val hit = usage.cacheHitTokens.coerceAtLeast(0).coerceAtMost(usage.cachePromptTokens)
-            val miss = usage.cachePromptTokens - hit
-            val rate = hit * 100 / usage.cachePromptTokens
-            stringResource(
-                R.string.chat_message_turn_cache_detail,
-                rate,
-                tok(hit),
-                tok(miss),
-            )
-        } else {
-            stringResource(R.string.chat_message_turn_cache_unknown)
-        }
-        val speedText = usage.tokensPerSecond?.let { "${it.roundToInt()} tok/s" }
-            ?: stringResource(R.string.chat_message_turn_value_na)
-        val elapsedText = formatTurnElapsed(footer)
-            ?: stringResource(R.string.chat_message_turn_value_na)
-        val costText = turnCostText(usage.providerCostUsd, usage.costMicros)
-
-        val cells = buildList {
-            add(stringResource(R.string.chat_message_turn_grid_calls) to stringResource(R.string.chat_message_turn_calls_short, usage.callCount))
-            add(stringResource(R.string.chat_message_turn_grid_input) to tok(usage.inputTokens))
-            add(stringResource(R.string.chat_message_turn_grid_output) to tok(usage.outputTokens))
-            add(stringResource(R.string.chat_message_turn_grid_cache) to cacheText)
-            add(stringResource(R.string.chat_message_turn_grid_speed) to speedText)
-            add(stringResource(R.string.chat_message_turn_grid_elapsed) to elapsedText)
-            if (costText != null) {
-                add(stringResource(R.string.chat_message_turn_grid_cost) to costText)
-            }
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            cells.chunked(2).forEach { row ->
-                Row(
-                    modifier = Modifier.widthIn(max = 280.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    row.forEach { (label, value) ->
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
-                            )
-                            Text(
-                                text = value,
-                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 2,
-                            )
-                        }
-                    }
-                    if (row.size == 1) {
-                        Box(modifier = Modifier.weight(1f))
-                    }
-                }
-            }
-        }
-
-        if (usage.calls.size > 1) {
+        item {
             Text(
-                text = stringResource(R.string.chat_message_turn_per_call_section),
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 2.dp),
+                stringResource(R.string.chat_message_turn_usage_title),
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.onSurfaceVariant,
             )
-            Column(
-                modifier = Modifier
-                    .heightIn(max = 160.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                usage.calls.forEach { call ->
-                    UsageCallSummaryRow(call)
-                }
+        }
+        item {
+            UsageMetric(
+                stringResource(R.string.chat_message_turn_summary_total),
+                stringResource(R.string.chat_message_turn_value_tokens, number.format(usage.inputTokens + usage.outputTokens)),
+                prominent = true,
+            )
+            if (window != null && contextTokens != null) {
+                val percent = (contextTokens * 100.0 / window).roundToInt()
+                Text(
+                    stringResource(
+                        R.string.chat_message_turn_context,
+                        percent,
+                        compactTokenCountText(window.toLong(), isChineseLocale(locale), isTraditionalChineseLocale(locale)),
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.onSurfaceVariant,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.fillMaxWidth().padding(top = 3.dp),
+                )
             }
+        }
+        item { UsageDivider() }
+        item {
+            UsageMetric(stringResource(R.string.chat_message_turn_grid_input), number.format(usage.inputTokens), prominent = true)
+            if (parts.hasCacheReport) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 5.dp)
+                        .height(5.dp).clip(CircleShape).background(colors.outlineVariant),
+                ) {
+                    segments.forEach { (value, shade) ->
+                        if (value > 0) Box(Modifier.weight(value.toFloat()).height(5.dp).background(shade))
+                    }
+                }
+                if (parts.hitPercent != null) {
+                    UsageMetric(
+                        stringResource(R.string.chat_message_turn_cache_hit_percent, parts.hitPercent),
+                        number.format(parts.hits),
+                        mark = colors.primary,
+                    )
+                }
+                if (parts.writes > 0) UsageMetric(
+                    stringResource(R.string.chat_message_turn_cache_write), number.format(parts.writes), mark = colors.tertiary,
+                )
+                if (parts.uncached > 0 || parts.unknown == 0L) UsageMetric(
+                    stringResource(R.string.chat_message_turn_cache_miss), number.format(parts.uncached),
+                    mark = colors.onSurfaceVariant.copy(alpha = 0.46f),
+                )
+                if (parts.unknown > 0) UsageMetric(
+                    stringResource(R.string.chat_message_turn_cache_unreported), number.format(parts.unknown), mark = colors.outlineVariant,
+                )
+            } else {
+                UsageMetric(stringResource(R.string.chat_message_turn_grid_cache), stringResource(R.string.chat_message_turn_cache_unknown))
+            }
+        }
+        item {
+            UsageMetric(stringResource(R.string.chat_message_turn_grid_output), number.format(usage.outputTokens), prominent = true)
+            if (reasoning > 0) {
+                UsageMetric(stringResource(R.string.chat_message_turn_reasoning), number.format(reasoning), mark = colors.tertiary)
+            }
+        }
+        item { UsageDivider() }
+        item {
+            UsageMetric(stringResource(R.string.chat_message_turn_grid_calls), number.format(usage.callCount))
+            UsageMetric(stringResource(R.string.chat_message_turn_grid_elapsed), elapsed)
+            UsageMetric(stringResource(R.string.chat_message_turn_grid_speed), speed)
+            if (cost != null) UsageMetric(stringResource(R.string.chat_message_turn_grid_cost), cost, prominent = true)
+        }
+        if (usage.calls.size > 1) {
+            item { UsageDivider() }
+            item {
+                Text(
+                    stringResource(R.string.chat_message_turn_per_call_section),
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.onSurfaceVariant,
+                )
+            }
+            items(usage.calls) { call -> UsageCallSummaryRow(call) }
         }
     }
 }
 
 @Composable
-private fun UsageCallSummaryRow(call: UsageCallView) {
+private fun UsageMetric(label: String, value: String, prominent: Boolean = false, mark: Color? = null) {
+    val colors = MaterialTheme.colorScheme
+    val type = if (prominent) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall
     Row(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        mark?.let { Box(Modifier.size(7.dp).clip(RoundedCornerShape(2.dp)).background(it)) }
         Text(
-            text = stringResource(usagePurposeLabelRes(call.purpose)),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
+            text = label,
+            modifier = Modifier.weight(1f),
+            style = type,
+            color = if (prominent) colors.onSurface else colors.onSurfaceVariant,
         )
         Text(
-            text = "${call.inputTokens.formatNumber()}→${call.outputTokens.formatNumber()}",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
+            text = value,
+            modifier = Modifier.weight(1f),
+            textAlign = TextAlign.End,
+            style = type.copy(fontFeatureSettings = "tnum"),
+            fontWeight = if (prominent) FontWeight.SemiBold else FontWeight.Normal,
+            color = colors.onSurface,
         )
-        if (call.cachedTokensReported && call.cachedTokens > 0) {
-            Text(
-                text = "(${call.cachedTokens.formatNumber()} hit)",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
+    }
+}
+
+@Composable
+private fun UsageDivider(modifier: Modifier = Modifier) {
+    HorizontalDivider(
+        modifier = modifier.padding(vertical = 4.dp),
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+    )
+}
+
+@Composable
+private fun UsageCallSummaryRow(call: UsageCallView) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(usagePurposeLabelRes(call.purpose)), style = MaterialTheme.typography.bodySmall, color = colors.onSurface)
+            if (call.cachedTokensReported && call.cachedTokens > 0) {
+                Text(
+                    stringResource(R.string.chat_message_turn_call_cache, call.cachedTokens.formatNumber()),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.onSurfaceVariant,
+                )
+            }
         }
-        call.latencyMs?.let { ms ->
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
             Text(
-                text = formatElapsedMs(ms),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                "${call.inputTokens.formatNumber()} → ${call.outputTokens.formatNumber()}",
+                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                color = colors.onSurface,
+                textAlign = TextAlign.End,
             )
+            call.latencyMs?.let {
+                Text(formatElapsedMs(it), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+            }
         }
     }
 }
@@ -344,9 +412,15 @@ private fun UsageCallSummaryRow(call: UsageCallView) {
 @Composable
 private fun formatTurnElapsed(footer: TurnFooter): String? {
     if (footer.finishedAtMs == null && !footer.running) return null
-    val endMs = footer.finishedAtMs ?: System.currentTimeMillis()
-    val elapsedMs = (endMs - footer.startedAtMs).coerceAtLeast(0L)
-    return formatElapsedMs(elapsedMs)
+    var now by remember(footer.startedAtMs) { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(footer.running, footer.finishedAtMs) {
+        while (footer.running && footer.finishedAtMs == null) {
+            now = System.currentTimeMillis()
+            delay(1_000)
+        }
+    }
+    val endMs = footer.finishedAtMs ?: now
+    return formatElapsedMs((endMs - footer.startedAtMs).coerceAtLeast(0L))
 }
 
 private fun formatElapsedMs(ms: Long): String {

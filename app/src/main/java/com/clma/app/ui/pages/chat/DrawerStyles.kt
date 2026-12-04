@@ -49,7 +49,8 @@ import com.clma.app.data.datastore.Settings
 import com.clma.app.data.datastore.findModelById
 import com.clma.app.data.model.Assistant
 import com.clma.app.data.model.Avatar
-import com.clma.app.ui.components.ui.AppDropdownMenu
+import com.clma.app.ui.components.ui.FeatureActionMenu
+import com.clma.app.ui.theme.SettingsDesign
 import com.clma.app.ui.components.ui.AppMenuEntry
 import com.clma.app.ui.components.ui.AssistantAvatar
 import com.clma.app.ui.components.ui.UIAvatar
@@ -90,7 +91,7 @@ private val HeroShape = RoundedCornerShape(14.dp)
 private val ButtonShape = RoundedCornerShape(12.dp)
 private val SmallShape = RoundedCornerShape(8.dp)
 private val ChipShape = RoundedCornerShape(9.dp)
-private val RailButtonShape = RoundedCornerShape(11.dp)
+private val RailButtonShape = SettingsDesign.SearchShape
 private val OnlineGreen = Color(0xFF34C759)
 
 /** 比面板深一档的浅底色，按钮、轨道、搜索框都用它。 */
@@ -442,7 +443,7 @@ internal fun DrawerQuickChips(
                 onClick = { showTools = true },
                 modifier = Modifier.fillMaxWidth(),
             )
-            AppDropdownMenu(
+            FeatureActionMenu(
                 expanded = showTools,
                 onDismissRequest = { showTools = false },
                 items = toolsMenu,
@@ -455,7 +456,7 @@ internal fun DrawerQuickChips(
                 onClick = { showMore = true },
                 modifier = Modifier.fillMaxWidth(),
             )
-            AppDropdownMenu(
+            FeatureActionMenu(
                 expanded = showMore,
                 onDismissRequest = { showMore = false },
                 items = moreMenu,
@@ -644,9 +645,10 @@ internal fun DrawerAssistantRail(
                     onClick = { showTools = true },
                     size = 42.dp,
                     shape = RailButtonShape,
-                    container = drawerTonalColor(),
+                    container = if (showTools) drawerAccentSoftColor() else drawerTonalColor(),
+                    tint = if (showTools) SettingsDesign.primary() else MaterialTheme.colorScheme.onSurface,
                 )
-                AppDropdownMenu(
+                FeatureActionMenu(
                     expanded = showTools,
                     onDismissRequest = { showTools = false },
                     items = toolsMenu,
@@ -659,9 +661,10 @@ internal fun DrawerAssistantRail(
                     onClick = { showMore = true },
                     size = 42.dp,
                     shape = RailButtonShape,
-                    container = drawerTonalColor(),
+                    container = if (showMore) drawerAccentSoftColor() else drawerTonalColor(),
+                    tint = if (showMore) SettingsDesign.primary() else MaterialTheme.colorScheme.onSurface,
                 )
-                AppDropdownMenu(
+                FeatureActionMenu(
                     expanded = showMore,
                     onDismissRequest = { showMore = false },
                     items = moreMenu,

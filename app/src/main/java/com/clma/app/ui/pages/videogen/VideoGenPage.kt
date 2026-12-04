@@ -13,8 +13,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,7 +21,6 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -40,21 +37,17 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -102,6 +95,18 @@ import com.clma.app.ui.components.nav.BackButton
 import com.clma.app.ui.components.ui.FormItem
 import com.clma.app.ui.components.ui.OutlinedNumberInput
 import com.clma.app.ui.context.LocalToaster
+import com.clma.app.ui.pages.imggen.GenerationComposer
+import com.clma.app.ui.pages.imggen.GenerationGalleryEmpty
+import com.clma.app.ui.pages.imggen.GenerationSelectionBar
+import com.clma.app.ui.pages.imggen.GenerationOptionDivider
+import com.clma.app.ui.pages.imggen.GenerationOptionsGroup
+import com.clma.app.ui.pages.imggen.GenerationPromptField
+import com.clma.app.ui.theme.SettingsDesign
+import com.clma.app.ui.theme.SettingsSegment
+import com.clma.app.ui.theme.SettingsSegmentedRow
+import com.clma.app.ui.theme.SettingsTab
+import com.clma.app.ui.theme.SettingsTabBar
+import com.clma.app.ui.theme.SettingsTopBar
 import com.clma.app.utils.ImageUtils
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
@@ -140,8 +145,9 @@ fun VideoGenPage(
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
+            SettingsTopBar(
                 title = { Text(stringResource(R.string.videogen_page_title)) },
                 navigationIcon = { BackButton() },
                 actions = {
@@ -197,14 +203,14 @@ private fun BottomBar(
     pagerState: PagerState,
     scope: CoroutineScope,
 ) {
-    NavigationBar {
-        NavigationBarItem(
+    SettingsTabBar {
+        SettingsTab(
             selected = 0 == pagerState.currentPage,
             label = { Text(stringResource(R.string.videogen_page_tab_generate)) },
             icon = { Icon(HugeIcons.Video01, null) },
             onClick = { scope.launch { pagerState.animateScrollToPage(0) } },
         )
-        NavigationBarItem(
+        SettingsTab(
             selected = 1 == pagerState.currentPage,
             label = { Text(stringResource(R.string.videogen_page_tab_gallery)) },
             icon = { Icon(HugeIcons.Image03, null) },
@@ -378,10 +384,7 @@ private fun InputBar(
         }
     }
 
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+    GenerationComposer {
         val frame = referenceImage
         if (frame != null) {
             Row(
@@ -414,17 +417,10 @@ private fun InputBar(
 
         // Local, IME-safe state; the collected StateFlow value lags a frame behind the IME.
         val promptField = rememberSyncedTextField(prompt, key = Unit, onValueChange = vm::updatePrompt)
-        OutlinedTextField(
+        GenerationPromptField(
             value = promptField.value,
             onValueChange = promptField::onValueChange,
-            placeholder = { Text(stringResource(R.string.videogen_page_prompt_placeholder)) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 140.dp),
-            minLines = 1,
-            maxLines = 5,
-            shape = MaterialTheme.shapes.large,
-            textStyle = MaterialTheme.typography.bodySmall,
+            hint = stringResource(R.string.videogen_page_prompt_placeholder),
         )
 
         Row(
@@ -502,68 +498,76 @@ private fun VideoSettingsBottomSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.background,
+        shape = SettingsDesign.CardShape,
         dragHandle = { BottomSheetDefaults.DragHandle() },
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-                .imePadding(),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .padding(horizontal = SettingsDesign.PageInset, vertical = 8.dp)
+                .imePadding()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(SettingsDesign.GroupGap),
         ) {
             Text(
                 text = stringResource(R.string.videogen_page_settings_title),
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
             )
 
-            FormItem(
-                label = { Text(stringResource(R.string.videogen_page_model_selection)) },
-                description = { Text(stringResource(R.string.videogen_page_model_selection_desc)) },
-            ) {
-                ModelSelector(
-                    modelId = settings.videoGenerationModelId,
-                    providers = settings.providers,
-                    type = ModelType.VIDEO,
-                    onlyIcon = false,
-                    onSelect = { model ->
-                        scope.launch {
-                            vm.settingsStore.update { old -> old.copy(videoGenerationModelId = model.id) }
-                        }
-                    },
-                )
-            }
+            GenerationOptionsGroup {
+                FormItem(
+                    label = { Text(stringResource(R.string.videogen_page_model_selection)) },
+                    description = { Text(stringResource(R.string.videogen_page_model_selection_desc)) },
+                ) {
+                    ModelSelector(
+                        modelId = settings.videoGenerationModelId,
+                        providers = settings.providers,
+                        type = ModelType.VIDEO,
+                        onlyIcon = false,
+                        onSelect = { model ->
+                            scope.launch {
+                                vm.settingsStore.update { old -> old.copy(videoGenerationModelId = model.id) }
+                            }
+                        },
+                    )
+                }
 
-            FormItem(
-                label = { Text(stringResource(R.string.videogen_page_duration)) },
-                description = { Text(stringResource(R.string.videogen_page_duration_desc)) },
-            ) {
-                OutlinedNumberInput(
-                    value = durationSeconds,
-                    onValueChange = vm::updateDurationSeconds,
-                    modifier = Modifier.width(120.dp),
-                )
-            }
+                GenerationOptionDivider()
+                FormItem(
+                    label = { Text(stringResource(R.string.videogen_page_duration)) },
+                    description = { Text(stringResource(R.string.videogen_page_duration_desc)) },
+                ) {
+                    OutlinedNumberInput(
+                        value = durationSeconds,
+                        onValueChange = vm::updateDurationSeconds,
+                        modifier = Modifier.width(120.dp),
+                    )
+                }
 
-            FormItem(
-                label = { Text(stringResource(R.string.videogen_page_count)) },
-                description = { Text(stringResource(R.string.videogen_page_count_desc)) },
-            ) {
-                OutlinedNumberInput(
-                    value = numberOfVideos,
-                    onValueChange = vm::updateNumberOfVideos,
-                    modifier = Modifier.width(120.dp),
-                )
-            }
+                GenerationOptionDivider()
+                FormItem(
+                    label = { Text(stringResource(R.string.videogen_page_count)) },
+                    description = { Text(stringResource(R.string.videogen_page_count_desc)) },
+                ) {
+                    OutlinedNumberInput(
+                        value = numberOfVideos,
+                        onValueChange = vm::updateNumberOfVideos,
+                        modifier = Modifier.width(120.dp),
+                    )
+                }
 
-            AspectRatioChips(aspectRatio = aspectRatio, onSelect = vm::updateAspectRatio)
+                GenerationOptionDivider()
+                AspectRatioChips(aspectRatio = aspectRatio, onSelect = vm::updateAspectRatio)
+
+            }
 
             Spacer(modifier = Modifier.height(16.dp))
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AspectRatioChips(
     aspectRatio: ImageAspectRatio,
@@ -573,12 +577,9 @@ private fun AspectRatioChips(
         label = { Text(stringResource(R.string.videogen_page_aspect_ratio)) },
         description = { Text(stringResource(R.string.videogen_page_aspect_ratio_desc)) },
     ) {
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
+        SettingsSegmentedRow {
             ImageAspectRatio.entries.forEach { ratio ->
-                FilterChip(
+                SettingsSegment(
                     selected = aspectRatio == ratio,
                     onClick = { onSelect(ratio) },
                     label = {
@@ -737,41 +738,26 @@ private fun VideoGalleryScreen(vm: VideoGenVM) {
 
     Column(modifier = Modifier.fillMaxSize()) {
         if (selected.isNotEmpty()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.videogen_page_selected_count, selected.size),
-                    style = MaterialTheme.typography.titleSmall,
-                )
-                Spacer(modifier = Modifier.weight(1f))
-                TextButton(onClick = { selected = emptySet() }) {
-                    Text(stringResource(R.string.videogen_page_cancel))
-                }
-                TextButton(onClick = { showDeleteDialog = true }) {
-                    Text(stringResource(R.string.videogen_page_delete))
-                }
-            }
+            GenerationSelectionBar(
+                summary = stringResource(R.string.videogen_page_selected_count, selected.size),
+                cancelText = stringResource(R.string.videogen_page_cancel),
+                deleteText = stringResource(R.string.videogen_page_delete),
+                onCancel = { selected = emptySet() },
+                onDelete = { showDeleteDialog = true },
+            )
         }
 
         if (videos.itemCount == 0) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(
-                    text = stringResource(R.string.videogen_page_no_generated_videos),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            GenerationGalleryEmpty(
+                icon = HugeIcons.Video01,
+                title = stringResource(R.string.videogen_page_no_generated_videos),
+            )
         } else {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
-                contentPadding = PaddingValues(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(SettingsDesign.PageInset),
+                horizontalArrangement = Arrangement.spacedBy(SettingsDesign.GroupGap),
+                verticalArrangement = Arrangement.spacedBy(SettingsDesign.GroupGap),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 items(
@@ -811,10 +797,12 @@ private fun VideoCard(
     onLongClick: () -> Unit,
 ) {
     Card(
+        shape = SettingsDesign.CardShape,
+        colors = CardDefaults.cardColors(containerColor = SettingsDesign.card()),
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(1f)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(SettingsDesign.CardShape)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -857,7 +845,7 @@ private fun VideoCard(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(SettingsDesign.CardShape)
                         .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
                 )
             }

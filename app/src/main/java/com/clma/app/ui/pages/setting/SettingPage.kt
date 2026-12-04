@@ -4,6 +4,7 @@ import com.clma.app.data.botmode.classicAssistants
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.widget.Toast
+import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,7 +25,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import top.yukonga.miuix.kmp.basic.TopAppBar as MiuixTopAppBar
-import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import androidx.compose.material3.MaterialTheme
 import top.yukonga.miuix.kmp.basic.Scaffold as MiuixScaffold
 import androidx.compose.material3.Surface
@@ -108,6 +108,7 @@ import com.clma.app.ui.context.Navigator
 import com.clma.app.ui.hooks.rememberColorMode
 import com.clma.app.ui.pages.setting.termux.SettingTermuxViewModel
 import com.clma.app.ui.theme.SettingsChrome
+import com.clma.app.ui.theme.SettingsTopBar
 import com.clma.app.ui.theme.SettingsDesign
 import com.clma.app.ui.theme.VisualStyle
 import com.clma.app.utils.plus
@@ -152,10 +153,8 @@ fun SettingPage(
                     actions = { actions() },
                 )
             } else {
-                SmallTopAppBar(
-                    title = title,
-                    color = pageColor,
-                    titleColor = titleColor,
+                SettingsTopBar(
+                    title = { Text(title) },
                     navigationIcon = { SettingsBackButton() },
                     actions = { actions() },
                 )
@@ -322,16 +321,18 @@ private fun HubLeafGroup(
         Triple(itemId, settingsHubItems.getValue(itemId), hubItemSummary(itemId, settings, requireNotNull(status)))
     }
     CardGroup {
-        rows.forEach { (itemId, def, summary) ->
+        rows.forEachIndexed { index, (itemId, def, summary) ->
             item(
                 onClick = { onOpen(itemId) },
                 leadingContent = {
-                    Icon(
-                        hubItemIcon(itemId),
-                        contentDescription = null,
-                        tint = settingsIconTint(),
-                        modifier = Modifier.size(20.dp),
-                    )
+                    val tint = SettingsDesign.badgeTint(index)
+                    Box(
+                        Modifier.size(32.dp).clip(SettingsDesign.BadgeShape)
+                            .background(tint.copy(alpha = 0.15f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(hubItemIcon(itemId), null, Modifier.size(18.dp), tint = tint)
+                    }
                 },
                 headlineContent = {
                     Text(
