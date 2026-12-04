@@ -173,7 +173,8 @@ data class ToolCloseOutcome(
 ) {
     fun toJson(): String {
         val note = buildString {
-            append("Released schemas stop being sent from your next turn; the slot is free now.")
+            append("The slot is free now. A released schema is removed on the next request ")
+            append("unless it was also retrieved for this turn.")
             if (closed.isNotEmpty()) {
                 append(" Closed ${closed.joinToString(", ")}.")
             }
@@ -308,9 +309,8 @@ class ToolActivationState(
 
     /**
      * Release [names] — the inverse of [activate]. The slot frees up *now*, so a `tool_open` in
-     * the same turn can use it; the schema itself stops being attached at the next turn, when the
-     * surface is rebuilt from the activation set. Names that were never opened, and names that are
-     * not in the catalogue at all, are reported apart rather than silently succeeding.
+     * the same turn can use it. A released schema is removed on the next request unless also
+     * retrieved for the turn. Names never opened and unknown names are reported separately.
      */
     fun deactivate(catalog: ToolCatalog, names: List<String>): ToolCloseOutcome = synchronized(lock) {
         val closed = mutableListOf<String>()
@@ -481,9 +481,10 @@ fun buildToolCatalogTools(
         name = "tool_close",
         description = """
             Release entries you opened with tool_open and are finished with. The slot frees up
-            right away, so you can open a different entry in this same turn; the released schema
-            stops being sent from your next turn. Every schema you keep open is sent with every
-            request, so closing what you are done with leaves more room for the conversation.
+            right away, so you can open a different entry in this same turn. The released schema
+            is removed on the next request unless it was also retrieved for this turn.
+            Every schema you keep open is sent with every request. Closing what you are done
+            with leaves more room for the conversation.
             Only closes what you opened: a tool the user pinned for this assistant is sent with
             every request regardless. Names must be exact matches (from tool_search or from the
             tools already in front of you).
