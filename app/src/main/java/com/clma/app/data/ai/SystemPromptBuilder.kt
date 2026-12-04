@@ -41,9 +41,12 @@ class SystemPromptBuilder {
         coldMemoryIndex: String?,
         policyPrompt: String,
         finalStepInstruction: String? = null,
+        nativeResponsesCacheLayout: Boolean = false,
     ): RequestSections {
-        val moveReferences = provider is ProviderSetting.OpenAI && provider.cacheStableReferenceContext &&
-            !provider.useResponseApi && provider.baseUrl.toHttpUrlOrNull()?.host != "openrouter.ai"
+        val moveReferences = nativeResponsesCacheLayout || (
+            provider is ProviderSetting.OpenAI && provider.cacheStableReferenceContext &&
+                !provider.useResponseApi && provider.baseUrl.toHttpUrlOrNull()?.host != "openrouter.ai"
+            )
         val addendum = listOfNotNull(systemAddendum, coldMemoryIndex.takeUnless { moveReferences }, finalStepInstruction)
             .filter { it.isNotBlank() }.joinToString("\n\n")
         val (stable, volatile) = buildSections(
@@ -58,7 +61,7 @@ class SystemPromptBuilder {
         } else emptyList()
         val tail = references.takeIf { it.isNotEmpty() }?.let {
             UIMessage.system((listOf(REFERENCE_NOTICE, TAIL_REFERENCE_NOTICE) + it).joinToString("\n").trim())
-                .copy(isSynthetic = true)
+                .copy(isSynthetic = true, isResponseTurnReference = nativeResponsesCacheLayout)
         }
         return RequestSections(stable, volatile, tail)
     }

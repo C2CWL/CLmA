@@ -38,3 +38,15 @@ To validate, keep the same model, tools and conversation. Change a memory betwee
 turns and compare the **first** request for each turn, not aggregate tool-step hits. The leading
 system message and retained history should remain unchanged; confirm cache usage with the
 provider. This does not change context-compaction thresholds or guarantee cache retention.
+
+### Native OpenAI Responses
+
+For chat requests sent directly to the official OpenAI Responses endpoint on
+GPT‑6.2 and newer, CLmA places the leading trusted instructions in the first
+`developer` input item. Only turn-local memory and its cold-index references
+are sent as top-level `instructions`; OpenAI appends these after input and bills
+them uncached. This keeps the preceding input eligible for reuse when only
+memory changes. The wire diagnostics still compare `input` and the top-level
+instructions separately. Older models, unknown gateways, and explicit request
+overrides retain the prior layout. Changing tools or earlier input items can
+still reduce cache hits. See [OpenAI's prefix guide](https://developers.openai.com/api/docs/guides/keep-prefix-unchanged#how-to-update-integrations-to-avoid-prefix-changes).
