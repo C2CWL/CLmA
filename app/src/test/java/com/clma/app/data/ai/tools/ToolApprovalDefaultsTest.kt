@@ -18,6 +18,8 @@ class ToolApprovalDefaultsTest {
         assertTrue(ToolApprovalDefaults.isHardFloor("grant_directory_access"))
         assertTrue(ToolApprovalDefaults.isHardFloor("mcp_add"))
         assertTrue(ToolApprovalDefaults.isHardFloor("nfc_write_tag"))
+        // Creating a cron job authorises autonomous execution with nobody watching.
+        assertTrue(ToolApprovalDefaults.isHardFloor("schedule_job"))
     }
 
     @Test
