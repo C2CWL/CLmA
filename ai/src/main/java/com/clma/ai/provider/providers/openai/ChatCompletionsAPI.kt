@@ -115,6 +115,7 @@ class ChatCompletionsAPI(
             params.sessionId, providerSetting.id.toString(), request.url.toString(), requestBody,
             streaming = false, purpose = params.promptCacheDiagnosticPurpose,
             systemSections = params.promptCacheSystemSections?.inputs,
+            firstTurn = params.promptCacheFirstTurn,
         )
 
         val response = client.newCall(request).await()
@@ -223,6 +224,7 @@ class ChatCompletionsAPI(
             params.sessionId, providerSetting.id.toString(), request.url.toString(), requestBody,
             streaming = true, purpose = params.promptCacheDiagnosticPurpose,
             systemSections = params.promptCacheSystemSections?.inputs,
+            firstTurn = params.promptCacheFirstTurn,
         )
 
         val cacheUsage = cacheTrace?.let { AtomicReference<TokenUsage?>() }

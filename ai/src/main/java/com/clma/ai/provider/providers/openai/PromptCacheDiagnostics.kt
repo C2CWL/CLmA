@@ -46,10 +46,11 @@ object PromptCacheDiagnostics {
         purpose: PromptCacheDiagnosticPurpose,
         systemSections: Map<PromptCacheSystemSection, String>?,
         layout: PromptCacheRequestLayout = PromptCacheRequestLayout.CHAT_COMPLETIONS,
+        firstTurn: Boolean? = null,
     ): RequestTrace? {
         val active = tracker ?: return null
         if (sessionId == null) return null // No reliable conversation to compare against.
-        val sample = active.record(sessionId, providerId, endpoint, body, purpose, systemSections, layout)
+        val sample = active.record(sessionId, providerId, endpoint, body, purpose, systemSections, layout, firstTurn)
         if (tracker !== active) return null
         Logging.log(TAG, "request=${sample.id} series=${sample.series} purpose=${purpose.name.lowercase()} " +
             "stream=$streaming ${sample.fields}")
@@ -65,20 +66,29 @@ object PromptCacheDiagnostics {
 internal fun formatCacheUsage(usage: TokenUsage?): String = if (usage == null) {
     "usage=unreported"
 } else {
+    val hit = usage.cachedTokens.takeIf { usage.cachedTokensReported }
+    val coverageInTenths = hit?.takeIf { it >= 0 && usage.promptTokens > 0 }
+        ?.let { it.toLong() * 1_000 / usage.promptTokens }
+    val coverage = coverageInTenths?.let { "${it / 10}.${it % 10}" } ?: "unreported"
     "input=${usage.promptTokens} " +
-        "cacheHit=${usage.cachedTokens.takeIf { usage.cachedTokensReported } ?: "unreported"} " +
-        "cacheMiss=${usage.cacheMissTokens ?: "unreported"}"
+        "cacheHit=${hit ?: "unreported"} " +
+        "cacheMiss=${usage.cacheMissTokens ?: "unreported"} " +
+        "cacheCoveragePct=$coverage output=${usage.completionTokens} " +
+        "cacheWrite=${usage.cacheWriteTokens ?: "unreported"}"
 }
 
 internal enum class PromptCacheRequestLayout { CHAT_COMPLETIONS, RESPONSES }
 
-internal class PromptCachePrefixTracker {
+internal class PromptCachePrefixTracker(
+    private val nowMs: () -> Long = { System.nanoTime() / 1_000_000 },
+) {
     private companion object {
         const val MAX_SERIES = 24
         const val MAX_MESSAGES = 1024
         // Not all gateways fold these fields into the model prompt, so compare them separately.
         val OPTIONS = setOf("prompt_cache_key", "prompt_cache_retention", "provider", "response_format",
-            "tool_choice", "parallel_tool_calls", "functions", "function_call")
+            "tool_choice", "parallel_tool_calls", "functions", "function_call", "service_tier",
+            "reasoning_effort", "temperature", "top_p", "max_tokens", "max_completion_tokens", "max_output_tokens")
         val RESPONSES_OPTIONS = OPTIONS + setOf("text", "previous_response_id", "conversation",
             "reasoning", "include", "truncation")
     }
@@ -86,6 +96,8 @@ internal class PromptCachePrefixTracker {
     private val key = SecretKeySpec(ByteArray(32).also { SecureRandom().nextBytes(it) }, "HmacSHA256")
     // Access order keeps active conversations available when older entries are evicted.
     private val previous = LinkedHashMap<Scope, Entry>(MAX_SERIES, 0.75f, true)
+    // First attempts only: do not compare a fresh chat with somebody else's tool continuation.
+    private val firstTurns = LinkedHashMap<Route, FirstTurnEntry>(MAX_SERIES, 0.75f, true)
     private var serial = 0L
 
     internal data class Sample(val id: String, val series: String, val fields: String)
@@ -111,8 +123,10 @@ internal class PromptCachePrefixTracker {
         val messageCount: Int?,
         val tools: Fingerprint?,
         val instructions: Fingerprint?,
-        val options: Fingerprint,
+        val options: Map<String, Fingerprint>,
+        val toolCount: Int?,
     )
+    private data class FirstTurnEntry(val session: String, val first: Entry, val atMs: Long)
     private data class Entry(val id: String, val series: String, val snapshot: Snapshot)
 
     fun record(
@@ -123,6 +137,7 @@ internal class PromptCachePrefixTracker {
         purpose: PromptCacheDiagnosticPurpose,
         systemSections: Map<PromptCacheSystemSection, String>? = null,
         layout: PromptCacheRequestLayout = PromptCacheRequestLayout.CHAT_COMPLETIONS,
+        firstTurn: Boolean? = null,
     ): Sample {
         val mac = Mac.getInstance("HmacSHA256").apply { init(key) }
         val responses = layout == PromptCacheRequestLayout.RESPONSES
@@ -143,9 +158,10 @@ internal class PromptCachePrefixTracker {
             messageCount = messages?.size,
             tools = body["tools"]?.let { fingerprint(it, mac) },
             instructions = if (responses) body["instructions"]?.let { fingerprint(it, mac) } else null,
-            options = fingerprint(JsonObject(body.filterKeys { it in options }), mac),
+            options = body.filterKeys { it in options }.mapValues { (_, value) -> fingerprint(value, mac) },
+            toolCount = (body["tools"] as? JsonArray)?.size,
         )
-        return compareAndStore(scope, current)
+        return compareAndStore(scope, current, firstTurn)
     }
 
     private fun messageFingerprint(element: JsonElement, mac: Mac, responses: Boolean): MessageFingerprint {
@@ -182,7 +198,7 @@ internal class PromptCachePrefixTracker {
     }
 
     @Synchronized
-    private fun compareAndStore(scope: Scope, current: Snapshot): Sample {
+    private fun compareAndStore(scope: Scope, current: Snapshot, firstTurn: Boolean?): Sample {
         val prior = previous[scope]
         val responses = scope.route.layout == PromptCacheRequestLayout.RESPONSES
         // A first request has no same-session predecessor. Compare static blocks with the last
@@ -194,8 +210,10 @@ internal class PromptCachePrefixTracker {
         // Random prefix prevents unrelated sessions in retained logs from sharing request IDs.
         val id = "$runId-${++serial}"
         val series = prior?.series ?: id
-        previous[scope] = Entry(id, series, current)
+        val entry = Entry(id, series, current)
+        previous[scope] = entry
         if (previous.size > MAX_SERIES) previous.entries.iterator().apply { next(); remove() }
+        val firstTurnFields = firstSeenChatFields(scope, entry, prior, firstTurn)
         val old = prior?.snapshot
         val toolsChanged = old?.let { it.tools != current.tools }
         val optionsChanged = old?.let { it.options != current.options }
@@ -271,7 +289,72 @@ internal class PromptCachePrefixTracker {
         } else ""
         return Sample(id, series,
             "previous=${prior?.id ?: "none"} messages=${current.messageCount ?: "unavailable"} " +
-                "toolsChanged=${toolsChanged ?: "unknown"} optionsChanged=${optionsChanged ?: "unknown"} $comparison$responseFields")
+                "toolsChanged=${toolsChanged ?: "unknown"} optionsChanged=${optionsChanged ?: "unknown"} $comparison$responseFields$firstTurnFields")
+    }
+
+    private fun MessageFingerprint.isSystem(): Boolean = role == "system" || role == "developer"
+
+    private fun firstSeenChatFields(scope: Scope, entry: Entry, prior: Entry?, firstTurn: Boolean?): String {
+        if (scope.route.purpose != PromptCacheDiagnosticPurpose.CHAT || prior != null) return ""
+        val current = entry.snapshot
+        val messages = current.messages
+        val leading = messages.takeWhile { it.isSystem() }
+        val tail = messages.drop(leading.size).filter { it.isSystem() }
+        val stage = when (firstTurn) {
+            true -> "opening_turn"
+            false -> "first_seen_not_opening"
+            null -> "first_seen_unknown"
+        }
+        val tick = nowMs()
+        // The key is process-local and includes provider, actual URL, wire model, and API layout.
+        // Never compare across unrelated routes or join conversation request series.
+        val ref = if (firstTurn == true) firstTurns[scope.route]?.takeUnless { it.session == scope.session } else null
+        if (firstTurn == true) {
+            firstTurns[scope.route] = FirstTurnEntry(scope.session, entry, tick)
+            if (firstTurns.size > MAX_SERIES) firstTurns.entries.iterator().apply { next(); remove() }
+        }
+        val old = ref?.first?.snapshot
+        return buildString {
+            append(" firstChatStage=$stage firstRef=${ref?.first?.id ?: "none"}")
+            append(" wireLeadSystemBytes=${leading.sumOf { it.wire.bytes }} wireTailSystemBytes=${tail.sumOf { it.wire.bytes }}")
+            append(" wireInputBytes=${messages.sumOf { it.wire.bytes }} wireUserBytes=${messages.sumOf { if (it.role == "user") it.wire.bytes else 0L }}")
+            append(" wireUsers=${messages.count { it.role == "user" }} wireAssistants=${messages.count { it.role == "assistant" }}")
+            append(" wireToolResults=${messages.count { it.role == "tool" }} wireMeasuredItems=${messages.size}")
+            append(" wireTools=${current.toolCount ?: if (current.tools == null) "0" else "unavailable"}")
+            append(" wireToolBytes=${current.tools?.bytes ?: 0} wireInstructionsBytes=${current.instructions?.bytes ?: 0}")
+            append(" cacheRoutingHint=${if ("prompt_cache_key" in current.options) "present" else "absent"}")
+            val sections = current.systemSections?.entries?.joinToString(",") { (part, value) ->
+                "${part.name.lowercase()}:${value.bytes}"
+            }
+            append(" wireSystemSections=${sections?.ifEmpty { "none" } ?: "unavailable"}")
+            if (ref != null && old != null) {
+                append(" firstRefAgeMs=${(tick - ref.atMs).coerceAtLeast(0L)}")
+                val oldLead = old.messages.takeWhile { it.isSystem() }
+                val oldTail = old.messages.drop(oldLead.size).filter { it.isSystem() }
+                append(" firstRefLeadingSystemChanged=${oldLead.map { it.wire } != leading.map { it.wire }}")
+                append(" firstRefTailSystemChanged=${oldTail.map { it.wire } != tail.map { it.wire }}")
+                append(" firstRefInstructionsChanged=${old.instructions != current.instructions}")
+                append(" firstRefSystemInputsChanged=${changedSystemInputs(old, current)}")
+                append(" firstRefToolsChanged=${old.tools != current.tools}")
+                val optionNames = (old.options.keys + current.options.keys).sorted()
+                    .filter { old.options[it] != current.options[it] }
+                append(" firstRefOptionFields=${optionNames.joinToString(",").ifEmpty { "none" }}")
+                if (old.messageCount != null && current.messageCount != null) {
+                    val limit = minOf(old.messages.size, messages.size)
+                    val diff = (0 until limit).firstOrNull { old.messages[it].wire != messages[it].wire }
+                    val common = diff ?: limit
+                    val firstDiff = when {
+                        diff != null || old.messages.size != messages.size -> common.toString()
+                        old.messageCount > common || current.messageCount > common -> "beyond_limit"
+                        else -> "none"
+                    }
+                    append(" firstRefCommonWireItems=$common firstRefFirstWireChange=$firstDiff")
+                    append(" firstRefChangeRoles=${old.messages.getOrNull(common)?.role ?: "-"}:${messages.getOrNull(common)?.role ?: "-"}")
+                } else {
+                    append(" firstRefCommonWireItems=unavailable firstRefFirstWireChange=unavailable")
+                }
+            }
+        }
     }
 
     private val runId = Random.nextLong().toULong().toString(16)

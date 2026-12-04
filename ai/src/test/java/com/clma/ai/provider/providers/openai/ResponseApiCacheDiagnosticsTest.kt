@@ -58,7 +58,10 @@ class ResponseApiCacheDiagnosticsTest {
         assertTrue(request.contains("messages=1"))
         assertTrue(logs.none { it.contains("private wire content") })
         val requestId = request.substringBefore(' ')
-        assertEquals("$requestId input=10 cacheHit=0 cacheMiss=unreported", logs.single { "cacheHit=" in it })
+        assertEquals(
+            "$requestId input=10 cacheHit=0 cacheMiss=unreported cacheCoveragePct=0.0 output=1 cacheWrite=unreported",
+            logs.single { "cacheHit=" in it },
+        )
     }
 
     private fun diagnosticLogs() = Logging.getTextLogs().filter { it.tag == "PromptCachePrefix" }.map { it.message }
