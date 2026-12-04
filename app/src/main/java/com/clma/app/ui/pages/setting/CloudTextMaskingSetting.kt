@@ -32,7 +32,7 @@ import com.clma.app.ui.components.ui.AppAlertDialog
 import com.clma.app.ui.components.ui.CardGroup
 import com.clma.app.ui.components.ui.DialogPrimaryButton
 import com.clma.app.ui.components.ui.DialogSecondaryButton
-import top.yukonga.miuix.kmp.basic.Switch
+import com.clma.app.ui.theme.SettingsSwitch as Switch
 import java.security.SecureRandom
 import javax.crypto.spec.SecretKeySpec
 

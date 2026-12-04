@@ -34,6 +34,8 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import com.clma.app.ui.theme.LocalSettingsChrome
+import com.clma.app.ui.theme.SettingsDesign
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
@@ -89,6 +91,7 @@ fun SearchControlCard(
     var showSearchPicker by remember { mutableStateOf(false) }
     val currentService = settings.searchServices.getOrNull(settings.searchServiceSelected)
     val builtIn = model.effectiveBuiltInSearch(model?.findProvider(settings.providers))
+    val insetStyle = LocalSettingsChrome.current
     val serviceOn = builtIn || (enableSearch && currentService != null)
 
     val serviceSubtitle = when {
@@ -99,9 +102,12 @@ fun SearchControlCard(
 
     Surface(
         onClick = { showSearchPicker = true },
-        shape = RoundedCornerShape(14.dp),
-        color = if (serviceOn) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-                else MaterialTheme.colorScheme.surfaceContainerHighest,
+        shape = SettingsDesign.SearchShape,
+        color = when {
+            insetStyle -> Color.Transparent
+            serviceOn -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+            else -> MaterialTheme.colorScheme.surfaceContainerHighest
+        },
         modifier = modifier.fillMaxWidth(),
     ) {
         Row(
@@ -118,10 +124,14 @@ fun SearchControlCard(
                 Box(
                     modifier = Modifier
                         .size(32.dp)
-                        .clip(CircleShape)
+                        .clip(if (insetStyle) SettingsDesign.BadgeShape else CircleShape)
                         .background(
-                            if (serviceOn) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.surfaceContainer
+                            when {
+                                insetStyle && serviceOn -> MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                                serviceOn -> MaterialTheme.colorScheme.primary
+                                insetStyle -> MaterialTheme.colorScheme.surfaceVariant
+                                else -> MaterialTheme.colorScheme.surfaceContainer
+                            }
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -129,8 +139,11 @@ fun SearchControlCard(
                         imageVector = if (serviceOn) HugeIcons.AiSearch02 else HugeIcons.Search01,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
-                        tint = if (serviceOn) MaterialTheme.colorScheme.onPrimary
-                               else MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = when {
+                            insetStyle && serviceOn -> MaterialTheme.colorScheme.primary
+                            serviceOn -> MaterialTheme.colorScheme.onPrimary
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                     )
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

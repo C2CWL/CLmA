@@ -39,6 +39,8 @@ import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.ArrowDown01
 import me.rerere.hugeicons.stroke.ArrowUp01
 import com.clma.app.R
+import com.clma.app.ui.theme.LocalSettingsChrome
+import com.clma.app.ui.theme.SettingsDesign
 
 @Composable
 fun <T> Select(
@@ -58,6 +60,7 @@ fun <T> Select(
     border: BorderStroke? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val settingsChrome = LocalSettingsChrome.current
 
     ExposedDropdownMenuBox(
         modifier = modifier,
@@ -65,10 +68,10 @@ fun <T> Select(
         onExpandedChange = { expanded = it }
     ) {
         Surface(
-            color = containerColor ?: MaterialTheme.colorScheme.surface,
-            tonalElevation = if (containerColor == null) 4.dp else 0.dp,
+            color = containerColor ?: if (settingsChrome) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface,
+            tonalElevation = if (containerColor == null && !settingsChrome) 4.dp else 0.dp,
             border = border,
-            shape = RoundedCornerShape(50),
+            shape = if (settingsChrome) SettingsDesign.SearchShape else RoundedCornerShape(50),
             modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
         ) {
             // menuAnchor already toggles `expanded` in the Initial pass. Adding another

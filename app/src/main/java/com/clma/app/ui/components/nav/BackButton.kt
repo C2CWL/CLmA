@@ -11,9 +11,15 @@ import me.rerere.hugeicons.stroke.ArrowLeft01
 import com.clma.app.R
 import com.clma.app.ui.context.LocalNavController
 import com.clma.app.ui.theme.CustomColors
+import com.clma.app.ui.theme.LocalSettingsChrome
+import com.clma.app.ui.pages.setting.SettingsBackButton
 
 @Composable
 fun BackButton(modifier: Modifier = Modifier) {
+    if (LocalSettingsChrome.current) {
+        SettingsBackButton(modifier)
+        return
+    }
     val navController = LocalNavController.current
     FilledTonalIconButton(
         onClick = {

@@ -3635,4 +3635,13 @@ HARDLINE 保护仍然生效：rm -rf /、mkfs、shutdown / reboot、向块设备
     <string name="provider_chat_probe_description">向选中的模型发送一次简短请求，可能消耗额度。这与刷新模型目录无关。</string>
     <string name="provider_chat_probe_success">模型返回了此测试所需的响应。</string>
     <string name="provider_chat_probe_failed">本次测试没有返回所需的响应，请检查地址、凭据、模型和请求选项。</string>
+  <string name="chat_message_turn_summary_total">合计</string>
+  <string name="chat_message_turn_value_tokens">%1$s tokens</string>
+  <string name="chat_message_turn_context">最近一次请求 · 上下文 %1$d%% · %2$s</string>
+  <string name="chat_message_turn_cache_hit_percent">缓存命中 · %1$d%%</string>
+  <string name="chat_message_turn_cache_write">缓存写入</string>
+  <string name="chat_message_turn_cache_miss">未缓存</string>
+  <string name="chat_message_turn_cache_unreported">未报告缓存</string>
+  <string name="chat_message_turn_reasoning">推理</string>
+  <string name="chat_message_turn_call_cache">命中 %1$s</string>
 </resources>

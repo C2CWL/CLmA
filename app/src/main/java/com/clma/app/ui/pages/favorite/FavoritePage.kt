@@ -2,22 +2,24 @@ package com.clma.app.ui.pages.favorite
 
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Delete01
+import me.rerere.hugeicons.stroke.Star
+import me.rerere.hugeicons.stroke.ArrowRight01
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -26,15 +28,14 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -43,7 +44,8 @@ import kotlinx.coroutines.launch
 import com.clma.app.R
 import com.clma.app.ui.components.nav.BackButton
 import com.clma.app.ui.context.LocalNavController
-import com.clma.app.ui.theme.CustomColors
+import com.clma.app.ui.theme.SettingsDesign
+import com.clma.app.ui.theme.SettingsTopBar
 import com.clma.app.utils.navigateToChatPage
 import com.clma.app.utils.plus
 import com.clma.app.utils.toLocalDateTime
@@ -52,7 +54,6 @@ import java.time.Instant
 
 @Composable
 fun FavoritePage(vm: FavoriteVM = koinViewModel()) {
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val navController = LocalNavController.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -62,22 +63,19 @@ fun FavoritePage(vm: FavoriteVM = koinViewModel()) {
 
     Scaffold(
         topBar = {
-            LargeFlexibleTopAppBar(
+            SettingsTopBar(
                 navigationIcon = {
                     BackButton()
                 },
                 title = {
                     Text(stringResource(R.string.favorite_page_title))
                 },
-                scrollBehavior = scrollBehavior,
-                colors = CustomColors.topBarColors,
             )
         },
         snackbarHost = {
             SnackbarHost(hostState = snackbarHostState)
         },
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        containerColor = CustomColors.topBarColors.containerColor,
+        containerColor = MaterialTheme.colorScheme.background,
     ) { innerPadding ->
         if (favorites.isEmpty()) {
             Box(
@@ -86,17 +84,25 @@ fun FavoritePage(vm: FavoriteVM = koinViewModel()) {
                     .padding(innerPadding),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    text = stringResource(R.string.favorite_page_no_favorites),
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
-                )
+                Column(
+                    modifier = Modifier.padding(SettingsDesign.PageInset),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    FavoriteBadge(48)
+                    Text(
+                        text = stringResource(R.string.favorite_page_no_favorites),
+                        color = SettingsDesign.secondary(),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                }
             }
             return@Scaffold
         }
 
         LazyColumn(
-            contentPadding = innerPadding + PaddingValues(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = innerPadding + PaddingValues(horizontal = SettingsDesign.PageInset, vertical = SettingsDesign.GroupGap),
+            verticalArrangement = Arrangement.spacedBy(SettingsDesign.GroupGap),
             modifier = Modifier.fillMaxSize(),
         ) {
             items(favorites, key = { it.id }) { item ->
@@ -119,7 +125,6 @@ fun FavoritePage(vm: FavoriteVM = koinViewModel()) {
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp)
                         .animateItem(),
                 )
             }
@@ -156,7 +161,7 @@ private fun SwipeableFavoriteCard(
                     .fillMaxSize()
                     .background(
                         MaterialTheme.colorScheme.errorContainer,
-                        RoundedCornerShape(12.dp)
+                        SettingsDesign.CardShape
                     )
                     .padding(horizontal = 20.dp),
                 contentAlignment = Alignment.CenterEnd,
@@ -187,34 +192,56 @@ private fun FavoriteCard(
     Card(
         onClick = onClick,
         modifier = modifier.fillMaxWidth(),
-        colors = CustomColors.cardColorsOnSurfaceContainer,
+        shape = SettingsDesign.CardShape,
+        colors = CardDefaults.cardColors(containerColor = SettingsDesign.card(), contentColor = SettingsDesign.primary()),
     ) {
         SelectionContainer {
             Column(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Text(
-                    text = item.conversationTitle.ifBlank { stringResource(R.string.favorite_page_untitled_conversation) },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.titleMedium,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    FavoriteBadge(32)
+                    Text(
+                        text = item.conversationTitle.ifBlank { stringResource(R.string.favorite_page_untitled_conversation) },
+                        modifier = Modifier.weight(1f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Icon(HugeIcons.ArrowRight01, null, Modifier.size(16.dp), tint = SettingsDesign.secondary())
+                }
                 val dateText = Instant.ofEpochMilli(item.createdAt).toLocalDateTime()
                 Text(
                     text = item.preview,
                     maxLines = 4,
                     overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = SettingsDesign.primary(),
                 )
                 Text(
                     text = dateText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.outline,
+                    color = SettingsDesign.secondary(),
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun FavoriteBadge(size: Int) {
+    val tint = SettingsDesign.badgeTint(3)
+    Box(
+        modifier = Modifier.size(size.dp).clip(SettingsDesign.BadgeShape).background(tint.copy(alpha = 0.15f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(HugeIcons.Star, null, Modifier.size((size / 2).dp), tint = tint)
     }
 }

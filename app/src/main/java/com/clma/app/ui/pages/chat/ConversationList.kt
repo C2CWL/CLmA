@@ -12,6 +12,7 @@ import me.rerere.hugeicons.stroke.Tick02
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -54,7 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.itemKey
 import com.clma.app.R
-import com.clma.app.ui.components.ui.AppDropdownMenu
+import com.clma.app.ui.components.ui.FeatureActionMenu
 import com.clma.app.ui.components.ui.AppMenuEntry
 import com.clma.app.data.model.Conversation
 import com.clma.app.ui.theme.extendColors
@@ -291,10 +292,10 @@ private fun ConversationItem(
     val focusManager = LocalFocusManager.current
     val itemShape = RoundedCornerShape(12.dp)
     val highlight = if (selectionMode) checked else selected
-    val backgroundColor = if (highlight) {
-        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-    } else {
-        Color.Transparent
+    val backgroundColor = when {
+        selectionMode && checked -> MaterialTheme.colorScheme.primary.copy(alpha = 0.19f)
+        highlight -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+        else -> Color.Transparent
     }
     val timeText = remember(conversation.updateAt) {
         val zoneId = ZoneId.systemDefault()
@@ -318,6 +319,7 @@ private fun ConversationItem(
     Box(
         modifier = modifier
             .clip(itemShape)
+            .semantics { if (selectionMode) this.selected = checked }
             .combinedClickable(
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,
@@ -407,7 +409,7 @@ private fun ConversationItem(
                 } else {
                     stringResource(R.string.pin_chat)
                 }
-                AppDropdownMenu(
+                FeatureActionMenu(
                     expanded = showDropdownMenu,
                     onDismissRequest = { showDropdownMenu = false },
                     items = listOfNotNull(
@@ -462,21 +464,15 @@ private fun ConversationItem(
 
 @Composable
 private fun SelectionCheckmark(checked: Boolean) {
-    val shape = RoundedCornerShape(4.dp)
     val colors = MaterialTheme.colorScheme
     Box(
         modifier = Modifier
             .size(18.dp)
-            .clip(shape)
+            .clip(CircleShape)
             .then(
-                if (checked) {
-                    Modifier.background(colors.primary)
-                } else {
-                    // 未选中：淡底而非描边框，避免多选列表一排「线框」感
-                    Modifier.background(colors.surfaceContainerHighest)
-                }
-            )
-            .semantics { this.selected = checked },
+                if (checked) Modifier.background(colors.primary)
+                else Modifier.border(1.dp, colors.onSurfaceVariant.copy(alpha = 0.68f), CircleShape)
+            ),
         contentAlignment = Alignment.Center,
     ) {
         if (checked) {

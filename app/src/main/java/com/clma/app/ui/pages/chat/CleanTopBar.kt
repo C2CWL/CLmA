@@ -9,7 +9,7 @@ import androidx.compose.material3.Badge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.clma.app.ui.components.ui.AppDropdownMenu
+import com.clma.app.ui.components.ui.FeatureActionMenu
 import com.clma.app.ui.components.ui.AppMenuEntry
 import me.rerere.hugeicons.stroke.Shield01
 import androidx.activity.ComponentActivity
@@ -351,7 +351,7 @@ private fun CleanNewChatMenu(
     onNewChat: () -> Unit,
     onNewTemporaryChat: () -> Unit,
 ) {
-    AppDropdownMenu(
+    FeatureActionMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
         softMotion = true,

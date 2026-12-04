@@ -28,12 +28,20 @@ class PopupMenuContractTest {
 
     @Test
     fun `expressive popup only receives popup parameters and styles an inner surface`() {
-        val popup = blockAfter(menuSource(), "PopupMenuStyle.EXPRESSIVE -> DropdownMenuPopup(")
-        val surface = popup.substringBefore("PopupMenuStyle.CLASSIC")
-        assertFalse(Regex("""DropdownMenuPopup\([\s\S]*?\bshape\s*=""").containsMatchIn(popup.substringBefore("Surface(")))
+        val source = menuSource()
+        val popup = blockAfter(source, "PopupMenuStyle.EXPRESSIVE -> DropdownMenuPopup(")
+            .substringBefore(") {")
+        for (field in listOf("shape", "containerColor", "tonalElevation", "shadowElevation", "border")) {
+            assertFalse(field, Regex("""\b${field}\s*=""").containsMatchIn(popup))
+        }
+        assertTrue(source.contains("AppScrollableMenuSurface(content = content)"))
+        val surface = blockAfter(source, "private fun AppScrollableMenuSurface(")
+            .substringBefore("private val OverlayArrivalEasing")
         assertTrue(surface.contains("Surface("))
-        assertTrue(surface.contains("shape = AppMenuDefaults.Shape"))
+        assertTrue(surface.contains("shape = AppMenuDefaults.surfaceShape"))
         assertTrue(surface.contains("verticalScroll(rememberScrollState())"))
+        assertTrue(source.contains("if (LocalSettingsChrome.current) SettingsDesign.CardShape else Shape"))
+
     }
 
     @Test
@@ -65,7 +73,8 @@ class PopupMenuContractTest {
     fun `new chat menus stay compact and use consistent action icons in both top bars`() {
         listOf("ChatPage.kt", "CleanTopBar.kt").forEach { file ->
             val source = File("src/main/java/com/clma/app/ui/pages/chat/$file").readText()
-            val menu = blockAfter(source, "AppDropdownMenu(")
+            val menu = blockAfter(source, "FeatureActionMenu(")
+            assertTrue(file, menu.contains("softMotion = true"))
             assertTrue(file, menu.contains("modifier = Modifier.widthIn(max = 240.dp)"))
             assertTrue(file, menu.contains("icon = HugeIcons.PlusSign"))
             assertTrue(file, menu.contains("icon = HugeIcons.Shield01"))

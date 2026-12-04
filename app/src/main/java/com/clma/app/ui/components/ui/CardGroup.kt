@@ -8,6 +8,9 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import com.clma.app.ui.motion.Motion
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -117,6 +120,10 @@ private fun CardGroupListItem(item: CardGroupItem) {
     val settingsChrome = LocalSettingsChrome.current
     val primary = if (settingsChrome) SettingsDesign.primary() else MaterialTheme.colorScheme.onSurface
     val secondary = if (settingsChrome) SettingsDesign.secondary() else MaterialTheme.colorScheme.onSurfaceVariant
+    if (settingsChrome) {
+        SettingsGroupRow(item, primary, secondary)
+        return
+    }
     val trailing = item.trailingContent
     BasicComponent(
         modifier = item.modifier
@@ -153,6 +160,41 @@ private fun CardGroupListItem(item: CardGroupItem) {
                     supporting()
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SettingsGroupRow(item: CardGroupItem, primary: Color, secondary: Color) {
+    val clickable = item.onClick?.let { Modifier.clickable(onClick = it) } ?: Modifier
+    Row(
+        modifier = item.modifier.fillMaxWidth().heightIn(min = SettingsDesign.RowHeight)
+            .then(clickable).padding(horizontal = SettingsDesign.RowInset, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item.leadingContent?.let { leading ->
+            CompositionLocalProvider(LocalContentColor provides secondary) { leading() }
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            item.overlineContent?.let { overline ->
+                CompositionLocalProvider(LocalContentColor provides secondary) {
+                    ProvideTextStyle(MaterialTheme.typography.labelMedium) { overline() }
+                }
+            }
+            CompositionLocalProvider(LocalContentColor provides primary) {
+                ProvideTextStyle(MaterialTheme.typography.bodyLarge.copy(
+                    fontSize = 16.sp, fontWeight = FontWeight.Medium,
+                )) { item.headlineContent() }
+            }
+            item.supportingContent?.let { support ->
+                CompositionLocalProvider(LocalContentColor provides secondary) {
+                    ProvideTextStyle(MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp)) { support() }
+                }
+            }
+        }
+        item.trailingContent?.let { trailing ->
+            CompositionLocalProvider(LocalContentColor provides secondary) { trailing() }
         }
     }
 }

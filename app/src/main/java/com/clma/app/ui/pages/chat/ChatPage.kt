@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import com.clma.app.ui.components.ui.AppDropdownMenu
+import com.clma.app.ui.components.ui.FeatureActionMenu
 import com.clma.app.ui.components.ui.AppMenuEntry
 import me.rerere.hugeicons.stroke.Shield01
 import android.net.Uri
@@ -1144,7 +1144,7 @@ private fun TopBar(
                 ) {
                     Icon(HugeIcons.PlusSign, stringResource(R.string.chat_page_new_message))
                 }
-                AppDropdownMenu(
+                FeatureActionMenu(
                     expanded = showNewChatMenu,
                     onDismissRequest = { showNewChatMenu = false },
                     softMotion = true,

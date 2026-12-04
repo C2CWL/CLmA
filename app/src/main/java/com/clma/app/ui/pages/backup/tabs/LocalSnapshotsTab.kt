@@ -9,10 +9,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Switch
+import com.clma.app.ui.theme.SettingsSegment
+import com.clma.app.ui.theme.SettingsSegmentedRow
+import com.clma.app.ui.theme.SettingsSwitch as Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -205,13 +204,13 @@ fun LocalSnapshotsTab(onShowRestartDialog: () -> Unit, databaseOnly: Boolean = f
 
 @Composable
 private fun SnapshotChoices(options: List<Int>, value: Int, enabled: Boolean, onSelect: (Int) -> Unit) {
-    SingleChoiceSegmentedButtonRow {
+    SettingsSegmentedRow {
         options.forEachIndexed { index, option ->
-            SegmentedButton(
+            SettingsSegment(
                 selected = option == value,
                 onClick = { onSelect(option) },
                 enabled = enabled,
-                shape = SegmentedButtonDefaults.itemShape(index, options.size),
+
             ) { Text(option.toString()) }
         }
     }
