@@ -1,16 +1,22 @@
 # CLmA Android settings design
 
-The settings pages borrow iOS-style inset groups and ColorOS-style neutral surfaces and
-rounded geometry. The design is scoped to the settings hub, category and search pages,
-and simple nested settings pages. It does not replace app-wide colours or motion, the
-launch theme, or any visual treatment of the chat screen.
+The settings area borrows iOS inset groups and compact navigation and ColorOS
+layered surfaces and colored icons. This applies to the hub, categories, search
+results, feature pages and their editors, regardless of how those routes are opened.
+Chat, the launch theme and the rest of the application retain their original theme.
 
-- Keep 16 dp screen insets, 12 dp between groups, a 20 dp group radius and a 52 dp minimum
-  control row height. Use the shared settings frame for new settings screens.
-- Put labels and descriptions at the start and actions at the end. Use inset dividers within
-  a group rather than an outline around each item. Keep actionable controls easy to tap.
-- Use a compact title and an unfilled back control on nested pages. Keep the larger title
-  for the hub. Mirror navigation where appropriate for RTL.
-- Keep dark surfaces layered. The existing OLED switch uses a black settings background
-  while leaving groups distinguishable. Use opaque, high-contrast labels on both backgrounds.
-- Keep all existing app-wide palettes, motion, and saved appearance preferences.
+- New settings destinations must opt into `SettingsChrome` at the Nav3 entry.
+  Keep each entry scoped, rather than changing the theme around the back stack.
+- Use a fixed compact `SettingsTopBar` with an unfilled mirrored back chevron.
+  Reserve the large headline for the settings hub. Use `SettingsTabBar` and
+  `SettingsTab` for subordinate pages with multiple tabs; don't use a Material
+  selection pill.
+- Use 16 dp page insets, 12 dp group spacing and 20 dp group corners. Place
+  related options into one `CardGroup` with inset dividers. Allow text and rows
+  to grow with font scale and translation. Use `SettingsSwitch` for toggle rows.
+- Keep page and card backgrounds distinct in light, dark and OLED modes.
+  Use high-contrast supporting text and retain the user's selected accent.
+- Check hub → category → detail and deep links from settings search. Include
+  Default models, Provider → configuration / models / advanced, Backup and
+  Assistant → memory. Check tab selection, switching, long labels, dark/OLED
+  and chat after navigating back. A successful build is not a visual review.

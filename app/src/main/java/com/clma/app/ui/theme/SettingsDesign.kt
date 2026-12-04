@@ -1,7 +1,11 @@
 package com.clma.app.ui.theme
 
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import com.clma.app.ui.hooks.rememberAmoledDarkMode
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
@@ -12,7 +16,40 @@ internal val LocalSettingsChrome = staticCompositionLocalOf { false }
 
 @Composable
 internal fun SettingsChrome(content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalSettingsChrome provides true, content = content)
+    if (LocalSettingsChrome.current) {
+        content()
+        return
+    }
+    val dark = LocalDarkMode.current
+    val oled by rememberAmoledDarkMode()
+    val page = SettingsDesign.page(dark, oled)
+    val card = SettingsDesign.card()
+    val foreground = SettingsDesign.primary()
+    val supporting = SettingsDesign.secondary()
+    val divider = SettingsDesign.divider()
+    val base = MaterialTheme.colorScheme
+    val scheme = base.copy(
+        background = page, onBackground = foreground,
+        surface = card, onSurface = foreground, onSurfaceVariant = supporting,
+        surfaceVariant = if (dark) Color(0xFF2C2C31) else Color(0xFFEBEDF1),
+        surfaceContainerLowest = page, surfaceContainerLow = page,
+        surfaceContainer = card, surfaceContainerHigh = card,
+        surfaceContainerHighest = if (dark) Color(0xFF2C2C31) else Color(0xFFEBEDF1),
+        outline = supporting, outlineVariant = divider,
+    )
+    CompositionLocalProvider(LocalSettingsChrome provides true) {
+        MaterialTheme(
+            colorScheme = scheme,
+            shapes = Shapes(
+                extraSmall = SettingsDesign.BadgeShape,
+                small = SettingsDesign.SearchShape,
+                medium = SettingsDesign.SearchShape,
+                large = SettingsDesign.CardShape,
+                extraLarge = SettingsDesign.CardShape,
+            ),
+            content = content,
+        )
+    }
 }
 
 /** Shared settings chrome. Selecting another palette changes accents, not component geometry. */
@@ -41,6 +78,21 @@ internal object SettingsDesign {
         !dark -> LightPage
         oled -> Color.Black
         else -> DarkPage
+    }
+
+    private val lightBadgeTints = listOf(
+        Color(0xFF1762C1), Color(0xFF6851B5), Color(0xFF097859),
+        Color(0xFF995000), Color(0xFFAD385E), Color(0xFF34657B),
+    )
+    private val darkBadgeTints = listOf(
+        Color(0xFF79B4FF), Color(0xFFB9A9FF), Color(0xFF65D9B0),
+        Color(0xFFF9B764), Color(0xFFF59BBB), Color(0xFF86C5DD),
+    )
+
+    @Composable
+    fun badgeTint(index: Int): Color {
+        val colors = if (LocalDarkMode.current) darkBadgeTints else lightBadgeTints
+        return colors[index % colors.size]
     }
 
     @Composable

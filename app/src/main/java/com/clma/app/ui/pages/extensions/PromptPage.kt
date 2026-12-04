@@ -48,18 +48,17 @@ import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
-import androidx.compose.material3.LargeFlexibleTopAppBar
+import com.clma.app.ui.theme.SettingsTopBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import com.clma.app.ui.theme.SettingsTabBar
+import com.clma.app.ui.theme.SettingsTab
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.Switch
+import com.clma.app.ui.theme.SettingsSwitch as Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.rememberSwipeToDismissBoxState
@@ -74,7 +73,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -110,20 +108,19 @@ fun PromptPage(initialTab: Int = 0, vm: PromptVM = koinViewModel()) {
     // initialTab: 0 = mode injections, 1 = lorebooks (settings search deep-links here).
     val pagerState = rememberPagerState(initialPage = initialTab.coerceIn(0, 1)) { 2 }
     val scope = rememberCoroutineScope()
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     Scaffold(
         topBar = {
-            LargeFlexibleTopAppBar(
+            SettingsTopBar(
                 navigationIcon = { BackButton() },
                 title = { Text(stringResource(R.string.prompt_page_title)) },
-                scrollBehavior = scrollBehavior,
-                colors = CustomColors.topBarColors,
+
+
             )
         },
         bottomBar = {
-            NavigationBar {
-                NavigationBarItem(
+            SettingsTabBar {
+                SettingsTab(
                     selected = pagerState.currentPage == 0,
                     label = { Text(stringResource(R.string.prompt_page_mode_injection_tab)) },
                     icon = { Icon(HugeIcons.MagicWand01, null) },
@@ -131,7 +128,7 @@ fun PromptPage(initialTab: Int = 0, vm: PromptVM = koinViewModel()) {
                         scope.launch { pagerState.animateScrollToPage(0) }
                     }
                 )
-                NavigationBarItem(
+                SettingsTab(
                     selected = pagerState.currentPage == 1,
                     label = { Text(stringResource(R.string.prompt_page_lorebook_tab)) },
                     icon = { Icon(HugeIcons.Book01, null) },
@@ -141,7 +138,7 @@ fun PromptPage(initialTab: Int = 0, vm: PromptVM = koinViewModel()) {
                 )
             }
         },
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+
         containerColor = CustomColors.topBarColors.containerColor,
     ) { innerPadding ->
         HorizontalPager(

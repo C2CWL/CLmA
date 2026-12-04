@@ -14,7 +14,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
-import androidx.compose.material3.TopAppBar
+import com.clma.app.ui.theme.SettingsTopBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -83,7 +83,7 @@ fun WorkspaceFileEditorPage(
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            SettingsTopBar(
                 title = {
                     Text(
                         text = fileName,
@@ -125,7 +125,7 @@ fun WorkspaceFileEditorPage(
                         }
                     }
                 },
-                colors = CustomColors.topBarColors,
+
             )
         },
         containerColor = CustomColors.topBarColors.containerColor,

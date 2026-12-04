@@ -27,7 +27,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import com.clma.app.ui.theme.SettingsTopBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -66,7 +66,7 @@ fun DebugPage(vm: DebugVM = koinViewModel()) {
     val context = LocalContext.current
     Scaffold(
         topBar = {
-            TopAppBar(
+            SettingsTopBar(
                 title = {
                     Text("Debug Mode")
                 },

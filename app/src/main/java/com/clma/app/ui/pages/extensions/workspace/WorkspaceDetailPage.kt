@@ -34,18 +34,18 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import com.clma.app.ui.theme.SettingsTabBar
+import com.clma.app.ui.theme.SettingsTab
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Switch
+import com.clma.app.ui.theme.SettingsSwitch as Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import com.clma.app.ui.theme.SettingsTopBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -182,7 +182,7 @@ fun WorkspaceDetailPage(id: String) {
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            SettingsTopBar(
                 title = {
                     Text(
                         text = state.workspace?.name ?: stringResource(R.string.workspace_detail_title),
@@ -209,18 +209,18 @@ fun WorkspaceDetailPage(id: String) {
                         }
                     }
                 },
-                colors = CustomColors.topBarColors,
+
             )
         },
         bottomBar = {
-            NavigationBar {
-                NavigationBarItem(
+            SettingsTabBar {
+                SettingsTab(
                     selected = pagerState.currentPage == 0,
                     label = { Text(stringResource(R.string.workspace_detail_tab_basic)) },
                     icon = { Icon(HugeIcons.Settings03, contentDescription = null) },
                     onClick = { scope.launch { pagerState.animateScrollToPage(0) } },
                 )
-                NavigationBarItem(
+                SettingsTab(
                     selected = pagerState.currentPage == 1,
                     label = { Text(stringResource(R.string.workspace_detail_tab_files)) },
                     icon = { Icon(HugeIcons.File02, contentDescription = null) },

@@ -37,18 +37,17 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeFlexibleTopAppBar
+import com.clma.app.ui.theme.SettingsTopBar
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import com.clma.app.ui.theme.SettingsTabBar
+import com.clma.app.ui.theme.SettingsTab
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
-import top.yukonga.miuix.kmp.basic.Switch
+import com.clma.app.ui.theme.SettingsSwitch as Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
@@ -63,7 +62,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -98,11 +96,10 @@ fun SettingSpeechPage(initialTab: Int = 0, vm: SettingVM = koinViewModel()) {
     var editingASRProvider by remember { mutableStateOf<ASRProviderSetting?>(null) }
     // initialTab: 0 = TTS, 1 = ASR (settings search deep-links here).
     var selectedPage by remember { mutableIntStateOf(initialTab.coerceIn(0, 1)) }
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     Scaffold(
         topBar = {
-            LargeFlexibleTopAppBar(
+            SettingsTopBar(
                 title = {
                     Text(text = stringResource(R.string.speech_page_title))
                 },
@@ -129,21 +126,19 @@ fun SettingSpeechPage(initialTab: Int = 0, vm: SettingVM = koinViewModel()) {
                         }
                     }
                 },
-                scrollBehavior = scrollBehavior,
-                colors = CustomColors.topBarColors
+
+
             )
         },
         bottomBar = {
-            NavigationBar(
-                containerColor = CustomColors.cardColorsOnSurfaceContainer.containerColor
-            ) {
-                NavigationBarItem(
+            SettingsTabBar {
+                SettingsTab(
                     selected = selectedPage == 0,
                     onClick = { selectedPage = 0 },
                     icon = { Icon(HugeIcons.VolumeHigh, contentDescription = null) },
                     label = { Text(stringResource(R.string.speech_tab_tts)) }
                 )
-                NavigationBarItem(
+                SettingsTab(
                     selected = selectedPage == 1,
                     onClick = { selectedPage = 1 },
                     icon = { Icon(HugeIcons.Mic01, contentDescription = null) },
@@ -151,7 +146,7 @@ fun SettingSpeechPage(initialTab: Int = 0, vm: SettingVM = koinViewModel()) {
                 )
             }
         },
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+
         containerColor = CustomColors.topBarColors.containerColor,
     ) { innerPadding ->
         // 切换 TTS / ASR 时内容交叉淡入并朝点击方向轻滑，不再硬切。

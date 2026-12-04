@@ -159,6 +159,7 @@ import com.clma.app.ui.pages.setting.SettingSubAgentsPage
 // P2-32 ssh hosts page
 import com.clma.app.ui.pages.setting.SettingSshPage
 import com.clma.app.ui.pages.setting.SettingSecretsPage
+import com.clma.app.ui.theme.SettingsChrome
 import com.clma.app.ui.pages.setting.SettingWebPage
 import com.clma.app.ui.pages.share.handler.ShareHandlerPage
 import com.clma.app.ui.pages.stats.StatsPage
@@ -544,60 +545,80 @@ class RouteActivity : FragmentActivity() {
                             }
 
                             entry<Screen.Assistant> {
-                                AssistantPage()
+                                SettingsChrome {
+                                    AssistantPage()
+                                }
                             }
 
                             entry<Screen.AssistantDetail> { key ->
-                                if (!settings.init && settings.isInActiveLibrary(Uuid.parse(key.id))) {
-                                    AssistantDetailPage(key.id)
+                                SettingsChrome {
+                                    if (!settings.init && settings.isInActiveLibrary(Uuid.parse(key.id))) {
+                                        AssistantDetailPage(key.id)
+                                    }
                                 }
                             }
 
                             entry<Screen.AssistantBasic> { key ->
-                                if (!settings.init && settings.isInActiveLibrary(Uuid.parse(key.id))) {
-                                    AssistantBasicPage(key.id)
+                                SettingsChrome {
+                                    if (!settings.init && settings.isInActiveLibrary(Uuid.parse(key.id))) {
+                                        AssistantBasicPage(key.id)
+                                    }
                                 }
                             }
 
                             entry<Screen.AssistantPrompt> { key ->
-                                if (!settings.init && settings.isInActiveLibrary(Uuid.parse(key.id))) {
-                                    AssistantPromptPage(key.id)
+                                SettingsChrome {
+                                    if (!settings.init && settings.isInActiveLibrary(Uuid.parse(key.id))) {
+                                        AssistantPromptPage(key.id)
+                                    }
                                 }
                             }
 
                             entry<Screen.AssistantMemory> { key ->
-                                if (!settings.init && settings.isInActiveLibrary(Uuid.parse(key.id))) {
-                                    AssistantMemoryPage(key.id)
+                                SettingsChrome {
+                                    if (!settings.init && settings.isInActiveLibrary(Uuid.parse(key.id))) {
+                                        AssistantMemoryPage(key.id)
+                                    }
                                 }
                             }
 
                             entry<Screen.AssistantRequest> { key ->
-                                if (!settings.init && settings.isInActiveLibrary(Uuid.parse(key.id))) {
-                                    AssistantRequestPage(key.id)
+                                SettingsChrome {
+                                    if (!settings.init && settings.isInActiveLibrary(Uuid.parse(key.id))) {
+                                        AssistantRequestPage(key.id)
+                                    }
                                 }
                             }
 
                             entry<Screen.AssistantMcp> { key ->
-                                if (!settings.init && settings.isInActiveLibrary(Uuid.parse(key.id))) {
-                                    AssistantMcpPage(key.id)
+                                SettingsChrome {
+                                    if (!settings.init && settings.isInActiveLibrary(Uuid.parse(key.id))) {
+                                        AssistantMcpPage(key.id)
+                                    }
                                 }
                             }
 
                             entry<Screen.AssistantLocalTool> { key ->
-                                if (!settings.init && settings.isInActiveLibrary(Uuid.parse(key.id))) {
-                                    AssistantLocalToolPage(key.id)
+                                SettingsChrome {
+                                    if (!settings.init && settings.isInActiveLibrary(Uuid.parse(key.id))) {
+                                        AssistantLocalToolPage(key.id)
+                                    }
                                 }
                             }
 
                             entry<Screen.AssistantSsh> { key ->
-                                if (!settings.init && settings.isInActiveLibrary(Uuid.parse(key.id))) {
-                                    AssistantSshPage(key.id)
+                                SettingsChrome {
+                                    if (!settings.init && settings.isInActiveLibrary(Uuid.parse(key.id))) {
+                                        AssistantSshPage(key.id)
+                                    }
                                 }
                             }
 
                             entry<Screen.AssistantInjections> { key ->
-                                if (!settings.init && settings.isInActiveLibrary(Uuid.parse(key.id))) {
-                                    AssistantExtensionsPage(key.id)
+                                SettingsChrome {
+                                    if (!settings.init && settings.isInActiveLibrary(Uuid.parse(key.id))) {
+                                        AssistantExtensionsPage(key.id)
+                                    }
                                 }
                             }
 
@@ -606,19 +627,27 @@ class RouteActivity : FragmentActivity() {
                             }
 
                             entry<Screen.Setting> {
-                                SettingPage()
+                                SettingsChrome {
+                                    SettingPage()
+                                }
                             }
 
                             entry<Screen.SettingsCategory> { key ->
-                                SettingPage(sectionId = key.sectionId)
+                                SettingsChrome {
+                                    SettingPage(sectionId = key.sectionId)
+                                }
                             }
 
                             entry<Screen.SettingsSearch> {
-                                SettingsSearchPage()
+                                SettingsChrome {
+                                    SettingsSearchPage()
+                                }
                             }
 
                             entry<Screen.Backup> { key ->
-                                BackupPage(initialTab = key.initialTab)
+                                SettingsChrome {
+                                    BackupPage(initialTab = key.initialTab)
+                                }
                             }
 
                             entry<Screen.ImageGen> {
@@ -634,141 +663,209 @@ class RouteActivity : FragmentActivity() {
                             }
 
                             entry<Screen.SettingTheme> {
-                                SettingThemePage()
+                                SettingsChrome {
+                                    SettingThemePage()
+                                }
                             }
 
                             entry<Screen.SettingPreferencesTheme> {
-                                SettingPreferencesThemePage()
+                                SettingsChrome {
+                                    SettingPreferencesThemePage()
+                                }
                             }
 
                             entry<Screen.SettingPreferencesNotification> {
-                                SettingPreferencesNotificationPage()
+                                SettingsChrome {
+                                    SettingPreferencesNotificationPage()
+                                }
                             }
 
                             entry<Screen.SettingPreferencesGeneral> {
-                                SettingPreferencesGeneralPage()
+                                SettingsChrome {
+                                    SettingPreferencesGeneralPage()
+                                }
                             }
 
                             entry<Screen.SettingPreferencesUI> {
-                                SettingPreferencesUIPage()
+                                SettingsChrome {
+                                    SettingPreferencesUIPage()
+                                }
                             }
 
                             entry<Screen.SettingColorMode> {
-                                SettingColorModePage()
+                                SettingsChrome {
+                                    SettingColorModePage()
+                                }
                             }
 
                             entry<Screen.SettingFonts> {
-                                SettingFontsPage()
+                                SettingsChrome {
+                                    SettingFontsPage()
+                                }
                             }
 
                             entry<Screen.SettingChatLayout> {
-                                SettingChatLayoutPage()
+                                SettingsChrome {
+                                    SettingChatLayoutPage()
+                                }
                             }
 
                             entry<Screen.SettingRuntime> {
-                                SettingRuntimePage()
+                                SettingsChrome {
+                                    SettingRuntimePage()
+                                }
                             }
 
                             entry<Screen.SettingPreferencesNetwork> {
-                                SettingPreferencesNetworkPage()
+                                SettingsChrome {
+                                    SettingPreferencesNetworkPage()
+                                }
                             }
 
                             entry<Screen.SettingProvider> {
-                                SettingProviderPage()
+                                SettingsChrome {
+                                    SettingProviderPage()
+                                }
                             }
 
                             entry<Screen.SettingProviderDetail> { key ->
-                                val id = Uuid.parse(key.providerId)
-                                SettingProviderDetailPage(id = id)
+                                SettingsChrome {
+                                    val id = Uuid.parse(key.providerId)
+                                    SettingProviderDetailPage(id = id)
+                                }
                             }
 
                             entry<Screen.SettingModels> { key ->
-                                SettingModelPage(initialTab = key.initialTab)
+                                SettingsChrome {
+                                    SettingModelPage(initialTab = key.initialTab)
+                                }
                             }
 
                             entry<Screen.SettingAbout> {
-                                SettingAboutPage()
+                                SettingsChrome {
+                                    SettingAboutPage()
+                                }
                             }
 
                             entry<Screen.SettingSearch> {
-                                SettingSearchPage()
+                                SettingsChrome {
+                                    SettingSearchPage()
+                                }
                             }
 
                             entry<Screen.SettingSearchDetail> { key ->
-                                val id = Uuid.parse(key.serviceId)
-                                SettingSearchDetailPage(id)
+                                SettingsChrome {
+                                    val id = Uuid.parse(key.serviceId)
+                                    SettingSearchDetailPage(id)
+                                }
                             }
 
                             entry<Screen.SettingSpeech> { key ->
-                                SettingSpeechPage(initialTab = key.initialTab)
+                                SettingsChrome {
+                                    SettingSpeechPage(initialTab = key.initialTab)
+                                }
                             }
 
                             entry<Screen.SettingMcp> {
-                                SettingMcpPage()
+                                SettingsChrome {
+                                    SettingMcpPage()
+                                }
                             }
 
                             entry<Screen.SettingPlugins> {
-                                SettingPluginsPage()
+                                SettingsChrome {
+                                    SettingPluginsPage()
+                                }
                             }
 
                             entry<Screen.SettingSubAgents> {
-                                SettingSubAgentsPage()
+                                SettingsChrome {
+                                    SettingSubAgentsPage()
+                                }
                             }
 
                             entry<Screen.SettingSsh> {
-                                SettingSshPage()
+                                SettingsChrome {
+                                    SettingSshPage()
+                                }
                             }
 
                             entry<Screen.SettingSecrets> {
-                                SettingSecretsPage()
+                                SettingsChrome {
+                                    SettingSecretsPage()
+                                }
                             }
 
                             entry<Screen.SettingConnectors> {
-                                com.clma.app.ui.pages.setting.SettingConnectorsPage()
+                                SettingsChrome {
+                                    com.clma.app.ui.pages.setting.SettingConnectorsPage()
+                                }
                             }
 
                             entry<Screen.SettingFiles> {
-                                SettingFilesPage()
+                                SettingsChrome {
+                                    SettingFilesPage()
+                                }
                             }
 
                             entry<Screen.SettingWeb> {
-                                SettingWebPage()
+                                SettingsChrome {
+                                    SettingWebPage()
+                                }
                             }
 
                             entry<Screen.SettingWorkflows> {
-                                com.clma.app.workflow.ui.WorkflowsScreen()
+                                SettingsChrome {
+                                    com.clma.app.workflow.ui.WorkflowsScreen()
+                                }
                             }
 
                             entry<Screen.WorkflowDetail> { key ->
-                                com.clma.app.workflow.ui.WorkflowDetailScreen(workflowId = key.id)
+                                SettingsChrome {
+                                    com.clma.app.workflow.ui.WorkflowDetailScreen(workflowId = key.id)
+                                }
                             }
 
                             entry<Screen.SettingScheduledJobs> {
-                                com.clma.app.ui.pages.setting.scheduledjobs.ScheduledJobsScreen()
+                                SettingsChrome {
+                                    com.clma.app.ui.pages.setting.scheduledjobs.ScheduledJobsScreen()
+                                }
                             }
 
                             entry<Screen.SettingBrowser> {
-                                com.clma.app.ui.pages.setting.browser.SettingBrowserPage()
+                                SettingsChrome {
+                                    com.clma.app.ui.pages.setting.browser.SettingBrowserPage()
+                                }
                             }
 
                             entry<Screen.SettingTermux> {
-                                com.clma.app.ui.pages.setting.termux.SettingTermuxPage()
+                                SettingsChrome {
+                                    com.clma.app.ui.pages.setting.termux.SettingTermuxPage()
+                                }
                             }
 
                             entry<Screen.VirtualDisplays> {
-                                com.clma.app.ui.pages.setting.shizuku.VirtualDisplaysPage()
+                                SettingsChrome {
+                                    com.clma.app.ui.pages.setting.shizuku.VirtualDisplaysPage()
+                                }
                             }
 
                             entry<Screen.SettingShizuku> {
-                                com.clma.app.ui.pages.setting.shizuku.SettingShizukuPage()
+                                SettingsChrome {
+                                    com.clma.app.ui.pages.setting.shizuku.SettingShizukuPage()
+                                }
                             }
 
                             entry<Screen.ScheduledJobDetail> { key ->
-                                com.clma.app.ui.pages.setting.scheduledjobs.ScheduledJobDetailScreen(jobId = key.id)
+                                SettingsChrome {
+                                    com.clma.app.ui.pages.setting.scheduledjobs.ScheduledJobDetailScreen(jobId = key.id)
+                                }
                             }
 
                             entry<Screen.SettingDoctor> {
-                                com.clma.app.ui.pages.setting.doctor.DoctorScreen()
+                                SettingsChrome {
+                                    com.clma.app.ui.pages.setting.doctor.DoctorScreen()
+                                }
                             }
 
                             entry<Screen.GettingStarted> {
@@ -776,75 +873,109 @@ class RouteActivity : FragmentActivity() {
                             }
 
                             entry<Screen.SettingToolApprovals> {
-                                com.clma.app.ui.pages.setting.SettingToolApprovalsPage()
+                                SettingsChrome {
+                                    com.clma.app.ui.pages.setting.SettingToolApprovalsPage()
+                                }
                             }
 
                             entry<Screen.SettingAccessibility> {
-                                SettingAccessibilityPage()
+                                SettingsChrome {
+                                    SettingAccessibilityPage()
+                                }
                             }
 
                             entry<Screen.SettingFloatingBall> {
-                                SettingFloatingBallPage()
+                                SettingsChrome {
+                                    SettingFloatingBallPage()
+                                }
                             }
 
                             entry<Screen.SettingNotifications> {
-                                SettingNotificationsPage()
+                                SettingsChrome {
+                                    SettingNotificationsPage()
+                                }
                             }
 
                             entry<Screen.SettingPermissions> {
-                                SettingPermissionsPage()
+                                SettingsChrome {
+                                    SettingPermissionsPage()
+                                }
                             }
 
                             entry<Screen.Developer> {
-                                DeveloperPage()
+                                SettingsChrome {
+                                    DeveloperPage()
+                                }
                             }
 
                             entry<Screen.Debug> {
-                                DebugPage()
+                                SettingsChrome {
+                                    DebugPage()
+                                }
                             }
 
                             entry<Screen.Log> {
-                                LogPage()
+                                SettingsChrome {
+                                    LogPage()
+                                }
                             }
 
                             entry<Screen.ContextOperationLog> {
-                                ContextOperationLogPage()
+                                SettingsChrome {
+                                    ContextOperationLogPage()
+                                }
                             }
 
                             entry<Screen.QuickMessages> {
-                                QuickMessagesPage()
+                                SettingsChrome {
+                                    QuickMessagesPage()
+                                }
                             }
 
                             entry<Screen.Prompts> { key ->
-                                PromptPage(initialTab = key.initialTab)
+                                SettingsChrome {
+                                    PromptPage(initialTab = key.initialTab)
+                                }
                             }
 
                             entry<Screen.Skills> {
-                                SkillsPage()
+                                SettingsChrome {
+                                    SkillsPage()
+                                }
                             }
 
                             entry<Screen.Workspaces> {
-                                WorkspacePage()
+                                SettingsChrome {
+                                    WorkspacePage()
+                                }
                             }
 
                             entry<Screen.WorkspaceDetail> { key ->
-                                WorkspaceDetailPage(key.id)
+                                SettingsChrome {
+                                    WorkspaceDetailPage(key.id)
+                                }
                             }
 
                             entry<Screen.WorkspaceTerminal> { key ->
-                                WorkspaceTerminalPage(key.id)
+                                SettingsChrome {
+                                    WorkspaceTerminalPage(key.id)
+                                }
                             }
 
                             entry<Screen.WorkspaceFileEditor> { key ->
-                                WorkspaceFileEditorPage(
-                                    id = key.id,
-                                    area = WorkspaceStorageArea.valueOf(key.area),
-                                    path = key.path,
-                                )
+                                SettingsChrome {
+                                    WorkspaceFileEditorPage(
+                                        id = key.id,
+                                        area = WorkspaceStorageArea.valueOf(key.area),
+                                        path = key.path,
+                                    )
+                                }
                             }
 
                             entry<Screen.SkillDetail> { key ->
-                                SkillDetailPage(skillName = key.skillName)
+                                SettingsChrome {
+                                    SkillDetailPage(skillName = key.skillName)
+                                }
                             }
 
                             entry<Screen.MessageSearch> {
@@ -852,7 +983,9 @@ class RouteActivity : FragmentActivity() {
                             }
 
                             entry<Screen.Stats> {
-                                StatsPage()
+                                SettingsChrome {
+                                    StatsPage()
+                                }
                             }
 
                         }
