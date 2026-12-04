@@ -3646,4 +3646,13 @@ HARDLINE protections still apply: rm -rf /, mkfs, shutdown / reboot, dd to block
     <string name="provider_chat_probe_description">Sends one short request to the selected model. This is separate from the model catalog and may use quota.</string>
     <string name="provider_chat_probe_success">The model returned the expected response for this test.</string>
     <string name="provider_chat_probe_failed">This test did not return the expected response. Check the address, credentials, model and request options.</string>
+  <string name="chat_message_turn_summary_total">Total</string>
+  <string name="chat_message_turn_value_tokens">%1$s tokens</string>
+  <string name="chat_message_turn_context">Latest request · %1$d%% of %2$s context</string>
+  <string name="chat_message_turn_cache_hit_percent">Cache hit · %1$d%%</string>
+  <string name="chat_message_turn_cache_write">Cache write</string>
+  <string name="chat_message_turn_cache_miss">Uncached</string>
+  <string name="chat_message_turn_cache_unreported">Cache not reported</string>
+  <string name="chat_message_turn_reasoning">Reasoning</string>
+  <string name="chat_message_turn_call_cache">%1$s cached</string>
 </resources>

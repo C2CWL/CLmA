@@ -51,6 +51,11 @@ data class UsageCallView(
     val latencyMs: Long?,
     val streaming: Boolean,
     val atMs: Long,
+    val cacheMissTokens: Int? = null,
+    val cacheWriteTokens: Int? = null,
+    val reasoningTokens: Int? = null,
+    val totalTokens: Int? = null,
+    val modelKey: String? = null,
 )
 
 /**
@@ -176,6 +181,11 @@ object UsageTurnViewFactory {
                 latencyMs = row.latencyMs,
                 streaming = row.streaming,
                 atMs = row.createdAtMs,
+                cacheMissTokens = row.cacheMissTokens,
+                cacheWriteTokens = row.cacheWriteTokens,
+                reasoningTokens = row.reasoningTokens,
+                totalTokens = row.totalTokens,
+                modelKey = row.modelId,
             )
         }
 
