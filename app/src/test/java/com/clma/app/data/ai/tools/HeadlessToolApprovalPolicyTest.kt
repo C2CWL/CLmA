@@ -72,6 +72,7 @@ class HeadlessToolApprovalPolicyTest {
             "keystore_decrypt",
             "nfc_write_tag",
             "grant_directory_access",
+            "schedule_job",
         ).forEach { name ->
             assertTrue("$name must be refused", HeadlessToolApprovalPolicy.isRefused(name))
         }
@@ -340,11 +341,26 @@ class HeadlessToolApprovalPolicyTest {
         listOf(
             "read_file", "list_files", "find_files", "write_text_file", "workspace_shell",
             "web_fetch", "web_extract", "search_web", "download_file",
-            "termux_run_command", "ssh_exec", "subagent_dispatch", "schedule_job",
+            "termux_run_command", "ssh_exec", "subagent_dispatch",
             "workflow_run", "trigger_job_now", "get_job_history", "generate_bug_report",
         ).forEach { name ->
             assertFalse("$name must stay runnable headless", HeadlessToolApprovalPolicy.isRefused(name))
         }
+        // schedule_job is deliberately NOT here: creating a new job authorises future
+        // autonomous execution, so it needs a human (see the dedicated test below).
+    }
+
+    @Test
+    fun `creating a scheduled job needs a human`() {
+        assertTrue(HeadlessToolApprovalPolicy.isRefused("schedule_job"))
+        assertTrue(HeadlessToolApprovalPolicy.needsHumanToRun("schedule_job", "{}"))
+        assertNotNull(
+            HeadlessToolApprovalPolicy.refusalEnvelopeFor("schedule_job", headless = true),
+        )
+        assertNull(
+            "foreground chat must still be able to ask and approve",
+            HeadlessToolApprovalPolicy.refusalEnvelopeFor("schedule_job", headless = false),
+        )
     }
 
     @Test

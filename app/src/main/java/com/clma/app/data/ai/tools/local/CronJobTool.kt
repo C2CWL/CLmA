@@ -206,6 +206,10 @@ fun scheduleJobTool(
 
         catchup controls missed-window behavior on reboot/process kill: 'skip',
         'fire_once' (DEFAULT), 'fire_all' (capped at 20).
+
+        Requires a fresh user approval in an interactive chat: approving creation authorises
+        future autonomous execution. Headless runs (cron / sub-agent / workflow) cannot create
+        jobs — ask the user to create it in an approved conversation instead.
     """.trimIndent().replace("\n", " "),
     parameters = {
         InputSchema.Obj(

@@ -51,6 +51,7 @@ class ToolApprovalPolicyTest {
         assertFalse(decide("eval_javascript", mode = ApprovalMode.AUTO))
         assertFalse(decide("grant_directory_access", mode = ApprovalMode.AUTO))
         assertFalse(decide("mcp_add", mode = ApprovalMode.AUTO))
+        assertFalse(decide("schedule_job", mode = ApprovalMode.AUTO))
     }
 
     @Test
@@ -100,6 +101,7 @@ class ToolApprovalPolicyTest {
     fun `floor asks in semi even when not on blacklist`() {
         assertFalse(decide("eval_javascript", mode = ApprovalMode.SEMI))
         assertFalse(decide("grant_directory_access", mode = ApprovalMode.SEMI))
+        assertFalse(decide("schedule_job", mode = ApprovalMode.SEMI))
     }
 
     @Test

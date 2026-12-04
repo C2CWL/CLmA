@@ -10,6 +10,7 @@ class HeadlessToolApprovalPolicyParkTest {
     fun `sending sms and writing memory require a human`() {
         assertTrue(HeadlessToolApprovalPolicy.needsHumanToRun("send_sms", "{}"))
         assertTrue(HeadlessToolApprovalPolicy.needsHumanToRun("memory_write", "{}"))
+        assertTrue(HeadlessToolApprovalPolicy.needsHumanToRun("schedule_job", "{}"))
     }
 
     @Test

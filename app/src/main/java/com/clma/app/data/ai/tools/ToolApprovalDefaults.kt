@@ -86,7 +86,8 @@ object ToolApprovalDefaults {
         "download_file",
         "scan_media",
 
-        // Cron mutations (read is free; mutate asks)
+        // Cron mutations (reads are free; schedule_job asks by default, the rest are in the
+        // recommended blacklist set)
         "schedule_job",
         "delete_job",
         "pause_job",
@@ -320,6 +321,11 @@ object ToolApprovalDefaults {
     val NO_ALWAYS_ALLOW: Set<String> = setOf(
         "mcp_mount_conversation",
         "deliver_file", // Attaches local data to chat and optionally publishes a Downloads entry.
+        // Creating a scheduled job authorises future autonomous tool execution with nobody
+        // watching. It is a privilege-escalation surface, not an ordinary cron write: like
+        // mcp_add it asks for confirmation in interactive chats, and it is additionally
+        // refused in headless runs via HeadlessToolApprovalPolicy.PER_CALL_CONFIRM_TOOL_NAMES.
+        "schedule_job",
         "mcp_add",
         "mcp_update",
         // eval_javascript runs arbitrary code in the QuickJS engine. Even with a wall-clock
