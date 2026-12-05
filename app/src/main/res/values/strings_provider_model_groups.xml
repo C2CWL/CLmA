@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="provider_model_group_other">Other models</string>
+    <string name="provider_model_group_empty">No models fetched yet</string>
+    <string name="provider_model_group_no_matches">No matching models</string>
+    <string name="provider_model_group_expanded">Expanded</string>
+    <string name="provider_model_group_collapsed">Collapsed</string>
+    <string name="provider_model_group_add_all">Add all shown %1$s models</string>
+    <string name="provider_model_group_added">All shown %1$s models added</string>
+</resources>
