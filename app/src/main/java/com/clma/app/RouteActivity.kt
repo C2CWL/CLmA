@@ -150,6 +150,7 @@ import com.clma.app.ui.pages.setting.SettingModelPage
 import com.clma.app.ui.pages.setting.SettingPage
 import com.clma.app.ui.pages.setting.SettingsHubSectionId
 import com.clma.app.ui.pages.setting.SettingProviderDetailPage
+import com.clma.app.data.datastore.ProviderCategory
 import com.clma.app.ui.pages.setting.SettingProviderPage
 import com.clma.app.ui.pages.setting.SettingSearchDetailPage
 import com.clma.app.ui.pages.setting.SettingSearchPage
@@ -740,6 +741,14 @@ class RouteActivity : FragmentActivity() {
                                 }
                             }
 
+                            entry<Screen.SettingProviderGroup> { key ->
+                                SettingsChrome {
+                                    SettingProviderPage(
+                                        category = ProviderCategory.entries.firstOrNull { it.name == key.category },
+                                    )
+                                }
+                            }
+
                             entry<Screen.SettingProviderDetail> { key ->
                                 SettingsChrome {
                                     val id = Uuid.parse(key.providerId)
@@ -1161,6 +1170,9 @@ sealed interface Screen : NavKey {
 
     @Serializable
     data object SettingProvider : Screen
+
+    @Serializable
+    data class SettingProviderGroup(val category: String) : Screen
 
     @Serializable
     data class SettingProviderDetail(val providerId: String) : Screen

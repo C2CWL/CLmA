@@ -155,6 +155,7 @@ class SettingsSearchCoverageTest {
         "SettingModels" to listOf("ui/pages/setting/SettingModelPage.kt", "ui/pages/setting/SettingModelPromptPage.kt"),
         "SettingRuntime" to listOf("ui/pages/setting/SettingRuntimePage.kt"),
         "SettingProvider" to listOf("ui/pages/setting/SettingProviderPage.kt"),
+        "SettingProviderGroup" to listOf("ui/pages/setting/SettingProviderPage.kt"),
         "SettingSearch" to listOf("ui/pages/setting/SettingSearchPage.kt"),
         "SettingSpeech" to listOf("ui/pages/setting/SettingSpeechPage.kt"),
         "SettingPreferencesNetwork" to listOf("ui/pages/setting/SettingPreferencesNetworkPage.kt"),

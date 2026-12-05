@@ -11,13 +11,13 @@ import me.rerere.hugeicons.stroke.DragDropHorizontal
 import me.rerere.hugeicons.stroke.Image02
 import me.rerere.hugeicons.stroke.FileImport
 import me.rerere.hugeicons.stroke.Add01
+import me.rerere.hugeicons.stroke.ArrowRight01
 import me.rerere.hugeicons.stroke.Search01
 import me.rerere.hugeicons.stroke.Cancel01
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -74,9 +74,12 @@ import com.clma.ai.provider.ProviderSetting
 import com.clma.app.R
 import com.clma.app.Screen
 import com.clma.app.data.datastore.ProviderCategory
-import com.clma.app.data.datastore.category
+import com.clma.app.data.datastore.API_PROVIDER_CATEGORIES
+import com.clma.app.data.datastore.moveProviderWithinSection
+import com.clma.app.data.datastore.visibleProviders
 import com.clma.app.ui.components.nav.BackButton
 import com.clma.app.ui.components.ui.AutoAIIcon
+import com.clma.app.ui.components.ui.CardGroup
 import com.clma.app.ui.components.ui.Tag
 import com.clma.app.ui.components.ui.TagType
 import com.clma.app.ui.components.ui.decodeProviderSetting
@@ -93,37 +96,21 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 import kotlin.uuid.Uuid
 
 @Composable
-fun SettingProviderPage(vm: SettingVM = koinViewModel()) {
+fun SettingProviderPage(category: ProviderCategory? = null, vm: SettingVM = koinViewModel()) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val navController = LocalNavController.current
-    var searchQuery by remember { mutableStateOf("") }
+    var searchQuery by remember(category) { mutableStateOf("") }
     val lazyListState = rememberLazyListState()
     var providerToDelete by remember { mutableStateOf<ProviderSetting?>(null) }
-    // 预配置服务商按 国模/国际/本地 分组展示（见 ProviderCategories），用户自建的归「其他」。
-    // 「已启用」单独置顶成一组，不与品类混排；组内顺序沿用服务商列表里的既有顺序。
-    val sections = remember(settings.providers, searchQuery) {
-        buildProviderSections(settings.providers, searchQuery)
+    val visible = remember(settings.providers, category, searchQuery) {
+        visibleProviders(settings.providers, category, searchQuery)
     }
-
     val reorderableState = rememberReorderableLazyListState(lazyListState) { from, to ->
-        // 拖拽只在同一分组内生效：分组归属由品类/启用状态决定，跨组拖过去也会被重新归类，
-        // 把顺序写回服务商列表反而会让行「弹」回原位。搜索态下可见列表是子集，直接不重排。
-        if (searchQuery.isBlank()) {
-            val rows = buildProviderSections(settings.providers, searchQuery).flattenRows()
-            val fromRow = rows.getOrNull(from.index)
-            val toRow = rows.getOrNull(to.index)
-            if (fromRow is ProviderRow.Entry && toRow is ProviderRow.Entry &&
-                fromRow.sectionKey == toRow.sectionKey
-            ) {
-                val reordered = rows.filterIsInstance<ProviderRow.Entry>()
-                    .map { it.provider }
-                    .toMutableList()
-                val fromIndex = reordered.indexOfFirst { it.id == fromRow.provider.id }
-                val toIndex = reordered.indexOfFirst { it.id == toRow.provider.id }
-                if (fromIndex >= 0 && toIndex >= 0) {
-                    reordered.add(toIndex, reordered.removeAt(fromIndex))
-                    vm.updateSettings(settings.copy(providers = reordered))
-                }
+        val fromId = from.key as? String
+        val toId = to.key as? String
+        if (searchQuery.isBlank() && fromId != null && toId != null) {
+            vm.updateSettings { current ->
+                current.copy(providers = moveProviderWithinSection(current.providers, category, fromId, toId))
             }
         }
     }
@@ -132,29 +119,22 @@ fun SettingProviderPage(vm: SettingVM = koinViewModel()) {
         topBar = {
             SettingsTopBar(
                 title = {
-                    Text(text = stringResource(R.string.setting_provider_page_title))
+                    Text(text = stringResource(category?.titleRes ?: R.string.setting_provider_page_title))
                 },
                 navigationIcon = {
                     BackButton()
                 },
                 actions = {
-                    ImportProviderButton {
-                        vm.updateSettings(
-                            settings.copy(
-                                providers = listOf(it.copyProvider(Uuid.random())) + settings.providers
-                            )
-                        )
-                    }
-                    AddButton {
-                        vm.updateSettings(
-                            settings.copy(
-                                providers = listOf(it) + settings.providers
-                            )
-                        )
+                    if (category == null || category == ProviderCategory.OTHER) {
+                        ImportProviderButton { imported ->
+                            val provider = imported.copyProvider(Uuid.random())
+                            vm.updateSettings { it.copy(providers = listOf(provider) + it.providers) }
+                        }
+                        AddButton { provider ->
+                            vm.updateSettings { it.copy(providers = listOf(provider) + it.providers) }
+                        }
                     }
                 },
-
-
             )
         },
 
@@ -165,19 +145,6 @@ fun SettingProviderPage(vm: SettingVM = koinViewModel()) {
                 .fillMaxSize()
                 .padding(top = innerPadding.calculateTopPadding())
         ) {
-            OutlinedButton(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                onClick = {
-                    vm.openLocalLlamaProvider {
-                        navController.navigate(Screen.SettingProviderDetail(
-                            providerId = com.clma.ai.provider.LLAMACPP_PROVIDER_ID.toString(),
-                        ))
-                    }
-                },
-            ) {
-                Text(stringResource(R.string.local_llama_open_or_restore))
-            }
-
             // Search bar
             OutlinedTextField(
                 value = searchQuery,
@@ -211,47 +178,93 @@ fun SettingProviderPage(vm: SettingVM = koinViewModel()) {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 state = lazyListState,
             ) {
-                sections.forEach { section ->
-                    stickyHeader(key = "header:${section.key}") {
-                        ProviderSectionHeader(section.titleRes)
+                if (category == null && searchQuery.isBlank()) {
+                    item(key = "enabled-heading") {
+                        ProviderSectionLabel(R.string.setting_provider_category_enabled)
+                        if (visible.isEmpty()) ProviderSectionLabel(R.string.setting_provider_group_empty)
                     }
-                    items(section.providers, key = { it.id }) { provider ->
-                        ReorderableItem(
-                            state = reorderableState,
-                            key = provider.id
-                        ) { isDragging ->
-                            ProviderItem(
-                                modifier = Modifier
-                                    .scale(if (isDragging) 0.95f else 1f)
-                                    .fillMaxWidth(),
-                                provider = provider,
-                                dragHandle = {
-                                    val haptic = LocalHapticFeedback.current
-                                    IconButton(
-                                        onClick = {},
-                                        modifier = Modifier
-                                            .longPressDraggableHandle(
-                                                onDragStarted = {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
-                                                },
-                                                onDragStopped = {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.GestureEnd)
-                                                }
-                                            )
-                                    ) {
-                                        Icon(
-                                            imageVector = HugeIcons.DragDropHorizontal,
-                                            contentDescription = null
+                }
+                items(visible, key = { it.id.toString() }) { provider ->
+                    ReorderableItem(
+                        state = reorderableState,
+                        key = provider.id.toString()
+                    ) { isDragging ->
+                        ProviderItem(
+                            modifier = Modifier
+                                .scale(if (isDragging) 0.95f else 1f)
+                                .fillMaxWidth(),
+                            provider = provider,
+                            dragHandle = {
+                                val haptic = LocalHapticFeedback.current
+                                if (searchQuery.isBlank()) IconButton(
+                                    onClick = {},
+                                    modifier = Modifier
+                                        .longPressDraggableHandle(
+                                            onDragStarted = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                                            },
+                                            onDragStopped = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.GestureEnd)
+                                            }
                                         )
-                                    }
-                                },
-                                onClick = {
-                                    navController.navigate(Screen.SettingProviderDetail(providerId = provider.id.toString()))
-                                },
-                                onLongClick = {
-                                    providerToDelete = provider
+                                ) {
+                                    Icon(
+                                        imageVector = HugeIcons.DragDropHorizontal,
+                                        contentDescription = null
+                                    )
                                 }
-                            )
+                            },
+                            onClick = {
+                                navController.navigate(Screen.SettingProviderDetail(providerId = provider.id.toString()))
+                            },
+                            onLongClick = {
+                                providerToDelete = provider
+                            }
+                        )
+                    }
+                }
+                if (searchQuery.isBlank() && category == null) {
+                    item(key = "api-groups") {
+                        CardGroup(title = { Text(stringResource(R.string.setting_provider_api_groups)) }) {
+                            API_PROVIDER_CATEGORIES.forEach { group ->
+                                item(
+                                    onClick = { navController.navigate(Screen.SettingProviderGroup(group.name)) },
+                                    trailingContent = { ProviderGroupChevron() },
+                                ) { Text(stringResource(group.titleRes)) }
+                            }
+                        }
+                    }
+                    item(key = "other-groups") {
+                        CardGroup {
+                            listOf(ProviderCategory.SUBSCRIPTION, ProviderCategory.LOCAL, ProviderCategory.OTHER)
+                                .filter { it != ProviderCategory.OTHER || visibleProviders(
+                                    settings.providers, it, "",
+                                ).isNotEmpty() }
+                                .forEach { group ->
+                                    item(
+                                        onClick = { navController.navigate(Screen.SettingProviderGroup(group.name)) },
+                                        trailingContent = { ProviderGroupChevron() },
+                                    ) { Text(stringResource(group.titleRes)) }
+                                }
+                        }
+                    }
+                } else if (visible.isEmpty()) {
+                    item(key = "empty") { ProviderSectionLabel(R.string.setting_provider_group_empty) }
+                }
+                if (category == ProviderCategory.LOCAL && searchQuery.isBlank() &&
+                    settings.providers.none { it.id == com.clma.ai.provider.LLAMACPP_PROVIDER_ID }
+                ) {
+                    item(key = "restore-local") {
+                        CardGroup {
+                            item(onClick = {
+                                vm.openLocalLlamaProvider {
+                                    navController.navigate(Screen.SettingProviderDetail(
+                                        providerId = com.clma.ai.provider.LLAMACPP_PROVIDER_ID.toString(),
+                                    ))
+                                }
+                            }, trailingContent = { ProviderGroupChevron() }) {
+                                Text(stringResource(R.string.local_llama_open_or_restore))
+                            }
                         }
                     }
                 }
@@ -630,67 +643,17 @@ private fun ProviderItem(
     }
 }
 
-/**
- * 服务商列表的一个分组（已启用 / 国模 / 国际 / 本地 / 其他）。
- * `key` 用于 stickyHeader 与拖拽时判断是否同组；`titleRes` 是展示用的分组标题。
- */
-private data class ProviderSection(
-    val key: String,
-    @StringRes val titleRes: Int,
-    val providers: List<ProviderSetting>,
-)
-
-/** LazyColumn 的行：分组标题或服务商，用于把拖拽的 LazyList 索引映射回服务商。 */
-private sealed interface ProviderRow {
-    data class Header(@StringRes val titleRes: Int, val key: String) : ProviderRow
-    data class Entry(val provider: ProviderSetting, val sectionKey: String) : ProviderRow
+@Composable
+private fun ProviderGroupChevron() {
+    Icon(HugeIcons.ArrowRight01, contentDescription = null, modifier = Modifier.size(18.dp))
 }
-
-private fun List<ProviderSection>.flattenRows(): List<ProviderRow> = flatMap { section ->
-    buildList {
-        add(ProviderRow.Header(section.titleRes, "header:${section.key}"))
-        section.providers.forEach { add(ProviderRow.Entry(it, section.key)) }
-    }
-}
-
-/**
- * 把服务商列表切成展示用的分组。顺序固定为：已启用 → 国模 → 国际 → 本地 → 其他；
- * 组内保持传入列表的既有顺序（用户手动排序的影响仍在组内保留）。
- */
-private fun buildProviderSections(
-    providers: List<ProviderSetting>,
-    query: String,
-): List<ProviderSection> {
-    val visible = if (query.isBlank()) {
-        providers
-    } else {
-        providers.filter { it.name.contains(query, ignoreCase = true) }
-    }
-    return buildList {
-        val enabled = visible.filter { it.enabled }
-        if (enabled.isNotEmpty()) {
-            add(ProviderSection(ENABLED_SECTION_KEY, R.string.setting_provider_category_enabled, enabled))
-        }
-        ProviderCategory.entries.forEach { category ->
-            val group = visible.filter { !it.enabled && it.category() == category }
-            if (group.isNotEmpty()) {
-                add(ProviderSection("cat:${category.name}", category.titleRes, group))
-            }
-        }
-    }
-}
-
-private const val ENABLED_SECTION_KEY = "enabled"
 
 @Composable
-private fun ProviderSectionHeader(@StringRes titleRes: Int) {
+private fun ProviderSectionLabel(@StringRes titleRes: Int) {
     Text(
         text = stringResource(titleRes),
         style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(CustomColors.topBarColors.containerColor)
-            .padding(top = 8.dp, bottom = 2.dp),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
     )
 }
