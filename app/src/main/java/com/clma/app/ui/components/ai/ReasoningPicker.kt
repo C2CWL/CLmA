@@ -2,11 +2,9 @@ package com.clma.app.ui.components.ai
 
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -18,16 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.ui.unit.Dp
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.togetherWith
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,7 +37,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,8 +55,12 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.clma.ai.core.ReasoningLevel
 import com.clma.app.data.datastore.findProvider
+import com.clma.app.ui.theme.SettingsDesign
+import androidx.compose.runtime.key
+import androidx.compose.ui.text.style.TextOverflow
 import com.clma.ai.provider.nearestSupportedReasoningLevel
-import com.clma.ai.provider.supportedReasoningLevels
+import com.clma.ai.provider.chatReasoningLevels
+import com.clma.ai.provider.reasoningMinimumIsNotOff
 import com.clma.ai.provider.Model
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Atom02
@@ -81,9 +73,7 @@ import com.clma.app.data.datastore.Settings
 import com.clma.app.ui.context.LocalSettings
 import androidx.compose.runtime.CompositionLocalProvider
 import me.rerere.hugeicons.stroke.Sparkles
-import kotlin.math.PI
 import kotlin.math.cos
-import kotlin.math.roundToInt
 import kotlin.math.sin
 
 @Composable
@@ -95,19 +85,16 @@ fun ReasoningButton(
     showCodexSpeed: Boolean = false,
     codexServiceTier: String? = null,
     onUpdateCodexServiceTier: (String?) -> Unit = {},
-    /** When null (unknown model), the picker shows every [ReasoningLevel]. */
     model: Model? = null,
     supportedLevels: List<ReasoningLevel>? = null,
 ) {
     val settings = LocalSettings.current
     val derivedLevels = remember(model?.id, model?.modelId, settings.providers) {
-        if (model == null) {
-            ReasoningLevel.entries.toList()
-        } else {
-            supportedReasoningLevels(model.findProvider(settings.providers), model)
-        }
+        if (model == null) ReasoningLevel.entries.toList()
+        else chatReasoningLevels(model.findProvider(settings.providers), model)
     }
     val levels = supportedLevels ?: derivedLevels
+    val provider = model?.findProvider(settings.providers)
     ReasoningPickerButton(
         reasoningLevel = reasoningLevel,
         onUpdateReasoningLevel = onUpdateReasoningLevel,
@@ -117,6 +104,9 @@ fun ReasoningButton(
         codexServiceTier = codexServiceTier,
         onUpdateCodexServiceTier = onUpdateCodexServiceTier,
         supportedLevels = levels,
+        modelKey = model?.id,
+        modelName = model?.displayName?.takeIf(String::isNotBlank) ?: model?.modelId,
+        useMinimalLabel = reasoningMinimumIsNotOff(provider, model),
     )
 }
 
@@ -133,26 +123,33 @@ fun ReasoningPickerButton(
     codexServiceTier: String? = null,
     onUpdateCodexServiceTier: (String?) -> Unit = {},
     supportedLevels: List<ReasoningLevel> = ReasoningLevel.entries,
+    modelKey: Any? = null,
+    modelName: String? = null,
+    useMinimalLabel: Boolean = false,
 ) {
     var showPicker by remember { mutableStateOf(false) }
-
+    val displayed = nearestSupportedReasoningLevel(reasoningLevel, supportedLevels)
+    val iconLevel = if (useMinimalLabel && displayed == ReasoningLevel.OFF) ReasoningLevel.LOW else displayed
     if (showPicker) {
-        ReasoningPicker(
-            reasoningLevel = reasoningLevel,
-            onDismissRequest = { showPicker = false },
-            onUpdateReasoningLevel = onUpdateReasoningLevel,
-            showCodexSpeed = showCodexSpeed,
-            codexServiceTier = codexServiceTier,
-            onUpdateCodexServiceTier = onUpdateCodexServiceTier,
-            supportedLevels = supportedLevels,
-        )
+        key(modelKey) {
+            ReasoningPicker(
+                reasoningLevel = displayed,
+                onDismissRequest = { showPicker = false },
+                onUpdateReasoningLevel = onUpdateReasoningLevel,
+                showCodexSpeed = showCodexSpeed,
+                codexServiceTier = codexServiceTier,
+                onUpdateCodexServiceTier = onUpdateCodexServiceTier,
+                supportedLevels = supportedLevels,
+                modelName = modelName,
+                useMinimalLabel = useMinimalLabel,
+            )
+        }
     }
 
-    val activeColor = reasoningLevelColor(reasoningLevel)
     // 现代布局：输入框工具栏里的按钮是 8dp 小方块，开启时铺一层浅主题色。
     val modern = LocalModernChatLayout.current
     ToggleSurface(
-        checked = reasoningLevel.isEnabled,
+        checked = iconLevel.isEnabled,
         onClick = { showPicker = true },
         modifier = if (onlyIcon) modifier.size(if (modern) 32.dp else 30.dp) else modifier,
         shape = when {
@@ -165,7 +162,7 @@ fun ReasoningPickerButton(
         if (onlyIcon) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 ReasoningIcon(
-                    level = reasoningLevel,
+                    level = iconLevel,
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -179,7 +176,7 @@ fun ReasoningPickerButton(
                     modifier = Modifier.size(24.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    ReasoningIcon(reasoningLevel)
+                    ReasoningIcon(iconLevel)
                 }
                 Text(stringResource(R.string.setting_provider_page_reasoning))
             }
@@ -196,84 +193,82 @@ fun ReasoningPicker(
     codexServiceTier: String? = null,
     onUpdateCodexServiceTier: (String?) -> Unit = {},
     supportedLevels: List<ReasoningLevel> = ReasoningLevel.entries,
+    modelName: String? = null,
+    useMinimalLabel: Boolean = false,
 ) {
-    val levels = remember(supportedLevels) {
-        supportedLevels.ifEmpty { ReasoningLevel.entries.toList() }
-    }
+    val levels = remember(supportedLevels) { supportedLevels.ifEmpty { listOf(ReasoningLevel.AUTO) } }
     val displayLevel = nearestSupportedReasoningLevel(reasoningLevel, levels)
-    val isMax = displayLevel == ReasoningLevel.MAX
-    val titleColor by animateColorAsState(
-        targetValue = if (isMax) CodexUltraAccent else MaterialTheme.colorScheme.onSurface,
-        animationSpec = tween(250),
-        label = "reasoningTitleTint",
-    )
-    val hintColor by animateColorAsState(
-        targetValue = if (isMax) CodexUltraAccent else MaterialTheme.colorScheme.onSurfaceVariant,
-        animationSpec = tween(250),
-        label = "reasoningHintTint",
-    )
+    var previewLevel by remember(levels, displayLevel) { mutableStateOf(displayLevel) }
+    val title = stringResource(R.string.reasoning_picker_sheet_title)
+    val labelFor: @Composable (ReasoningLevel) -> String = { level ->
+        if (useMinimalLabel && level == ReasoningLevel.OFF) stringResource(R.string.reasoning_picker_level_minimal)
+        else level.label()
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = SettingsDesign.card(),
+        contentColor = SettingsDesign.primary(),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                Box(
+                    modifier = Modifier.size(40.dp).background(modernAccentSoft(), SettingsDesign.BadgeShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val iconLevel = if (useMinimalLabel && previewLevel == ReasoningLevel.OFF) ReasoningLevel.LOW else previewLevel
+                    ReasoningIcon(level = iconLevel, modifier = Modifier.size(21.dp))
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(text = title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                    if (!modelName.isNullOrBlank()) Text(
+                        text = modelName,
+                        color = SettingsDesign.secondary(),
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 Text(
-                    text = stringResource(R.string.reasoning_picker_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = titleColor,
+                    text = labelFor(previewLevel),
+                    modifier = Modifier.background(modernAccentSoft(), CircleShape).padding(horizontal = 12.dp, vertical = 6.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                 )
-                AnimatedContent(
-                    targetState = isMax,
-                    transitionSpec = {
-                        fadeIn(tween(250)) togetherWith fadeOut(tween(200))
-                    },
-                    label = "reasoningHint",
-                ) { max ->
-                    Text(
-                        text = stringResource(
-                            if (max) R.string.reasoning_picker_max_usage_hint
-                            else R.string.reasoning_picker_hint,
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = hintColor,
-                        fontWeight = if (max) FontWeight.SemiBold else FontWeight.Normal,
-                        textAlign = TextAlign.Center,
+            }
+            if (levels.size > 1) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().background(
+                        MaterialTheme.colorScheme.surfaceContainerLow, SettingsDesign.CardShape,
+                    ).padding(horizontal = 8.dp, vertical = 6.dp),
+                ) {
+                    ReasoningEnergyBar(
+                        currentLevel = displayLevel,
+                        onSelectLevel = onUpdateReasoningLevel,
+                        onPreviewLevel = { previewLevel = it },
+                        levels = levels,
+                        labelFor = labelFor,
                     )
                 }
             }
-
-            // Compact badge for the active level — the fat capsule carries the interaction.
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ReasoningIcon(
-                    level = displayLevel,
-                    modifier = Modifier.size(22.dp),
-                )
-                ReasoningLevelWord(
-                    level = displayLevel,
-                    style = MaterialTheme.typography.titleMedium,
-                )
-            }
-            ReasoningEnergyBar(
-                currentLevel = displayLevel,
-                onSelectLevel = onUpdateReasoningLevel,
-                levels = levels,
-                modifier = Modifier.fillMaxWidth(),
+            Text(
+                text = stringResource(when {
+                    levels.size == 1 -> R.string.reasoning_picker_no_levels
+                    previewLevel == ReasoningLevel.MAX -> R.string.reasoning_picker_max_usage_hint
+                    else -> R.string.reasoning_picker_model_hint
+                }),
+                color = SettingsDesign.secondary(),
+                style = MaterialTheme.typography.bodySmall,
             )
 
             // Codex 标准/快速：only when the model supports speed tiers; under the bar to match v7.

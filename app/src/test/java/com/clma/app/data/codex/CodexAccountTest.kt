@@ -11,6 +11,22 @@ import org.junit.Test
 import java.util.Base64
 
 class CodexAccountTest {
+    @Test
+    fun `account model effort catalog parses documented options without guessing unknown values`() {
+        val levels = kotlinx.serialization.json.Json.parseToJsonElement(
+            """[{"effort":"medium","description":"balanced"},{"effort":"max"},"low","low","ultra",{}]""",
+        )
+        assertEquals(
+            listOf(
+                com.clma.ai.core.ReasoningLevel.MEDIUM,
+                com.clma.ai.core.ReasoningLevel.MAX,
+                com.clma.ai.core.ReasoningLevel.LOW,
+            ),
+            parseCodexAdvertisedReasoningLevels(levels),
+        )
+        assertEquals(null, parseCodexAdvertisedReasoningLevels(null))
+    }
+
     private val json = Json { ignoreUnknownKeys = true }
 
     @Test

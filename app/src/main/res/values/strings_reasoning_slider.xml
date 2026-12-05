@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="reasoning_picker_level_minimal">Min</string>
+  <string name="reasoning_picker_no_levels">This model has no adjustable thinking levels.</string>
+  <string name="reasoning_picker_model_hint">Only levels available for this model are shown.</string>
+  <string name="reasoning_picker_sheet_title">Thinking depth</string>
+</resources>

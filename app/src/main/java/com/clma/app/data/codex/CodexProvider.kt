@@ -24,6 +24,7 @@ import com.clma.ai.provider.ImageGenerationParams
 import com.clma.ai.provider.Modality
 import com.clma.ai.provider.Model
 import com.clma.ai.provider.ModelAbility
+import com.clma.ai.provider.nearestSupportedReasoningLevel
 import com.clma.ai.provider.Provider
 import com.clma.ai.provider.ProviderSetting
 import com.clma.ai.provider.TextGenerationParams
@@ -78,14 +79,16 @@ class CodexProvider(
                     }
                     ?.ifEmpty { listOf(Modality.TEXT) }
                     ?: listOf(Modality.TEXT, Modality.IMAGE)
+                val advertised = parseCodexAdvertisedReasoningLevels(item["supported_reasoning_levels"])
                 Model(
                     modelId = slug,
                     displayName = item["display_name"]?.jsonPrimitive?.contentOrNull ?: slug,
                     inputModalities = modalities,
+                    advertisedReasoningLevels = advertised,
                     abilities = buildList {
                         add(ModelAbility.TOOL)
                         if (
-                            item["supported_reasoning_levels"]?.jsonArray?.isNotEmpty() == true ||
+                            advertised?.isNotEmpty() == true ||
                             item["supports_reasoning_summaries"]?.jsonPrimitive?.booleanOrNull == true
                         ) {
                             add(ModelAbility.REASONING)
@@ -166,8 +169,21 @@ class CodexProvider(
     ): TextGenerationParams {
         val reasoningEffort = params.model.abilities
             .takeIf { it.contains(ModelAbility.REASONING) }
-            ?.let { codexReasoningEffort(params.reasoningLevel) }
+            ?.let {
+                val advertised = params.model.advertisedReasoningLevels
+                if (advertised == null) codexReasoningEffort(params.reasoningLevel)
+                else {
+                    val effective = nearestSupportedReasoningLevel(
+                        params.reasoningLevel, (listOf(ReasoningLevel.AUTO) + advertised).sortedBy { it.ordinal },
+                    )
+                    effective.takeUnless { it == ReasoningLevel.AUTO }?.effort
+                }
+            }
         return params.copy(
+            // ResponseAPI also derives a reasoning field from params if no custom field is supplied.
+            // Prevent it from forwarding a stale level outside the account's advertised set.
+            reasoningLevel = if (params.model.advertisedReasoningLevels != null) ReasoningLevel.AUTO
+                else params.reasoningLevel,
             customHeaders = params.customHeaders + buildList {
                 add(CustomHeader("ChatGPT-Account-Id", account.chatgptAccountId))
                 add(CustomHeader("OpenAI-Beta", "responses=experimental"))
@@ -240,6 +256,14 @@ class CodexProvider(
                 "${Build.SUPPORTED_ABIS.firstOrNull() ?: "arm64"})"
         const val DEFAULT_INSTRUCTIONS = "You are a helpful assistant."
     }
+}
+
+internal fun parseCodexAdvertisedReasoningLevels(value: kotlinx.serialization.json.JsonElement?): List<ReasoningLevel>? {
+    val variants = value as? JsonArray ?: return null
+    return variants.mapNotNull { variant ->
+        val effort = (if (variant is JsonObject) variant["effort"] else variant) as? JsonPrimitive
+        ReasoningLevel.entries.firstOrNull { it.effort == effort?.contentOrNull && it != ReasoningLevel.AUTO }
+    }.distinct()
 }
 
 internal fun codexReasoningEffort(level: ReasoningLevel): String? {
