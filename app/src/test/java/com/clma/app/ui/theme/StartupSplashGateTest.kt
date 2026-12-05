@@ -1,0 +1,31 @@
+package com.clma.app.ui.theme
+
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class StartupSplashGateTest {
+    @Test
+    fun waitsOnlyUntilContentIsReady() {
+        val gate = StartupSplashGate(startedAtMs = 100)
+        assertTrue(gate.keepOnScreen(116))
+        gate.markReady()
+        assertFalse(gate.keepOnScreen(117))
+    }
+
+    @Test
+    fun stopsWaitingEvenWhenContentNeverSignals() {
+        val gate = StartupSplashGate(startedAtMs = 100)
+        assertTrue(gate.keepOnScreen(1099))
+        assertFalse(gate.keepOnScreen(1100))
+        assertFalse(gate.keepOnScreen(2000))
+    }
+
+    @Test
+    fun startupMayWaitForLocalPhotoFormatsButNeverNetwork() {
+        listOf("/data/user/0/app/bg.jpg", "file:///wallpaper.jpg", "content://picker/image",
+            "android.resource://com.clma.app/100").forEach { assertTrue(isLocalStartupWallpaper(it)) }
+        listOf("https://wallpaper.test/image", "http://wallpaper.test/image", "not-a-path")
+            .forEach { assertFalse(isLocalStartupWallpaper(it)) }
+    }
+}
