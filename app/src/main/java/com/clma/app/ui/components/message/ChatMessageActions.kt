@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -90,7 +89,7 @@ fun ColumnScope.ChatMessageActionButtons(
     hazeState: HazeState? = null,
     // 现代布局：结束时间合进右端用量小方块；操作栏本身不再单独画时间。
     showTime: Boolean = true,
-    trailing: (@Composable RowScope.() -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val settings = LocalSettings.current
@@ -126,160 +125,166 @@ fun ColumnScope.ChatMessageActionButtons(
         else -> Modifier
     }
 
-    // 助手消息操作栏靠左、时间贴右端；用户消息整组靠右，时间跟在操作栏右边。
     val userMessage = message.role == MessageRole.USER
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-    if (userMessage) Spacer(Modifier.weight(1f))
-    FlowRow(
-        modifier = plateModifier,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        itemVerticalAlignment = Alignment.CenterVertically,
-    ) {
-        val actionIconColor = ink.copy(alpha = style.iconAlpha)
+    val actions: @Composable () -> Unit = {
+        FlowRow(
+            modifier = plateModifier,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            val actionIconColor = ink.copy(alpha = style.iconAlpha)
 
-        Icon(
-            imageVector = HugeIcons.Copy01,
-            contentDescription = stringResource(R.string.copy),
-            modifier = Modifier
-                .clip(CircleShape)
-                .clickable { context.copyMessageToClipboard(message) }
-                .padding(8.dp)
-                .size(16.dp),
-            tint = actionIconColor
-        )
-
-        Icon(
-            imageVector = HugeIcons.Refresh03,
-            contentDescription = stringResource(R.string.regenerate),
-            modifier = Modifier
-                .clip(CircleShape)
-                .clickable {
-                    if (message.role == MessageRole.USER) {
-                        showRegenerateConfirm = true
-                    } else {
-                        onRegenerate()
-                    }
-                }
-                .padding(8.dp)
-                .size(16.dp),
-            tint = actionIconColor
-        )
-
-        if (message.role == MessageRole.ASSISTANT) {
-            val tts = LocalTTSState.current
-            val settings = LocalSettings.current
-            val isSpeaking by tts.isSpeaking.collectAsStateWithLifecycle()
-            val isAvailable by tts.isAvailable.collectAsStateWithLifecycle()
             Icon(
-                imageVector = if (isSpeaking) HugeIcons.StopCircle else HugeIcons.VolumeHigh,
-                contentDescription = stringResource(R.string.tts),
+                imageVector = HugeIcons.Copy01,
+                contentDescription = stringResource(R.string.copy),
                 modifier = Modifier
                     .clip(CircleShape)
-                    .clickable(
-                        enabled = isAvailable,
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = LocalIndication.current,
-                        onClick = {
-                            if (!isSpeaking) {
-                                val text = message.toText()
-                                var textToSpeak = text
-                                if (settings.displaySetting.ttsOnlyReadQuoted) {
-                                    textToSpeak = textToSpeak.extractQuotedContentAsText() ?: textToSpeak
-                                }
-                                if (settings.displaySetting.ttsOnlyReadOutsideBrackets) {
-                                    textToSpeak = textToSpeak.removeBracketedContent() ?: textToSpeak
-                                }
-                                tts.speak(textToSpeak)
-                            } else {
-                                tts.stop()
-                            }
-                        }
-                    )
+                    .clickable { context.copyMessageToClipboard(message) }
                     .padding(8.dp)
                     .size(16.dp),
-                tint = if (isAvailable) actionIconColor else actionIconColor.copy(alpha = 0.38f)
+                tint = actionIconColor
             )
 
-            // Translation button
-            if (onTranslate != null) {
+            Icon(
+                imageVector = HugeIcons.Refresh03,
+                contentDescription = stringResource(R.string.regenerate),
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable {
+                        if (message.role == MessageRole.USER) {
+                            showRegenerateConfirm = true
+                        } else {
+                            onRegenerate()
+                        }
+                    }
+                    .padding(8.dp)
+                    .size(16.dp),
+                tint = actionIconColor
+            )
+
+            if (message.role == MessageRole.ASSISTANT) {
+                val tts = LocalTTSState.current
+                val settings = LocalSettings.current
+                val isSpeaking by tts.isSpeaking.collectAsStateWithLifecycle()
+                val isAvailable by tts.isAvailable.collectAsStateWithLifecycle()
                 Icon(
-                    imageVector = HugeIcons.Translate,
-                    contentDescription = stringResource(R.string.translate),
+                    imageVector = if (isSpeaking) HugeIcons.StopCircle else HugeIcons.VolumeHigh,
+                    contentDescription = stringResource(R.string.tts),
                     modifier = Modifier
                         .clip(CircleShape)
                         .clickable(
+                            enabled = isAvailable,
                             interactionSource = remember { MutableInteractionSource() },
                             indication = LocalIndication.current,
                             onClick = {
-                                showTranslateDialog = true
+                                if (!isSpeaking) {
+                                    val text = message.toText()
+                                    var textToSpeak = text
+                                    if (settings.displaySetting.ttsOnlyReadQuoted) {
+                                        textToSpeak = textToSpeak.extractQuotedContentAsText() ?: textToSpeak
+                                    }
+                                    if (settings.displaySetting.ttsOnlyReadOutsideBrackets) {
+                                        textToSpeak = textToSpeak.removeBracketedContent() ?: textToSpeak
+                                    }
+                                    tts.speak(textToSpeak)
+                                } else {
+                                    tts.stop()
+                                }
                             }
                         )
                         .padding(8.dp)
                         .size(16.dp),
-                    tint = actionIconColor
+                    tint = if (isAvailable) actionIconColor else actionIconColor.copy(alpha = 0.38f)
+                )
+
+                // Translation button
+                if (onTranslate != null) {
+                    Icon(
+                        imageVector = HugeIcons.Translate,
+                        contentDescription = stringResource(R.string.translate),
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = LocalIndication.current,
+                                onClick = {
+                                    showTranslateDialog = true
+                                }
+                            )
+                            .padding(8.dp)
+                            .size(16.dp),
+                        tint = actionIconColor
+                    )
+                }
+            }
+
+            Icon(
+                imageVector = HugeIcons.MoreVertical,
+                contentDescription = stringResource(R.string.more_options),
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = LocalIndication.current,
+                        onClick = {
+                            onOpenActionSheet()
+                        }
+                    )
+                    .padding(8.dp)
+                    .size(16.dp),
+                tint = actionIconColor
+            )
+
+            ChatMessageBranchSelector(
+                node = node,
+                color = actionIconColor,
+                onUpdate = onUpdate,
+            )
+        }
+    }
+
+    if (trailing != null && !showTime && !userMessage) {
+        MessageActionFooter(actions = actions, usage = trailing)
+    } else {
+        // Legacy chat: keep the original row and timestamp placement.
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (userMessage) Spacer(Modifier.weight(1f))
+            actions()
+            if (!userMessage) Spacer(Modifier.weight(1f))
+            trailing?.invoke()
+
+            // 时间戳贴在操作栏右端，与操作栏共用同一层胶囊底板
+            if (showTime && settings.displaySetting.showDateTimeInMessage && !message.parts.isEmptyUIMessage()) {
+                val timePlateModifier = when {
+                    frost != null && hazeState != null -> Modifier.frostedPlate(
+                        hazeState = hazeState,
+                        shape = plateShape,
+                        spec = FrostedPlateSpec(tintAlpha = frost.tintAlpha, blurRadiusDp = frost.blurRadiusDp),
+                        selection = WallpaperOnlySelection,
+                    )
+
+                    plateAlpha != null -> Modifier
+                        .clip(plateShape)
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = plateAlpha))
+
+                    else -> Modifier
+                        .clip(plateShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                }
+                Text(
+                    text = message.displayTimestamp(preferEndTime = settings.displaySetting.showMessageEndTime)
+                        .toJavaLocalDateTime()
+                        .toMessageTimeString(),
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = style.timeAlpha),
+                    maxLines = 1,
+                    modifier = timePlateModifier.padding(horizontal = 10.dp, vertical = 4.dp),
                 )
             }
         }
-
-        Icon(
-            imageVector = HugeIcons.MoreVertical,
-            contentDescription = stringResource(R.string.more_options),
-            modifier = Modifier
-                .clip(CircleShape)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = LocalIndication.current,
-                    onClick = {
-                        onOpenActionSheet()
-                    }
-                )
-                .padding(8.dp)
-                .size(16.dp),
-            tint = actionIconColor
-        )
-
-        ChatMessageBranchSelector(
-            node = node,
-            color = actionIconColor,
-            onUpdate = onUpdate,
-        )
-    }
-
-    if (!userMessage) Spacer(Modifier.weight(1f))
-
-    trailing?.invoke(this)
-
-    // 时间戳贴在操作栏右端，与操作栏共用同一层胶囊底板
-    if (showTime && settings.displaySetting.showDateTimeInMessage && !message.parts.isEmptyUIMessage()) {
-        val timePlateModifier = when {
-            frost != null && hazeState != null -> Modifier.frostedPlate(
-                hazeState = hazeState,
-                shape = plateShape,
-                spec = FrostedPlateSpec(tintAlpha = frost.tintAlpha, blurRadiusDp = frost.blurRadiusDp),
-                selection = WallpaperOnlySelection,
-            )
-
-            plateAlpha != null -> Modifier
-                .clip(plateShape)
-                .background(MaterialTheme.colorScheme.surface.copy(alpha = plateAlpha))
-
-            else -> Modifier
-                .clip(plateShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-        }
-        Text(
-            text = message.displayTimestamp(preferEndTime = settings.displaySetting.showMessageEndTime)
-                .toJavaLocalDateTime()
-                .toMessageTimeString(),
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = style.timeAlpha),
-            maxLines = 1,
-            modifier = timePlateModifier.padding(horizontal = 10.dp, vertical = 4.dp),
-        )
-    }
     }
 
     // Translation dialog
