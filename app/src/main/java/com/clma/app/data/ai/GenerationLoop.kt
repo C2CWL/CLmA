@@ -66,6 +66,7 @@ import com.clma.app.data.model.isBot
 import com.clma.app.data.repository.MemoryRepository
 import com.clma.app.data.repository.memoryScopeId
 import com.clma.app.data.secrets.SecretVaultRegistry
+import com.clma.app.reliability.spillAppLogPage
 import com.clma.app.data.usage.UsageCallContext
 import com.clma.app.data.usage.UsagePurpose
 import com.clma.app.data.usage.UsageRunContexts
@@ -2112,8 +2113,10 @@ class GenerationLoop(
                             // provider request even if a code path forgets to redact on encode).
                             val (output, truncated) = maybeTruncateToolOutput(
                                 toolCallId = tool.toolCallId,
+                                toolName = tool.toolName,
                                 output = adjustedResult,
                                 hasShellAccess = hasShellAccess,
+                                hasOutputReader = toolsInternal.any { it.name == "tool_output_read" },
                                 // Bot cost-saving fills in a default budget when the
                                 // bot has none; classic assistants keep their own value.
                                 maxTokens = BotCostPolicy.effectiveAssistant(assistant).toolResultMaxTokens,
@@ -3016,13 +3019,26 @@ class GenerationLoop(
 
     private fun maybeTruncateToolOutput(
         toolCallId: String,
+        toolName: String,
         output: List<UIMessagePart>,
         hasShellAccess: Boolean,
+        hasOutputReader: Boolean,
         maxTokens: Int? = null,
     ): Pair<List<UIMessagePart>, Boolean> {
         // 先按保险箱明文做值级脱敏, 再走截断/落盘: 否则 spill 到 /tool_outputs 的全文
         // 仍会带着 token, 模型 cat 一下就又读回来了。
         val scrubbed = redactToolOutputValues(output)
+        if (toolName == "read_app_logs" && hasOutputReader) {
+            val page = scrubbed.firstOrNull() as? UIMessagePart.Text
+            val preview = page?.let {
+                spillAppLogPage(it.text, ToolOutputNames.fileNameFor(toolCallId), maxTokens) { text ->
+                    spillToolOutput(toolCallId, text) != null
+                }
+            }
+            if (page != null && preview != null) {
+                return (listOf(page.copy(text = preview)) + scrubbed.drop(1)) to true
+            }
+        }
         val textParts = scrubbed.filterIsInstance<UIMessagePart.Text>()
         val nonTextParts = scrubbed.filter { it !is UIMessagePart.Text }
         val totalChars = textParts.sumOf { it.text.length }
