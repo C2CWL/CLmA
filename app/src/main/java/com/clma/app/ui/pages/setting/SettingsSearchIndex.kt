@@ -573,7 +573,7 @@ SettingsSearchPageSpec(
     SettingsSearchPageSpec(
         route = Screen.SettingAbout,
         items = listOf(
-            row(R.string.about_page_version),
+            row(R.string.about_page_build_number, null, R.string.about_page_version),
             row(R.string.about_page_system),
             row(R.string.about_page_github),
             row(R.string.about_page_license),
