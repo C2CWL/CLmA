@@ -1,0 +1,18 @@
+## CLmA 6.4
+
+- 优化设置页，将已启用的供应商、订阅账号和本地模型集中到顶部并按来源分页管理
+- 新增视频分析工具读取内嵌字幕、按画面区域裁剪取帧的能力
+- 新增 MiniCPM5、Fable5、Qwen3.5 与 Nexus 四组轻量端侧 GGUF 预设
+- 调整思考强度滑杆，使其随当前模型支持的档位自动切换
+- 优化用量弹层，首发展开用量明细并默认折叠工具续跑
+- 优化关于页面，补充构建编号并加入可点击的轨道彩蛋
+- 优化冷启动衔接，待聊天背景就绪后再退出开屏动画
+
+## Changes
+- Group enabled providers, subscriptions and local models at the top with per-source pages
+- Read embedded MP4 subtitles and crop video frames by region in the analysis tool
+- Add four lightweight on-device GGUF presets with on-demand weight downloads
+- Make the thinking slider follow the current model's supported levels
+- Expand usage details first and fold tool follow-ups in the usage popup
+- Finish the About page with a build number and a clickable orbit footer
+- Hold the splash until the chat wallpaper is ready on cold start
