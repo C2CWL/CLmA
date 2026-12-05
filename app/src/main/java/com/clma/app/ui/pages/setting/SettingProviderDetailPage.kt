@@ -896,6 +896,9 @@ private fun ModelList(
             ) {
                 AddModelButton(
                     models = modelList,
+                    catalogLoading = catalog.loading,
+                    catalogFailed = failed,
+                    onRefreshCatalog = ::refreshModels,
                     selectedModels = providerSetting.models,
                     onAddModel = {
                         onUpdateProvider(providerSetting.addModel(it))
@@ -1138,6 +1141,9 @@ private fun ModelSettingsForm(
 @Composable
 private fun AddModelButton(
     models: List<Model>,
+    catalogLoading: Boolean,
+    catalogFailed: Boolean,
+    onRefreshCatalog: () -> Unit,
     selectedModels: List<Model>,
     expanded: Boolean,
     onAddModel: (Model) -> Unit,
@@ -1156,6 +1162,9 @@ private fun AddModelButton(
     ) {
         ModelPicker(
             models = models,
+            catalogLoading = catalogLoading,
+            catalogFailed = catalogFailed,
+            onRefreshCatalog = onRefreshCatalog,
             selectedModels = selectedModels,
             onModelSelected = { model ->
                 onAddModel(model.enrichCapabilities())
@@ -1290,6 +1299,9 @@ private fun AddModelButton(
 @Composable
 private fun ModelPicker(
     models: List<Model>,
+    catalogLoading: Boolean,
+    catalogFailed: Boolean,
+    onRefreshCatalog: () -> Unit,
     selectedModels: List<Model>,
     onModelSelected: (Model) -> Unit,
     onModelDeselected: (Model) -> Unit,
@@ -1341,20 +1353,21 @@ private fun ModelPicker(
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.weight(1f),
                     )
-                    TextButton(
-                        enabled = visibleModels.isNotEmpty(),
-                        onClick = {
-                            if (unselectedCount > 0) onAllModelSelected(visibleModels)
-                            else onAllModelDeselected(visibleModels)
-                        },
-                    ) {
-                        Text(
-                            if (unselectedCount > 0) {
-                                stringResource(R.string.setting_provider_page_select_all, unselectedCount)
-                            } else {
-                                stringResource(R.string.setting_provider_page_deselect_models)
-                            }
-                        )
+                    if (visibleModels.isNotEmpty()) {
+                        TextButton(
+                            onClick = {
+                                if (unselectedCount > 0) onAllModelSelected(visibleModels)
+                                else onAllModelDeselected(visibleModels)
+                            },
+                        ) {
+                            Text(
+                                if (unselectedCount > 0) {
+                                    stringResource(R.string.setting_provider_page_select_all, unselectedCount)
+                                } else {
+                                    stringResource(R.string.setting_provider_page_deselect_models)
+                                }
+                            )
+                        }
                     }
                 }
                 TextField(
@@ -1367,7 +1380,29 @@ private fun ModelPicker(
                     colors = settingsFieldColors(search = true),
                 )
 
-                if (filteredGroups.isEmpty()) {
+                if (catalogLoading || catalogFailed) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(when {
+                                catalogLoading -> R.string.provider_catalog_refreshing
+                                models.isEmpty() -> R.string.provider_catalog_refresh_failed
+                                else -> R.string.provider_catalog_refresh_kept
+                            }),
+                            color = if (catalogLoading) MaterialTheme.colorScheme.onSurfaceVariant
+                                else MaterialTheme.colorScheme.error,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (!catalogLoading) {
+                            TextButton(onClick = onRefreshCatalog) {
+                                Text(stringResource(R.string.provider_catalog_refresh))
+                            }
+                        }
+                    }
+                }
+                if (filteredGroups.isEmpty() && (models.isNotEmpty() || (!catalogLoading && !catalogFailed))) {
                     Text(
                         text = stringResource(
                             if (keywords.isEmpty()) R.string.provider_model_group_empty
@@ -1436,6 +1471,7 @@ private fun ModelPicker(
         IconButton(
             onClick = {
                 showModal = true
+                onRefreshCatalog()
             }
         ) {
             Icon(HugeIcons.Package01, stringResource(R.string.setting_model_page_title))
