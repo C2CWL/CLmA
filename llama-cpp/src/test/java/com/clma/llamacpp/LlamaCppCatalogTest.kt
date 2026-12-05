@@ -70,8 +70,20 @@ class LlamaCppCatalogTest {
         LlamaCppCatalog.ENTRIES.forEach { entry ->
             val url = entry.resolveUrl()
             assertTrue(url, url.startsWith("https://huggingface.co/"))
-            assertTrue(url, "/resolve/main/" in url)
+            assertTrue(url, "/resolve/${entry.pin?.revision ?: "main"}/" in url)
             assertTrue(url, url.endsWith(".gguf"))
         }
+    }
+    @Test
+    fun `curated text additions are on-demand pinned artifacts and Nexus is one preset`() {
+        val pinned = LlamaCppCatalog.ENTRIES.filter { it.pin != null }
+        assertEquals(5, pinned.size)
+        assertEquals(pinned.size, pinned.distinctBy { it.file }.size)
+        assertEquals(pinned.size, pinned.distinctBy { it.pin?.sha256 }.size)
+        assertTrue(pinned.all { it.pin?.license == "Apache-2.0" && it.projectorFile == null && "tools" !in it.tags })
+        val nexus = LlamaCppCatalog.PRESET_GROUPS.single { group -> group.first().presetTitle == "Nexus TinyFunction 1.2B V2" }
+        assertEquals(listOf("Q4_K_M", "IMatrix Q4_K_M"), nexus.map { it.variantLabel })
+        assertEquals("MiniCPM5-1B-Q4_K_M.gguf", LlamaCppCatalog.QUICK_START.file)
+        assertEquals(LlamaCppCatalog.QUICK_START, LlamaCppCatalog.PRESET_GROUPS.first().first())
     }
 }

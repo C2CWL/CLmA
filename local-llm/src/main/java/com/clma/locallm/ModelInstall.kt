@@ -4,6 +4,8 @@ import android.content.Context
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flow
@@ -13,6 +15,7 @@ import okhttp3.Request
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLException
 
@@ -34,6 +37,28 @@ private const val TAG = "ModelInstall"
 object ModelInstall {
 
     private const val LOCAL_MODELS_DIRNAME = "local-models"
+
+    data class DownloadIntegrity(val expectedBytes: Long, val sha256: String) {
+        init {
+            require(expectedBytes > 0)
+            require(sha256.matches(Regex("[0-9a-f]{64}")))
+        }
+
+        internal suspend fun matches(file: File): Boolean {
+            if (file.length() != expectedBytes) return false
+            val digest = MessageDigest.getInstance("SHA-256")
+            file.inputStream().use { input ->
+                val buffer = ByteArray(128 * 1024)
+                while (true) {
+                    currentCoroutineContext().ensureActive()
+                    val size = input.read(buffer)
+                    if (size < 0) break
+                    if (size > 0) digest.update(buffer, 0, size)
+                }
+            }
+            return digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) } == sha256
+        }
+    }
 
     /**
      * Progress events emitted by [download]. Terminal events are [Done] and [Failed].
@@ -145,6 +170,7 @@ object ModelInstall {
         url: String,
         target: File,
         mirrorEnabled: Boolean = false,
+        integrity: DownloadIntegrity? = null,
     ): Flow<Progress> = flow {
         val sources = ModelDownloadPolicy.sources(normalizeHuggingFaceUrl(url), mirrorEnabled)
         val downloadClient = client.newBuilder()
@@ -153,7 +179,7 @@ object ModelInstall {
         for (attempt in 1..ModelDownloadPolicy.MAX_ATTEMPTS) {
             val source = sources[(attempt - 1) % sources.size]
             var failure: Progress.Failed? = null
-            downloadOnce(downloadClient, source, target)
+            downloadOnce(downloadClient, source, target, integrity)
                 .catch { error ->
                     if (error is IOException) emit(Progress.Failed(error)) else throw error
                 }.collect { progress ->
@@ -186,6 +212,7 @@ object ModelInstall {
         client: OkHttpClient,
         normalized: String,
         target: File,
+        integrity: DownloadIntegrity?,
     ): Flow<Progress> = flow {
         target.parentFile?.mkdirs()
         val partial = ModelDownloadPolicy.partialFile(target, normalized)
@@ -252,14 +279,20 @@ object ModelInstall {
             } else {
                 response.header("Content-Length")?.toLongOrNull()
             }
-            emit(Progress.Started(total))
+            if (integrity != null && total != null && total != integrity.expectedBytes) {
+                partial.delete()
+                emit(Progress.Failed(IllegalStateException("Model size does not match the pinned preset")))
+                return@flow
+            }
+            val progressTotal = integrity?.expectedBytes ?: total
+            emit(Progress.Started(progressTotal))
 
             val effectiveResumeFrom = if (isResume) resumeFrom else 0L
             if (effectiveResumeFrom > 0) {
                 // Surface the current bytes-on-disk so the UI's first tick shows the
                 // right starting percentage instead of jumping from 0% to the resumed
                 // figure on the next data chunk.
-                emit(Progress.Tick(effectiveResumeFrom, total))
+                emit(Progress.Tick(effectiveResumeFrom, progressTotal))
             } else if (resumeFrom > 0) {
                 // We sent Range but server returned 200 — clear the partial so we don't
                 // double-write its old contents.
@@ -274,6 +307,7 @@ object ModelInstall {
             // positive would otherwise nuke valid partials.
             var sniffed = isResume
             var bailed = false
+            var exceedsPinnedSize = false
             // FileOutputStream(file, append=true) when resuming so we extend rather than
             // truncate. partial.outputStream() truncates implicitly.
             val out = if (isResume) {
@@ -304,9 +338,13 @@ object ModelInstall {
                                     break
                                 }
                             }
+                            if (integrity != null && n.toLong() > integrity.expectedBytes - totalRead) {
+                                exceedsPinnedSize = true
+                                break
+                            }
                             sink.write(buf, 0, n)
                             totalRead += n
-                            emit(Progress.Tick(totalRead, total))
+                            emit(Progress.Tick(totalRead, progressTotal))
                         }
                     }
                 }
@@ -321,6 +359,12 @@ object ModelInstall {
                     "Tap Install again to resume from where it stopped.",
                     ioFailure,
                 )))
+                return@flow
+            }
+
+            if (exceedsPinnedSize) {
+                partial.delete()
+                emit(Progress.Failed(IllegalStateException("Model exceeds the pinned size")))
                 return@flow
             }
 
@@ -368,6 +412,18 @@ object ModelInstall {
                     "(starts with: $hexDump). " +
                     "The server may have served the wrong content, or the download was corrupted."
                 )))
+                return@flow
+            }
+
+            if (integrity != null && totalRead < integrity.expectedBytes) {
+                emit(Progress.Failed(IOException("Pinned model download is incomplete; tap Install to resume.")))
+                return@flow
+            }
+            // Verify the entire file (including any resumed prefix) before it can replace
+            // a final model or register with the provider.
+            if (integrity != null && !integrity.matches(partial)) {
+                partial.delete()
+                emit(Progress.Failed(IllegalStateException("Model SHA-256 does not match the pinned preset")))
                 return@flow
             }
 

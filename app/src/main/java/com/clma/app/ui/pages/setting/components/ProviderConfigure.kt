@@ -37,6 +37,7 @@ import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -855,9 +856,7 @@ private fun ColumnScope.ProviderConfigureLlamaCpp(
         Switch(checked = mirrorEnabled, onCheckedChange = vm::setDownloadMirrorEnabled, enabled = !filesBusy)
     }
 
-    // Curated GGUF picker (LlamaCppCatalog.ENTRIES). Per-entry Install button calls the
-    // same startManualDownload path as a manual URL, so the install flow
-    // (and the progress/error reporting at the bottom of this tile) is identical.
+    // One card per preset, even when multiple immutable GGUF variants are available.
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
         Text(
             stringResource(R.string.local_llm_llamacpp_catalog_title),
@@ -868,12 +867,12 @@ private fun ColumnScope.ProviderConfigureLlamaCpp(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        LlamaCppCatalog.ENTRIES.forEach { entry ->
+        LlamaCppCatalog.PRESET_GROUPS.forEach { variants ->
             LlamaCppCatalogEntryCard(
-                entry = entry,
-                installed = entry.file in installedModelFiles,
+                variants = variants,
+                installedModelFiles = installedModelFiles,
                 downloadInProgress = filesBusy,
-                onInstall = { vm.startManualDownload(entry.resolveUrl()) },
+                onInstall = { vm.startManualDownload(it.resolveUrl()) },
             )
         }
     }
@@ -1059,11 +1058,16 @@ private fun HuggingFaceFileRow(
 
 @Composable
 private fun LlamaCppCatalogEntryCard(
-    entry: LlamaCppCatalogEntry,
-    installed: Boolean,
+    variants: List<LlamaCppCatalogEntry>,
+    installedModelFiles: Set<String>,
     downloadInProgress: Boolean,
-    onInstall: () -> Unit,
+    onInstall: (LlamaCppCatalogEntry) -> Unit,
 ) {
+    val primary = variants.first()
+    var selectedFile by remember(primary.file) { mutableStateOf(primary.file) }
+    val entry = variants.firstOrNull { it.file == selectedFile } ?: primary
+    val installed = entry.file in installedModelFiles
+    val context = LocalContext.current
     Card(
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -1075,12 +1079,24 @@ private fun LlamaCppCatalogEntryCard(
             modifier = Modifier.padding(12.dp),
         ) {
             Text(
-                entry.displayName,
+                primary.presetTitle,
                 style = MaterialTheme.typography.titleSmall,
             )
+            if (variants.size > 1) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    variants.forEach { variant ->
+                        FilterChip(
+                            selected = selectedFile == variant.file,
+                            enabled = !downloadInProgress,
+                            onClick = { selectedFile = variant.file },
+                            label = { Text(variant.variantLabel ?: variant.displayName) },
+                        )
+                    }
+                }
+            }
 
             Text(
-                entry.repo,
+                listOfNotNull(entry.repo, entry.pin?.license).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1116,7 +1132,9 @@ private fun LlamaCppCatalogEntryCard(
             }
 
             Text(
-                text = String.format(
+                text = if (entry.pin != null) {
+                    android.text.format.Formatter.formatShortFileSize(context, entry.sizeBytes)
+                } else String.format(
                     java.util.Locale.US,
                     stringResource(R.string.local_llm_catalog_size_format),
                     (entry.sizeBytes + entry.projectorSizeBytes) / 1_000_000_000.0,
@@ -1139,7 +1157,7 @@ private fun LlamaCppCatalogEntryCard(
                     )
                 } else {
                     Button(
-                        onClick = onInstall,
+                        onClick = { onInstall(entry) },
                         enabled = !downloadInProgress,
                     ) {
                         Text(stringResource(R.string.local_llm_catalog_install))
