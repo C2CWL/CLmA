@@ -194,7 +194,10 @@ fun ChatDrawerContent(
     // 文件夹相关状态
     var showMoveToFolderSheet by remember { mutableStateOf(false) }
     var conversationToMoveFolder by remember { mutableStateOf<Conversation?>(null) }
-    val folderSheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden)
+    val folderSheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+    )
     var showCreateFolderDialog by remember { mutableStateOf(false) }
     // 多选：长按菜单进入；底部栏批量移动到已有文件夹，或新建文件夹后直接移入。
     var selectionMode by remember { mutableStateOf(false) }
@@ -843,7 +846,7 @@ fun ChatDrawerContent(
                     LazyColumn(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        items(folders) { folder ->
+                        items(folders, key = { it.id.toString() }) { folder ->
                             val isCurrent = folder.id == conversationToMoveFolder?.folderId
                             Surface(
                                 onClick = { doMove(folder.id) },
