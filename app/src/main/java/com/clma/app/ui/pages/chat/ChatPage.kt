@@ -590,6 +590,18 @@ internal fun ChatPageContent(
                             }
                             inputState.clearInput()
                         },
+                        onSendWithReasoning = { level ->
+                            if (!setting.init && currentChatModel != null &&
+                                !inputState.isEditing() && !inputState.isEmpty()
+                            ) {
+                                vm.handleMessageSend(inputState.getContents(), reasoningOverride = level)
+                                inputState.clearInput()
+                                scope.launch {
+                                    delay(100.milliseconds)
+                                    chatListState.requestScrollToItem(conversation.currentMessages.size + 5)
+                                }
+                            }
+                        },
                         onInterjectClick = if (setting.displaySetting.enableInterject) {
                             {
                                 // 生成中插话：并入当前回合，而不是排队等本轮结束。

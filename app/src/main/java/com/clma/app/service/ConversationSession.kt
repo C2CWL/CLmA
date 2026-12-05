@@ -32,6 +32,7 @@ class ConversationSession(
     // 会话状态
     val state = MutableStateFlow(initial)
     val messageQueue = MessageQueue()
+    internal val pendingReasoningOverride = PendingTurnReasoningOverride()
 
     @Volatile
     internal var temporaryCompaction: ConversationCompaction? = null

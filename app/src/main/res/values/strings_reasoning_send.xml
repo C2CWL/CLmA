@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reasoning_send_choose">Choose thinking level for this message</string>
+    <string name="reasoning_send_only">Send without a reply</string>
+</resources>

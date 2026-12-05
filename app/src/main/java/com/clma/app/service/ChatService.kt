@@ -19,6 +19,8 @@ import com.clma.ai.provider.ModelAbility
 import com.clma.ai.provider.PromptCacheDiagnosticPurpose
 import com.clma.ai.provider.ProviderManager
 import com.clma.ai.provider.TextGenerationParams
+import com.clma.ai.provider.chatReasoningLevels
+import com.clma.ai.provider.nearestSupportedReasoningLevel
 import com.clma.ai.provider.TextGenerationResult
 import com.clma.ai.ui.ToolApprovalState
 import com.clma.ai.ui.UIMessage
@@ -1199,13 +1201,18 @@ class ChatService(
         dispatchNextQueuedMessage(conversationId)
     }
 
-    fun sendMessage(conversationId: Uuid, content: List<UIMessagePart>, answer: Boolean = true) {
+    fun sendMessage(
+        conversationId: Uuid,
+        content: List<UIMessagePart>,
+        answer: Boolean = true,
+        reasoningOverride: ReasoningLevel? = null,
+    ) {
         if (content.isEmptyInputMessage()) return
         FunctionalDiagnostics.event("message.enqueue")
         val session = getOrCreateSession(conversationId)
         synchronized(session) {
             if (session.messageQueue.state.value.messages.isEmpty()) session.messageQueue.resume()
-            session.messageQueue.enqueue(content, answer)
+            session.messageQueue.enqueue(content, answer, reasoningOverride = reasoningOverride.takeIf { answer })
             dispatchNextQueuedMessage(conversationId)
         }
     }
@@ -1330,6 +1337,7 @@ class ChatService(
             keepAliveInBackground = answer,
         ) {
             try {
+                session.pendingReasoningOverride.clear()
                 finishInterruptedPendingTools(conversationId)
 
                 // The chat screen can be recreated before its asynchronous initialization
@@ -1371,13 +1379,17 @@ class ChatService(
                 // result as a synthetic assistant message — skipping the LLM entirely.
                 // Conservative: any match failure (tool throws, no result) falls back to the
                 // normal LLM path. Headless conversations and non-text messages are skipped.
-                val routedHandled = if (answer)
+                val routedHandled = if (answer && queued.reasoningOverride == null)
                     tryFastPathRoute(conversationId, processedContent, withUser, assistant)
                 else false
 
                 // 开始补全 — only if router didn't handle the turn
                 if (answer && !routedHandled) {
-                    handleMessageComplete(conversationId, onStarted = queued.onGenerationStarted)
+                    handleMessageComplete(
+                        conversationId,
+                        onStarted = queued.onGenerationStarted,
+                        reasoningOverride = queued.reasoningOverride,
+                    )
                 }
 
                 queued.reply?.completeWith(runCatching {
@@ -1747,12 +1759,15 @@ class ChatService(
                 // Outside the mutex: kick off the resume generation if no tools remain pending.
                 // (handleMessageComplete is a long-running flow collect; holding the mutex
                 // through generation would block every subsequent state mutation for the turn.)
-                val pendingNow = session.state.value.messageNodes.any { node ->
-                    node.currentMessage.parts.any { part ->
-                        part is UIMessagePart.Tool && part.isPending
-                    }
+                if (applied) {
+                    val remaining = pendingCurrentToolIds(session)
+                    val reasoningOverride = session.pendingReasoningOverride.onDecision(
+                        toolCallId = toolCallId,
+                        accepted = approved || answer != null,
+                        remaining = remaining,
+                    )
+                    if (remaining.isEmpty()) handleMessageComplete(conversationId, reasoningOverride = reasoningOverride)
                 }
-                if (!pendingNow && applied) handleMessageComplete(conversationId)
                 _generationDoneFlow.emit(conversationId)
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
@@ -2435,13 +2450,30 @@ class ChatService(
 
     // ---- 处理消息补全 ----
 
+    private fun pendingCurrentToolIds(session: ConversationSession): Set<String> =
+        session.state.value.currentMessages.asSequence()
+            .flatMap { it.getTools().asSequence() }
+            .filter { it.isPending }
+            .map { it.toolCallId }
+            .toSet()
+
     private suspend fun handleMessageComplete(
         conversationId: Uuid,
         messageRange: ClosedRange<Int>? = null,
         onStarted: (() -> Unit)? = null,
+        reasoningOverride: ReasoningLevel? = null,
     ) {
+        val session = getOrCreateSession(conversationId)
+        session.pendingReasoningOverride.clear()
+        val alreadyPending = if (reasoningOverride != null) pendingCurrentToolIds(session) else emptySet()
         onStarted?.invoke()
-        generateTurn(conversationId, messageRange)
+        generateTurn(conversationId, messageRange, reasoningOverride = reasoningOverride)
+        if (reasoningOverride != null) {
+            session.pendingReasoningOverride.await(
+                reasoningOverride,
+                pendingCurrentToolIds(session) - alreadyPending,
+            )
+        }
     }
 
     private suspend fun generateTurn(
@@ -2460,6 +2492,7 @@ class ChatService(
         // failed generation, instead of starting over.
         continuationFromPartial: Boolean = false,
         previewRequest: (suspend (List<UIMessage>, RequestTokenEstimate) -> Unit)? = null,
+        reasoningOverride: ReasoningLevel? = null,
     ) {
         com.clma.common.android.Logging.log(TAG, "handleMessageComplete triggered for conversation: $conversationId")
         // A generation is one "turn" for read_window_tree's snapshot: within it a re-read can be
@@ -2635,6 +2668,10 @@ class ChatService(
             val generationFlow = generationLoop.generateText(
                 settings = settings,
                 model = generationModel,
+                reasoningOverride = reasoningOverride?.let { level ->
+                    val supported = chatReasoningLevels(resolvedProvider, generationModel)
+                    if (supported.size > 1) nearestSupportedReasoningLevel(level, supported) else null
+                },
                 processingStatus = if (previewRequest == null) session.processingStatus else MutableStateFlow(null),
                 // Per-conversation tool-step cap: a sub-agent run registers its `max_trips`
                 // here for exactly its own lifetime (see ConversationToolStepLimits); every
@@ -2964,6 +3001,7 @@ class ChatService(
                     conversationId = conversationId,
                     messageRange = null,
                     allowContextRetry = false,
+                    reasoningOverride = reasoningOverride,
                 )
                 return
             }
@@ -3026,6 +3064,7 @@ class ChatService(
                     overrideModelId = routedModel.id,
                     routeAttempts = routeExclude,
                     continuationFromPartial = needsContinuation,
+                    reasoningOverride = reasoningOverride,
                 )
                 return
             }
@@ -5359,6 +5398,7 @@ class ChatService(
             session.cancelJobs()
         }
         jobs.forEach { it.join() }
+        session.pendingReasoningOverride.clear()
         val convMutex = mutexFor(conversationId)
         convMutex.withLock {
             // Hydrate from disk so we mark Pending tools cancelled even when the user
