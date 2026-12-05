@@ -38,7 +38,9 @@ import com.clma.app.data.db.entity.ContextOperationResult
 import com.clma.app.data.db.entity.ContextOperationType
 import com.clma.app.data.repository.ConversationRepository
 import com.clma.app.ui.components.nav.BackButton
-import com.clma.app.ui.theme.CustomColors
+import com.clma.app.ui.theme.SettingsDesign
+import com.clma.app.ui.pages.setting.settingsPageContainerColor
+import androidx.compose.material3.CardDefaults
 import kotlinx.coroutines.launch
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Delete01
@@ -82,7 +84,7 @@ fun ContextOperationLogPage() {
             )
         },
 
-        containerColor = CustomColors.topBarColors.containerColor,
+        containerColor = settingsPageContainerColor(),
     ) { contentPadding ->
         if (logs.isEmpty()) {
             Column(
@@ -109,7 +111,7 @@ fun ContextOperationLogPage() {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = contentPadding,
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 items(logs, key = { it.id }) { log ->
                     ContextOperationLogItem(log)
@@ -151,7 +153,9 @@ private fun ContextOperationLogItem(log: ContextOperationLogEntity) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(horizontal = SettingsDesign.PageInset, vertical = 4.dp),
+        shape = SettingsDesign.CardShape,
+        colors = CardDefaults.cardColors(containerColor = SettingsDesign.card()),
     ) {
         Row(
             modifier = Modifier

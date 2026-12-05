@@ -15,12 +15,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import com.clma.app.ui.theme.SettingsTopBar
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextField
+import com.clma.app.ui.theme.settingsFieldColors
+import com.clma.app.ui.theme.SettingsDesign
+import com.clma.app.ui.theme.SettingsSegment
+import com.clma.app.ui.theme.SettingsSegmentedRow
 import androidx.compose.material3.Scaffold
 import com.clma.app.ui.theme.SettingsSwitch as Switch
 import androidx.compose.material3.Text
@@ -62,7 +65,6 @@ import com.clma.app.data.ai.tools.ToolApprovalPolicy
 import com.clma.app.data.preferences.ToolApprovalPreferences
 import com.clma.app.ui.components.nav.BackButton
 import com.clma.app.ui.components.ui.CardGroup
-import com.clma.app.ui.theme.CustomColors
 import com.clma.app.utils.plus
 import org.koin.compose.koinInject
 
@@ -171,7 +173,7 @@ fun SettingToolApprovalsPage() {
             )
         },
 
-        containerColor = CustomColors.topBarColors.containerColor,
+        containerColor = settingsPageContainerColor(),
     ) { innerPadding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -185,11 +187,8 @@ fun SettingToolApprovalsPage() {
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 8.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(
-                            if (mode == ApprovalMode.AUTO) MaterialTheme.colorScheme.errorContainer
-                            else MaterialTheme.colorScheme.surfaceVariant
-                        )
+                        .clip(SettingsDesign.CardShape)
+                        .background(SettingsDesign.card())
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -197,31 +196,21 @@ fun SettingToolApprovalsPage() {
                         text = stringResource(R.string.setting_page_tool_approvals_mode_title),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = if (mode == ApprovalMode.AUTO) MaterialTheme.colorScheme.onErrorContainer
-                               else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = SettingsDesign.primary(),
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        FilterChip(
+                    SettingsSegmentedRow {
+                        SettingsSegment(
                             selected = mode == ApprovalMode.AUTO,
                             onClick = { if (mode != ApprovalMode.AUTO) pendingAuto = true },
-                            label = { Text(stringResource(R.string.setting_page_tool_approvals_mode_auto)) },
-                            modifier = Modifier.weight(1f),
-                        )
-                        FilterChip(
+                        ) { Text(stringResource(R.string.setting_page_tool_approvals_mode_auto)) }
+                        SettingsSegment(
                             selected = mode == ApprovalMode.SEMI,
                             onClick = { scope.launch { prefs.setMode(ApprovalMode.SEMI) } },
-                            label = { Text(stringResource(R.string.setting_page_tool_approvals_mode_semi)) },
-                            modifier = Modifier.weight(1f),
-                        )
-                        FilterChip(
+                        ) { Text(stringResource(R.string.setting_page_tool_approvals_mode_semi)) }
+                        SettingsSegment(
                             selected = mode == ApprovalMode.MANUAL,
                             onClick = { scope.launch { prefs.setMode(ApprovalMode.MANUAL) } },
-                            label = { Text(stringResource(R.string.setting_page_tool_approvals_mode_manual)) },
-                            modifier = Modifier.weight(1f),
-                        )
+                        ) { Text(stringResource(R.string.setting_page_tool_approvals_mode_manual)) }
                     }
                     Text(
                         text = when (mode) {
@@ -230,8 +219,11 @@ fun SettingToolApprovalsPage() {
                             ApprovalMode.MANUAL -> stringResource(R.string.setting_page_tool_approvals_manual_desc)
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (mode == ApprovalMode.AUTO) MaterialTheme.colorScheme.onErrorContainer
-                               else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (mode == ApprovalMode.AUTO) MaterialTheme.colorScheme.error else SettingsDesign.secondary(),
+                        modifier = if (mode == ApprovalMode.AUTO) Modifier.fillMaxWidth()
+                            .clip(SettingsDesign.BadgeShape)
+                            .background(MaterialTheme.colorScheme.error.copy(alpha = .10f))
+                            .padding(horizontal = 10.dp, vertical = 8.dp) else Modifier,
                     )
                 }
             }
@@ -261,25 +253,21 @@ fun SettingToolApprovalsPage() {
                         fontWeight = FontWeight.Medium,
                         )
                     }
-                }
-            }
-
-            if (blacklist.isNotEmpty()) {
-                item {
-                    TextButton(
-                        onClick = { scope.launch { prefs.clearBlacklist() } },
-                        modifier = Modifier.padding(horizontal = 8.dp),
-                    ) {
-                        Text(stringResource(R.string.setting_page_tool_approvals_revoke_all))
+                    if (blacklist.isNotEmpty()) {
+                        TextButton(onClick = { scope.launch { prefs.clearBlacklist() } }) {
+                            Text(stringResource(R.string.setting_page_tool_approvals_revoke_all))
+                        }
                     }
                 }
             }
 
             item {
-                OutlinedTextField(
+                TextField(
+                    colors = settingsFieldColors(search = true),
+                    shape = SettingsDesign.SearchShape,
                     value = query,
                     onValueChange = { query = it },
-                    label = { Text(stringResource(R.string.setting_page_tool_approvals_search)) },
+                    placeholder = { Text(stringResource(R.string.setting_page_tool_approvals_search)) },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()

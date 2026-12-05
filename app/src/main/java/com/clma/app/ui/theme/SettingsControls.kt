@@ -16,6 +16,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -226,3 +227,16 @@ internal fun SettingsScrollingTab(
         label = text,
     )
 }
+
+/** Quiet filled input, shared by settings search and editable rows inside grouped cards. */
+@Composable
+internal fun settingsFieldColors(search: Boolean = false) = TextFieldDefaults.colors(
+    focusedContainerColor = if (search) SettingsDesign.card() else MaterialTheme.colorScheme.surfaceVariant,
+    unfocusedContainerColor = if (search) SettingsDesign.card() else MaterialTheme.colorScheme.surfaceVariant,
+    disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .55f),
+    errorContainerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = .35f),
+    focusedIndicatorColor = Color.Transparent,
+    unfocusedIndicatorColor = Color.Transparent,
+    disabledIndicatorColor = Color.Transparent,
+    errorIndicatorColor = Color.Transparent,
+)

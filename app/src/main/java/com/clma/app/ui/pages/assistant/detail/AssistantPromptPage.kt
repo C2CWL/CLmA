@@ -36,7 +36,8 @@ import androidx.compose.material3.IconButton
 import com.clma.app.ui.theme.SettingsTopBar
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextField
+import com.clma.app.ui.theme.settingsFieldColors
 import androidx.compose.material3.Scaffold
 import com.clma.app.ui.theme.SettingsSwitch as Switch
 import androidx.compose.material3.Text
@@ -52,7 +53,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -70,6 +70,8 @@ import com.clma.ai.core.MessageRole
 import com.clma.ai.provider.Model
 import com.clma.ai.ui.UIMessage
 import com.clma.ai.ui.UIMessagePart
+import com.clma.app.ui.pages.setting.settingsPageContainerColor
+import com.clma.app.ui.theme.SettingsDesign
 import com.clma.app.R
 import com.clma.app.data.ai.transformers.DefaultPlaceholderProvider
 import com.clma.app.data.ai.transformers.TemplateTransformer
@@ -78,7 +80,6 @@ import com.clma.app.data.datastore.Settings
 import com.clma.app.data.model.Assistant
 import com.clma.app.data.model.AssistantAffectScope
 import com.clma.app.data.model.AssistantRegex
-import com.clma.app.data.model.Conversation
 import com.clma.app.data.model.toMessageNode
 import com.clma.app.ui.components.message.ChatMessage
 import com.clma.app.ui.components.nav.BackButton
@@ -89,7 +90,6 @@ import com.clma.app.ui.components.ui.TextArea
 import com.clma.app.ui.hooks.rememberSyncedTextField
 import com.clma.app.ui.hooks.rememberSyncedTextFieldState
 import com.clma.app.ui.theme.ChatFontProvider
-import com.clma.app.ui.theme.CustomColors
 import com.clma.app.ui.theme.JetbrainsMono
 import com.clma.app.utils.UiState
 import com.clma.app.utils.insertAtCursor
@@ -125,7 +125,7 @@ fun AssistantPromptPage(id: String) {
             )
         },
 
-        containerColor = CustomColors.topBarColors.containerColor,
+        containerColor = settingsPageContainerColor(),
     ) { innerPadding ->
         AssistantPromptContent(
             innerPadding = innerPadding,
@@ -158,7 +158,8 @@ private fun AssistantPromptContent(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Card(
-            colors = CustomColors.cardColorsOnSurfaceContainer
+            shape = SettingsDesign.CardShape,
+            colors = CardDefaults.cardColors(containerColor = SettingsDesign.card())
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -205,7 +206,8 @@ private fun AssistantPromptContent(
         }
 
         Card(
-            colors = CustomColors.cardColorsOnSurfaceContainer
+            shape = SettingsDesign.CardShape,
+            colors = CardDefaults.cardColors(containerColor = SettingsDesign.card())
         ) {
             FormItem(
                 modifier = Modifier.padding(8.dp),
@@ -231,7 +233,8 @@ private fun AssistantPromptContent(
         }
 
         Card(
-            colors = CustomColors.cardColorsOnSurfaceContainer
+            shape = SettingsDesign.CardShape,
+            colors = CardDefaults.cardColors(containerColor = SettingsDesign.card())
         ) {
             FormItem(
                 modifier = Modifier.padding(8.dp),
@@ -257,7 +260,8 @@ private fun AssistantPromptContent(
         }
 
         Card(
-            colors = CustomColors.cardColorsOnSurfaceContainer
+            shape = SettingsDesign.CardShape,
+            colors = CardDefaults.cardColors(containerColor = SettingsDesign.card())
         ) {
             FormItem(
                 modifier = Modifier.padding(8.dp),
@@ -288,7 +292,9 @@ private fun AssistantPromptContent(
                         onUpdateAssistant { it.copy(messageTemplate = text) }
                     }
                     val missingMessage = "{{ message }}" !in messageTemplateField.text
-                    OutlinedTextField(
+                    TextField(
+                        colors = settingsFieldColors(),
+                        shape = SettingsDesign.SearchShape,
                         value = messageTemplateField.value,
                         onValueChange = messageTemplateField::onValueChange,
                         modifier = Modifier.fillMaxWidth(),
@@ -398,7 +404,8 @@ private fun AssistantPromptContent(
         }
 
         Card(
-            colors = CustomColors.cardColorsOnSurfaceContainer
+            shape = SettingsDesign.CardShape,
+            colors = CardDefaults.cardColors(containerColor = SettingsDesign.card())
         ) {
             FormItem(
                 modifier = Modifier.padding(8.dp),
@@ -472,7 +479,9 @@ private fun AssistantPromptContent(
                                 )
                             }
                         }
-                        OutlinedTextField(
+                        TextField(
+                            colors = settingsFieldColors(),
+                            shape = SettingsDesign.SearchShape,
                             value = presetMessageField.value,
                             onValueChange = presetMessageField::onValueChange,
                             modifier = Modifier.fillMaxWidth(),
@@ -505,7 +514,8 @@ private fun AssistantPromptContent(
         }
 
         Card(
-            colors = CustomColors.cardColorsOnSurfaceContainer
+            shape = SettingsDesign.CardShape,
+            colors = CardDefaults.cardColors(containerColor = SettingsDesign.card())
         ) {
             FormItem(
                 modifier = Modifier.padding(8.dp),
@@ -674,14 +684,18 @@ private fun AssistantRegexCard(
                     updateRegex { it.copy(replaceString = replaceString) }
                 }
 
-                OutlinedTextField(
+                TextField(
+                    colors = settingsFieldColors(),
+                    shape = SettingsDesign.SearchShape,
                     value = nameField.value,
                     onValueChange = nameField::onValueChange,
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text(stringResource(R.string.assistant_page_regex_name)) }
                 )
 
-                OutlinedTextField(
+                TextField(
+                    colors = settingsFieldColors(),
+                    shape = SettingsDesign.SearchShape,
                     value = findRegexField.value,
                     onValueChange = findRegexField::onValueChange,
                     modifier = Modifier.fillMaxWidth(),
@@ -689,7 +703,9 @@ private fun AssistantRegexCard(
                     placeholder = { Text("e.g., \\b\\w+@\\w+\\.\\w+\\b") },
                 )
 
-                OutlinedTextField(
+                TextField(
+                    colors = settingsFieldColors(),
+                    shape = SettingsDesign.SearchShape,
                     value = replaceStringField.value,
                     onValueChange = replaceStringField::onValueChange,
                     modifier = Modifier.fillMaxWidth(),

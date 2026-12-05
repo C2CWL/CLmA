@@ -9,13 +9,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import com.clma.app.ui.theme.SettingsTopBar
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextField
+import com.clma.app.ui.theme.settingsFieldColors
 import androidx.compose.material3.Scaffold
 import com.clma.app.ui.theme.SettingsSwitch as Switch
 import androidx.compose.material3.Text
@@ -34,6 +34,8 @@ import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.ArrowDown01
 import me.rerere.hugeicons.stroke.ArrowUp01
 import com.clma.ai.provider.ProviderSetting
+import com.clma.app.ui.pages.setting.settingsPageContainerColor
+import com.clma.app.ui.theme.SettingsDesign
 import com.clma.app.R
 import com.clma.app.data.agentdef.LocalToolGroups
 import com.clma.app.data.ai.tools.LocalToolOption
@@ -43,7 +45,6 @@ import com.clma.app.data.model.Assistant
 import com.clma.app.ui.components.nav.BackButton
 import com.clma.app.ui.components.ui.CardGroup
 import com.clma.app.ui.pages.setting.localToolTitleRes
-import com.clma.app.ui.theme.CustomColors
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 import org.koin.core.parameter.parametersOf
@@ -72,7 +73,7 @@ fun AssistantLocalToolPage(id: String) {
             )
         },
 
-        containerColor = CustomColors.topBarColors.containerColor,
+        containerColor = settingsPageContainerColor(),
     ) { innerPadding ->
         AssistantLocalToolContent(
             modifier = Modifier.padding(innerPadding),
@@ -198,12 +199,14 @@ private fun AssistantLocalToolContent(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
-        OutlinedTextField(
+        TextField(
+            colors = settingsFieldColors(),
+            shape = SettingsDesign.SearchShape,
             value = query,
             onValueChange = { query = it },
             modifier = Modifier.fillMaxWidth(),
             placeholder = { Text(stringResource(R.string.assistant_page_local_tools_search_hint)) },
-            shape = RoundedCornerShape(50),
+
             singleLine = true,
         )
 

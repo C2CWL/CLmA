@@ -1,7 +1,6 @@
 package com.clma.app.ui.pages.assistant.detail
 
 import me.rerere.hugeicons.HugeIcons
-import me.rerere.hugeicons.stroke.ArrowRight01
 import me.rerere.hugeicons.stroke.PencilEdit01
 import me.rerere.hugeicons.stroke.Add01
 import me.rerere.hugeicons.stroke.Delete01
@@ -43,6 +42,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEach
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.clma.app.ui.pages.setting.settingsPageContainerColor
+import com.clma.app.ui.theme.SettingsDesign
 import com.clma.app.R
 import com.clma.app.data.model.Assistant
 import com.clma.app.data.ai.tools.ColdMemoryRules
@@ -52,7 +53,6 @@ import com.clma.app.ui.components.ui.CardGroup
 import com.clma.app.ui.components.ui.RikkaConfirmDialog
 import com.clma.app.ui.hooks.EditStateContent
 import com.clma.app.ui.hooks.useEditState
-import com.clma.app.ui.theme.CustomColors
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 
@@ -82,7 +82,7 @@ fun AssistantMemoryPage(id: String) {
             )
         },
 
-        containerColor = CustomColors.topBarColors.containerColor,
+        containerColor = settingsPageContainerColor(),
     ) { innerPadding ->
         AssistantMemoryContent(
             innerPadding = innerPadding,
@@ -430,7 +430,8 @@ private fun MemoryItem(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CustomColors.cardColorsOnSurfaceContainer
+        shape = SettingsDesign.CardShape,
+            colors = CardDefaults.cardColors(containerColor = SettingsDesign.card())
     ) {
         Row(
             modifier = Modifier

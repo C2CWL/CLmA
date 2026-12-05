@@ -10,19 +10,24 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Card
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.TextField
+import androidx.compose.ui.Alignment
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import com.clma.app.ui.theme.SettingsTopBar
+import com.clma.app.ui.theme.SettingsDesign
+import com.clma.app.ui.theme.settingsFieldColors
+import com.clma.app.ui.theme.SettingsScrollingTabs
+import com.clma.app.ui.theme.SettingsScrollingTab
+import com.clma.app.ui.pages.setting.settingsPageContainerColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SheetValue
 import com.clma.app.ui.theme.SettingsSwitch as Switch
@@ -50,7 +55,6 @@ import com.clma.app.ui.components.nav.BackButton
 import com.clma.app.ui.components.ui.JsonTree
 import com.clma.app.ui.hooks.rememberTextFileExport
 import com.clma.app.ui.pages.developer.ContextInspectorPanel
-import com.clma.app.ui.theme.CustomColors
 import com.clma.app.ui.theme.JetbrainsMono
 import com.clma.app.utils.JsonInstantPretty
 import com.clma.common.android.LogCategory
@@ -119,7 +123,7 @@ fun LogPage() {
     Scaffold(
         topBar = {
             SettingsTopBar(
-                title = { Text("Logs") },
+                title = { Text(stringResource(R.string.setting_page_request_logs)) },
                 navigationIcon = { BackButton() },
                 actions = {
                     IconButton(
@@ -138,7 +142,7 @@ fun LogPage() {
                             clearCount++
                         }
                     ) {
-                        Icon(HugeIcons.Delete01, null)
+                        Icon(HugeIcons.Delete01, stringResource(R.string.log_page_clear_logs))
                     }
                 },
 
@@ -146,7 +150,7 @@ fun LogPage() {
             )
         },
 
-        containerColor = CustomColors.topBarColors.containerColor,
+        containerColor = settingsPageContainerColor(),
     ) { contentPadding ->
         UnifiedLogList(
             logs = logs,
@@ -213,69 +217,75 @@ private fun UnifiedLogList(
     ) {
 
         item {
-            LoggingSwitchCard(
-                title = stringResource(R.string.log_page_record_requests),
-                description = stringResource(R.string.log_page_record_requests_desc),
-                enabled = requestLoggingEnabled,
-                onEnabledChange = onRequestLoggingChange
-            )
-        }
-
-        item {
-            LoggingSwitchCard(
-                title = stringResource(R.string.log_page_prompt_cache_diagnostics),
-                description = stringResource(R.string.log_page_prompt_cache_diagnostics_desc),
-                enabled = promptCacheDiagnosticsEnabled,
-                onEnabledChange = onPromptCacheDiagnosticsChange,
-            )
-        }
-
-        item {
-            val fullContentWarning = stringResource(R.string.log_page_full_content_desc)
-            val countdown = stringResource(
-                R.string.log_page_full_content_remaining,
-                remainingSeconds / 60,
-                remainingSeconds % 60,
-            )
-            LoggingSwitchCard(
-                title = stringResource(R.string.log_page_full_content),
-                description = buildString {
-                    append(fullContentWarning)
-                    if (fullContentExpiry != null) append("\n").append(countdown)
-                },
-                enabled = fullContentExpiry != null,
-                onEnabledChange = Logging::setFullContentEnabled,
-            )
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = SettingsDesign.CardShape,
+                colors = CardDefaults.cardColors(containerColor = SettingsDesign.card()),
+            ) {
+                LoggingSwitchRow(
+                    title = stringResource(R.string.log_page_record_requests),
+                    description = stringResource(R.string.log_page_record_requests_desc),
+                    enabled = requestLoggingEnabled,
+                    onEnabledChange = onRequestLoggingChange,
+                )
+                HorizontalDivider(color = SettingsDesign.divider(), modifier = Modifier.padding(horizontal = SettingsDesign.RowInset))
+                LoggingSwitchRow(
+                    title = stringResource(R.string.log_page_prompt_cache_diagnostics),
+                    description = stringResource(R.string.log_page_prompt_cache_diagnostics_desc),
+                    enabled = promptCacheDiagnosticsEnabled,
+                    onEnabledChange = onPromptCacheDiagnosticsChange,
+                )
+                HorizontalDivider(color = SettingsDesign.divider(), modifier = Modifier.padding(horizontal = SettingsDesign.RowInset))
+                val warning = stringResource(R.string.log_page_full_content_desc)
+                val countdown = stringResource(
+                    R.string.log_page_full_content_remaining, remainingSeconds / 60, remainingSeconds % 60,
+                )
+                LoggingSwitchRow(
+                    title = stringResource(R.string.log_page_full_content),
+                    description = if (fullContentExpiry != null) "$warning\n$countdown" else warning,
+                    enabled = fullContentExpiry != null,
+                    onEnabledChange = Logging::setFullContentEnabled,
+                )
+            }
         }
 
         item { ContextInspectorPanel() }
 
         item {
-            OutlinedTextField(
+            TextField(
                 value = filter.query,
                 onValueChange = { onFilterChange(filter.copy(query = it)) },
-                label = { Text(stringResource(R.string.log_page_search)) },
+                placeholder = { Text(stringResource(R.string.log_page_search)) },
                 singleLine = true,
+                shape = SettingsDesign.SearchShape,
+                colors = settingsFieldColors(search = true),
                 modifier = Modifier.fillMaxWidth(),
             )
         }
 
         item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item {
-                    FilterChip(
-                        selected = filter.category == null,
-                        onClick = { onFilterChange(filter.copy(category = null)) },
-                        label = { Text(stringResource(R.string.log_page_all_categories)) },
-                    )
-                }
-                items(LogCategory.entries) { category ->
-                    FilterChip(
+            SettingsScrollingTabs {
+                SettingsScrollingTab(
+                    selected = filter.category == null,
+                    onClick = { onFilterChange(filter.copy(category = null)) },
+                ) { Text(stringResource(R.string.log_page_all_categories)) }
+                LogCategory.entries.forEach { category ->
+                    SettingsScrollingTab(
                         selected = filter.category == category,
                         onClick = { onFilterChange(filter.copy(category = category)) },
-                        label = { Text(stringResource(category.labelResource)) },
-                    )
+                    ) { Text(stringResource(category.labelResource)) }
                 }
+            }
+        }
+        if (filteredLogs.isEmpty() && visibleEarlierLogs.isEmpty()) {
+            item {
+                Text(
+                    stringResource(R.string.log_page_no_matching_entries),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    color = SettingsDesign.secondary(),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
             }
         }
 
@@ -317,7 +327,9 @@ private fun UnifiedLogList(
     logs.filterIsInstance<LogEntry.RequestLog>().firstOrNull { it.id == selectedLogId }?.let { log ->
         ModalBottomSheet(
             onDismissRequest = { selectedLogId = null },
-            sheetState = sheetState
+            sheetState = sheetState,
+            containerColor = settingsPageContainerColor(),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = SettingsDesign.CardRadius, topEnd = SettingsDesign.CardRadius),
         ) {
             RequestLogDetail(if (fullContentExpiry == null) log.copy(requestBody = null) else log)
         }
@@ -325,39 +337,22 @@ private fun UnifiedLogList(
 }
 
 @Composable
-private fun LoggingSwitchCard(
+private fun LoggingSwitchRow(
     title: String,
     description: String,
     enabled: Boolean,
-    onEnabledChange: (Boolean) -> Unit
+    onEnabledChange: (Boolean) -> Unit,
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CustomColors.cardColorsOnSurfaceContainer,
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = SettingsDesign.RowInset, vertical = 9.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Switch(
-                checked = enabled,
-                onCheckedChange = onEnabledChange
-            )
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, color = SettingsDesign.primary(), style = MaterialTheme.typography.titleSmall)
+            Text(description, color = SettingsDesign.secondary(), style = MaterialTheme.typography.bodySmall)
         }
+        Switch(checked = enabled, onCheckedChange = onEnabledChange)
     }
 }
 
@@ -369,7 +364,8 @@ private fun RequestLogCard(log: LogEntry.RequestLog, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        colors = CustomColors.cardColorsOnSurfaceContainer,
+        shape = SettingsDesign.CardShape,
+        colors = CardDefaults.cardColors(containerColor = SettingsDesign.card()),
     ) {
         Column(
             modifier = Modifier.padding(12.dp),
@@ -404,7 +400,7 @@ private fun RequestLogCard(log: LogEntry.RequestLog, onClick: () -> Unit) {
             ) {
                 log.responseCode?.let { code ->
                     Text(
-                        text = "Status: $code",
+                        text = stringResource(R.string.log_page_status_value, code),
                         style = MaterialTheme.typography.labelSmall,
                         color = if (code in 200..299) {
                             MaterialTheme.colorScheme.primary
@@ -424,7 +420,7 @@ private fun RequestLogCard(log: LogEntry.RequestLog, onClick: () -> Unit) {
 
             log.error?.let { error ->
                 Text(
-                    text = "Error: $error",
+                    text = stringResource(R.string.log_page_error_value, error),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.error
                 )
@@ -447,47 +443,34 @@ private fun RequestLogDetail(log: LogEntry.RequestLog) {
         ) {
             item {
                 Text(
-                    text = "Request Details",
+                    text = stringResource(R.string.log_page_request_details),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
             }
 
             item {
-                DetailSection("Time", dateFormat.format(Date(log.timestamp)))
-            }
-
-            item {
-                DetailSection("URL", log.url)
-            }
-
-            item {
-                DetailSection("Method", log.method)
-            }
-
-            log.responseCode?.let { code ->
-                item {
-                    DetailSection("Status Code", code.toString())
-                }
-            }
-
-            log.durationMs?.let { duration ->
-                item {
-                    DetailSection("Duration", "${duration}ms")
-                }
-            }
-
-            log.error?.let { error ->
-                item {
-                    DetailSection("Error", error)
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = SettingsDesign.CardShape,
+                    colors = CardDefaults.cardColors(containerColor = SettingsDesign.card()),
+                ) {
+                    Column(Modifier.padding(SettingsDesign.RowInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        DetailSection(stringResource(R.string.log_page_detail_time), dateFormat.format(Date(log.timestamp)))
+                        DetailSection("URL", log.url)
+                        DetailSection(stringResource(R.string.log_page_detail_method), log.method)
+                        log.responseCode?.let { DetailSection(stringResource(R.string.log_page_detail_status), it.toString()) }
+                        log.durationMs?.let { DetailSection(stringResource(R.string.log_page_detail_duration), "${it} ms") }
+                        log.error?.let { DetailSection(stringResource(R.string.log_page_detail_error), it) }
+                    }
                 }
             }
 
             if (log.requestHeaders.isNotEmpty()) {
                 item {
-                    HorizontalDivider()
+                    HorizontalDivider(color = SettingsDesign.divider())
                     Text(
-                        text = "Request Headers",
+                        text = stringResource(R.string.log_page_request_headers),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(top = 8.dp)
@@ -510,13 +493,13 @@ private fun RequestLogDetail(log: LogEntry.RequestLog) {
             }
             log.requestBody?.let { body ->
                 item {
-                    HorizontalDivider()
+                    HorizontalDivider(color = SettingsDesign.divider())
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "Request Body",
+                            text = stringResource(R.string.log_page_request_body),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(top = 8.dp)
@@ -557,7 +540,7 @@ private fun RequestLogDetail(log: LogEntry.RequestLog) {
 
             log.responseBody?.let { body ->
                 item {
-                    HorizontalDivider()
+                    HorizontalDivider(color = SettingsDesign.divider())
                     SelectionContainer {
                         DetailSection(stringResource(R.string.log_page_response_preview), body)
                     }
@@ -566,9 +549,9 @@ private fun RequestLogDetail(log: LogEntry.RequestLog) {
 
             if (log.responseHeaders.isNotEmpty()) {
                 item {
-                    HorizontalDivider()
+                    HorizontalDivider(color = SettingsDesign.divider())
                     Text(
-                        text = "Response Headers",
+                        text = stringResource(R.string.log_page_response_headers),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(top = 8.dp)
@@ -629,7 +612,8 @@ private fun TextLogCard(log: LogEntry.TextLog) {
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CustomColors.cardColorsOnSurfaceContainer,
+        shape = SettingsDesign.CardShape,
+        colors = CardDefaults.cardColors(containerColor = SettingsDesign.card()),
     ) {
         SelectionContainer {
             Column(modifier = Modifier.padding(12.dp)) {
@@ -685,7 +669,8 @@ private fun EarlierLogsHeader(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onToggle),
-        colors = CustomColors.cardColorsOnSurfaceContainer,
+        shape = SettingsDesign.CardShape,
+        colors = CardDefaults.cardColors(containerColor = SettingsDesign.card()),
     ) {
         Row(
             modifier = Modifier

@@ -4,12 +4,11 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.graphics.Color
-import androidx.compose.material3.Surface
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TextField
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
@@ -20,9 +19,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.foundation.clickable
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
 import com.clma.app.ui.theme.SettingsSwitch as Switch
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -30,14 +26,10 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import com.clma.app.ui.theme.SettingsSegment
 import com.clma.app.ui.theme.SettingsSegmentedRow
-import androidx.compose.material3.SuggestionChip
-import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -79,6 +71,9 @@ import me.rerere.hugeicons.stroke.ViewOff
 import com.clma.app.ui.context.LocalToaster
 import com.clma.app.ui.pages.setting.locallm.SettingLocalLlmViewModel
 import com.clma.app.ui.theme.JetbrainsMono
+import com.clma.app.ui.theme.SettingsDesign
+import com.clma.app.ui.theme.settingsFieldColors
+import androidx.compose.ui.text.TextStyle
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.contentOrNull
@@ -152,7 +147,7 @@ fun ProviderConfigure(
 
 @Composable
 private fun ProviderBaseAddressField(value: String, onApply: (String) -> Unit) =
-    ProviderDraftAddressField(value, R.string.setting_provider_page_api_base_url, { canonicalProviderBase(it) != null }, onApply)
+    ProviderDraftAddressField(value, R.string.provider_api_base_address, { canonicalProviderBase(it) != null }, onApply)
 
 @Composable
 private fun ProviderDraftAddressField(
@@ -185,41 +180,15 @@ private fun <T> ProviderSoftSegmentedRow(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = MaterialTheme.colorScheme
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(colors.surfaceContainerHighest)
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
+    SettingsSegmentedRow(modifier) {
         options.forEach { (value, label) ->
-            val on = value == selected
-            Surface(
-                onClick = { onSelect(value) },
-                shape = RoundedCornerShape(10.dp),
-                color = if (on) colors.surface else Color.Transparent,
-                contentColor = if (on) colors.primary else colors.onSurfaceVariant,
-                tonalElevation = 0.dp,
-                shadowElevation = if (on) 1.dp else 0.dp,
-                modifier = Modifier.weight(1f),
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 10.dp),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                )
-            }
+            SettingsSegment(selected = value == selected, onClick = { onSelect(value) }) { Text(label) }
         }
     }
 }
 
 @Composable
-private fun ProviderFilledTextField(
+internal fun ProviderFilledTextField(
     value: String,
     onValueChange: (String) -> Unit,
     label: String,
@@ -227,9 +196,13 @@ private fun ProviderFilledTextField(
     enabled: Boolean = true,
     isError: Boolean = false,
     maxLines: Int = 1,
+    minLines: Int = 1,
+    textStyle: TextStyle = MaterialTheme.typography.bodyMedium,
     visualTransformation: VisualTransformation = VisualTransformation.None,
     trailingIcon: @Composable (() -> Unit)? = null,
     supportingText: @Composable (() -> Unit)? = null,
+    placeholder: @Composable (() -> Unit)? = null,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
 ) {
     TextField(
         value = value,
@@ -238,22 +211,17 @@ private fun ProviderFilledTextField(
         enabled = enabled,
         isError = isError,
         maxLines = maxLines,
+        minLines = minLines,
+        textStyle = textStyle,
         singleLine = maxLines == 1,
         label = { Text(label) },
         visualTransformation = visualTransformation,
         trailingIcon = trailingIcon,
         supportingText = supportingText,
-        shape = RoundedCornerShape(12.dp),
-        colors = TextFieldDefaults.colors(
-            focusedIndicatorColor = Color.Transparent,
-            unfocusedIndicatorColor = Color.Transparent,
-            disabledIndicatorColor = Color.Transparent,
-            errorIndicatorColor = Color.Transparent,
-            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f),
-            errorContainerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f),
-        ),
+        placeholder = placeholder,
+        keyboardOptions = keyboardOptions,
+        shape = SettingsDesign.SearchShape,
+        colors = settingsFieldColors(),
     )
 }
 
@@ -280,7 +248,7 @@ private fun ProviderConfigureOpenAI(
         value = provider.apiKey,
         onValueChange = { onEdit(provider.copy(apiKey = it.trim())) },
         label = stringResource(R.string.setting_provider_page_api_key),
-        maxLines = Int.MAX_VALUE,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
         visualTransformation = if (keyVisible) VisualTransformation.None else PasswordVisualTransformation(),
         trailingIcon = {
             IconButton(onClick = { keyVisible = !keyVisible }) {
@@ -307,33 +275,25 @@ private fun ProviderConfigureOpenAI(
         enabled = !provider.builtIn,
     )
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(stringResource(R.string.setting_provider_page_enable))
-        Switch(
+    ProviderFormCard {
+        ProviderSwitchRow(
+            title = stringResource(R.string.setting_provider_page_enable),
             checked = provider.enabled,
-            onCheckedChange = { onEdit(provider.copy(enabled = it)) }
+            onCheckedChange = { onEdit(provider.copy(enabled = it)) },
         )
     }
 
     val responseAPIWarning = stringResource(R.string.setting_provider_page_response_api_warning)
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(stringResource(R.string.setting_provider_page_response_api))
-        Switch(
+    ProviderFormCard {
+        ProviderSwitchRow(
+            title = stringResource(R.string.provider_responses_api_title),
             checked = provider.useResponseApi,
             onCheckedChange = {
                 onEdit(provider.copy(useResponseApi = it))
                 if (it && provider.baseUrl.toHttpUrlOrNull()?.host != "api.openai.com") {
                     toaster.show(message = responseAPIWarning, type = ToastType.Warning)
                 }
-            }
+            },
         )
     }
 
@@ -341,18 +301,11 @@ private fun ProviderConfigureOpenAI(
     // the cache_control breakpoints required by Anthropic/Gemini/Qwen models routed
     // through it. Other models on OpenRouter cache automatically regardless.
     if (provider.baseUrl.toHttpUrlOrNull()?.host == "openrouter.ai") {
-        Row(
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                stringResource(id = R.string.setting_provider_page_claude_prompt_caching),
-                modifier = Modifier.weight(1f)
-            )
-            Checkbox(
+        ProviderFormCard {
+            ProviderSwitchRow(
+                title = stringResource(R.string.setting_provider_page_claude_prompt_caching),
                 checked = provider.promptCaching,
-                onCheckedChange = {
-                    onEdit(provider.copy(promptCaching = it))
-                }
+                onCheckedChange = { onEdit(provider.copy(promptCaching = it)) },
             )
         }
         OpenRouterRoutingSection(
@@ -361,33 +314,20 @@ private fun ProviderConfigureOpenAI(
         )
     }
     if (!provider.useResponseApi && provider.baseUrl.toHttpUrlOrNull()?.host != "openrouter.ai") {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(stringResource(R.string.setting_provider_page_cache_stable_reference_context))
-                Text(
-                    stringResource(R.string.setting_provider_page_cache_stable_reference_context_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-            Switch(
+        ProviderFormCard {
+            ProviderSwitchRow(
+                title = stringResource(R.string.setting_provider_page_cache_stable_reference_context),
+                description = stringResource(R.string.setting_provider_page_cache_stable_reference_context_desc),
                 checked = provider.cacheStableReferenceContext,
                 onCheckedChange = { onEdit(provider.copy(cacheStableReferenceContext = it)) },
             )
         }
     }
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(stringResource(R.string.setting_provider_page_include_history_reasoning))
-        Switch(
+    ProviderFormCard {
+        ProviderSwitchRow(
+            title = stringResource(R.string.setting_provider_page_include_history_reasoning),
             checked = provider.includeHistoryReasoning,
-            onCheckedChange = { onEdit(provider.copy(includeHistoryReasoning = it)) }
+            onCheckedChange = { onEdit(provider.copy(includeHistoryReasoning = it)) },
         )
     }
 }
@@ -431,29 +371,29 @@ private fun OpenRouterRoutingSection(
         }
     }
 
-    OutlinedTextField(
+    ProviderFilledTextField(
         value = listToText(routing.order),
         onValueChange = { onChange(routing.copy(order = textToList(it))) },
-        label = { Text("Provider order (slugs, comma-separated)") },
+        label = "Provider order (slugs, comma-separated)",
         placeholder = { Text("anthropic, google-vertex") },
         modifier = Modifier.fillMaxWidth(),
     )
-    OutlinedTextField(
+    ProviderFilledTextField(
         value = listToText(routing.only),
         onValueChange = { onChange(routing.copy(only = textToList(it))) },
-        label = { Text("Only these providers") },
+        label = "Only these providers",
         modifier = Modifier.fillMaxWidth(),
     )
-    OutlinedTextField(
+    ProviderFilledTextField(
         value = listToText(routing.ignore),
         onValueChange = { onChange(routing.copy(ignore = textToList(it))) },
-        label = { Text("Ignore these providers") },
+        label = "Ignore these providers",
         modifier = Modifier.fillMaxWidth(),
     )
-    OutlinedTextField(
+    ProviderFilledTextField(
         value = listToText(routing.fallbackModels),
         onValueChange = { onChange(routing.copy(fallbackModels = textToList(it))) },
-        label = { Text("Fallback models (ids, comma-separated)") },
+        label = "Fallback models (ids, comma-separated)",
         placeholder = { Text("anthropic/claude-sonnet-4.5, deepseek/deepseek-chat") },
         supportingText = { Text("Tried in order when the primary model is down, rate-limited, or refuses") },
         modifier = Modifier.fillMaxWidth(),
@@ -482,14 +422,13 @@ private fun OpenRouterRoutingSection(
     var promptPriceText by remember { mutableStateOf(routing.maxPricePrompt?.toString() ?: "") }
     var completionPriceText by remember { mutableStateOf(routing.maxPriceCompletion?.toString() ?: "") }
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(
+        ProviderFilledTextField(
             value = promptPriceText,
             onValueChange = {
                 promptPriceText = it
                 onChange(routing.copy(maxPricePrompt = it.toDoubleOrNull()))
             },
-            label = { Text("Max $/1M prompt") },
-            singleLine = true,
+            label = "Max $/1M prompt",
             trailingIcon = {
                 if (promptPriceText.isNotEmpty()) {
                     IconButton(onClick = {
@@ -502,14 +441,13 @@ private fun OpenRouterRoutingSection(
             },
             modifier = Modifier.weight(1f),
         )
-        OutlinedTextField(
+        ProviderFilledTextField(
             value = completionPriceText,
             onValueChange = {
                 completionPriceText = it
                 onChange(routing.copy(maxPriceCompletion = it.toDoubleOrNull()))
             },
-            label = { Text("Max $/1M completion") },
-            singleLine = true,
+            label = "Max $/1M completion",
             trailingIcon = {
                 if (completionPriceText.isNotEmpty()) {
                     IconButton(onClick = {
@@ -524,10 +462,10 @@ private fun OpenRouterRoutingSection(
         )
     }
 
-    OutlinedTextField(
+    ProviderFilledTextField(
         value = listToText(routing.quantizations),
         onValueChange = { onChange(routing.copy(quantizations = textToList(it))) },
-        label = { Text("Quantizations (e.g. fp8, fp16)") },
+        label = "Quantizations (e.g. fp8, fp16)",
         modifier = Modifier.fillMaxWidth(),
     )
 }
@@ -565,7 +503,7 @@ private fun ProviderConfigureClaude(
         value = provider.apiKey,
         onValueChange = { onEdit(provider.copy(apiKey = it.trim())) },
         label = stringResource(R.string.setting_provider_page_api_key),
-        maxLines = Int.MAX_VALUE,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
         visualTransformation = if (keyVisible) VisualTransformation.None else PasswordVisualTransformation(),
         trailingIcon = {
             IconButton(onClick = { keyVisible = !keyVisible }) {
@@ -574,27 +512,19 @@ private fun ProviderConfigureClaude(
         },
     )
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(stringResource(R.string.setting_provider_page_enable))
-        Switch(
+    ProviderFormCard {
+        ProviderSwitchRow(
+            title = stringResource(R.string.setting_provider_page_enable),
             checked = provider.enabled,
-            onCheckedChange = { onEdit(provider.copy(enabled = it)) }
+            onCheckedChange = { onEdit(provider.copy(enabled = it)) },
         )
     }
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(stringResource(R.string.setting_provider_page_claude_prompt_caching))
-        Switch(
+    ProviderFormCard {
+        ProviderSwitchRow(
+            title = stringResource(R.string.setting_provider_page_claude_prompt_caching),
             checked = provider.promptCaching,
-            onCheckedChange = { onEdit(provider.copy(promptCaching = it)) }
+            onCheckedChange = { onEdit(provider.copy(promptCaching = it)) },
         )
     }
 
@@ -651,21 +581,21 @@ private fun ProviderConfigureGoogle(
 
     provider.description()
 
-    OutlinedTextField(
+    ProviderFilledTextField(
         value = provider.name,
         onValueChange = { onEdit(provider.copy(name = it)) },
-        label = { Text(stringResource(R.string.setting_provider_page_name)) },
+        label = stringResource(R.string.setting_provider_page_name),
         maxLines = Int.MAX_VALUE,
         modifier = Modifier.fillMaxWidth(),
     )
 
     if (!(provider.vertexAI && provider.useServiceAccount)) {
         var keyVisible by remember { mutableStateOf(false) }
-        OutlinedTextField(
+        ProviderFilledTextField(
             value = provider.apiKey,
             onValueChange = { onEdit(provider.copy(apiKey = it.trim())) },
-            label = { Text(stringResource(R.string.setting_provider_page_api_key)) },
-            maxLines = Int.MAX_VALUE,
+            label = stringResource(R.string.setting_provider_page_api_key),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
             modifier = Modifier.fillMaxWidth(),
             visualTransformation = if (keyVisible) VisualTransformation.None else PasswordVisualTransformation(),
             trailingIcon = {
@@ -680,40 +610,28 @@ private fun ProviderConfigureGoogle(
         ProviderBaseAddressField(provider.baseUrl) { onEdit(provider.copy(baseUrl = it)) }
     }
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(stringResource(R.string.setting_provider_page_enable))
-        Switch(
+    ProviderFormCard {
+        ProviderSwitchRow(
+            title = stringResource(R.string.setting_provider_page_enable),
             checked = provider.enabled,
-            onCheckedChange = { onEdit(provider.copy(enabled = it)) }
+            onCheckedChange = { onEdit(provider.copy(enabled = it)) },
         )
     }
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(stringResource(R.string.setting_provider_page_vertex_ai))
-        Switch(
+    ProviderFormCard {
+        ProviderSwitchRow(
+            title = stringResource(R.string.setting_provider_page_vertex_ai),
             checked = provider.vertexAI,
-            onCheckedChange = { onEdit(provider.copy(vertexAI = it)) }
+            onCheckedChange = { onEdit(provider.copy(vertexAI = it)) },
         )
     }
 
     if (provider.vertexAI) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(stringResource(R.string.setting_provider_page_use_service_account))
-            Switch(
+        ProviderFormCard {
+            ProviderSwitchRow(
+                title = stringResource(R.string.setting_provider_page_use_service_account),
                 checked = provider.useServiceAccount,
-                onCheckedChange = { onEdit(provider.copy(useServiceAccount = it)) }
+                onCheckedChange = { onEdit(provider.copy(useServiceAccount = it)) },
             )
         }
     }
@@ -726,18 +644,18 @@ private fun ProviderConfigureGoogle(
             Text(stringResource(R.string.setting_provider_page_import_service_account_json))
         }
 
-        OutlinedTextField(
+        ProviderFilledTextField(
             value = provider.serviceAccountEmail,
             onValueChange = { onEdit(provider.copy(serviceAccountEmail = it.trim())) },
-            label = { Text(stringResource(R.string.setting_provider_page_service_account_email)) },
+            label = stringResource(R.string.setting_provider_page_service_account_email),
             modifier = Modifier.fillMaxWidth(),
         )
 
         var privateKeyVisible by remember { mutableStateOf(false) }
-        OutlinedTextField(
+        ProviderFilledTextField(
             value = provider.privateKey,
             onValueChange = { onEdit(provider.copy(privateKey = it.trim())) },
-            label = { Text(stringResource(R.string.setting_provider_page_private_key)) },
+            label = stringResource(R.string.setting_provider_page_private_key),
             modifier = Modifier.fillMaxWidth(),
             maxLines = 6,
             minLines = 3,
@@ -792,34 +710,65 @@ private fun ColumnScope.ProviderConfigureLlamaCpp(
 
     provider.description()
 
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(id = R.string.setting_provider_page_enable), modifier = Modifier.weight(1f))
-        Checkbox(
+    ProviderFormCard {
+        ProviderSwitchRow(
+            title = stringResource(R.string.setting_provider_page_enable),
             checked = provider.enabled,
             onCheckedChange = { onEdit(provider.copy(enabled = it)) },
         )
     }
 
-    OutlinedTextField(
+    ProviderFilledTextField(
         value = provider.name,
         onValueChange = { onEdit(provider.copy(name = it.trim())) },
-        label = { Text(stringResource(id = R.string.setting_provider_page_name)) },
+        label = stringResource(id = R.string.setting_provider_page_name),
         modifier = Modifier.fillMaxWidth(),
         maxLines = 3,
     )
 
-    // Installed model count — model management is on the Models tab (page 1).
-    Text(
-        text = stringResource(R.string.local_llm_installed_models_count, provider.models.size),
-        style = MaterialTheme.typography.bodySmall,
-    )
+    ProviderFormCard {
+        Row(Modifier.fillMaxWidth().heightIn(min = SettingsDesign.RowHeight),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                text = stringResource(R.string.local_llm_installed_models_count, provider.models.size),
+                style = MaterialTheme.typography.bodySmall,
+                color = SettingsDesign.secondary(),
+                modifier = Modifier.weight(1f),
+            )
+            ProviderFormAction(
+                text = stringResource(R.string.local_llm_llamacpp_import_action),
+                onClick = { filePicker.launch(arrayOf("application/octet-stream")) },
+                enabled = !filesBusy,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+        }
+    }
 
-    // Install a GGUF the user already has on-device, via the storage file picker.
-    OutlinedButton(
-        onClick = { filePicker.launch(arrayOf("application/octet-stream")) },
-        enabled = !filesBusy,
-    ) {
-        Text(stringResource(R.string.local_llm_llamacpp_import_action))
+    // Download progress indicator.
+    downloadProgress?.let { progress ->
+        ProviderFormCard {
+            if (progress.totalBytes != null && progress.totalBytes > 0) {
+                LinearProgressIndicator(
+                    progress = { progress.percent / 100f },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            } else {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+            Text(
+                text = stringResource(R.string.local_llm_download_progress, progress.percent),
+                style = MaterialTheme.typography.labelSmall,
+            )
+        }
+    }
+
+    // Error text.
+    errorMessage?.let { msg ->
+        Text(
+            text = stringResource(R.string.local_llm_status_error_format, msg),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+        )
     }
 
     // Manage installed files — rename or delete each downloaded GGUF.
@@ -847,13 +796,14 @@ private fun ColumnScope.ProviderConfigureLlamaCpp(
     }
 
     val mirrorEnabled by vm.downloadMirrorEnabled.collectAsStateWithLifecycle()
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            stringResource(R.string.local_llm_download_mirror),
-            modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.bodySmall,
+    ProviderFormCard {
+        ProviderSwitchRow(
+            title = stringResource(R.string.provider_local_mirror_title),
+            description = stringResource(R.string.local_llm_download_mirror),
+            checked = mirrorEnabled,
+            onCheckedChange = vm::setDownloadMirrorEnabled,
+            enabled = !filesBusy,
         )
-        Switch(checked = mirrorEnabled, onCheckedChange = vm::setDownloadMirrorEnabled, enabled = !filesBusy)
     }
 
     // One card per preset, even when multiple immutable GGUF variants are available.
@@ -867,13 +817,16 @@ private fun ColumnScope.ProviderConfigureLlamaCpp(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        LlamaCppCatalog.PRESET_GROUPS.forEach { variants ->
-            LlamaCppCatalogEntryCard(
-                variants = variants,
-                installedModelFiles = installedModelFiles,
-                downloadInProgress = filesBusy,
-                onInstall = { vm.startManualDownload(it.resolveUrl()) },
-            )
+        ProviderFormCard {
+            LlamaCppCatalog.PRESET_GROUPS.forEachIndexed { index, variants ->
+                if (index > 0) HorizontalDivider(color = SettingsDesign.divider())
+                LlamaCppCatalogEntryRow(
+                    variants = variants,
+                    installedModelFiles = installedModelFiles,
+                    downloadInProgress = filesBusy,
+                    onInstall = { vm.startManualDownload(it.resolveUrl()) },
+                )
+            }
         }
     }
 
@@ -893,19 +846,17 @@ private fun ColumnScope.ProviderConfigureLlamaCpp(
         val hfSelectedRepoFiles by vm.hfSelectedRepoFiles.collectAsStateWithLifecycle()
 
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
+            ProviderFilledTextField(
                 value = hfQuery,
                 onValueChange = { hfQuery = it },
-                label = { Text(stringResource(R.string.local_llm_hf_search_placeholder)) },
-                singleLine = true,
+                label = stringResource(R.string.local_llm_hf_search_placeholder),
                 modifier = Modifier.weight(1f),
             )
-            Button(
+            ProviderFormAction(
+                text = stringResource(R.string.local_llm_hf_search_action),
                 onClick = { vm.searchHuggingFace(hfQuery) },
                 enabled = !hfSearchInProgress && hfQuery.isNotBlank(),
-            ) {
-                Text(stringResource(R.string.local_llm_hf_search_action))
-            }
+            )
         }
 
         if (hfSearchInProgress) {
@@ -922,8 +873,7 @@ private fun ColumnScope.ProviderConfigureLlamaCpp(
                 )
             }
             hfSearchResults.forEach { repo ->
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                ProviderFormCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { vm.selectHuggingFaceRepo(repo.id) },
@@ -982,32 +932,7 @@ private fun ColumnScope.ProviderConfigureLlamaCpp(
         }
     }
 
-    // Download progress indicator.
-    downloadProgress?.let { progress ->
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (progress.totalBytes != null && progress.totalBytes > 0) {
-                LinearProgressIndicator(
-                    progress = { progress.percent / 100f },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            } else {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            }
-            Text(
-                text = stringResource(R.string.local_llm_download_progress, progress.percent),
-                style = MaterialTheme.typography.labelSmall,
-            )
-        }
-    }
 
-    // Error text.
-    errorMessage?.let { msg ->
-        Text(
-            text = stringResource(R.string.local_llm_status_error_format, msg),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.error,
-        )
-    }
 }
 
 @Composable
@@ -1018,10 +943,7 @@ private fun HuggingFaceFileRow(
     downloadInProgress: Boolean,
     onInstall: () -> Unit,
 ) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
+    ProviderFormCard {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(12.dp),
@@ -1045,19 +967,15 @@ private fun HuggingFaceFileRow(
                     color = MaterialTheme.colorScheme.primary,
                 )
             } else {
-                Button(
-                    onClick = onInstall,
-                    enabled = !downloadInProgress,
-                ) {
-                    Text(stringResource(R.string.local_llm_catalog_install))
-                }
+                ProviderFormAction(stringResource(R.string.local_llm_catalog_install),
+                    onClick = onInstall, enabled = !downloadInProgress)
             }
         }
     }
 }
 
 @Composable
-private fun LlamaCppCatalogEntryCard(
+private fun LlamaCppCatalogEntryRow(
     variants: List<LlamaCppCatalogEntry>,
     installedModelFiles: Set<String>,
     downloadInProgress: Boolean,
@@ -1068,100 +986,61 @@ private fun LlamaCppCatalogEntryCard(
     val entry = variants.firstOrNull { it.file == selectedFile } ?: primary
     val installed = entry.file in installedModelFiles
     val context = LocalContext.current
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-        ),
-        modifier = Modifier.fillMaxWidth(),
+    val size = if (entry.pin != null) {
+        android.text.format.Formatter.formatShortFileSize(context, entry.sizeBytes)
+    } else {
+        String.format(
+            java.util.Locale.US,
+            stringResource(R.string.local_llm_catalog_size_format),
+            (entry.sizeBytes + entry.projectorSizeBytes) / 1_000_000_000.0,
+            entry.minMemGb,
+        )
+    }
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.padding(12.dp),
-        ) {
-            Text(
-                primary.presetTitle,
-                style = MaterialTheme.typography.titleSmall,
-            )
-            if (variants.size > 1) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    variants.forEach { variant ->
-                        FilterChip(
-                            selected = selectedFile == variant.file,
-                            enabled = !downloadInProgress,
-                            onClick = { selectedFile = variant.file },
-                            label = { Text(variant.variantLabel ?: variant.displayName) },
-                        )
-                    }
-                }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(primary.presetTitle, color = SettingsDesign.primary(), style = MaterialTheme.typography.titleSmall)
+                Text(size, color = SettingsDesign.secondary(), style = MaterialTheme.typography.labelSmall)
             }
-
-            Text(
-                listOfNotNull(entry.repo, entry.pin?.license).joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
-            if (entry.tags.isNotEmpty()) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    entry.tags.forEach { tag ->
-                        val labelRes = when (tag) {
-                            "thinking" -> R.string.local_llm_catalog_tag_thinking
-                            "tools" -> R.string.local_llm_catalog_tag_tools
-                            else -> null
-                        }
-                        val label = labelRes?.let { stringResource(it) } ?: tag
-                        SuggestionChip(
-                            onClick = {},
-                            enabled = false,
-                            label = {
-                                Text(
-                                    label,
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                            },
-                            colors = SuggestionChipDefaults.suggestionChipColors(
-                                disabledContainerColor = MaterialTheme.colorScheme.surface,
-                                disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            ),
-                        )
-                    }
-                }
+            if (installed) {
+                Text(stringResource(R.string.local_llm_catalog_installed),
+                    color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
+            } else {
+                ProviderFormAction(stringResource(R.string.local_llm_catalog_install),
+                    onClick = { onInstall(entry) }, enabled = !downloadInProgress)
             }
-
-            Text(
-                text = if (entry.pin != null) {
-                    android.text.format.Formatter.formatShortFileSize(context, entry.sizeBytes)
-                } else String.format(
-                    java.util.Locale.US,
-                    stringResource(R.string.local_llm_catalog_size_format),
-                    (entry.sizeBytes + entry.projectorSizeBytes) / 1_000_000_000.0,
-                    entry.minMemGb,
-                ),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (installed) {
+        }
+        Text(listOfNotNull(entry.repo, entry.pin?.license).joinToString(" · "),
+            color = SettingsDesign.secondary(), style = MaterialTheme.typography.bodySmall)
+        if (entry.tags.isNotEmpty()) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                entry.tags.forEach { tag ->
+                    val labelRes = when (tag) {
+                        "thinking" -> R.string.local_llm_catalog_tag_thinking
+                        "tools" -> R.string.local_llm_catalog_tag_tools
+                        else -> null
+                    }
                     Text(
-                        text = stringResource(R.string.local_llm_catalog_installed),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
+                        labelRes?.let { stringResource(it) } ?: tag,
+                        modifier = Modifier.clip(SettingsDesign.BadgeShape)
+                            .background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 7.dp, vertical = 3.dp),
+                        color = SettingsDesign.secondary(), style = MaterialTheme.typography.labelSmall,
                     )
-                } else {
-                    Button(
-                        onClick = { onInstall(entry) },
+                }
+            }
+        }
+        if (variants.size > 1) {
+            SettingsSegmentedRow {
+                variants.forEach { variant ->
+                    SettingsSegment(
+                        selected = selectedFile == variant.file,
+                        onClick = { selectedFile = variant.file },
                         enabled = !downloadInProgress,
-                    ) {
-                        Text(stringResource(R.string.local_llm_catalog_install))
-                    }
+                    ) { Text(variant.variantLabel ?: variant.displayName) }
                 }
             }
         }
@@ -1184,12 +1063,11 @@ private fun InstalledModelRow(
     var confirmDelete by remember { mutableStateOf(false) }
 
     if (renaming) {
-        OutlinedTextField(
+        ProviderFilledTextField(
             value = renameText,
             onValueChange = { renameText = it },
-            label = { Text(stringResource(R.string.local_llm_rename_label)) },
+            label = stringResource(R.string.local_llm_rename_label),
             modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
         )
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),

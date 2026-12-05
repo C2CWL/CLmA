@@ -2,7 +2,6 @@ package com.clma.app.ui.pages.setting
 
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Package01
-import me.rerere.hugeicons.stroke.Connect
 import me.rerere.hugeicons.stroke.ArrowDown01
 import me.rerere.hugeicons.stroke.Add01
 import me.rerere.hugeicons.stroke.Refresh03
@@ -37,7 +36,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -55,14 +53,12 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FloatingToolbarDefaults.ScreenOffset
 import androidx.compose.material3.FloatingToolbarDefaults.floatingToolbarVerticalNestedScroll
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import com.clma.app.ui.theme.SettingsTabBar
@@ -92,7 +88,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -103,7 +98,6 @@ import androidx.compose.ui.util.fastFilter
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dokar.sonner.ToastType
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import com.clma.app.ui.components.ui.AppAlertDialog
 import com.clma.app.ui.components.ui.DialogPrimaryButton
@@ -116,14 +110,10 @@ import com.clma.ai.provider.ModelAbility
 import com.clma.ai.provider.ModelType
 import com.clma.ai.provider.ProviderManager
 import com.clma.ai.provider.ProviderSetting
-import com.clma.ai.provider.TextGenerationParams
 import com.clma.ai.registry.ModelRegistry
-import com.clma.ai.ui.UIMessage
 import com.clma.app.R
 import com.clma.app.ui.components.ai.ModelAbilityTag
 import com.clma.app.ui.components.ai.ModelModalityTag
-import com.clma.app.ui.components.ai.ModelSelector
-import com.clma.app.ui.components.ai.ModelTypeTag
 import com.clma.app.ui.components.ai.ProviderBalanceDisplayMode
 import com.clma.app.ui.components.ai.ProviderBalanceText
 import com.clma.app.ui.components.nav.BackButton
@@ -131,7 +121,6 @@ import com.clma.app.ui.components.ui.AutoAIIcon
 import com.clma.app.ui.components.ui.ShareSheet
 import com.clma.app.ui.components.ui.SiliconFlowPowerByIcon
 import com.clma.app.ui.components.ui.Tag
-import com.clma.app.ui.components.ui.TagType
 import com.clma.app.ui.components.ui.rememberShareSheetState
 import com.clma.app.ui.context.LocalNavController
 import com.clma.app.ui.context.LocalToaster
@@ -147,9 +136,8 @@ import com.clma.app.ui.pages.setting.components.SettingProviderBalanceOption
 import com.clma.app.ui.pages.setting.components.isUsingDefaultBaseUrl
 import com.clma.app.ui.pages.setting.components.ProviderCatalogSnapshot
 import com.clma.app.ui.pages.setting.components.resetBaseUrlToDefault
-import com.clma.app.ui.theme.CustomColors
-import com.clma.app.ui.theme.extendColors
-import com.clma.app.utils.UiState
+import com.clma.app.ui.pages.setting.components.ProviderFormCard
+import com.clma.app.ui.pages.setting.components.ProviderFormAction
 import com.clma.app.utils.plus
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
@@ -200,7 +188,7 @@ fun SettingProviderDetailPage(id: Uuid, vm: SettingVM = koinViewModel()) {
     }
 
     Scaffold(
-        containerColor = CustomColors.topBarColors.containerColor,
+        containerColor = settingsPageContainerColor(),
         topBar = {
             SettingsTopBar(
                 navigationIcon = {
@@ -508,13 +496,13 @@ private fun SettingProviderConfigPage(
         )
 
         if (internalProvider is ProviderSetting.OpenAI) {
-            SettingProviderBalanceOption(
-                provider = internalProvider,
-                balanceOption = internalProvider.balanceOption,
-                onEdit = { internalProvider = internalProvider.copyProvider(balanceOption = it) }
-            )
-            TextButton(onClick = { balancePreview = internalProvider }) {
-                Text(stringResource(R.string.provider_balance_test))
+            ProviderFormCard {
+                SettingProviderBalanceOption(
+                    provider = internalProvider,
+                    balanceOption = internalProvider.balanceOption,
+                    onEdit = { internalProvider = internalProvider.copyProvider(balanceOption = it) },
+                )
+                ProviderFormAction(stringResource(R.string.provider_balance_test), onClick = { balancePreview = internalProvider })
             }
             ProviderBalanceText(
                 providerSetting = balancePreview ?: provider,
@@ -677,12 +665,12 @@ private fun SettingProviderAdvancedPage(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        CustomHeaders(
-            headers = provider.customHeaders,
-            onUpdate = { headers ->
-                onEdit(provider.copyProvider(customHeaders = headers))
-            }
-        )
+        ProviderFormCard {
+            CustomHeaders(
+                headers = provider.customHeaders,
+                onUpdate = { headers -> onEdit(provider.copyProvider(customHeaders = headers)) },
+            )
+        }
     }
 }
 

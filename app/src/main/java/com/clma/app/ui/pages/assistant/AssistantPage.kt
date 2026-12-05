@@ -33,7 +33,8 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextField
+import com.clma.app.ui.theme.settingsFieldColors
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -59,6 +60,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEach
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.rerere.hugeicons.stroke.MoreVertical
+import com.clma.app.ui.pages.setting.settingsPageContainerColor
+import com.clma.app.ui.theme.SettingsDesign
 import com.clma.app.R
 import com.clma.app.Screen
 import com.clma.app.data.datastore.DEFAULT_ASSISTANTS_IDS
@@ -68,7 +71,6 @@ import com.clma.app.data.model.AssistantMemory
 import com.clma.app.ui.components.nav.BackButton
 import com.clma.app.ui.components.ui.FormItem
 import com.clma.app.ui.components.ui.Tag
-import com.clma.app.ui.components.ui.TagType
 import com.clma.app.ui.components.ui.AssistantAvatar
 import com.clma.app.ui.context.LocalNavController
 import com.clma.app.ui.hooks.EditState
@@ -77,7 +79,6 @@ import com.clma.app.ui.hooks.heroAnimation
 import com.clma.app.ui.hooks.useEditState
 import com.clma.app.ui.modifier.onClick
 import com.clma.app.ui.pages.assistant.detail.AssistantImporter
-import com.clma.app.ui.theme.CustomColors
 import org.koin.androidx.compose.koinViewModel
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
@@ -145,7 +146,7 @@ fun AssistantPage(vm: AssistantVM = koinViewModel()) {
             )
         },
 
-        containerColor = CustomColors.topBarColors.containerColor,
+        containerColor = settingsPageContainerColor(),
     ) {
         Column(
             modifier = Modifier
@@ -164,7 +165,9 @@ fun AssistantPage(vm: AssistantVM = koinViewModel()) {
             val haptic = LocalHapticFeedback.current
 
             // 搜索框
-            OutlinedTextField(
+            TextField(
+                colors = settingsFieldColors(search = true),
+                shape = SettingsDesign.SearchShape,
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
                 modifier = Modifier
@@ -182,7 +185,6 @@ fun AssistantPage(vm: AssistantVM = koinViewModel()) {
                     }
                 },
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp)
             )
 
             // 标签过滤器
@@ -379,7 +381,9 @@ private fun AssistantCreationSheet(
                             Text(stringResource(R.string.assistant_page_name))
                         },
                     ) {
-                        OutlinedTextField(
+                        TextField(
+                            colors = settingsFieldColors(),
+                            shape = SettingsDesign.SearchShape,
                             value = assistant.name, onValueChange = {
                                 update(
                                     assistant.copy(
@@ -432,22 +436,21 @@ private fun AssistantItem(
     Card(
         modifier = modifier.fillMaxWidth(),
         onClick = onEdit,
-        colors = CardDefaults.cardColors(
-            containerColor = CustomColors.listItemColors.containerColor
-        )
+        shape = SettingsDesign.CardShape,
+        colors = CardDefaults.cardColors(containerColor = SettingsDesign.card()),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(horizontal = SettingsDesign.RowInset, vertical = 9.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             AssistantAvatar(
                 assistant = assistant,
                 name = assistant.name.ifBlank { stringResource(R.string.assistant_page_default_assistant) },
                 modifier = Modifier
-                    .size(48.dp)
+                    .size(42.dp)
                     .heroAnimation("assistant_${assistant.id}")
             )
 
@@ -458,7 +461,7 @@ private fun AssistantItem(
 
                 Text(
                     text = assistant.name.ifBlank { stringResource(R.string.assistant_page_default_assistant) },
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -468,9 +471,11 @@ private fun AssistantItem(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (assistant.enableMemory) {
-                        Tag(type = TagType.SUCCESS) {
-                            Text(stringResource(R.string.assistant_page_memory_count, memories.size))
-                        }
+                        Text(
+                            stringResource(R.string.assistant_page_memory_count, memories.size),
+                            color = SettingsDesign.secondary(),
+                            style = MaterialTheme.typography.labelSmall,
+                        )
                     }
 
                     if (assistant.tags.isNotEmpty()) {

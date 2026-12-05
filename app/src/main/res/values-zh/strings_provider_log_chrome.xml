@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="provider_local_description">通过 llama.cpp 在设备上运行 GGUF 模型。推理不需要 API 密钥，也不联网。</string>
+    <string name="provider_local_short_description">本机运行 · llama.cpp</string>
+    <string name="provider_local_mirror_title">下载镜像</string>
+    <string name="provider_balance_hide_config">收起余额配置</string>
+    <string name="provider_balance_show_config">展开余额配置</string>
+    <string name="log_page_clear_logs">清空日志</string>
+    <string name="log_page_no_matching_entries">没有符合条件的日志</string>
+    <string name="log_page_status_value">状态：%1$d</string>
+    <string name="log_page_error_value">错误：%1$s</string>
+    <string name="log_page_request_details">请求详情</string>
+    <string name="log_page_request_headers">请求头</string>
+    <string name="log_page_response_headers">响应头</string>
+    <string name="log_page_request_body">请求正文</string>
+    <string name="log_page_detail_time">时间</string>
+    <string name="log_page_detail_method">请求方法</string>
+    <string name="log_page_detail_status">状态码</string>
+    <string name="log_page_detail_duration">耗时</string>
+    <string name="log_page_detail_error">错误</string>
+    <string name="settings_local_media_group">本地媒体</string>
+    <string name="provider_responses_api_title">Responses API</string>
+    <string name="provider_api_base_address">API 基础地址</string>
+    <string name="subagent_profile_limits">策略上限：总计 %1$d · 每助手 %2$d\n最多 %3$d 轮 · 超时 %4$d 秒</string>
+    <string name="subagent_runs_hide">收起（%1$d）</string>
+    <string name="subagent_runs_show">展开（%1$d）</string>
+</resources>

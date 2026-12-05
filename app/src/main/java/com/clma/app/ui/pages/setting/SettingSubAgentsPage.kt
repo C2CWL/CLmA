@@ -26,17 +26,18 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FloatingToolbarDefaults.ScreenOffset
-import androidx.compose.material3.FloatingToolbarDefaults.floatingToolbarVerticalNestedScroll
-import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import com.clma.app.ui.theme.SettingsTopBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.TextField
+import com.clma.app.ui.theme.settingsFieldColors
+import com.clma.app.ui.theme.SettingsDesign
+import com.clma.app.ui.theme.SettingsSegmentedRow
+import com.clma.app.ui.theme.SettingsSegment
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.font.FontWeight
 import com.clma.app.data.datastore.SettingsStore
@@ -145,7 +146,6 @@ fun SettingSubAgentsPage(
     val settings by vm.settings.collectAsStateWithLifecycle()
     val definitions by agentDefinitionRepository.definitions.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    var expanded by rememberSaveable { mutableStateOf(true) }
     val editState = useEditState<AgentDefinitionDraft> { draft ->
         // A create and an update differ only in whether the row already exists. `update` refuses to
         // insert (a stale id must not resurrect a deleted expert), so the branch is explicit.
@@ -177,89 +177,58 @@ fun SettingSubAgentsPage(
             SettingsTopBar(
                 title = { Text(stringResource(R.string.setting_sub_agents_page_title)) },
                 navigationIcon = { BackButton() },
-
+                actions = {
+                    IconButton(onClick = { editState.open(AgentDefinitionDraft(id = Uuid.random().toString())) }) {
+                        Icon(HugeIcons.Add01, stringResource(R.string.setting_sub_agents_page_add))
+                    }
+                },
             )
         },
 
-        containerColor = CustomColors.topBarColors.containerColor,
+        containerColor = settingsPageContainerColor(),
     ) { innerPadding ->
         Box(modifier = Modifier.fillMaxSize()) {
             LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .floatingToolbarVerticalNestedScroll(
-                        expanded = expanded,
-                        onExpand = { expanded = true },
-                        onCollapse = { expanded = false },
-                    ),
-                contentPadding = innerPadding + PaddingValues(16.dp) + PaddingValues(bottom = 128.dp),
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = innerPadding + PaddingValues(SettingsDesign.PageInset),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                // Dispatch profile selector — five-level posture (拍板: default NEVER).
                 item {
                     val profile = settings.subAgentDispatchProfile
                     val prefs = koinInject<SettingsStore>()
-                    val pscope = rememberCoroutineScope()
-                    Column(
+                    val caps = SubAgentDispatchProfileRules.caps(profile)
+                    Card(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        shape = SettingsDesign.CardShape,
+                        colors = CardDefaults.cardColors(containerColor = SettingsDesign.card()),
                     ) {
-                        Text(
-                            text = stringResource(R.string.setting_sub_agents_dispatch_profile_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            text = stringResource(R.string.setting_sub_agents_dispatch_profile_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            FilterChip(
-                                selected = profile == SubAgentDispatchProfile.NEVER,
-                                onClick = { pscope.launch { prefs.update { it.copy(subAgentDispatchProfile = SubAgentDispatchProfile.NEVER) } } },
-                                label = { Text(stringResource(R.string.setting_sub_agents_profile_never)) },
-                                modifier = Modifier.weight(1f),
+                        Column(Modifier.padding(SettingsDesign.RowInset), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(stringResource(R.string.setting_sub_agents_dispatch_profile_title),
+                                style = MaterialTheme.typography.titleSmall)
+                            val profiles = listOf(
+                                SubAgentDispatchProfile.NEVER to R.string.setting_sub_agents_profile_never,
+                                SubAgentDispatchProfile.ASSIST to R.string.setting_sub_agents_profile_assist,
+                                SubAgentDispatchProfile.NORMAL to R.string.setting_sub_agents_profile_normal,
+                                SubAgentDispatchProfile.BURST to R.string.setting_sub_agents_profile_burst,
+                                SubAgentDispatchProfile.UNLEASHED to R.string.setting_sub_agents_profile_unleashed,
                             )
-                            FilterChip(
-                                selected = profile == SubAgentDispatchProfile.ASSIST,
-                                onClick = { pscope.launch { prefs.update { it.copy(subAgentDispatchProfile = SubAgentDispatchProfile.ASSIST) } } },
-                                label = { Text(stringResource(R.string.setting_sub_agents_profile_assist)) },
-                                modifier = Modifier.weight(1f),
-                            )
-                            FilterChip(
-                                selected = profile == SubAgentDispatchProfile.NORMAL,
-                                onClick = { pscope.launch { prefs.update { it.copy(subAgentDispatchProfile = SubAgentDispatchProfile.NORMAL) } } },
-                                label = { Text(stringResource(R.string.setting_sub_agents_profile_normal)) },
-                                modifier = Modifier.weight(1f),
+                            SettingsSegmentedRow {
+                                profiles.forEach { (choice, label) ->
+                                    SettingsSegment(
+                                        selected = profile == choice,
+                                        onClick = { scope.launch { prefs.update { it.copy(subAgentDispatchProfile = choice) } } },
+                                    ) { Text(stringResource(label)) }
+                                }
+                            }
+                            Text(stringResource(R.string.setting_sub_agents_dispatch_profile_desc),
+                                style = MaterialTheme.typography.bodySmall, color = SettingsDesign.secondary())
+                            Text(
+                                stringResource(R.string.subagent_profile_limits, caps.globalCap, caps.perAssistantCap,
+                                    caps.maxTripsCeiling, caps.timeoutCeilingSec),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = SettingsDesign.secondary(),
                             )
                         }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            FilterChip(
-                                selected = profile == SubAgentDispatchProfile.BURST,
-                                onClick = { pscope.launch { prefs.update { it.copy(subAgentDispatchProfile = SubAgentDispatchProfile.BURST) } } },
-                                label = { Text(stringResource(R.string.setting_sub_agents_profile_burst)) },
-                                modifier = Modifier.weight(1f),
-                            )
-                            FilterChip(
-                                selected = profile == SubAgentDispatchProfile.UNLEASHED,
-                                onClick = { pscope.launch { prefs.update { it.copy(subAgentDispatchProfile = SubAgentDispatchProfile.UNLEASHED) } } },
-                                label = { Text(stringResource(R.string.setting_sub_agents_profile_unleashed)) },
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        val caps = SubAgentDispatchProfileRules.caps(profile)
-                        Text(
-                            text = "Global: ${'$'}{caps.globalCap} | Per-assistant: ${'$'}{caps.perAssistantCap} | Max trips: ${'$'}{caps.maxTripsCeiling} | Timeout: ${'$'}{caps.timeoutCeilingSec}s",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
                 }
 
@@ -269,18 +238,12 @@ fun SettingSubAgentsPage(
                     GlobalConcurrencyItem(settings = settings)
                 }
 
-                // Live view of this session's sub-agent runs — until now the only signal was a
-                // one-line status in chat, and a failed background run left no trace a user
-                // could read. Renders nothing when nothing was ever dispatched, so an install
-                // that never uses sub-agents sees the page exactly as before.
-                item {
-                    SubAgentRunsSection()
-                }
+                item { SubAgentRunsSection() }
                 if (definitions.isEmpty()) {
                     item {
                         Column(
                             modifier = Modifier
-                                .fillParentMaxHeight(0.8f)
+                                .padding(vertical = 28.dp)
                                 .fillMaxWidth()
                                 .padding(horizontal = 32.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -335,28 +298,7 @@ fun SettingSubAgentsPage(
                 }
             }
 
-            HorizontalFloatingToolbar(
-                expanded = expanded,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .offset(y = -ScreenOffset),
-            ) {
-                Button(onClick = {
-                    editState.open(AgentDefinitionDraft(id = Uuid.random().toString()))
-                }) {
-                    Row(
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(HugeIcons.Add01, null)
-                        AnimatedVisibility(expanded) {
-                            Row {
-                                Text(stringResource(R.string.setting_sub_agents_page_add))
-                            }
-                        }
-                    }
-                }
-            }
+
         }
     }
 
@@ -391,29 +333,35 @@ private fun SubAgentRunsSection(
             delay(1_000)
         }
     }
+    var showRuns by rememberSaveable { mutableStateOf(false) }
+    val showDetails = hasActive || showRuns
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
+        shape = SettingsDesign.CardShape,
+        colors = CardDefaults.cardColors(containerColor = SettingsDesign.card()),
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.setting_sub_agents_page_runs_title),
-                style = MaterialTheme.typography.titleSmall,
-            )
-            ordered.forEach { run ->
-                SubAgentRunRow(
-                    run = run,
-                    nowMs = nowMs,
-                    onCancel = { registry.requestCancel(run.id) },
+        Column(Modifier.padding(SettingsDesign.RowInset), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = stringResource(R.string.setting_sub_agents_page_runs_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.weight(1f),
                 )
+                if (!hasActive) {
+                    TextButton(onClick = { showRuns = !showRuns }) {
+                        Text(stringResource(if (showDetails) R.string.subagent_runs_hide else R.string.subagent_runs_show, ordered.size))
+                    }
+                }
+            }
+            if (showDetails) {
+                ordered.forEachIndexed { index, run ->
+                    if (index > 0) HorizontalDivider(color = SettingsDesign.divider())
+                    SubAgentRunRow(run, nowMs = nowMs, onCancel = { registry.requestCancel(run.id) })
+                }
             }
         }
     }
+
 }
 
 @Composable
@@ -940,7 +888,9 @@ private fun AgentDefinitionEditSheet(
             ) {
                 // ---- identity ------------------------------------------------------------
                 SheetSection(title = stringResource(R.string.setting_sub_agents_page_section_identity)) {
-                    OutlinedTextField(
+                    TextField(
+                        colors = settingsFieldColors(),
+                        shape = SettingsDesign.SearchShape,
                         value = draft.name,
                         onValueChange = { onEdit(draft.copy(name = it)) },
                         label = { Text(stringResource(R.string.setting_sub_agents_page_name)) },
@@ -952,7 +902,9 @@ private fun AgentDefinitionEditSheet(
                         modifier = Modifier.fillMaxWidth(),
                     )
 
-                    OutlinedTextField(
+                    TextField(
+                        colors = settingsFieldColors(),
+                        shape = SettingsDesign.SearchShape,
                         value = draft.description,
                         onValueChange = { onEdit(draft.copy(description = it)) },
                         label = { Text(stringResource(R.string.setting_sub_agents_page_description)) },
@@ -1004,7 +956,9 @@ private fun AgentDefinitionEditSheet(
                     // P2-07 — the expert's own orchestration ceiling. A blank field stores null,
                     // which means "inherit the parent assistant's budget"; a positive number
                     // overrides it for any dispatch that names this expert.
-                    OutlinedTextField(
+                    TextField(
+                        colors = settingsFieldColors(),
+                        shape = SettingsDesign.SearchShape,
                         value = draft.tokenBudget?.toString() ?: "",
                         onValueChange = { text ->
                             onEdit(
@@ -1027,7 +981,9 @@ private fun AgentDefinitionEditSheet(
 
                 // ---- system prompt -------------------------------------------------------
                 SheetSection(title = stringResource(R.string.setting_sub_agents_page_system_prompt)) {
-                    OutlinedTextField(
+                    TextField(
+                        colors = settingsFieldColors(),
+                        shape = SettingsDesign.SearchShape,
                         value = draft.systemPrompt,
                         onValueChange = { onEdit(draft.copy(systemPrompt = it)) },
                         label = { Text(stringResource(R.string.setting_sub_agents_page_system_prompt)) },
@@ -1080,7 +1036,9 @@ private fun AgentDefinitionEditSheet(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        OutlinedTextField(
+                        TextField(
+                            colors = settingsFieldColors(),
+                            shape = SettingsDesign.SearchShape,
                             value = paletteQuery,
                             onValueChange = { paletteQuery = it },
                             label = { Text(stringResource(R.string.setting_sub_agents_page_palette_search)) },
@@ -1276,7 +1234,9 @@ private fun AgentDefinitionEditSheet(
                             )
                         },
                     ) {
-                        OutlinedTextField(
+                        TextField(
+                            colors = settingsFieldColors(),
+                            shape = SettingsDesign.SearchShape,
                             value = draft.namespaceInput.orEmpty(),
                             onValueChange = { onEdit(draft.withNamespace(it)) },
                             label = { Text(stringResource(R.string.setting_sub_agents_page_surface_namespace_label)) },
@@ -1374,7 +1334,9 @@ private fun GlobalConcurrencyItem(settings: Settings) {
             supportingContent = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.setting_sub_agents_global_concurrency_desc))
-                    OutlinedTextField(
+                    TextField(
+                        colors = settingsFieldColors(),
+                        shape = SettingsDesign.SearchShape,
                         value = capInput,
                         onValueChange = { value ->
                             capInput = value.filter(Char::isDigit).take(2)

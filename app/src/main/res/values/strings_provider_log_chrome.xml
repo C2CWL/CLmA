@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="provider_local_description">Runs GGUF models with llama.cpp on this device. Inference needs no API key or network.</string>
+    <string name="provider_local_short_description">On-device · llama.cpp</string>
+    <string name="provider_local_mirror_title">Download mirror</string>
+    <string name="provider_balance_hide_config">Collapse balance configuration</string>
+    <string name="provider_balance_show_config">Expand balance configuration</string>
+    <string name="log_page_clear_logs">Clear logs</string>
+    <string name="log_page_no_matching_entries">No matching logs</string>
+    <string name="log_page_status_value">Status: %1$d</string>
+    <string name="log_page_error_value">Error: %1$s</string>
+    <string name="log_page_request_details">Request details</string>
+    <string name="log_page_request_headers">Request headers</string>
+    <string name="log_page_response_headers">Response headers</string>
+    <string name="log_page_request_body">Request body</string>
+    <string name="log_page_detail_time">Time</string>
+    <string name="log_page_detail_method">Method</string>
+    <string name="log_page_detail_status">Status code</string>
+    <string name="log_page_detail_duration">Duration</string>
+    <string name="log_page_detail_error">Error</string>
+    <string name="settings_local_media_group">On-device media</string>
+    <string name="provider_responses_api_title">Responses API</string>
+    <string name="provider_api_base_address">API Base URL</string>
+    <string name="subagent_profile_limits">Policy caps: %1$d total · %2$d per assistant\n%3$d steps · %4$d s timeout</string>
+    <string name="subagent_runs_hide">Hide (%1$d)</string>
+    <string name="subagent_runs_show">Show (%1$d)</string>
+</resources>

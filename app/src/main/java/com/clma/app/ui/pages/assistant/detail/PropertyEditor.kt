@@ -14,7 +14,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextField
+import com.clma.app.ui.theme.settingsFieldColors
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,6 +32,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import com.clma.ai.provider.CustomBody
 import com.clma.ai.provider.CustomHeader
 import com.clma.highlight.LocalCodeHighlighter
+import com.clma.app.ui.theme.SettingsDesign
 import com.clma.app.R
 import com.clma.app.ui.components.ui.CardGroup
 import com.clma.app.ui.components.ui.SelectTextField
@@ -117,7 +119,9 @@ fun CustomHeaders(headers: List<CustomHeader>, onUpdate: (List<CustomHeader>) ->
                                 label = { Text(stringResource(R.string.assistant_page_header_name)) },
                                 modifier = Modifier.fillMaxWidth()
                             )
-                            OutlinedTextField(
+                            TextField(
+                                colors = settingsFieldColors(),
+                                shape = SettingsDesign.SearchShape,
                                 value = headerValueField.value,
                                 onValueChange = headerValueField::onValueChange,
                                 label = { Text(stringResource(R.string.assistant_page_header_value)) },
@@ -215,13 +219,17 @@ fun CustomBodies(customBodies: List<CustomBody>, onUpdate: (List<CustomBody>) ->
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            OutlinedTextField(
+                            TextField(
+                                colors = settingsFieldColors(),
+                                shape = SettingsDesign.SearchShape,
                                 value = bodyKeyField.value,
                                 onValueChange = bodyKeyField::onValueChange,
                                 label = { Text(stringResource(R.string.assistant_page_body_key)) },
                                 modifier = Modifier.fillMaxWidth()
                             )
-                            OutlinedTextField(
+                            TextField(
+                                colors = settingsFieldColors(),
+                                shape = SettingsDesign.SearchShape,
                                 value = bodyValueField.value,
                                 onValueChange = bodyValueField::onValueChange,
                                 label = { Text(stringResource(R.string.assistant_page_body_value)) },
