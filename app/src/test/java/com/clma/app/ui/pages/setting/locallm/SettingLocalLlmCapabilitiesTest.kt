@@ -11,10 +11,21 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Pins llama.cpp capability derivation: catalog files take TOOL and REASONING from their
- * tags, anything else still gets TOOL, and only vision catalog entries accept IMAGE and sparse VIDEO previews.
+ * Pins llama.cpp capability derivation: new pinned text presets do not assume tool
+ * compatibility; only vision catalog entries accept IMAGE and sparse VIDEO previews.
  */
 class SettingLocalLlmCapabilitiesTest {
+
+    @Test
+    fun `new GGUF presets do not enable unverified tool calls or vision`() {
+        val newPicks = com.clma.llamacpp.LlamaCppCatalog.ENTRIES.filter { it.pin != null }
+        assertEquals(5, newPicks.size)
+        newPicks.forEach { entry ->
+            val caps = deriveLocalModelCapabilities(entry.file)
+            assertEquals(listOf(Modality.TEXT), caps.inputModalities)
+            assertFalse(ModelAbility.TOOL in caps.abilities)
+        }
+    }
 
     @Test
     fun `visual weights and projectors never register as chat models`() {
