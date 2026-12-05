@@ -1,0 +1,12 @@
+## CLmA 6.3
+
+- 新增 Android 设置、侧边栏工具与操作菜单的统一视觉样式，并重构回合用量卡片
+- 调整 Chat Completions 网关，使记忆更新不再改写跨轮缓存前缀
+- 修复 Responses 直连聊天中记忆更新改变缓存前缀的问题
+- 新增新对话首个模型请求的提示缓存诊断
+
+## Changes
+- Unify Android settings, sidebar tools and action menus, and rebuild the turn usage card
+- Keep hot and cold memory updates out of the Chat Completions cache prefix
+- Stabilize the native Responses cache prefix across memory updates on GPT-6.2+
+- Add opt-in diagnostics for prompt cache reuse on the first request of a new chat
