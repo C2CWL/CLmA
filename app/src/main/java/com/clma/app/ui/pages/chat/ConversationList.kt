@@ -309,12 +309,15 @@ private fun ConversationItem(
             String.format(Locale.getDefault(), "%02d/%d/%d", dt.year % 100, dt.monthValue, dt.dayOfMonth)
         }
     }
-    var showDropdownMenu by remember {
-        mutableStateOf(false)
-    }
-    // 退出多选后关闭可能残留的菜单
+    var showDropdownMenu by remember { mutableStateOf(false) }
+    var keepMenuDuringExit by remember { mutableStateOf(false) }
+    var afterMenuClose by remember { mutableStateOf<(() -> Unit)?>(null) }
     LaunchedEffect(selectionMode) {
-        if (selectionMode) showDropdownMenu = false
+        if (selectionMode) {
+            showDropdownMenu = false
+            keepMenuDuringExit = false
+            afterMenuClose = null
+        }
     }
     Box(
         modifier = modifier
@@ -331,10 +334,11 @@ private fun ConversationItem(
                     }
                 },
                 onLongClick = {
-                    focusManager.clearFocus(force = true)
                     if (selectionMode) {
+                        focusManager.clearFocus(force = true)
                         onToggleSelect(conversation)
                     } else {
+                        keepMenuDuringExit = true
                         showDropdownMenu = true
                     }
                 }
@@ -403,7 +407,7 @@ private fun ConversationItem(
                         }
                 )
             }
-            if (!selectionMode) {
+            if (!selectionMode && keepMenuDuringExit) {
                 val pinLabel = if (conversation.isPinned) {
                     stringResource(R.string.unpin_chat)
                 } else {
@@ -412,6 +416,12 @@ private fun ConversationItem(
                 FeatureActionMenu(
                     expanded = showDropdownMenu,
                     onDismissRequest = { showDropdownMenu = false },
+                    onClosed = {
+                        val followUp = afterMenuClose
+                        afterMenuClose = null
+                        keepMenuDuringExit = false
+                        followUp?.invoke()
+                    },
                     items = listOfNotNull(
                         AppMenuEntry(
                             text = pinLabel,
@@ -426,12 +436,12 @@ private fun ConversationItem(
                         AppMenuEntry(
                             text = stringResource(R.string.chat_page_move_to_assistant),
                             icon = HugeIcons.Forward02,
-                            onClick = { onMoveToAssistant(conversation) },
+                            onClick = { afterMenuClose = { onMoveToAssistant(conversation) } },
                         ),
                         AppMenuEntry(
                             text = stringResource(R.string.chat_page_move_to_folder),
                             icon = HugeIcons.Folder01,
-                            onClick = { onMoveToFolder(conversation) },
+                            onClick = { afterMenuClose = { onMoveToFolder(conversation) } },
                         ),
                         // A delegated child is the only row that carries sub-agent state — offer
                         // the exit there, and not on ordinary conversations. An active run keeps

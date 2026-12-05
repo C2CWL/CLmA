@@ -13,6 +13,8 @@ import androidx.compose.ui.test.performTouchInput
 import com.clma.app.data.datastore.Settings
 import com.clma.app.ui.components.ui.AppMenuEntry
 import com.clma.app.ui.context.LocalSettings
+import com.clma.app.ui.context.LocalToaster
+import com.dokar.sonner.rememberToasterState
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -25,7 +27,10 @@ class UserMessageBubbleTest {
     fun tapDoesNothingAndLongPressOpensActionsWithoutEditing() {
         var edits = 0
         compose.setContent {
-            CompositionLocalProvider(LocalSettings provides Settings()) {
+            CompositionLocalProvider(
+                LocalSettings provides Settings(),
+                LocalToaster provides rememberToasterState(),
+            ) {
                 MaterialTheme {
                     UserMessageBubble(
                         text = "Sent message",
@@ -55,5 +60,27 @@ class UserMessageBubbleTest {
         compose.onNodeWithText("Edit").performClick()
         compose.runOnIdle { assertEquals(1, edits) }
         compose.onNodeWithText("Edit").assertDoesNotExist()
+    }
+
+    @Test
+    fun longPressOnMarkdownLinkStillOpensBubbleActions() {
+        compose.setContent {
+            CompositionLocalProvider(
+                LocalSettings provides Settings(),
+                LocalToaster provides rememberToasterState(),
+            ) {
+                MaterialTheme {
+                    UserMessageBubble(
+                        text = "[Example link](https://example.com)",
+                        bubbleColor = MaterialTheme.colorScheme.primaryContainer,
+                        menuItems = listOf(AppMenuEntry(text = "Message actions", onClick = {})),
+                        onClickCitation = {},
+                    )
+                }
+            }
+        }
+
+        compose.onNodeWithText("Example link").performTouchInput { longClick() }
+        compose.onNodeWithText("Message actions").assertIsDisplayed()
     }
 }

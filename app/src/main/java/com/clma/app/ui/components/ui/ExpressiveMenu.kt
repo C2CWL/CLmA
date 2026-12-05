@@ -3,6 +3,8 @@ package com.clma.app.ui.components.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.rememberTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -47,12 +49,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -122,25 +126,36 @@ fun AppGroupedDropdownMenu(
         modifier = modifier,
         softMotion = softMotion,
     ) {
-        groups.filter { it.isNotEmpty() }.forEachIndexed { index, group ->
-            if (index > 0) AppMenuDivider()
-            group.forEachIndexed { entryIndex, entry ->
-                AppDropdownMenuItem(
-                    text = { Text(entry.text) },
-                    onClick = {
+        GroupedMenuRows(groups, onDismissRequest)
+    }
+}
+
+@Composable
+private fun GroupedMenuRows(
+    groups: List<List<AppMenuEntry>>,
+    onDismissRequest: () -> Unit,
+    acceptsInput: Boolean = true,
+) {
+    groups.filter { it.isNotEmpty() }.forEachIndexed { index, group ->
+        if (index > 0) AppMenuDivider()
+        group.forEachIndexed { entryIndex, entry ->
+            AppDropdownMenuItem(
+                text = { Text(entry.text) },
+                onClick = {
+                    if (acceptsInput) {
                         entry.onClick()
                         onDismissRequest()
-                    },
-                    leadingIcon = entry.icon?.let { icon ->
-                        { Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp)) }
-                    },
-                    supportingText = entry.supporting?.let { supporting -> { Text(supporting) } },
-                    enabled = entry.enabled,
-                    selected = entry.selected,
-                    destructive = entry.destructive,
-                    badgeIndex = entryIndex,
-                )
-            }
+                    }
+                },
+                leadingIcon = entry.icon?.let { icon ->
+                    { Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp)) }
+                },
+                supportingText = entry.supporting?.let { supporting -> { Text(supporting) } },
+                enabled = entry.enabled,
+                selected = entry.selected,
+                destructive = entry.destructive,
+                badgeIndex = entryIndex,
+            )
         }
     }
 }
@@ -171,10 +186,11 @@ internal fun FeatureActionMenu(
     items: List<AppMenuEntry>,
     modifier: Modifier = Modifier,
     softMotion: Boolean = false,
+    onClosed: (() -> Unit)? = null,
 ) {
     // Scope the theme only while the popup is present, not for every closed list item.
     var keepForExit by remember { mutableStateOf(false) }
-    if (!softMotion) {
+    if (!softMotion && onClosed == null) {
         LaunchedEffect(expanded) {
             if (expanded) {
                 keepForExit = true
@@ -185,7 +201,7 @@ internal fun FeatureActionMenu(
         }
     }
     // The anchored animation owns its own lifetime, including at slower animator scales.
-    if (!softMotion && !expanded && !keepForExit) return
+    if (!softMotion && onClosed == null && !expanded && !keepForExit) return
 
     val groups = remember(items) {
         buildList<List<AppMenuEntry>> {
@@ -200,7 +216,13 @@ internal fun FeatureActionMenu(
         }
     }
     SettingsChrome {
-        AppGroupedDropdownMenu(expanded, onDismissRequest, groups, modifier, softMotion)
+        if (onClosed == null) {
+            AppGroupedDropdownMenu(expanded, onDismissRequest, groups, modifier, softMotion)
+        } else {
+            QuickAnchoredMenu(expanded, onDismissRequest, onClosed, modifier) {
+                GroupedMenuRows(groups, onDismissRequest, acceptsInput = expanded)
+            }
+        }
     }
 }
 
@@ -338,6 +360,56 @@ private fun SoftAnchoredMenu(
                     content = content,
                 )
             }
+        }
+    }
+}
+
+/** A fixed-size layer for drawer actions that hand off to another window. */
+@Composable
+private fun QuickAnchoredMenu(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    onClosed: () -> Unit,
+    modifier: Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val state = remember { MutableTransitionState(false) }
+    state.targetState = expanded
+    val transition = rememberTransition(state, label = "Drawer actions")
+    val fraction by transition.animateFloat(
+        transitionSpec = {
+            if (targetState) tween(150, easing = OverlayArrivalEasing)
+            else tween(95, easing = OverlayDepartureEasing)
+        },
+        label = "Drawer action visibility",
+    ) { if (it) 1f else 0f }
+    val shown = state.currentState || state.targetState || !state.isIdle
+    val latestOnClosed by rememberUpdatedState(onClosed)
+    var opened by remember { mutableStateOf(false) }
+    LaunchedEffect(shown) {
+        if (shown) {
+            opened = true
+        } else if (opened) {
+            opened = false
+            latestOnClosed()
+        }
+    }
+    if (shown) {
+        val position = with(LocalDensity.current) {
+            TopActionsPopupPosition(gap = 6.dp.roundToPx(), margin = 8.dp.roundToPx())
+        }
+        Popup(
+            popupPositionProvider = position,
+            onDismissRequest = { if (expanded) onDismissRequest() },
+            properties = PopupProperties(focusable = true),
+        ) {
+            AppScrollableMenuSurface(
+                modifier = modifier.widthIn(max = 280.dp).graphicsLayer {
+                    alpha = fraction
+                    translationY = -6.dp.toPx() * (1f - fraction)
+                },
+                content = content,
+            )
         }
     }
 }

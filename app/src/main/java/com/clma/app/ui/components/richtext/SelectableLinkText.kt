@@ -1,6 +1,8 @@
 package com.clma.app.ui.components.richtext
 
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
@@ -48,17 +50,35 @@ internal fun AnnotatedString.linkAt(offset: Int): String? {
 }
 
 /**
- * 只对链接区域做点击跳转；长按交给 SelectionContainer，所以能直接选中复制。
+ * Only short taps on a link open it. Leave the initial down event available to the
+ * containing message bubble and SelectionContainer so they can handle long presses.
  * [textLayoutResult] 由 Text 的 onTextLayout 回填，保证 inlineContent 的 offset 也正确。
  */
 internal fun Modifier.selectableLinks(
     textLayoutResult: () -> TextLayoutResult?,
     annotatedString: AnnotatedString,
     onLinkClick: (String) -> Unit,
-): Modifier = pointerInput(annotatedString, onLinkClick) {
-    detectTapGestures { position ->
-        val offset = textLayoutResult()?.getOffsetForPosition(position) ?: return@detectTapGestures
-        annotatedString.linkAt(offset)?.let(onLinkClick)
+): Modifier {
+    if (!annotatedString.hasStringAnnotations(SelectableLinkAnnotationTag, 0, annotatedString.length)) {
+        return this
+    }
+    return pointerInput(annotatedString, onLinkClick) {
+        awaitEachGesture {
+            val down = awaitFirstDown()
+            val layout = textLayoutResult() ?: return@awaitEachGesture
+            val url = annotatedString.linkAt(layout.getOffsetForPosition(down.position))
+                ?: return@awaitEachGesture
+
+            // A normal child tap detector consumes down and starves the bubble gesture.
+            // Consume only a completed short tap, never the down or a hold.
+            val up = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                waitForUpOrCancellation()
+            } ?: return@awaitEachGesture
+            if (annotatedString.linkAt(layout.getOffsetForPosition(up.position)) == url) {
+                up.consume()
+                onLinkClick(url)
+            }
+        }
     }
 }
 
