@@ -26,6 +26,23 @@ The tracker is process-local and bounded. A local reference does not prove the p
 the same upstream account, route or cache. If static blocks match but the provider reports
 low hits, investigate the gateway or backend rather than assuming the app rewrote its prefix.
 
+## Low hits in an active conversation
+
+Pair each request's prefix line with its cache usage line. A `rewrite` with
+`toolProjection=added` is local history compaction, not a cache failure on an
+unchanged request. Long `read_app_logs` pages are now spilled before their
+first use when the spill reader is available; the preview retains the original
+live-log cursor and the saved snapshot can be searched by line. This does not
+rewrite log pages already in history or disable context-pressure recovery.
+An early `user` → `user` rewrite can also come from request-only image aging:
+adding a user turn may replace a much earlier attachment with a reference.
+
+If the request is `append` or `identical` and tool definitions, instructions and
+options are unchanged, check the absolute hit count, not only the ratio. New
+input can lower coverage without reducing the cached prefix. An actual drop
+under these conditions calls for checking cache residency and upstream routing;
+a matching client prefix doesn't guarantee an upstream cache hit.
+
 ## Cross-turn cache reuse on compatible Chat Completions gateways
 
 For a gateway that preserves late system messages, enable **Keep memory out of the cached
