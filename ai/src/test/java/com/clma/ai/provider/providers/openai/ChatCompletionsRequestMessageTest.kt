@@ -11,12 +11,17 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import com.clma.ai.core.MessageRole
 import com.clma.ai.provider.Modality
+import com.clma.ai.provider.TextGenerationResult
+import com.clma.ai.ui.StreamChunk
+import com.clma.ai.ui.StreamChunkHandler
 import com.clma.ai.ui.UIMessage
 import com.clma.ai.ui.UIMessagePart
 import com.clma.ai.ui.OpenRouterReasoningMetadata
+import com.clma.ai.ui.handleTextGenerationResult
 import com.clma.ai.ui.metadataAs
 import com.clma.ai.ui.toMetadata
 import com.clma.ai.util.KeyRoulette
+import com.clma.ai.util.json
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -693,6 +698,63 @@ class ChatCompletionsRequestMessageTest {
 
         assertFalse(assistant.containsKey("reasoning_details"))
         assertEquals("thinking", assistant["reasoning_content"]?.jsonPrimitive?.content)
+    }
+
+    @Test
+    fun `streamed tool only continuation preserves the prior wire prefix across persistence`() {
+        val messages = listOf(UIMessage.user("Read the logs"))
+
+        fun completeToolRound(history: List<UIMessage>, vararg ids: String): List<UIMessage> {
+            val handler = StreamChunkHandler()
+            val withCalls = ids.fold(history) { current, id ->
+                val started = handler.handle(current, StreamChunk.ToolCallStart(id, "read_app_logs"))
+                handler.handle(started, StreamChunk.ToolCallDelta(id = id, inputDelta = "{}"))
+            }
+            val finished = handler.handle(withCalls, StreamChunk.Finish(finishReason = "tool_calls"))
+            val assistant = finished.last()
+            return finished.dropLast(1) + assistant.copy(parts = assistant.parts.map { part ->
+                if (part is UIMessagePart.Tool && part.toolCallId in ids) {
+                    part.copy(output = listOf(UIMessagePart.Text("Output for ${part.toolCallId}")))
+                } else part
+            })
+        }
+
+        val first = completeToolRound(messages, "call_1", "call_2")
+        val wirePrefix = invokeBuildMessages(first)
+        assertEquals(4, wirePrefix.size)
+        assertEquals(2, wirePrefix[1].jsonObject.getValue("tool_calls").jsonArray.size)
+
+        val stored = json.encodeToString(UIMessage.serializer(), first.last())
+        val restored = first.dropLast(1) + json.decodeFromString(UIMessage.serializer(), stored)
+        val next = completeToolRound(restored, "call_3")
+        val wire = invokeBuildMessages(next)
+        assertEquals(first.size, next.size) // Still one assistant bubble.
+        assertEquals(wirePrefix.toList(), wire.take(wirePrefix.size))
+        assertEquals(listOf("assistant", "tool"), wire.drop(wirePrefix.size).map {
+            it.jsonObject.getValue("role").jsonPrimitive.content
+        })
+    }
+
+    @Test
+    fun `non streaming tool only continuation preserves the prior legacy wire prefix`() {
+        val first = listOf(UIMessage.user("Read the logs"), UIMessage(
+            role = MessageRole.ASSISTANT,
+            parts = listOf(createExecutedTool("call_1", "read_app_logs", "{}", "First page")),
+        ))
+        val wirePrefix = invokeBuildMessages(first)
+        val result = TextGenerationResult(
+            id = "response-2",
+            model = "test-model",
+            message = UIMessage(
+                role = MessageRole.ASSISTANT,
+                parts = listOf(createExecutedTool("call_2", "read_app_logs", "{}", "Second page")),
+            ),
+        )
+        val next = first.handleTextGenerationResult(result)
+        val wire = invokeBuildMessages(next)
+        assertEquals(first.size, next.size)
+        assertEquals(wirePrefix.toList(), wire.take(wirePrefix.size))
+        assertEquals(wirePrefix.size + 2, wire.size)
     }
 
     // ==================== Helper Functions ====================

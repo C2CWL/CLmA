@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="provider_model_group_other">其他模型</string>
+    <string name="provider_model_group_empty">还没有获取到模型</string>
+    <string name="provider_model_group_no_matches">没有匹配的模型</string>
+    <string name="provider_model_group_expanded">已展开</string>
+    <string name="provider_model_group_collapsed">已收起</string>
+    <string name="provider_model_group_add_all">添加当前列表中的全部 %1$s 模型</string>
+    <string name="provider_model_group_added">当前列表中的 %1$s 模型均已添加</string>
+</resources>

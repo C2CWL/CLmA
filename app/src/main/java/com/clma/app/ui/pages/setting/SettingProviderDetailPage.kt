@@ -75,7 +75,10 @@ import com.clma.app.ui.theme.SettingsSwitch as Switch
 import com.clma.app.ui.theme.SettingsScrollingTab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
 import com.clma.app.ui.theme.SettingsTopBar
+import com.clma.app.ui.theme.SettingsDesign
+import com.clma.app.ui.theme.settingsFieldColors
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.rememberSwipeToDismissBoxState
@@ -91,10 +94,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.util.fastFilter
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dokar.sonner.ToastType
 import kotlinx.coroutines.CancellationException
@@ -891,6 +896,9 @@ private fun ModelList(
             ) {
                 AddModelButton(
                     models = modelList,
+                    catalogLoading = catalog.loading,
+                    catalogFailed = failed,
+                    onRefreshCatalog = ::refreshModels,
                     selectedModels = providerSetting.models,
                     onAddModel = {
                         onUpdateProvider(providerSetting.addModel(it))
@@ -1133,6 +1141,9 @@ private fun ModelSettingsForm(
 @Composable
 private fun AddModelButton(
     models: List<Model>,
+    catalogLoading: Boolean,
+    catalogFailed: Boolean,
+    onRefreshCatalog: () -> Unit,
     selectedModels: List<Model>,
     expanded: Boolean,
     onAddModel: (Model) -> Unit,
@@ -1151,6 +1162,9 @@ private fun AddModelButton(
     ) {
         ModelPicker(
             models = models,
+            catalogLoading = catalogLoading,
+            catalogFailed = catalogFailed,
+            onRefreshCatalog = onRefreshCatalog,
             selectedModels = selectedModels,
             onModelSelected = { model ->
                 onAddModel(model.enrichCapabilities())
@@ -1158,21 +1172,20 @@ private fun AddModelButton(
             onModelDeselected = { model ->
                 onRemoveModel(model)
             },
-            onAllModelSelected = {
+            onAllModelSelected = { available ->
+                val existing = parentProvider.models.mapTo(HashSet()) { it.modelId }
                 onUpdateProvider(
                     parentProvider.copyProvider(
-                        models = parentProvider.models + it.filter { model ->
-                            parentProvider.models.none { existing -> existing.modelId == model.modelId }
-                        }.map { model -> model.enrichCapabilities() }
+                        models = parentProvider.models + available.filter { existing.add(it.modelId) }
+                            .map { it.enrichCapabilities() }
                     )
                 )
             },
             onAllModelDeselected = { filteredModels ->
+                val idsToRemove = filteredModels.mapTo(HashSet()) { it.modelId }
                 onUpdateProvider(
                     parentProvider.copyProvider(
-                        models = parentProvider.models.filter { model ->
-                            filteredModels.none { filtered -> filtered.modelId == model.modelId }
-                        }
+                        models = parentProvider.models.filterNot { it.modelId in idsToRemove }
                     )
                 )
             }
@@ -1286,6 +1299,9 @@ private fun AddModelButton(
 @Composable
 private fun ModelPicker(
     models: List<Model>,
+    catalogLoading: Boolean,
+    catalogFailed: Boolean,
+    onRefreshCatalog: () -> Unit,
     selectedModels: List<Model>,
     onModelSelected: (Model) -> Unit,
     onModelDeselected: (Model) -> Unit,
@@ -1300,139 +1316,146 @@ private fun ModelPicker(
             onDismissRequest = { showModal = false },
             sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
         ) {
-            var filterText by remember { mutableStateOf("") }
-            val filterKeywords = filterText.split(" ").filter { it.isNotBlank() }
-            val filteredModels = models.fastFilter {
-                if (filterKeywords.isEmpty()) {
-                    true
-                } else {
-                    filterKeywords.all { keyword ->
-                        it.modelId.contains(keyword, ignoreCase = true) ||
-                            it.displayName.contains(keyword, ignoreCase = true)
-                    }
+            var filterText by rememberSaveable { mutableStateOf("") }
+            var expandedGroups by remember { mutableStateOf(setOf<ProviderModelBrand>()) }
+            var collapsedSearchGroups by remember(filterText) { mutableStateOf(setOf<ProviderModelBrand>()) }
+            val other = stringResource(R.string.provider_model_group_other)
+            val catalog = remember(models) {
+                models.distinctBy(Model::modelId)
+                    .groupBy { ProviderModelBrand.infer(it.modelId, it.displayName) }
+                    .entries.sortedWith(compareBy({ it.key == ProviderModelBrand.OTHER }, { it.key.label }))
+            }
+            val selectedById = remember(selectedModels) { selectedModels.associateBy(Model::modelId) }
+            val keywords = remember(filterText) { providerModelSearchTerms(filterText) }
+            val filteredGroups = remember(catalog, keywords, other) {
+                catalog.mapNotNull { (brand, models) ->
+                    val name = if (brand == ProviderModelBrand.OTHER) other else brand.label
+                    val matches = models.filter { providerModelMatches(keywords, name, it.modelId, it.displayName) }
+                    if (matches.isEmpty()) null else Triple(brand, name, matches)
                 }
             }
+            val visibleModels = remember(filteredGroups) { filteredGroups.flatMap { it.third } }
+            val unselectedCount = remember(visibleModels, selectedById) {
+                visibleModels.count { it.modelId !in selectedById }
+            }
+
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .fillMaxHeight(0.9f)
-                    .padding(8.dp)
-                    .imePadding(),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                modifier = Modifier.fillMaxWidth().fillMaxHeight(0.9f).imePadding(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                // 标题栏和添加所有按钮
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = stringResource(R.string.setting_provider_page_avaliable_models),
-                        style = MaterialTheme.typography.titleMedium
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.weight(1f),
                     )
-
-                    val unselectedCount = filteredModels.count { model ->
-                        selectedModels.none { it.modelId == model.modelId }
-                    }
-
-                    TextButton(
-                        onClick = {
-                            if (unselectedCount > 0) {
-                                onAllModelSelected(filteredModels)
-                            } else {
-                                onAllModelDeselected(filteredModels)
-                            }
-                        },
-                    ) {
-                        Text(
-                            if (unselectedCount > 0) stringResource(
-                                R.string.setting_provider_page_select_all,
-                                unselectedCount
-                            ) else stringResource(R.string.setting_provider_page_deselect_models)
-                        )
+                    if (visibleModels.isNotEmpty()) {
+                        TextButton(
+                            onClick = {
+                                if (unselectedCount > 0) onAllModelSelected(visibleModels)
+                                else onAllModelDeselected(visibleModels)
+                            },
+                        ) {
+                            Text(
+                                if (unselectedCount > 0) {
+                                    stringResource(R.string.setting_provider_page_select_all, unselectedCount)
+                                } else {
+                                    stringResource(R.string.setting_provider_page_deselect_models)
+                                }
+                            )
+                        }
                     }
                 }
+                TextField(
+                    value = filterText,
+                    onValueChange = { filterText = it },
+                    placeholder = { Text(stringResource(R.string.setting_provider_page_filter_placeholder)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    shape = SettingsDesign.SearchShape,
+                    colors = settingsFieldColors(search = true),
+                )
 
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(8.dp),
-                ) {
-                    items(filteredModels, key = { it.id }) {
-                        Card {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(
-                                    8.dp
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(8.dp),
-                            ) {
-                                AutoAIIcon(
-                                    it.modelId,
-                                    Modifier.size(32.dp)
-                                )
-                                Column(
-                                    verticalArrangement = Arrangement.spacedBy(
-                                        4.dp
-                                    ),
-                                    modifier = Modifier.weight(1f),
-                                ) {
-                                    Text(
-                                        text = it.modelId,
-                                        style = MaterialTheme.typography.titleSmall,
-                                    )
-
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                                    ) {
-                                        val modelMeta = remember(it) { it.enrichCapabilities() }
-                                        ModelModalityTag(
-                                            model = modelMeta,
-                                        )
-                                        ModelAbilityTag(
-                                            model = modelMeta,
-                                        )
-                                    }
-                                }
-                                IconButton(
-                                    onClick = {
-                                        if (selectedModels.any { model -> model.modelId == it.modelId }) {
-                                            // 从selectedModels中计算出要删除的model，因为删除需要id匹配，而不是ModelId
-                                            onModelDeselected(selectedModels.firstOrNull { model -> model.modelId == it.modelId }
-                                                ?: it)
-                                        } else {
-                                            onModelSelected(it)
-                                        }
-                                    }
-                                ) {
-                                    if (selectedModels.any { model -> model.modelId == it.modelId }) {
-                                        Icon(HugeIcons.Cancel01, stringResource(R.string.delete))
-                                    } else {
-                                        Icon(HugeIcons.Add01, stringResource(R.string.add))
-                                    }
-                                }
+                if (catalogLoading || catalogFailed) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(when {
+                                catalogLoading -> R.string.provider_catalog_refreshing
+                                models.isEmpty() -> R.string.provider_catalog_refresh_failed
+                                else -> R.string.provider_catalog_refresh_kept
+                            }),
+                            color = if (catalogLoading) MaterialTheme.colorScheme.onSurfaceVariant
+                                else MaterialTheme.colorScheme.error,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (!catalogLoading) {
+                            TextButton(onClick = onRefreshCatalog) {
+                                Text(stringResource(R.string.provider_catalog_refresh))
                             }
                         }
                     }
                 }
-                OutlinedTextField(
-                    value = filterText,
-                    onValueChange = {
-                        filterText = it
-                    },
-                    label = { Text(stringResource(R.string.setting_provider_page_filter_placeholder)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = {
-                        Text(stringResource(R.string.setting_provider_page_filter_example))
-                    },
-                )
+                if (filteredGroups.isEmpty() && (models.isNotEmpty() || (!catalogLoading && !catalogFailed))) {
+                    Text(
+                        text = stringResource(
+                            if (keywords.isEmpty()) R.string.provider_model_group_empty
+                            else R.string.provider_model_group_no_matches
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    )
+                }
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                ) {
+                    filteredGroups.forEach { (brand, title, groupModels) ->
+                        val expanded = if (keywords.isEmpty()) brand in expandedGroups else brand !in collapsedSearchGroups
+                        val pending = groupModels.count { it.modelId !in selectedById }
+                        item(key = "brand:${brand.name}", contentType = "model-brand") {
+                            ProviderModelGroupHeader(
+                                name = title,
+                                count = groupModels.size,
+                                expanded = expanded,
+                                canAdd = pending > 0,
+                                onToggle = {
+                                    if (keywords.isEmpty()) {
+                                        expandedGroups = if (expanded) expandedGroups - brand else expandedGroups + brand
+                                    } else {
+                                        collapsedSearchGroups = if (expanded) collapsedSearchGroups + brand
+                                            else collapsedSearchGroups - brand
+                                    }
+                                },
+                                onAdd = { onAllModelSelected(groupModels) },
+                            )
+                        }
+                        if (expanded) {
+                            items(
+                                groupModels,
+                                key = { "model:${it.modelId}" },
+                                contentType = { "provider-model" },
+                            ) { model ->
+                                val selected = selectedById[model.modelId]
+                                ProviderCatalogModelRow(
+                                    model = model,
+                                    selected = selected != null,
+                                    onToggle = {
+                                        if (selected != null) onModelDeselected(selected)
+                                        else onModelSelected(model)
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -1448,9 +1471,85 @@ private fun ModelPicker(
         IconButton(
             onClick = {
                 showModal = true
+                onRefreshCatalog()
             }
         ) {
             Icon(HugeIcons.Package01, stringResource(R.string.setting_model_page_title))
+        }
+    }
+}
+
+@Composable
+private fun ProviderModelGroupHeader(
+    name: String,
+    count: Int,
+    expanded: Boolean,
+    canAdd: Boolean,
+    onToggle: () -> Unit,
+    onAdd: () -> Unit,
+) {
+    val state = stringResource(
+        if (expanded) R.string.provider_model_group_expanded else R.string.provider_model_group_collapsed
+    )
+    Surface(shape = SettingsDesign.CardShape, color = SettingsDesign.card()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                modifier = Modifier.weight(1f)
+                    .clickable(role = Role.Button, onClick = onToggle)
+                    .semantics { stateDescription = state }
+                    .padding(horizontal = 12.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    if (expanded) HugeIcons.ArrowDown01 else HugeIcons.ArrowRight01,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(name, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                Text(count.toString(), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelMedium)
+            }
+            IconButton(onClick = onAdd, enabled = canAdd) {
+                Icon(
+                    if (canAdd) HugeIcons.Add01 else HugeIcons.Tick02,
+                    contentDescription = stringResource(
+                        if (canAdd) R.string.provider_model_group_add_all else R.string.provider_model_group_added,
+                        name,
+                    ),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProviderCatalogModelRow(model: Model, selected: Boolean, onToggle: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        AutoAIIcon(model.modelId, Modifier.size(32.dp))
+        Column(
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.weight(1f),
+        ) {
+            Text(model.modelId, style = MaterialTheme.typography.titleSmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                val modelMeta = remember(model) { model.enrichCapabilities() }
+                ModelModalityTag(model = modelMeta)
+                ModelAbilityTag(model = modelMeta)
+            }
+        }
+        IconButton(onClick = onToggle) {
+            Icon(
+                if (selected) HugeIcons.Cancel01 else HugeIcons.Add01,
+                contentDescription = stringResource(if (selected) R.string.delete else R.string.add),
+            )
         }
     }
 }
