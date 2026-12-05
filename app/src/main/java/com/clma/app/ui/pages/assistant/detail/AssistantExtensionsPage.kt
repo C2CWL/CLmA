@@ -16,9 +16,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.clma.app.ui.pages.setting.settingsPageContainerColor
 import com.clma.app.R
 import kotlinx.coroutines.launch
 import com.clma.app.Screen
@@ -29,7 +29,6 @@ import com.clma.app.ui.components.ai.QuickMessagesContent
 import com.clma.app.ui.components.ai.SkillsContent
 import com.clma.app.ui.components.nav.BackButton
 import com.clma.app.ui.context.LocalNavController
-import com.clma.app.ui.theme.CustomColors
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 
@@ -52,7 +51,7 @@ fun AssistantExtensionsPage(id: String) {
             )
         },
 
-        containerColor = CustomColors.topBarColors.containerColor,
+        containerColor = settingsPageContainerColor(),
     ) { innerPadding ->
         Column(
             modifier = Modifier

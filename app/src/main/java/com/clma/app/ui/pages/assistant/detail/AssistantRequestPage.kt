@@ -18,10 +18,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.clma.app.ui.pages.setting.settingsPageContainerColor
 import com.clma.app.R
 import com.clma.app.data.model.Assistant
 import com.clma.app.ui.components.nav.BackButton
-import com.clma.app.ui.theme.CustomColors
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 
@@ -48,7 +48,7 @@ fun AssistantRequestPage(id: String) {
             )
         },
 
-        containerColor = CustomColors.topBarColors.containerColor,
+        containerColor = settingsPageContainerColor(),
     ) { innerPadding ->
         AssistantRequestContent(
             innerPadding = innerPadding,

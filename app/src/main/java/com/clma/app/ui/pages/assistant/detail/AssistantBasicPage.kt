@@ -19,7 +19,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.TextButton
 import com.clma.app.ui.theme.SettingsTopBar
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextField
+import com.clma.app.ui.theme.settingsFieldColors
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import com.clma.app.ui.theme.SettingsSwitch as Switch
@@ -42,9 +43,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.clma.ai.provider.ModelType
+import com.clma.app.ui.pages.setting.settingsPageContainerColor
+import com.clma.app.ui.theme.SettingsDesign
 import com.clma.app.R
-import com.clma.app.Screen
-import com.dokar.sonner.ToastType
 import com.clma.app.ui.components.ui.AppDropdownMenu
 import com.clma.app.ui.components.ui.AppDropdownMenuItem
 import com.clma.app.data.db.entity.WorkspaceEntity
@@ -61,8 +62,6 @@ import com.clma.app.ui.components.ai.ReasoningButton
 import com.clma.app.data.datastore.supportsSpeedTier
 import com.clma.app.data.datastore.findModelById
 import com.clma.app.ui.components.nav.BackButton
-import com.clma.app.ui.context.LocalNavController
-import com.clma.app.ui.context.LocalToaster
 import com.clma.app.ui.components.ui.FormItem
 import com.clma.app.ui.components.ui.SettingSlider
 import com.clma.app.ui.components.ui.parseIntInRange
@@ -74,7 +73,6 @@ import com.clma.app.ui.hooks.heroAnimation
 import com.clma.app.ui.hooks.positiveIntEcho
 import com.clma.app.ui.hooks.positiveLongEcho
 import com.clma.app.ui.hooks.rememberSyncedTextField
-import com.clma.app.ui.theme.CustomColors
 import com.clma.app.utils.formatNumber
 import com.clma.app.utils.toFixed
 import org.koin.androidx.compose.koinViewModel
@@ -109,7 +107,7 @@ fun AssistantBasicPage(id: String) {
             )
         },
 
-        containerColor = CustomColors.topBarColors.containerColor,
+        containerColor = settingsPageContainerColor(),
     ) { innerPadding ->
         AssistantBasicContent(
             innerPadding = innerPadding,
@@ -166,7 +164,8 @@ internal fun AssistantBasicContent(
         }
 
         Card(
-            colors = CustomColors.cardColorsOnSurfaceContainer
+            shape = SettingsDesign.CardShape,
+            colors = CardDefaults.cardColors(containerColor = SettingsDesign.card())
         ) {
             FormItem(
                 label = {
@@ -180,7 +179,9 @@ internal fun AssistantBasicContent(
                 val nameField = rememberSyncedTextField(assistant.name, key = assistant.id) { text ->
                     vm.updateAssistant { it.copy(name = text) }
                 }
-                OutlinedTextField(
+                TextField(
+                    colors = settingsFieldColors(),
+                    shape = SettingsDesign.SearchShape,
                     value = nameField.value,
                     onValueChange = nameField::onValueChange,
                     modifier = Modifier.fillMaxWidth()
@@ -260,7 +261,8 @@ internal fun AssistantBasicContent(
 
 
         Card(
-            colors = CustomColors.cardColorsOnSurfaceContainer
+            shape = SettingsDesign.CardShape,
+            colors = CardDefaults.cardColors(containerColor = SettingsDesign.card())
         ) {
             FormItem(
                 modifier = Modifier.padding(8.dp),
@@ -316,7 +318,9 @@ internal fun AssistantBasicContent(
                         mutableStateOf(assistant.temperature.toString())
                     }
                     val temperatureValue = temperatureInput.toFloatOrNull()
-                    OutlinedTextField(
+                    TextField(
+                        colors = settingsFieldColors(),
+                        shape = SettingsDesign.SearchShape,
                         value = temperatureInput,
                         onValueChange = { value ->
                             temperatureInput = value
@@ -369,7 +373,9 @@ internal fun AssistantBasicContent(
                         mutableStateOf(topP.toString())
                     }
                     val topPValue = topPInput.toFloatOrNull()
-                    OutlinedTextField(
+                    TextField(
+                        colors = settingsFieldColors(),
+                        shape = SettingsDesign.SearchShape,
                         value = topPInput,
                         onValueChange = { value ->
                             topPInput = value
@@ -432,7 +438,9 @@ internal fun AssistantBasicContent(
                     }
                 }
 
-                OutlinedTextField(
+                TextField(
+                    colors = settingsFieldColors(),
+                    shape = SettingsDesign.SearchShape,
                     value = contextMessageLimitField.value,
                     onValueChange = { input ->
                         if (input.text.all(Char::isDigit) &&
@@ -559,7 +567,9 @@ internal fun AssistantBasicContent(
                     }
                     vm.updateAssistant { it.copy(maxTokens = tokens) }
                 }
-                OutlinedTextField(
+                TextField(
+                    colors = settingsFieldColors(),
+                    shape = SettingsDesign.SearchShape,
                     value = maxTokensField.value,
                     onValueChange = maxTokensField::onValueChange,
                     modifier = Modifier.fillMaxWidth(),
@@ -618,7 +628,9 @@ internal fun AssistantBasicContent(
                     }
                     vm.updateAssistant { it.copy(toolResultMaxTokens = tokens) }
                 }
-                OutlinedTextField(
+                TextField(
+                    colors = settingsFieldColors(),
+                    shape = SettingsDesign.SearchShape,
                     value = toolResultMaxTokensField.value,
                     onValueChange = toolResultMaxTokensField::onValueChange,
                     modifier = Modifier.fillMaxWidth(),
@@ -724,7 +736,8 @@ internal fun AssistantBasicContent(
         // P2-28 (D4): protocol-level and experimental switches get their own card so
         // they stop reading as ordinary assistant settings. All four default to off.
         Card(
-            colors = CustomColors.cardColorsOnSurfaceContainer
+            shape = SettingsDesign.CardShape,
+            colors = CardDefaults.cardColors(containerColor = SettingsDesign.card())
         ) {
             Column(
                 modifier = Modifier
@@ -820,7 +833,9 @@ internal fun AssistantBasicContent(
                         snap = { raw -> snapToInt(raw, 5f..95f) },
                         rangeHint = "5% – 95%",
                     )
-                    OutlinedTextField(
+                    TextField(
+                        colors = settingsFieldColors(),
+                        shape = SettingsDesign.SearchShape,
                         value = reminderField.value,
                         onValueChange = { value ->
                             val filtered = value.text.filter(Char::isDigit).take(2)
@@ -939,7 +954,8 @@ internal fun AssistantBasicContent(
         }
 
         Card(
-            colors = CustomColors.cardColorsOnSurfaceContainer
+            shape = SettingsDesign.CardShape,
+            colors = CardDefaults.cardColors(containerColor = SettingsDesign.card())
         ) {
             FormItem(
                 modifier = Modifier.padding(8.dp),
@@ -1033,7 +1049,8 @@ internal fun AssistantBasicContent(
         }
 
         Card(
-            colors = CustomColors.cardColorsOnSurfaceContainer
+            shape = SettingsDesign.CardShape,
+            colors = CardDefaults.cardColors(containerColor = SettingsDesign.card())
         ) {
             FormItem(
                 modifier = Modifier.padding(8.dp),
@@ -1056,7 +1073,9 @@ internal fun AssistantBasicContent(
                     }
                     vm.updateAssistant { it.copy(orchestrationTokenBudget = tokens) }
                 }
-                OutlinedTextField(
+                TextField(
+                    colors = settingsFieldColors(),
+                    shape = SettingsDesign.SearchShape,
                     value = orchestrationBudgetField.value,
                     onValueChange = orchestrationBudgetField::onValueChange,
                     modifier = Modifier.fillMaxWidth(),
@@ -1117,7 +1136,9 @@ internal fun AssistantBasicContent(
                     Text(stringResource(R.string.assistant_page_max_concurrent_subagents_desc))
                 }
             ) {
-                OutlinedTextField(
+                TextField(
+                    colors = settingsFieldColors(),
+                    shape = SettingsDesign.SearchShape,
                     value = maxSubAgentsInput,
                     onValueChange = { input ->
                         if (input.all(Char::isDigit) &&
@@ -1182,7 +1203,9 @@ internal fun AssistantBasicContent(
                     Text(stringResource(R.string.assistant_page_subagent_max_trips_desc))
                 }
             ) {
-                OutlinedTextField(
+                TextField(
+                    colors = settingsFieldColors(),
+                    shape = SettingsDesign.SearchShape,
                     value = subAgentMaxTripsInput,
                     onValueChange = { input ->
                         if (input.all(Char::isDigit) &&
@@ -1264,7 +1287,9 @@ internal fun AssistantBasicContent(
                     Text(stringResource(R.string.assistant_page_sub_agent_system_prompt_desc))
                 }
             ) {
-                OutlinedTextField(
+                TextField(
+                    colors = settingsFieldColors(),
+                    shape = SettingsDesign.SearchShape,
                     value = subAgentPromptInput,
                     onValueChange = { subAgentPromptInput = it },
                     modifier = Modifier

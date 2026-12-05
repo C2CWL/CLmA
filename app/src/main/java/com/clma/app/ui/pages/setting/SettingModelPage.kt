@@ -16,7 +16,6 @@ import com.clma.app.ui.theme.SettingsTopBar
 import androidx.compose.material3.MaterialTheme
 import com.clma.app.ui.theme.SettingsTab
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.OutlinedButton
 import com.clma.app.Screen
 import com.clma.app.ui.context.LocalNavController
 import com.clma.app.ui.theme.SettingsSwitch as Switch
@@ -42,8 +41,7 @@ import me.rerere.hugeicons.stroke.AiEditing
 import me.rerere.hugeicons.stroke.ArrowRight01
 import com.clma.app.R
 import com.clma.app.data.datastore.Settings
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import com.clma.app.data.datastore.ImageRecognitionMode
 import com.clma.app.ui.components.ui.Select
 import com.clma.app.ui.components.ai.ModelListSheet
@@ -52,7 +50,7 @@ import com.clma.app.data.datastore.supportsSpeedTier
 import com.clma.app.ui.components.ai.rememberModelListState
 import com.clma.app.ui.components.nav.BackButton
 import com.clma.app.ui.components.ui.CardGroup
-import com.clma.app.ui.theme.CustomColors
+import com.clma.app.ui.theme.SettingsDesign
 import com.clma.app.utils.plus
 import org.koin.androidx.compose.koinViewModel
 import kotlin.uuid.Uuid
@@ -65,7 +63,7 @@ fun SettingModelPage(initialTab: Int = 0, vm: SettingVM = koinViewModel()) {
     val scope = rememberCoroutineScope()
 
     Scaffold(
-        containerColor = CustomColors.topBarColors.containerColor,
+        containerColor = settingsPageContainerColor(),
         topBar = {
             SettingsTopBar(
                 title = { Text(stringResource(R.string.setting_hub_default_model)) },
@@ -143,15 +141,7 @@ private fun ModelSettingsPage(settings: Settings, vm: SettingVM, contentPadding:
             CardGroup(title = { Text(stringResource(R.string.media_recognition_title)) }) {
                 item(
                     headlineContent = { Text(stringResource(R.string.setting_model_page_image_recognition_mode)) },
-                    supportingContent = {
-                        Text(
-                            when (settings.imageRecognitionMode) {
-                                ImageRecognitionMode.AUTO -> stringResource(R.string.setting_model_page_image_mode_auto)
-                                ImageRecognitionMode.ALWAYS_VISION -> stringResource(R.string.setting_model_page_image_mode_vision)
-                                ImageRecognitionMode.ALWAYS_OCR -> stringResource(R.string.setting_model_page_image_mode_ocr)
-                            }
-                        )
-                    },
+                    supportingContent = { Text(stringResource(R.string.setting_model_page_image_recognition_mode_desc)) },
                     trailingContent = {
                         Select(
                             options = ImageRecognitionMode.entries,
@@ -166,17 +156,12 @@ private fun ModelSettingsPage(settings: Settings, vm: SettingVM, contentPadding:
                                     ImageRecognitionMode.ALWAYS_OCR -> stringResource(R.string.setting_model_page_image_mode_ocr)
                                 }
                             },
-                            modifier = Modifier.width(180.dp),
+                            modifier = Modifier.widthIn(max = 144.dp),
                         )
                     },
                 )
             }
-            Text(
-                text = stringResource(R.string.setting_model_page_image_recognition_mode_desc),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
-            )
+
         }
         item {
             CardGroup {
@@ -202,25 +187,35 @@ private fun ModelSettingsPage(settings: Settings, vm: SettingVM, contentPadding:
             )
         }
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(when (visionStatus) {
-                    com.clma.llamacpp.LocalVisionStatus.Unloaded -> R.string.media_status_unloaded
-                    com.clma.llamacpp.LocalVisionStatus.Loading -> R.string.media_status_loading
-                    com.clma.llamacpp.LocalVisionStatus.Recognizing -> R.string.media_status_recognizing
-                    com.clma.llamacpp.LocalVisionStatus.Releasing -> R.string.media_status_releasing
-                    com.clma.llamacpp.LocalVisionStatus.ReleaseFailed -> R.string.media_status_release_failed
-                }))
-                Text(stringResource(R.string.media_tools_desc), style = MaterialTheme.typography.bodySmall)
-                OutlinedButton(onClick = { navController.navigate(Screen.Assistant) }) {
-                    Text(stringResource(R.string.media_tools_manage))
-                }
-                OutlinedButton(onClick = {
-                    vm.openLocalLlamaProvider {
-                        navController.navigate(Screen.SettingProviderDetail(
-                            providerId = com.clma.ai.provider.LLAMACPP_PROVIDER_ID.toString(),
-                        ))
-                    }
-                }) { Text(stringResource(R.string.local_llama_open_or_restore)) }
+            CardGroup(title = { Text(stringResource(R.string.settings_local_media_group)) }) {
+                item(
+                    headlineContent = {
+                        Text(stringResource(when (visionStatus) {
+                            com.clma.llamacpp.LocalVisionStatus.Unloaded -> R.string.media_status_unloaded
+                            com.clma.llamacpp.LocalVisionStatus.Loading -> R.string.media_status_loading
+                            com.clma.llamacpp.LocalVisionStatus.Recognizing -> R.string.media_status_recognizing
+                            com.clma.llamacpp.LocalVisionStatus.Releasing -> R.string.media_status_releasing
+                            com.clma.llamacpp.LocalVisionStatus.ReleaseFailed -> R.string.media_status_release_failed
+                        }))
+                    },
+                    supportingContent = { Text(stringResource(R.string.media_tools_desc)) },
+                )
+                item(
+                    onClick = { navController.navigate(Screen.Assistant) },
+                    headlineContent = { Text(stringResource(R.string.media_tools_manage)) },
+                    trailingContent = { Icon(HugeIcons.ArrowRight01, null, Modifier.size(16.dp), tint = SettingsDesign.secondary()) },
+                )
+                item(
+                    onClick = {
+                        vm.openLocalLlamaProvider {
+                            navController.navigate(Screen.SettingProviderDetail(
+                                providerId = com.clma.ai.provider.LLAMACPP_PROVIDER_ID.toString(),
+                            ))
+                        }
+                    },
+                    headlineContent = { Text(stringResource(R.string.local_llama_open_or_restore)) },
+                    trailingContent = { Icon(HugeIcons.ArrowRight01, null, Modifier.size(16.dp), tint = SettingsDesign.secondary()) },
+                )
             }
         }
     }

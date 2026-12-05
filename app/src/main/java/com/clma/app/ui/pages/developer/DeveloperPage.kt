@@ -11,11 +11,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.text.selection.SelectionContainer
+import com.clma.app.ui.theme.SettingsDesign
+import com.clma.app.ui.theme.SettingsSegment
+import com.clma.app.ui.theme.SettingsSegmentedRow
 import com.clma.app.ui.theme.SettingsTabBar
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
 import com.clma.app.ui.theme.SettingsTab
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import com.clma.app.ui.theme.SettingsSwitch as Switch
 import androidx.compose.material3.Text
@@ -102,23 +106,25 @@ fun ContextInspectorPanel(vm: DeveloperVM = koinViewModel()) {
     val level by vm.logLevel.collectAsStateWithLifecycle()
     val enabled by vm.contextInspectionEnabled.collectAsStateWithLifecycle()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Card(modifier = Modifier.fillMaxWidth()) {
+        Card(modifier = Modifier.fillMaxWidth(), shape = SettingsDesign.CardShape,
+            colors = CardDefaults.cardColors(containerColor = SettingsDesign.card())) {
             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.context_inspector_title), modifier = Modifier.weight(1f))
                     Switch(checked = enabled, onCheckedChange = vm::setContextInspectionEnabled)
                 }
-                Text(stringResource(R.string.context_inspector_toggle_desc))
-                Text(stringResource(R.string.context_inspector_privacy))
+                Text(stringResource(R.string.context_inspector_toggle_desc),
+                    style = MaterialTheme.typography.bodySmall, color = SettingsDesign.secondary())
+                Text(stringResource(R.string.context_inspector_privacy),
+                    style = MaterialTheme.typography.bodySmall, color = SettingsDesign.secondary())
                 if (enabled) {
                     Text(stringResource(R.string.context_inspector_log_level))
-                    AiLogLevel.entries.forEach { item ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(selected = level == item, onClick = { vm.setLogLevel(item) })
-                            Text(text = item.name.lowercase().replaceFirstChar { it.uppercase() })
+                    SettingsSegmentedRow {
+                        AiLogLevel.entries.forEach { item ->
+                            SettingsSegment(
+                                selected = level == item,
+                                onClick = { vm.setLogLevel(item) },
+                            ) { Text(item.name) }
                         }
                     }
                 }
@@ -131,7 +137,8 @@ fun ContextInspectorPanel(vm: DeveloperVM = koinViewModel()) {
 @Composable
 private fun ContextInspector(log: AILogging.Generation?, level: AiLogLevel) {
     val fullContentExpiry by Logging.fullContent.collectAsStateWithLifecycle()
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(modifier = Modifier.fillMaxWidth(), shape = SettingsDesign.CardShape,
+            colors = CardDefaults.cardColors(containerColor = SettingsDesign.card())) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.context_inspector_title))
             Text(stringResource(R.string.context_inspector_scope))

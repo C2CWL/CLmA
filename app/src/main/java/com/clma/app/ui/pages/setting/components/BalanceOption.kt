@@ -11,21 +11,15 @@ import me.rerere.hugeicons.stroke.ArrowUp01
 import me.rerere.hugeicons.stroke.Refresh03
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.ui.graphics.Color
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Slider
 import com.clma.app.ui.theme.SettingsSwitch as Switch
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -46,6 +40,8 @@ import com.clma.common.http.isJsonExprValid
 import com.clma.app.R
 import com.clma.app.data.datastore.DEFAULT_PROVIDERS
 import com.clma.app.ui.theme.JetbrainsMono
+import com.clma.app.ui.theme.SettingsSegment
+import com.clma.app.ui.theme.SettingsSegmentedRow
 
 private val ApiPathRegex = Regex("""^(?:/|https?://)[^ \t\n\r]*$""")
 
@@ -78,16 +74,16 @@ fun SettingProviderBalanceOption(
                 if (expand) {
                     Icon(
                         imageVector = HugeIcons.ArrowUp01,
-                        contentDescription = null,
+                        contentDescription = stringResource(R.string.provider_balance_hide_config),
                     )
                 } else {
                     Icon(
                         imageVector = HugeIcons.ArrowDown01,
-                        contentDescription = null,
+                        contentDescription = stringResource(R.string.provider_balance_show_config),
                     )
                 }
             }
-            Checkbox(
+            Switch(
                 checked = balanceOption.enabled,
                 onCheckedChange = { onEdit(balanceOption.copy(enabled = it)) }
             )
@@ -100,53 +96,38 @@ fun SettingProviderBalanceOption(
             Column(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                OutlinedTextField(
+                ProviderFilledTextField(
                     value = balanceOption.apiPath,
                     onValueChange = { onEdit(balanceOption.copy(apiPath = it)) },
-                    label = { Text(stringResource(R.string.setting_provider_page_balance_api_path)) },
+                    label = stringResource(R.string.setting_provider_page_balance_api_path),
                     isError = !balanceOption.apiPath.matches(ApiPathRegex),
                     modifier = Modifier.fillMaxWidth()
                 )
-                OutlinedTextField(
+                ProviderFilledTextField(
                     value = balanceOption.resultPath,
+                    maxLines = 4,
                     onValueChange = { onEdit(balanceOption.copy(resultPath = it)) },
-                    label = { Text(stringResource(R.string.setting_provider_page_balance_json_key)) },
+                    label = stringResource(R.string.setting_provider_page_balance_json_key),
                     isError = !isJsonExprValid(balanceOption.resultPath),
                     modifier = Modifier.fillMaxWidth(),
                     textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = JetbrainsMono),
                     supportingText = { Text(stringResource(R.string.provider_balance_expression_help)) },
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                SettingsSegmentedRow {
                     BalanceMethod.entries.forEach { method ->
-                        val on = balanceOption.method == method
-                        Surface(
+                        SettingsSegment(
+                            selected = balanceOption.method == method,
                             onClick = { onEdit(balanceOption.copy(method = method)) },
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (on) {
-                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerHighest
-                            },
-                            contentColor = if (on) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            tonalElevation = 0.dp,
-                        ) {
-                            Text(
-                                text = method.name,
-                                style = MaterialTheme.typography.labelLarge,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                            )
-                        }
+                        ) { Text(method.name) }
                     }
                 }
                 if (balanceOption.method == BalanceMethod.POST) {
-                    OutlinedTextField(
+                    ProviderFilledTextField(
                         value = balanceOption.requestBody,
+                        minLines = 2,
+                        maxLines = 6,
                         onValueChange = { onEdit(balanceOption.copy(requestBody = it)) },
-                        label = { Text(stringResource(R.string.provider_balance_body)) },
+                        label = stringResource(R.string.provider_balance_body),
                         isError = runCatching {
                             Json.parseToJsonElement(balanceOption.requestBody) is JsonObject
                         }.getOrDefault(false).not(),
@@ -158,27 +139,27 @@ fun SettingProviderBalanceOption(
                 Text(stringResource(R.string.provider_balance_origin_help), style = MaterialTheme.typography.bodySmall)
                 balanceOption.headers.forEachIndexed { index, header ->
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        OutlinedTextField(
+                        ProviderFilledTextField(
                             value = header.name,
                             onValueChange = { name ->
                                 onEdit(balanceOption.copy(headers = balanceOption.headers.toMutableList().apply {
                                     set(index, header.copy(name = name))
                                 }))
                             },
-                            label = { Text(stringResource(R.string.provider_balance_header_name)) },
+                            label = stringResource(R.string.provider_balance_header_name),
                             modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
+
                         )
-                        OutlinedTextField(
+                        ProviderFilledTextField(
                             value = header.value,
                             onValueChange = { value ->
                                 onEdit(balanceOption.copy(headers = balanceOption.headers.toMutableList().apply {
                                     set(index, header.copy(value = value))
                                 }))
                             },
-                            label = { Text(stringResource(R.string.provider_balance_header_value)) },
+                            label = stringResource(R.string.provider_balance_header_value),
                             modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
+
                             visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
                         )
                         TextButton(onClick = {
@@ -190,19 +171,19 @@ fun SettingProviderBalanceOption(
                     onEdit(balanceOption.copy(headers = balanceOption.headers + CustomHeader("", "")))
                 }) { Text(stringResource(R.string.provider_balance_add_header)) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
+                    ProviderFilledTextField(
                         value = balanceOption.prefix,
                         onValueChange = { onEdit(balanceOption.copy(prefix = it)) },
-                        label = { Text(stringResource(R.string.provider_balance_prefix)) },
+                        label = stringResource(R.string.provider_balance_prefix),
                         modifier = Modifier.weight(1f),
-                        singleLine = true,
+
                     )
-                    OutlinedTextField(
+                    ProviderFilledTextField(
                         value = balanceOption.suffix,
                         onValueChange = { onEdit(balanceOption.copy(suffix = it)) },
-                        label = { Text(stringResource(R.string.provider_balance_suffix)) },
+                        label = stringResource(R.string.provider_balance_suffix),
                         modifier = Modifier.weight(1f),
-                        singleLine = true,
+
                     )
                 }
                 Text(stringResource(R.string.provider_balance_decimals, balanceOption.decimals))

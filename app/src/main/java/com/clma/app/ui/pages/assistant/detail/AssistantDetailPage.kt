@@ -29,6 +29,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.clma.app.ui.pages.setting.settingsPageContainerColor
 import com.clma.app.R
 import com.clma.app.Screen
 import com.clma.app.data.model.Assistant
@@ -38,7 +39,6 @@ import com.clma.app.ui.components.ui.CardGroup
 import com.clma.app.ui.components.ui.AssistantAvatar
 import com.clma.app.ui.context.LocalNavController
 import com.clma.app.ui.hooks.heroAnimation
-import com.clma.app.ui.theme.CustomColors
 import com.clma.app.utils.plus
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -72,7 +72,7 @@ fun AssistantDetailPage(id: String) {
             )
         },
 
-        containerColor = CustomColors.topBarColors.containerColor
+        containerColor = settingsPageContainerColor()
     ) { innerPadding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize(),

@@ -25,10 +25,10 @@ val DEFAULT_PROVIDERS = listOf(
         enabled = false,
         builtIn = true,
         description = {
-            Text("Runs GGUF models on-device via llama.cpp. No API key, no network at inference.")
+            Text(stringResource(R.string.provider_local_description))
         },
         shortDescription = {
-            Text("On-device - llama.cpp")
+            Text(stringResource(R.string.provider_local_short_description))
         },
     ),
     // All built-in providers ship DISABLED by default. New installs start with zero
