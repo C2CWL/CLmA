@@ -11,6 +11,7 @@ import com.clma.ai.provider.Model
 import com.clma.ai.provider.TextGenerationResult
 import com.clma.ai.util.json
 import kotlin.time.Clock
+import kotlin.uuid.Uuid
 
 /**
  * 将 Provider 产生的通用流事件合并为一条 [UIMessage]。
@@ -60,6 +61,7 @@ class StreamChunkHandler(private val model: Model? = null) {
     private val reasoningPartIndexes = mutableMapOf<String, Int>()
     private val imagePartIndexes = mutableMapOf<String, Int>()
     private val serverToolInputBuffers = mutableMapOf<String, StringBuilder>()
+    private var responseBatchId: Uuid? = null
 
     /**
      * 将一个 [chunk] 合并进消息列表末尾的助手消息，并返回新的消息列表。
@@ -159,6 +161,7 @@ class StreamChunkHandler(private val model: Model? = null) {
                     toolName = chunk.toolName,
                     input = "",
                     metadata = chunk.metadata,
+                    responseBatchId = responseBatchId ?: Uuid.random().also { responseBatchId = it },
                 ))
             }
 
@@ -297,6 +300,7 @@ class StreamChunkHandler(private val model: Model? = null) {
                 reasoningPartIndexes.clear()
                 imagePartIndexes.clear()
                 serverToolInputBuffers.clear()
+                responseBatchId = null
             }
         }
     }
@@ -324,9 +328,13 @@ fun List<UIMessage>.handleTextGenerationResult(
     model: Model? = null,
 ): List<UIMessage> {
     require(isNotEmpty()) { "messages must not be empty" }
+    val responseBatchId by lazy(LazyThreadSafetyMode.NONE) { Uuid.random() }
     val incoming = result.message.copy(
         modelId = model?.id,
         usage = result.usage,
+        parts = result.message.parts.map { part ->
+            if (part is UIMessagePart.Tool) part.copy(responseBatchId = part.responseBatchId ?: responseBatchId) else part
+        },
     ).finishReasoning()
     return if (last().role != incoming.role) {
         this + incoming

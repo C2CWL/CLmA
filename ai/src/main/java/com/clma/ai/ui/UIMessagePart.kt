@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonObject
 import com.clma.ai.util.json
 import kotlin.time.Clock
 import kotlin.time.Instant
+import kotlin.uuid.Uuid
 
 @Serializable
 sealed class ToolApprovalState {
@@ -197,7 +198,9 @@ sealed class UIMessagePart {
          * "never started" (Approved-but-not-yet-tried).
          */
         val executionStartedAt: Long? = null,
-        override var metadata: JsonObject? = null
+        override var metadata: JsonObject? = null,
+        /** One provider response may emit parallel calls; adjacent calls from different responses are not one batch. */
+        val responseBatchId: Uuid? = null,
     ) : UIMessagePart() {
         /** Whether the tool has been executed (has output) */
         val isExecuted: Boolean get() = output.isNotEmpty()
@@ -241,6 +244,7 @@ sealed class UIMessagePart {
                 approvalState = approvalState,
                 executionStartedAt = executionStartedAt ?: other.executionStartedAt,
                 metadata = if (other.metadata != null) other.metadata else metadata,
+                responseBatchId = responseBatchId ?: other.responseBatchId,
             )
         }
     }

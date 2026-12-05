@@ -67,6 +67,17 @@ does not establish a fresh-chat baseline.
 
 No request text, URLs, API keys, header values or cache key values are emitted.
 
+### Tool continuations
+
+The chat UI can show several model responses as one assistant bubble. On the
+wire, tool calls from each response stay in their own batch: later tool-only
+responses append to the transcript instead of extending a previously sent
+assistant `tool_calls` item. Parallel calls in one response still share a batch.
+
+A `toolProjection=added` rewrite is a separate event: a previously sent result
+was replaced by a spill reference. Compare both cached and total input tokens;
+compaction can lower total input while temporarily reducing cache coverage.
+
 ### Native OpenAI Responses
 
 For chat requests sent directly to the official OpenAI Responses endpoint on
