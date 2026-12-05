@@ -7,6 +7,7 @@ import android.os.Looper
 import android.util.Log
 import android.widget.Toast
 import com.clma.ai.core.MessageRole
+import com.clma.ai.core.ReasoningLevel
 import com.clma.ai.core.Tool
 import com.clma.ai.provider.CustomBody
 import com.clma.ai.provider.Modality
@@ -995,6 +996,7 @@ class GenerationLoop(
         progressPrompt: String = "",
         recordBotTrace: Boolean = true,
         previewRequest: (suspend (List<UIMessage>, RequestTokenEstimate) -> Unit)? = null,
+        reasoningOverride: ReasoningLevel? = null,
     ): Flow<GenerationChunk> = channelFlow {
         // channelFlow, not flow: the TTFT steer watchdog (PR #71) collects the provider
         // stream in a child Job so it can cancel just that request. flow { emit() } rejects
@@ -1289,6 +1291,7 @@ class GenerationLoop(
                         },
                         transformers = turnInputTransformers,
                         model = model,
+                        reasoningOverride = reasoningOverride,
                         providerImpl = providerImpl,
                         stepIndex = stepIndex,
                         provider = provider,
@@ -2327,6 +2330,7 @@ class GenerationLoop(
         onUpdateMessages: suspend (List<UIMessage>) -> Unit,
         transformers: List<MessageTransformer>,
         model: Model,
+        reasoningOverride: ReasoningLevel?,
         providerImpl: Provider<ProviderSetting>,
         provider: ProviderSetting,
         tools: List<Tool>,
@@ -2556,10 +2560,10 @@ class GenerationLoop(
             maxStreamRetries = settings.responseStreamMaxRetries,
             tools = tools,
             textToolCallParsing = settings.parseTextToolCalls,
-            // Per-conversation thinking-depth override (a sub-agent run's `reasoning_level`),
-            // pinned for exactly the run's lifetime; otherwise the model's own level, and
-            // finally the assistant's legacy level (migration fallback).
-            reasoningLevel = conversationId?.let { ConversationReasoningOverrides.get(it) }
+            // An explicit composer choice is scoped to this turn. A sub-agent override
+            // remains scoped to its run. Otherwise the saved model or assistant applies.
+            reasoningLevel = reasoningOverride
+                ?: conversationId?.let { ConversationReasoningOverrides.get(it) }
                 ?: model.reasoningLevel
                 ?: assistant.reasoningLevel,
             customHeaders = buildList {

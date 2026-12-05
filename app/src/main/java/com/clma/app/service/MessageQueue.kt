@@ -3,6 +3,7 @@ package com.clma.app.service
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import com.clma.ai.core.ReasoningLevel
 import com.clma.ai.ui.UIMessagePart
 import com.clma.ai.ui.isEmptyInputMessage
 import com.clma.app.data.model.Conversation
@@ -21,6 +22,7 @@ data class QueuedMessage(
     val botRoutine: Boolean = false,
     val onGenerationStarted: (() -> Unit)? = null,
     val expectedVoiceBotId: Uuid? = null,
+    val reasoningOverride: ReasoningLevel? = null,
 )
 
 data class MessageQueueState(
@@ -52,6 +54,7 @@ class MessageQueue {
         answer: Boolean = true,
         reply: CompletableDeferred<String?>? = null,
         expectedVoiceBotId: Uuid? = null,
+        reasoningOverride: ReasoningLevel? = null,
     ) {
         if (parts.isEmptyInputMessage()) {
             reply?.complete(null)
@@ -63,6 +66,7 @@ class MessageQueue {
                 answer = answer,
                 reply = reply,
                 expectedVoiceBotId = expectedVoiceBotId,
+                reasoningOverride = reasoningOverride,
             ),
         )
     }

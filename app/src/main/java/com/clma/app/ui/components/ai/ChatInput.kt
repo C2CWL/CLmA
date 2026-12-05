@@ -187,6 +187,7 @@ fun ChatInput(
     onCancelClick: () -> Unit,
     onSendClick: () -> Unit,
     onLongSendClick: () -> Unit,
+    onSendWithReasoning: ((ReasoningLevel) -> Unit)? = null,
     // 生成中且输入框非空时的发送动作（插话）。为 null 时退回 onSendClick（排队），
     // 保证未接入插话的调用方行为不变。
     onInterjectClick: (() -> Unit)? = null,
@@ -238,6 +239,13 @@ fun ChatInput(
         focusManager.clearFocus(force = true)
         keyboardController?.hide()
         if (loading && state.isEmpty()) onCancelClick() else onLongSendClick()
+    }
+
+    fun sendMessageWithReasoning(level: ReasoningLevel) {
+        focusManager.clearFocus(force = true)
+        keyboardController?.hide()
+        // Explicit effort belongs to a new turn, not to a pending interjection.
+        onSendWithReasoning?.invoke(level)
     }
 
     val asr = LocalASRState.current
@@ -634,6 +642,13 @@ fun ChatInput(
                                         empty = false,
                                         onClick = { sendMessage() },
                                         onLongClick = { sendMessageWithoutAnswer() },
+                                        reasoningLevels = supportedReasoningLevelsForModel,
+                                        reasoningModelId = effectiveChatModel?.id,
+                                        currentReasoning = displayReasoningLevel,
+                                        useMinimalLabel = reasoningMinimumIsNotOff(reasoningProvider, effectiveChatModel),
+                                        onSendWithReasoning = if (onSendWithReasoning != null && !state.isEditing()) {
+                                            { level -> sendMessageWithReasoning(level) }
+                                        } else null,
                                     )
 
                                     voiceAvailable -> AsrButton(state = asrState, onClick = onAsrClick)
@@ -862,6 +877,11 @@ private fun SendButton(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
+    reasoningLevels: List<ReasoningLevel> = emptyList(),
+    reasoningModelId: Uuid? = null,
+    currentReasoning: ReasoningLevel = ReasoningLevel.AUTO,
+    useMinimalLabel: Boolean = false,
+    onSendWithReasoning: ((ReasoningLevel) -> Unit)? = null,
 ) {
     val showStop = loading && empty
     // Every layout follows the theme's primary, so the visual style decides the
@@ -876,18 +896,8 @@ private fun SendButton(
         empty -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
         else -> MaterialTheme.colorScheme.onPrimary
     }
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier
-            .size(36.dp)
-            .testTag("chat_send_button")
-            .clip(CircleShape)
-            .combinedClickable(
-                enabled = showStop || !empty,
-                onClick = onClick,
-                onLongClick = onLongClick,
-            )
-    ) {
+    val buttonModifier = modifier.size(36.dp).testTag("chat_send_button").clip(CircleShape)
+    val face: @Composable () -> Unit = {
         Surface(
             modifier = Modifier.size(if (LocalModernChatLayout.current) 32.dp else 26.dp),
             shape = CircleShape,
@@ -900,6 +910,28 @@ private fun SendButton(
             tint = contentColor,
             modifier = Modifier.size(16.dp)
         )
+    }
+    if (!empty && onSendWithReasoning != null && reasoningLevels.size > 1) {
+        ReasoningSendMenu(
+            modelId = reasoningModelId,
+            levels = reasoningLevels,
+            currentLevel = currentReasoning,
+            useMinimalLabel = useMinimalLabel,
+            onSend = onClick,
+            onSendWithoutAnswer = onLongClick,
+            onSendWithReasoning = onSendWithReasoning,
+            modifier = buttonModifier,
+            content = face,
+        )
+    } else {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = buttonModifier.combinedClickable(
+                enabled = showStop || !empty,
+                onClick = onClick,
+                onLongClick = onLongClick,
+            ),
+        ) { face() }
     }
 }
 

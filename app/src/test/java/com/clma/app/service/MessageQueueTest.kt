@@ -2,6 +2,7 @@ package com.clma.app.service
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
+import com.clma.ai.core.ReasoningLevel
 import com.clma.ai.ui.UIMessagePart
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -11,6 +12,20 @@ import org.junit.Test
 
 class MessageQueueTest {
     private fun text(value: String) = listOf(UIMessagePart.Text(value))
+
+    @Test
+    fun `picked reasoning stays with one queued message through editing`() {
+        val queue = MessageQueue()
+        queue.enqueue(text("selected"), reasoningOverride = ReasoningLevel.HIGH)
+        queue.enqueue(text("default"))
+        val id = queue.state.value.messages.first().id
+        queue.beginEdit(id)
+        queue.finishEdit(id, text("edited"))
+        val chosen = queue.takeNext()!!
+        assertEquals(text("edited"), chosen.parts)
+        assertEquals(ReasoningLevel.HIGH, chosen.reasoningOverride)
+        assertNull(queue.takeNext()!!.reasoningOverride)
+    }
 
     @Test
     fun `editing a voice message preserves its reply observer and queue position`() {
