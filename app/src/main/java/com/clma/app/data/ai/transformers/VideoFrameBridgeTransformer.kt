@@ -17,6 +17,7 @@ import com.clma.ai.ui.UIMessagePart
 import com.clma.app.data.ai.tools.local.localMediaEvidence
 import com.clma.app.data.ai.tools.local.recognizeLocalMediaTool
 import com.clma.app.data.model.MediaReadingSettings
+import com.clma.app.utils.VideoEmbeddedSubtitles
 import com.clma.app.utils.VideoFrameExtractor
 import com.clma.app.utils.VideoLinkDownloader
 import com.clma.app.utils.VideoLinks
@@ -36,8 +37,6 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.put
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.koin.java.KoinJavaComponent.getKoin
@@ -61,7 +60,7 @@ internal class VideoFrameBridgeTransformer(
     private val limits = settings.bounded()
     private val nativeCap = nativeVideoByteLimit(provider, model, host)
     private val canSeeFrames = Modality.IMAGE in model.inputModalities
-    private val canCallDetail = canSeeFrames && ModelAbility.TOOL in model.abilities && allowDetailTool
+    private val canCallDetail = ModelAbility.TOOL in model.abilities && allowDetailTool
     private var detailOffered = false
     private var userText = emptyMap<Uuid, Set<String>>()
     private val contentFiles = mutableMapOf<String, File?>()
@@ -79,6 +78,8 @@ internal class VideoFrameBridgeTransformer(
     private var visibleSources = emptyMap<String, String>()
     private val detailLock = Mutex()
     private var detailBudget = minOf(VideoSampling.MAX_DETAIL_FRAMES, limits.maxFrames)
+
+    private var subtitleReadsLeft = 4
 
     fun fallBackAfterVideoRejection(failure: Throwable): Boolean {
         if (failure is CancellationException || !sentNativeVideo || nativeVideoRejected) return false
@@ -102,42 +103,114 @@ internal class VideoFrameBridgeTransformer(
             }) return null
         return Tool(
             name = DETAIL_TOOL,
-            description = "Get closer-spaced video stills for a specific interval. Use only a video_id shown in an attachment preview. The range may span up to 60 seconds.",
+            description = if (canSeeFrames) {
+                "Inspect an attached video by video_id. For closer stills, set start_seconds/end_seconds " +
+                    "(up to 60 seconds), or at_seconds for one still. Optional region is a normalized " +
+                    "rectangle (0..1, top-left origin). For embedded captions use operation=subtitles " +
+                    "with start_seconds/end_seconds (up to 300 seconds) and optional keyword query."
+            } else {
+                "Read embedded captions from an attached video by video_id. Set operation=subtitles, " +
+                    "start_seconds/end_seconds (up to 300 seconds), and optionally query for matching text."
+            },
             parameters = {
                 InputSchema.Obj(buildJsonObject {
                     put("video_id", buildJsonObject { put("type", "string") })
+                    put("operation", buildJsonObject {
+                        put("type", "string")
+                        put("enum", JsonArray((if (canSeeFrames) listOf("frames", "subtitles")
+                            else listOf("subtitles")).map { JsonPrimitive(it) }))
+                    })
                     put("start_seconds", buildJsonObject { put("type", "number") })
                     put("end_seconds", buildJsonObject { put("type", "number") })
-                }, required = listOf("video_id", "start_seconds", "end_seconds"))
+                    put("query", buildJsonObject {
+                        put("type", "string")
+                        put("maxLength", VideoEmbeddedSubtitles.MAX_QUERY_CHARS)
+                    })
+                    if (canSeeFrames) {
+                        put("at_seconds", buildJsonObject { put("type", "number") })
+                        put("region", buildJsonObject {
+                            put("type", "object")
+                            val coordinates = listOf("left", "top", "right", "bottom")
+                            put("properties", buildJsonObject {
+                                coordinates.forEach { key ->
+                                    put(key, buildJsonObject {
+                                        put("type", "number")
+                                        put("minimum", 0)
+                                        put("maximum", 1)
+                                    })
+                                }
+                            })
+                            put("required", JsonArray(coordinates.map { JsonPrimitive(it) }))
+                            put("additionalProperties", false)
+                        })
+                    }
+                }, required = if (canSeeFrames) listOf("video_id") else
+                    listOf("video_id", "operation", "start_seconds", "end_seconds"))
             },
             execute = { input ->
-                val args = input as? JsonObject
-                val id = (args?.get("video_id") as? JsonPrimitive)?.contentOrNull
-                val start = (args?.get("start_seconds") as? JsonPrimitive)?.doubleOrNull
-                val end = (args?.get("end_seconds") as? JsonPrimitive)?.doubleOrNull
-                val source = id?.let(visibleSources::get)
-                val range = if (start != null && end != null) VideoSampling.detailRange(start, end) else null
-                when {
-                    source == null -> listOf(UIMessagePart.Text("Use a video_id from the current video preview."))
-                    range == null -> listOf(UIMessagePart.Text("Use a positive interval of up to 60 seconds."))
-                    else -> detailLock.withLock {
-                        if (detailBudget == 0) {
-                            return@withLock listOf(UIMessagePart.Text("The video detail frame budget for this turn is exhausted."))
-                        }
-                        val frames = withContext(Dispatchers.IO) {
-                            withinMediaBudget {
-                                VideoFrameExtractor.extract(context, source, detailBudget, detail = range, settings = limits)
-                            }.orEmpty()
-                        }
-                        detailBudget -= maxOf(1, frames.size)
-                        if (frames.isEmpty()) listOf(UIMessagePart.Text("No frames could be read in this interval."))
-                        else frames.flatMap { frame ->
-                            listOf(UIMessagePart.Text(frame.timestampText), UIMessagePart.Image(frame.imageUrl))
-                        }
+                val request = try {
+                    parseVideoReviewRequest(input)
+                } catch (failure: IllegalArgumentException) {
+                    return@Tool listOf(UIMessagePart.Text(failure.message ?: "Invalid video review request."))
+                }
+                val source = visibleSources[request.id] ?: return@Tool listOf(
+                    UIMessagePart.Text("Use a video_id from the current video attachment preview."),
+                )
+                detailLock.withLock {
+                    when (request) {
+                        is VideoReviewRequest.Frames -> examineFrames(source, request)
+                        is VideoReviewRequest.Subtitles -> examineSubtitles(source, request)
                     }
                 }
             },
         )
+    }
+
+    private suspend fun examineFrames(source: String, request: VideoReviewRequest.Frames): List<UIMessagePart> {
+        if (!canSeeFrames) return listOf(UIMessagePart.Text("This model can read subtitles but cannot view still images."))
+        if (detailBudget <= 0) return listOf(UIMessagePart.Text("The video detail frame budget for this turn is exhausted."))
+        val frames = withContext(Dispatchers.IO) {
+            withinMediaBudget {
+                if (request.atUs != null) {
+                    listOfNotNull(VideoFrameExtractor.extractAt(context, source, request.atUs, request.region))
+                } else {
+                    VideoFrameExtractor.extract(
+                        context, source, detailBudget, detail = request.range, settings = limits, region = request.region,
+                    )
+                }
+            }.orEmpty()
+        }
+        detailBudget -= maxOf(1, frames.size)
+        if (frames.isEmpty()) return listOf(UIMessagePart.Text("No frames could be read at the requested time."))
+        return buildList {
+            if (request.region != null) add(UIMessagePart.Text(
+                "Cropped stills of the requested region. Seek timestamps are approximate.",
+            ))
+            frames.forEach { frame ->
+                add(UIMessagePart.Text(frame.timestampText))
+                add(UIMessagePart.Image(frame.imageUrl))
+            }
+        }
+    }
+
+    private suspend fun examineSubtitles(source: String, request: VideoReviewRequest.Subtitles): List<UIMessagePart> {
+        if (subtitleReadsLeft <= 0) return listOf(UIMessagePart.Text("The subtitle read budget for this turn is exhausted."))
+        subtitleReadsLeft--
+        val parsed = Uri.parse(source)
+        val local = if (parsed.scheme == null && File(source).isAbsolute) Uri.fromFile(File(source)) else parsed
+        if (local.scheme != "file" && local.scheme != "content") {
+            return listOf(UIMessagePart.Text("No local video attachment is available for subtitle reading."))
+        }
+        val result = withinMediaBudget(maxMs = 8_000) {
+            VideoEmbeddedSubtitles.read(context, local, request.startMs, request.endMs, request.query)
+        } ?: return listOf(UIMessagePart.Text("Subtitle reading timed out or the media time budget is exhausted."))
+        return listOf(UIMessagePart.Text(formatVideoSubtitleEvidence(result, request)))
+    }
+
+    private fun detailHint(id: String): String = when {
+        !detailOffered -> ""
+        canSeeFrames -> " Use $DETAIL_TOOL with video_id $id for a closer look or to read embedded subtitles."
+        else -> " Use $DETAIL_TOOL with video_id $id and operation=subtitles to read embedded subtitles."
     }
 
     override suspend fun transform(ctx: TransformerContext, messages: List<UIMessage>): List<UIMessage> =
@@ -197,7 +270,7 @@ internal class VideoFrameBridgeTransformer(
                             add(UIMessagePart.Video(fileUrl))
                             if (detailOffered) {
                                 sources[id] = local
-                                add(UIMessagePart.Text("[Video attachment. Use $DETAIL_TOOL with video_id $id for a closer look at a time range.]"))
+                                add(UIMessagePart.Text("[Video attachment.${detailHint(id)}]"))
                             }
                             return
                         }
@@ -229,11 +302,11 @@ internal class VideoFrameBridgeTransformer(
                             } else null
                             add(UIMessagePart.Text(videoAttachmentNotice(local, observations, fallbackEnabled)))
                             if (detailOffered) {
-                                add(UIMessagePart.Text("[Use $DETAIL_TOOL with video_id $id to try a specific time range.]"))
+                                add(UIMessagePart.Text("[Video attachment.${detailHint(id)}]"))
                             }
                         } else {
                             framesLeft -= frames.size
-                            val hint = if (detailOffered) " Use $DETAIL_TOOL with video_id $id for a closer look." else ""
+                            val hint = detailHint(id)
                             add(UIMessagePart.Text("[Video preview with ${frames.size} stills. Seek times are approximate. Events between stills may be missed.$hint]"))
                             frames.forEach { frame ->
                                 add(UIMessagePart.Text(frame.timestampText))
