@@ -1159,7 +1159,7 @@ class GenerationLoop(
             }.let { built ->
                 val allow = allowedToolNames
                 val available = if (allow == null) built else built.filter { it.name in allow }
-                val detail = videoBridge?.toolFor(messages)
+                val detail = videoBridge?.takeUnless { finalSummaryStep }?.toolFor(messages)
                     ?.takeUnless { available.any { tool -> tool.name == it.name } }
                 available + listOfNotNull(detail)
             }
