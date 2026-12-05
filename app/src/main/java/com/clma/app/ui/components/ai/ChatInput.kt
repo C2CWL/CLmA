@@ -526,6 +526,7 @@ fun ChatInput(
                             modelName = effectiveChatModel?.displayName?.takeIf(String::isNotBlank)
                                 ?: effectiveChatModel?.modelId,
                             useMinimalLabel = reasoningMinimumIsNotOff(reasoningProvider, effectiveChatModel),
+                            useFloatingPowerSlider = true,
                         )
                     }
                     ChatInputBar(

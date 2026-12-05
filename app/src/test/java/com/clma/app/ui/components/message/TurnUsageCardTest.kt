@@ -8,6 +8,8 @@ import com.clma.app.data.usage.UsageCallView
 import com.clma.app.data.usage.UsagePurpose
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TurnUsageCardTest {
@@ -45,6 +47,33 @@ class TurnUsageCardTest {
         assertEquals(IntOffset(120, 292), provider.calculatePosition(IntRect(330, 500, 380, 528), window, LayoutDirection.Ltr, size))
         assertEquals(IntOffset(120, 96), provider.calculatePosition(IntRect(330, 60, 380, 88), window, LayoutDirection.Ltr, size))
         assertEquals(IntOffset(8, 96), provider.calculatePosition(IntRect(3, 60, 45, 88), window, LayoutDirection.Rtl, size))
+    }
+
+    @Test
+    fun openingCallStaysVisibleAndToolFollowUpsKeepTheirOrder() {
+        val compaction = call(100, 0, false, purpose = UsagePurpose.COMPACTION)
+        val first = call(200, 0, true, purpose = UsagePurpose.MAIN)
+        val tool1 = call(300, 0, true, purpose = UsagePurpose.TOOL_LOOP)
+        val tool2 = call(400, 330, true, purpose = UsagePurpose.TOOL_LOOP)
+        val otherMain = call(500, 0, false, purpose = UsagePurpose.MAIN)
+        val details = usageCardCallDetails(listOf(compaction, first, tool1, otherMain, tool2))
+        assertEquals(first, details.opening)
+        assertEquals(listOf(tool1, tool2), details.toolContinuations)
+        assertEquals(listOf(compaction, otherMain), details.other)
+        assertNull(usageCardCallDetails(listOf(compaction, tool1)).opening)
+    }
+
+    @Test
+    fun cardKeepsItsSideWhenDetailsExpand() {
+        val window = IntSize(400, 700)
+        val anchor = IntRect(330, 240, 380, 272)
+        assertFalse(usageCardOpensBelow(224f, 412f, 168f))
+        assertTrue(usageCardOpensBelow(70f, 412f, 168f))
+        val position = UsageCardPosition(gap = 8, inset = 8, fixedBelow = false)
+        val closedDetails = position.calculatePosition(anchor, window, LayoutDirection.Ltr, IntSize(260, 120))
+        val openDetails = position.calculatePosition(anchor, window, LayoutDirection.Ltr, IntSize(260, 220))
+        assertEquals(232, closedDetails.y + 120)
+        assertEquals(232, openDetails.y + 220)
     }
 
     private fun call(

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="chat_usage_call_opening">首发</string>
+  <string name="chat_usage_call_input">输入 %1$s</string>
+  <string name="chat_usage_call_output">输出 %1$s</string>
+  <string name="chat_usage_call_cache_with_percent">缓存 %1$s · %2$s</string>
+  <string name="chat_usage_group_expanded">已展开</string>
+  <string name="chat_usage_group_collapsed">已收起</string>
+  <plurals name="chat_usage_tool_continuations"><item quantity="other">工具续跑 · %d 次</item></plurals>
+  <plurals name="chat_usage_other_calls"><item quantity="other">其他调用 · %d 次</item></plurals>
+</resources>

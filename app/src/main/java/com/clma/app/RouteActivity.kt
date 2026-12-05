@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -35,6 +36,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -150,6 +152,7 @@ import com.clma.app.ui.pages.setting.SettingModelPage
 import com.clma.app.ui.pages.setting.SettingPage
 import com.clma.app.ui.pages.setting.SettingsHubSectionId
 import com.clma.app.ui.pages.setting.SettingProviderDetailPage
+import com.clma.app.data.datastore.ProviderCategory
 import com.clma.app.ui.pages.setting.SettingProviderPage
 import com.clma.app.ui.pages.setting.SettingSearchDetailPage
 import com.clma.app.ui.pages.setting.SettingSearchPage
@@ -168,6 +171,7 @@ import com.clma.app.ui.pages.webview.WebViewPage
 import com.clma.app.ui.theme.LocalDarkMode
 import com.clma.app.ui.theme.RikkahubTheme
 import com.clma.app.ui.theme.SplashStyle
+import com.clma.app.ui.theme.StartupSplashGate
 import com.clma.app.ui.theme.syncSplashTheme
 import com.clma.app.utils.CrashHandler
 import com.clma.app.utils.openUsageAccessSettings
@@ -218,13 +222,16 @@ class RouteActivity : FragmentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Launch screen (core-splashscreen): must run before super.onCreate. It switches the
-        // activity from Theme.CLmA.Splash.* to postSplashScreenTheme (Theme.Rikkahub). No
-        // keep-on-screen condition, so it never delays startup.
-        installSplashScreen()
+        // Keep the system splash over the initial layout, never over an unbounded load.
+        // installSplashScreen must still run before super.onCreate on every creation.
+        val splash = installSplashScreen()
+        val startup = if (savedInstanceState == null) StartupSplashGate(SystemClock.uptimeMillis()) else null
         enableEdgeToEdge()
         disableNavigationBarContrast()
         super.onCreate(savedInstanceState)
+        if (startup != null) {
+            splash.setKeepOnScreenCondition { startup.keepOnScreen(SystemClock.uptimeMillis()) }
+        }
         FunctionalDiagnostics.event("activity.create", System.identityHashCode(this), if (savedInstanceState == null) 0 else 1)
         if (CrashHandler.hasCrashed(this)) {
             startActivity(Intent(this, SafeModeActivity::class.java))
@@ -254,7 +261,7 @@ class RouteActivity : FragmentActivity() {
                         }
                         .build()
                 }
-                AppRoutes()
+                AppRoutes(startup)
             }
         }
     }
@@ -357,7 +364,7 @@ class RouteActivity : FragmentActivity() {
 
     @OptIn(ExperimentalComposeUiApi::class)
     @Composable
-    fun AppRoutes() {
+    internal fun AppRoutes(startup: StartupSplashGate? = null) {
         val toastState = rememberToasterState()
         val settings by settingsStore.settingsFlow.collectAsStateWithLifecycle()
         val colorMode = rememberCurrentColorMode()
@@ -429,6 +436,13 @@ class RouteActivity : FragmentActivity() {
             while (pendingIntents.isNotEmpty()) {
                 handleIntent(pendingIntents.removeFirst())
             }
+        }
+
+        val topRoute = backStack.lastOrNull()
+        LaunchedEffect(startup, topRoute, settings.init) {
+            if (startup == null || settings.init || topRoute is Screen.Chat) return@LaunchedEffect
+            withFrameNanos { }
+            if (backStack.lastOrNull() == topRoute) startup.markReady()
         }
 
         // First-run guide. The stock app opens into an empty chat with no model, no tools and
@@ -515,6 +529,13 @@ class RouteActivity : FragmentActivity() {
                                         value = owner == null || settings.isInLibrary(owner, bot = false)
                                     }
                                 }
+                                val onStartupReady: (() -> Unit)? = remember(startup, backStack, key) {
+                                    startup?.let { gate ->
+                                        {
+                                            if (backStack.lastOrNull() == key) gate.markReady()
+                                        }
+                                    }
+                                }
                                 if (allowed) ChatPage(
                                     id = Uuid.parse(key.id),
                                     text = key.text,
@@ -522,6 +543,7 @@ class RouteActivity : FragmentActivity() {
                                     nodeId = key.nodeId?.let { Uuid.parse(it) },
                                     messageId = key.messageId?.let { Uuid.parse(it) },
                                     isTemporary = key.isTemporary,
+                                    onStartupReady = onStartupReady,
                                 )
                             }
 
@@ -737,6 +759,14 @@ class RouteActivity : FragmentActivity() {
                             entry<Screen.SettingProvider> {
                                 SettingsChrome {
                                     SettingProviderPage()
+                                }
+                            }
+
+                            entry<Screen.SettingProviderGroup> { key ->
+                                SettingsChrome {
+                                    SettingProviderPage(
+                                        category = ProviderCategory.entries.firstOrNull { it.name == key.category },
+                                    )
                                 }
                             }
 
@@ -1161,6 +1191,9 @@ sealed interface Screen : NavKey {
 
     @Serializable
     data object SettingProvider : Screen
+
+    @Serializable
+    data class SettingProviderGroup(val category: String) : Screen
 
     @Serializable
     data class SettingProviderDetail(val providerId: String) : Screen

@@ -8,6 +8,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -126,61 +128,76 @@ fun ReasoningPickerButton(
     modelKey: Any? = null,
     modelName: String? = null,
     useMinimalLabel: Boolean = false,
+    useFloatingPowerSlider: Boolean = false,
 ) {
     var showPicker by remember { mutableStateOf(false) }
     val displayed = nearestSupportedReasoningLevel(reasoningLevel, supportedLevels)
     val iconLevel = if (useMinimalLabel && displayed == ReasoningLevel.OFF) ReasoningLevel.LOW else displayed
-    if (showPicker) {
-        key(modelKey) {
-            ReasoningPicker(
-                reasoningLevel = displayed,
-                onDismissRequest = { showPicker = false },
-                onUpdateReasoningLevel = onUpdateReasoningLevel,
-                showCodexSpeed = showCodexSpeed,
-                codexServiceTier = codexServiceTier,
-                onUpdateCodexServiceTier = onUpdateCodexServiceTier,
-                supportedLevels = supportedLevels,
-                modelName = modelName,
-                useMinimalLabel = useMinimalLabel,
-            )
+    val picker: @Composable (Boolean) -> Unit = { floating ->
+        if (showPicker) {
+            key(modelKey) {
+                ReasoningPicker(
+                    reasoningLevel = displayed,
+                    onDismissRequest = { showPicker = false },
+                    onUpdateReasoningLevel = onUpdateReasoningLevel,
+                    showCodexSpeed = showCodexSpeed,
+                    codexServiceTier = codexServiceTier,
+                    onUpdateCodexServiceTier = onUpdateCodexServiceTier,
+                    supportedLevels = supportedLevels,
+                    modelName = modelName,
+                    useMinimalLabel = useMinimalLabel,
+                    floating = floating,
+                )
+            }
         }
     }
 
     // 现代布局：输入框工具栏里的按钮是 8dp 小方块，开启时铺一层浅主题色。
     val modern = LocalModernChatLayout.current
-    ToggleSurface(
-        checked = iconLevel.isEnabled,
-        onClick = { showPicker = true },
-        modifier = if (onlyIcon) modifier.size(if (modern) 32.dp else 30.dp) else modifier,
-        shape = when {
-            onlyIcon && modern -> RoundedCornerShape(ModernSmallCorner)
-            onlyIcon -> CircleShape
-            else -> RoundedCornerShape(12.dp)
-        },
-        checkedColor = if (modern) modernAccentSoft() else Color.Transparent,
-    ) {
-        if (onlyIcon) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                ReasoningIcon(
-                    level = iconLevel,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-        } else {
-            Row(
-                modifier = Modifier.padding(vertical = 8.dp, horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Box(
-                    modifier = Modifier.size(24.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    ReasoningIcon(iconLevel)
+    val button: @Composable (Modifier) -> Unit = { buttonModifier ->
+        ToggleSurface(
+            checked = iconLevel.isEnabled,
+            onClick = { showPicker = true },
+            modifier = if (onlyIcon) buttonModifier.size(if (modern) 32.dp else 30.dp) else buttonModifier,
+            shape = when {
+                onlyIcon && modern -> RoundedCornerShape(ModernSmallCorner)
+                onlyIcon -> CircleShape
+                else -> RoundedCornerShape(12.dp)
+            },
+            checkedColor = if (modern) modernAccentSoft() else Color.Transparent,
+        ) {
+            if (onlyIcon) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    ReasoningIcon(
+                        level = iconLevel,
+                        modifier = Modifier.size(18.dp),
+                    )
                 }
-                Text(stringResource(R.string.setting_provider_page_reasoning))
+            } else {
+                Row(
+                    modifier = Modifier.padding(vertical = 8.dp, horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Box(
+                        modifier = Modifier.size(24.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        ReasoningIcon(iconLevel)
+                    }
+                    Text(stringResource(R.string.setting_provider_page_reasoning))
+                }
             }
         }
+    }
+    if (useFloatingPowerSlider) {
+        Box(modifier) {
+            button(Modifier)
+            picker(true)
+        }
+    } else {
+        picker(false)
+        button(modifier)
     }
 }
 
@@ -195,6 +212,7 @@ fun ReasoningPicker(
     supportedLevels: List<ReasoningLevel> = ReasoningLevel.entries,
     modelName: String? = null,
     useMinimalLabel: Boolean = false,
+    floating: Boolean = false,
 ) {
     val levels = remember(supportedLevels) { supportedLevels.ifEmpty { listOf(ReasoningLevel.AUTO) } }
     val displayLevel = nearestSupportedReasoningLevel(reasoningLevel, levels)
@@ -205,15 +223,13 @@ fun ReasoningPicker(
         else level.label()
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismissRequest,
-        sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = SettingsDesign.card(),
-        contentColor = SettingsDesign.primary(),
-    ) {
+    val content: @Composable () -> Unit = {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp),
+            modifier = if (floating) {
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(14.dp)
+            } else {
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp)
+            },
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
@@ -248,17 +264,27 @@ fun ReasoningPicker(
             }
             if (levels.size > 1) {
                 Column(
-                    modifier = Modifier.fillMaxWidth().background(
-                        MaterialTheme.colorScheme.surfaceContainerLow, SettingsDesign.CardShape,
-                    ).padding(horizontal = 8.dp, vertical = 6.dp),
+                    modifier = Modifier.fillMaxWidth().clip(SettingsDesign.CardShape).background(
+                        MaterialTheme.colorScheme.surfaceContainerLow,
+                    ),
                 ) {
-                    ReasoningEnergyBar(
-                        currentLevel = displayLevel,
-                        onSelectLevel = onUpdateReasoningLevel,
-                        onPreviewLevel = { previewLevel = it },
-                        levels = levels,
-                        labelFor = labelFor,
-                    )
+                    val slider: @Composable () -> Unit = {
+                        ReasoningEnergyBar(
+                            currentLevel = displayLevel,
+                            onSelectLevel = onUpdateReasoningLevel,
+                            onPreviewLevel = { previewLevel = it },
+                            levels = levels,
+                            labelFor = labelFor,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                        )
+                    }
+                    if (floating) {
+                        val ultra = previewLevel == levels.last() &&
+                            (previewLevel == ReasoningLevel.MAX || previewLevel == ReasoningLevel.XHIGH)
+                        ReasoningUltraEffects(active = ultra, content = slider)
+                    } else {
+                        slider()
+                    }
                 }
             }
             Text(
@@ -279,6 +305,19 @@ fun ReasoningPicker(
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
+        }
+    }
+    if (floating) {
+        ReasoningPowerPopup(onDismissRequest = onDismissRequest, content = content)
+    } else {
+        ModalBottomSheet(
+            onDismissRequest = onDismissRequest,
+            sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            containerColor = SettingsDesign.card(),
+            contentColor = SettingsDesign.primary(),
+        ) {
+            content()
         }
     }
 }

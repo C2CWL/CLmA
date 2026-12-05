@@ -3,6 +3,7 @@ package com.clma.app.ui.pages.setting
 import androidx.annotation.StringRes
 import com.clma.app.R
 import com.clma.app.Screen
+import com.clma.app.data.datastore.ProviderCategory
 
 /**
  * Anything the settings search can show and open: a static row from [settingsSearchIndex] or a
@@ -268,6 +269,13 @@ val settingsSearchPages: List<SettingsSearchPageSpec> = listOf(
             row(R.string.setting_provider_page_import_dialog_title, null, R.string.setting_provider_page_scan_qr_code),
         ),
     ),
+    *ProviderCategory.entries.map { category ->
+        SettingsSearchPageSpec(
+            route = Screen.SettingProviderGroup(category.name),
+            parent = Screen.SettingProvider,
+            titleRes = category.titleRes,
+        )
+    }.toTypedArray(),
     SettingsSearchPageSpec(
         route = Screen.SettingSearch,
         items = listOf(
@@ -573,7 +581,7 @@ SettingsSearchPageSpec(
     SettingsSearchPageSpec(
         route = Screen.SettingAbout,
         items = listOf(
-            row(R.string.about_page_version),
+            row(R.string.about_page_build_number, null, R.string.about_page_version),
             row(R.string.about_page_system),
             row(R.string.about_page_github),
             row(R.string.about_page_license),

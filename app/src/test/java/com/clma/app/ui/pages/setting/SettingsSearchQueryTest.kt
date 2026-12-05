@@ -42,6 +42,12 @@ class SettingsSearchQueryTest {
     }
 
     @Test
+    fun `about build number is searchable in both languages`() {
+        assertTop("构建编号", Screen.SettingAbout)
+        assertTop("Build number", Screen.SettingAbout, search("Build number", text = english, fallback = null))
+    }
+
+    @Test
     fun `workspace in chinese opens the workspaces page`() {
         assertTop("工作区", Screen.Workspaces)
     }

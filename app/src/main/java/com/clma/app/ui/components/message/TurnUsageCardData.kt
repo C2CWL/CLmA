@@ -47,3 +47,19 @@ internal fun usageCardLastContext(calls: List<UsageCallView>, modelKey: String):
     return (call.totalTokens?.takeIf { it > 0 }?.toLong()
         ?: (call.inputTokens.toLong() + call.outputTokens)).takeIf { it > 0 }
 }
+
+/** Select the opening model call by purpose, not by an earlier background call's timestamp. */
+internal data class TurnCallDetails(
+    val opening: UsageCallView?,
+    val toolContinuations: List<UsageCallView>,
+    val other: List<UsageCallView>,
+)
+
+internal fun usageCardCallDetails(calls: List<UsageCallView>): TurnCallDetails {
+    val first = calls.indexOfFirst { it.purpose == UsagePurpose.MAIN.name }
+    return TurnCallDetails(
+        opening = calls.getOrNull(first),
+        toolContinuations = calls.filter { it.purpose == UsagePurpose.TOOL_LOOP.name },
+        other = calls.filterIndexed { index, call -> index != first && call.purpose != UsagePurpose.TOOL_LOOP.name },
+    )
+}

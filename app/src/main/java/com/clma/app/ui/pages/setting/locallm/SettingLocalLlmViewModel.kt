@@ -125,12 +125,8 @@ class SettingLocalLlmViewModel(
         .map { it.keys.toSet() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
-    /** The llama.cpp catalog entry `startDefaultDownload()` fetches: the smallest entry,
-     *  since it's the one guaranteed to fit any device the memory guard would approve at
-     *  all. [LlamaCppCatalog.ENTRIES] is ordered smallest-first. */
-    private val defaultLlamaCppEntry = LlamaCppCatalog.ENTRIES.first()
-
-    /** Default download: the smallest curated GGUF, the one the memory guard can approve. */
+    /** Explicit quick-start selection; does not change any installed or active model. */
+    private val defaultLlamaCppEntry = LlamaCppCatalog.QUICK_START
     private val defaultModelUrl: String = defaultLlamaCppEntry.resolveUrl()
 
     private fun providerIdForRuntime(): kotlin.uuid.Uuid = LLAMACPP_PROVIDER_ID
@@ -455,7 +451,10 @@ class SettingLocalLlmViewModel(
                 }
                 check(ready) { "Vision projector download did not complete" }
             }
-            collectInstallProgress(fileName, ModelInstall.download(httpClient, url, target, mirrorEnabled))
+            val integrity = entry?.takeIf { it.resolveUrl() == url }?.let { preset ->
+                preset.pin?.let { ModelInstall.DownloadIntegrity(preset.sizeBytes, it.sha256) }
+            }
+            collectInstallProgress(fileName, ModelInstall.download(httpClient, url, target, mirrorEnabled, integrity))
         } catch (cancel: kotlinx.coroutines.CancellationException) {
             // Cancellation is normal — user navigated away or hit Cancel. Don't surface.
             _downloadProgress.value = null
@@ -660,7 +659,8 @@ internal fun registerInstalledModel(provider: ProviderSetting, model: Model): Pr
  * [SettingLocalLlmViewModel.refreshFromDisk]'s reconcile step, and the post-download
  * registration path. IMAGE, TOOL and REASONING come from a matching [LlamaCppCatalog] entry's tags
  * when the file is a catalog pick. A file that isn't in the catalog (e.g. a manually
- * installed GGUF) still gets TOOL.
+ * installed GGUF) still gets TOOL. Pinned presets do not enable tool calls unless
+ * their CLmA-specific integration is declared; imported settings are not stripped.
  */
 internal data class LocalModelCapabilities(
     val inputModalities: List<Modality>,
@@ -668,11 +668,12 @@ internal data class LocalModelCapabilities(
 )
 
 internal fun deriveLocalModelCapabilities(fileName: String): LocalModelCapabilities {
-    val tags = LlamaCppCatalog.ENTRIES.firstOrNull { it.file == fileName }?.tags.orEmpty()
+    val entry = LlamaCppCatalog.ENTRIES.firstOrNull { it.file == fileName }
+    val tags = entry?.tags.orEmpty()
     return LocalModelCapabilities(
         inputModalities = if ("vision" in tags) listOf(Modality.TEXT, Modality.IMAGE, Modality.VIDEO) else listOf(Modality.TEXT),
         abilities = buildList {
-            add(ModelAbility.TOOL)
+            if (entry?.pin == null || "tools" in tags) add(ModelAbility.TOOL)
             if ("thinking" in tags) add(ModelAbility.REASONING)
         },
     )

@@ -1,63 +1,87 @@
 package com.clma.app.data.datastore
 
 import androidx.annotation.StringRes
-import com.clma.ai.provider.LLAMACPP_PROVIDER_ID
 import com.clma.ai.provider.ProviderSetting
 import com.clma.app.R
 import kotlin.uuid.Uuid
 
-/**
- * AI 服务商页的分组。内置（预配置）服务商按 国模 / 国际 / 本地 归类，页面上分组标题展示。
- * 用户在列表里自己添加、导入或从内置复制出来的服务商不属于任何内置分类，统一归入 [OTHER]。
- */
+/** Display groups only: no persisted provider IDs, addresses, or enabled states are migrated. */
 enum class ProviderCategory(@StringRes val titleRes: Int) {
-    DOMESTIC(R.string.setting_provider_category_domestic),
-    INTERNATIONAL(R.string.setting_provider_category_international),
+    INTERNATIONAL_OFFICIAL(R.string.setting_provider_category_international_official),
+    INTERNATIONAL_THIRD_PARTY(R.string.setting_provider_category_international_third_party),
+    DOMESTIC_OFFICIAL(R.string.setting_provider_category_domestic_official),
+    DOMESTIC_THIRD_PARTY(R.string.setting_provider_category_domestic_third_party),
+    SUBSCRIPTION(R.string.setting_provider_category_subscription),
     LOCAL(R.string.setting_provider_category_local),
     OTHER(R.string.setting_provider_category_other),
 }
 
-/**
- * 内置服务商 id -> 分组。id 是内置服务商的稳定标识
- * （见 [DEFAULT_PROVIDERS] 与 com.clma.ai.provider.ProviderSetting），
- * 用户自己添加的服务商 id 是随机的，查不到即 [ProviderCategory.OTHER]。
- *
- * 分类按「模型/厂商归属」而非「接入协议」划分：
- * - 本地：端侧推理（llama.cpp），不联网、无需 Key。
- * - 国模：国内厂商（含国内聚合网关）。
- * - 国际：海外厂商与全球聚合网关。
- */
+val API_PROVIDER_CATEGORIES = listOf(
+    ProviderCategory.INTERNATIONAL_OFFICIAL,
+    ProviderCategory.INTERNATIONAL_THIRD_PARTY,
+    ProviderCategory.DOMESTIC_OFFICIAL,
+    ProviderCategory.DOMESTIC_THIRD_PARTY,
+)
+
 private val BUILT_IN_PROVIDER_CATEGORY: Map<Uuid, ProviderCategory> = buildMap {
-    // 本地（端侧）
-    put(LLAMACPP_PROVIDER_ID, ProviderCategory.LOCAL)
-
-    // 国模
-    put(Uuid.parse("56a94d29-c88b-41c5-8e09-38a7612d6cf8"), ProviderCategory.DOMESTIC) // 硅基流动
-    put(Uuid.parse("f099ad5b-ef03-446d-8e78-7e36787f780b"), ProviderCategory.DOMESTIC) // DeepSeek
-    put(Uuid.parse("d6c4d8c6-3f62-4ca9-a6f3-7ade6b15ecc3"), ProviderCategory.DOMESTIC) // 月之暗面
-    put(Uuid.parse("f76cae46-069a-4334-ab8e-224e4979e58c"), ProviderCategory.DOMESTIC) // 阿里云百炼
-    put(Uuid.parse("3dfd6f9b-f9d9-417f-80c1-ff8d77184191"), ProviderCategory.DOMESTIC) // 火山引擎
-    put(Uuid.parse("3bc40dc1-b11a-46fa-863b-6306971223be"), ProviderCategory.DOMESTIC) // 智谱AI开放平台
-    put(Uuid.parse("f4f8870e-82d3-495b-9b64-d58e508b3b2c"), ProviderCategory.DOMESTIC) // 阶跃星辰
-    put(Uuid.parse("ef5d149b-8e34-404b-818c-6ec242e5c3c5"), ProviderCategory.DOMESTIC) // 腾讯Hunyuan
-    put(Uuid.parse("a2bafe83-eaf8-47bf-a8c7-3dd82d89f637"), ProviderCategory.DOMESTIC) // MIMO
-    put(Uuid.parse("b4deabea-20fb-4101-a74c-65679c7e4754"), ProviderCategory.DOMESTIC) // MiniMax (anthropic/v1 - minimaxi)
-    put(Uuid.parse("b55716c7-e465-4666-a788-4243aab13fb3"), ProviderCategory.DOMESTIC) // MiniMax (anthropic/v1 - minimax.io)
-
-    // 国际
-    put(Uuid.parse("1eeea727-9ee5-4cae-93e6-6fb01a4d051e"), ProviderCategory.INTERNATIONAL) // OpenAI
-    put(DEFAULT_CODEX_PROVIDER_ID, ProviderCategory.INTERNATIONAL) // Codex
-    put(DEFAULT_GROK_PROVIDER_ID, ProviderCategory.INTERNATIONAL) // Grok
-    put(DEFAULT_GEMINI_OAUTH_PROVIDER_ID, ProviderCategory.INTERNATIONAL) // Gemini OAuth
-    put(Uuid.parse("6ab18148-c138-4394-a46f-1cd8c8ceaa6d"), ProviderCategory.INTERNATIONAL) // Gemini
-    put(Uuid.parse("d5734028-d39b-4d41-9841-fd648d65440e"), ProviderCategory.INTERNATIONAL) // OpenRouter
-    put(Uuid.parse("386e0f29-8228-4512-affe-8fd8add82d88"), ProviderCategory.INTERNATIONAL) // Vercel AI Gateway
-    put(Uuid.parse("ff3cde7e-0f65-43d7-8fb2-6475c99f5990"), ProviderCategory.INTERNATIONAL) // xAI
+    put(Uuid.parse("56a94d29-c88b-41c5-8e09-38a7612d6cf8"), ProviderCategory.DOMESTIC_THIRD_PARTY) // 硅基流动
+    put(Uuid.parse("f099ad5b-ef03-446d-8e78-7e36787f780b"), ProviderCategory.DOMESTIC_OFFICIAL) // DeepSeek
+    put(Uuid.parse("d6c4d8c6-3f62-4ca9-a6f3-7ade6b15ecc3"), ProviderCategory.DOMESTIC_OFFICIAL) // 月之暗面
+    put(Uuid.parse("f76cae46-069a-4334-ab8e-224e4979e58c"), ProviderCategory.DOMESTIC_OFFICIAL) // 阿里云百炼
+    put(Uuid.parse("3dfd6f9b-f9d9-417f-80c1-ff8d77184191"), ProviderCategory.DOMESTIC_OFFICIAL) // 火山引擎
+    put(Uuid.parse("3bc40dc1-b11a-46fa-863b-6306971223be"), ProviderCategory.DOMESTIC_OFFICIAL) // 智谱AI开放平台
+    put(Uuid.parse("f4f8870e-82d3-495b-9b64-d58e508b3b2c"), ProviderCategory.DOMESTIC_OFFICIAL) // 阶跃星辰
+    put(Uuid.parse("ef5d149b-8e34-404b-818c-6ec242e5c3c5"), ProviderCategory.DOMESTIC_OFFICIAL) // 腾讯Hunyuan
+    put(Uuid.parse("a2bafe83-eaf8-47bf-a8c7-3dd82d89f637"), ProviderCategory.DOMESTIC_OFFICIAL) // MIMO
+    put(Uuid.parse("b4deabea-20fb-4101-a74c-65679c7e4754"), ProviderCategory.DOMESTIC_OFFICIAL) // MiniMax (anthropic/v1 - minimaxi)
+    put(Uuid.parse("b55716c7-e465-4666-a788-4243aab13fb3"), ProviderCategory.DOMESTIC_OFFICIAL) // MiniMax (anthropic/v1 - minimax.io)
+    put(Uuid.parse("1eeea727-9ee5-4cae-93e6-6fb01a4d051e"), ProviderCategory.INTERNATIONAL_OFFICIAL) // OpenAI
+    put(Uuid.parse("6ab18148-c138-4394-a46f-1cd8c8ceaa6d"), ProviderCategory.INTERNATIONAL_OFFICIAL) // Gemini
+    put(Uuid.parse("d5734028-d39b-4d41-9841-fd648d65440e"), ProviderCategory.INTERNATIONAL_THIRD_PARTY) // OpenRouter
+    put(Uuid.parse("386e0f29-8228-4512-affe-8fd8add82d88"), ProviderCategory.INTERNATIONAL_THIRD_PARTY) // Vercel AI Gateway
+    put(Uuid.parse("ff3cde7e-0f65-43d7-8fb2-6475c99f5990"), ProviderCategory.INTERNATIONAL_OFFICIAL) // xAI
 }
 
-/** 服务商所属分组；非内置（用户自建/导入）一律 [ProviderCategory.OTHER]。 */
-fun ProviderSetting.category(): ProviderCategory =
-    BUILT_IN_PROVIDER_CATEGORY[id] ?: ProviderCategory.OTHER
+fun ProviderSetting.category(): ProviderCategory = when (this) {
+    is ProviderSetting.LlamaCppLocal -> ProviderCategory.LOCAL
+    is ProviderSetting.Codex, is ProviderSetting.Grok, is ProviderSetting.GeminiOAuth ->
+        ProviderCategory.SUBSCRIPTION
+    else -> BUILT_IN_PROVIDER_CATEGORY[id] ?: ProviderCategory.OTHER
+}
+
+/**
+ * A null category is the overview. It shows enabled providers, or searches across the catalog.
+ * Category pages never duplicate enabled providers already shown on the overview.
+ */
+internal fun visibleProviders(
+    providers: List<ProviderSetting>,
+    category: ProviderCategory?,
+    query: String,
+): List<ProviderSetting> = providers.filter { provider ->
+    val inSection = if (category != null) {
+        !provider.enabled && provider.category() == category
+    } else {
+        query.isNotBlank() || provider.enabled
+    }
+    inSection && provider.name.contains(query.trim(), ignoreCase = true)
+}
+
+/** Reorder only the visible members of one group, leaving hidden providers in their original slots. */
+internal fun moveProviderWithinSection(
+    providers: List<ProviderSetting>,
+    category: ProviderCategory?,
+    fromId: String,
+    toId: String,
+): List<ProviderSetting> {
+    val visible = visibleProviders(providers, category, "").toMutableList()
+    val from = visible.indexOfFirst { it.id.toString() == fromId }
+    val to = visible.indexOfFirst { it.id.toString() == toId }
+    if (from < 0 || to < 0 || from == to) return providers
+    visible.add(to, visible.removeAt(from))
+    val members = visible.mapTo(mutableSetOf()) { it.id }
+    val next = visible.iterator()
+    return providers.map { if (it.id in members) next.next() else it }
+}
 
 /**
  * 已从 [DEFAULT_PROVIDERS] 删除的上游赞助 / 中转内置服务商。
