@@ -100,6 +100,9 @@ class ChatVM(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), conversation.value)
 
+    var initialConversationLoaded by mutableStateOf(false)
+        private set
+
     var chatListInitialized by mutableStateOf(false) // 聊天列表是否已经滚动到底部
 
     // 聊天输入状态 - 保存在 ViewModel 中避免 TransactionTooLargeException
@@ -210,6 +213,7 @@ class ChatVM(
         // 初始化对话
         viewModelScope.launch {
             chatService.initializeConversation(_conversationId, isTemporary = isTemporary)
+            initialConversationLoaded = true
             if (!isTemporary) {
                 // 记住对话ID, 方便下次启动恢复。库隔离：只记经典会话，Bot 会话不会被恢复到经典聊天页。
                 val settings = settingsStore.settingsFlow.first { !it.init }
@@ -253,8 +257,7 @@ class ChatVM(
     }
 
     // 用户设置
-    val settings: StateFlow<Settings> =
-        settingsStore.settingsFlow.stateIn(viewModelScope, SharingStarted.Eagerly, Settings.dummy())
+    val settings: StateFlow<Settings> = settingsStore.settingsFlow
 
     // 网络搜索(每个助手独立)
     val enableWebSearch = combine(settings, conversation) { settings, conversation ->

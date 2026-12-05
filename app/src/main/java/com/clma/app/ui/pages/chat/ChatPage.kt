@@ -149,7 +149,15 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.uuid.Uuid
 
 @Composable
-fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null, isTemporary: Boolean = false, messageId: Uuid? = null) {
+fun ChatPage(
+    id: Uuid,
+    text: String?,
+    files: List<Uri>,
+    nodeId: Uuid? = null,
+    isTemporary: Boolean = false,
+    messageId: Uuid? = null,
+    onStartupReady: (() -> Unit)? = null,
+) {
     val vm: ChatVM = koinViewModel(
         parameters = {
             parametersOf(id.toString(), isTemporary)
@@ -285,6 +293,7 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null, is
                     onClearAllErrors = { vm.clearAllErrors() },
                     onOpenDrawer = requestDrawerOpen,
                     onInputFocusChanged = { isTextInputFocused = it },
+                    onStartupReady = onStartupReady,
                 )
             }
         }
@@ -323,6 +332,7 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null, is
                     onClearAllErrors = { vm.clearAllErrors() },
                     onOpenDrawer = requestDrawerOpen,
                     onInputFocusChanged = { isTextInputFocused = it },
+                    onStartupReady = onStartupReady,
                 )
             }
             DrawerBackHandlers(
@@ -418,6 +428,7 @@ internal fun ChatPageContent(
     onClearAllErrors: () -> Unit,
     onInputFocusChanged: (Boolean) -> Unit = {},
     onOpenDrawer: () -> Unit = {},
+    onStartupReady: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     // 换会话「先藏 → 落到底 → 再露」（学 Kelivo）：旧会话随页面淡出，新会话的消息列表
@@ -489,8 +500,12 @@ internal fun ChatPageContent(
         color = MaterialTheme.colorScheme.background,
         modifier = Modifier.fillMaxSize()
     ) {
+        // Use the same bound assistant as the message chrome, including on restored chats.
+        val initialWallpaperReady = onStartupReady?.takeIf { vm.initialConversationLoaded && !setting.init }
         AssistantBackground(
             setting = setting,
+            assistant = assistant,
+            onStartupReady = initialWallpaperReady,
             emptyConversation = conversation.messageNodes.isEmpty(),
             // Keyed so the usage line under replies can blur the wallpaper alone.
             modifier = Modifier.hazeSource(hazeState, key = CHAT_WALLPAPER_HAZE_KEY),

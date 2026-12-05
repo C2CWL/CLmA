@@ -2,6 +2,7 @@ package com.clma.app.ui.pages.setting
 
 import com.clma.app.R
 import com.clma.app.Screen
+import com.clma.app.data.datastore.ProviderCategory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -10,6 +11,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SettingsSearchIndexTest {
+
+    @Test
+    fun `each provider category is searchable under its parent page`() {
+        val entries = settingsSearchIndex(developerMode = false)
+        val providers = entries.single { it.route == Screen.SettingProvider && it.breadcrumbRes.isEmpty() }
+        ProviderCategory.entries.forEach { category ->
+            val entry = entries.single { it.route == Screen.SettingProviderGroup(category.name) }
+            assertEquals(category.titleRes, entry.titleRes)
+            assertEquals(listOf(providers.titleRes), entry.breadcrumbRes)
+        }
+    }
 
     @Test
     fun `no duplicate hub routes with developer mode off`() {

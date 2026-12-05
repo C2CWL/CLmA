@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="about_page_build_number">Build number</string>
+    <string name="about_orbit_title">Little orbit</string>
+    <string name="about_orbit_hint">Tap to pick up a signal</string>
+    <string name="about_orbit_revealed">Signal received</string>
+    <string name="about_orbit_message">To everyone who has sent a bug report, a tip, or an idea: thank you.</string>
+</resources>
