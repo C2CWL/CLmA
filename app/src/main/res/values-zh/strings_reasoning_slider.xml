@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="reasoning_picker_level_minimal">极低</string>
+  <string name="reasoning_picker_no_levels">当前模型没有可调的思考档位。</string>
+  <string name="reasoning_picker_model_hint">只显示当前模型的可用档位。</string>
+  <string name="reasoning_picker_sheet_title">思考深度</string>
+</resources>

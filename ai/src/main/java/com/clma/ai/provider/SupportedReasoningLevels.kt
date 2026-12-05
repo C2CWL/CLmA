@@ -23,9 +23,9 @@ fun supportedReasoningLevels(
     if (provider == null) return ReasoningLevel.entries.toList()
     val modelId = model?.modelId.orEmpty()
     return when (provider) {
-        is ProviderSetting.Codex -> codexLevels()
+        is ProviderSetting.Codex -> model?.advertisedReasoningLevels?.let { keep(*it.toTypedArray()) } ?: codexLevels()
         is ProviderSetting.Grok -> grokLevels()
-        is ProviderSetting.Claude -> claudeLevels()
+        is ProviderSetting.Claude -> claudeLevels(provider, modelId)
         is ProviderSetting.Google,
         is ProviderSetting.GeminiOAuth -> googleLevels(modelId)
         is ProviderSetting.OpenAI -> openAiLevels(provider, modelId)
@@ -34,6 +34,16 @@ fun supportedReasoningLevels(
         is ProviderSetting.LlamaCppLocal -> listOf(ReasoningLevel.AUTO)
     }
 }
+
+/** The chat control must not show a movable slider when the model cannot use it. */
+fun chatReasoningLevels(provider: ProviderSetting?, model: Model?): List<ReasoningLevel> =
+    if (model == null || ModelAbility.REASONING !in model.abilities) listOf(ReasoningLevel.AUTO)
+    else supportedReasoningLevels(provider, model)
+
+/** Gemini MINIMAL is not the same as disabling thinking. */
+fun reasoningMinimumIsNotOff(provider: ProviderSetting?, model: Model?): Boolean =
+    (provider is ProviderSetting.Google || provider is ProviderSetting.GeminiOAuth) &&
+        googleNamedLevels(model?.modelId.orEmpty())?.contains(ReasoningLevel.OFF) == true
 
 /**
  * Map a saved level onto the nearest entry in [supported] (by enum ordinal).
@@ -75,39 +85,62 @@ private fun grokLevels(): List<ReasoningLevel> {
     )
 }
 
-private fun claudeLevels(): List<ReasoningLevel> {
-    // OFF→disabled; AUTO→adaptive; else adaptive+effort (low/medium/high/xhigh/max).
-    return ReasoningLevel.entries.toList()
-}
-
-private fun googleLevels(modelId: String): List<ReasoningLevel> {
-    val isGemini3 = ModelRegistry.GEMINI_3_SERIES.match(modelId = modelId)
-    val isGemini25Pro = modelId.contains(Regex("2\\.5.*pro", RegexOption.IGNORE_CASE))
+private fun claudeLevels(provider: ProviderSetting.Claude, modelId: String): List<ReasoningLevel> {
+    if (runCatching { URI(provider.baseUrl).host }.getOrNull() != "api.anthropic.com") {
+        return ReasoningLevel.entries.toList() // A custom relay may expose different levels.
+    }
+    val name = modelId.lowercase()
     return when {
-        isGemini3 -> {
-            // OFF→MINIMAL; LOW/MEDIUM distinct; HIGH/XHIGH/MAX→HIGH.
-            keep(
-                ReasoningLevel.OFF,
-                ReasoningLevel.AUTO,
-                ReasoningLevel.LOW,
-                ReasoningLevel.MEDIUM,
-                ReasoningLevel.HIGH,
-            )
-        }
-        isGemini25Pro -> {
-            // OFF is a no-op on 2.5 Pro (cannot disable). Budgets otherwise distinct.
-            keep(
-                ReasoningLevel.AUTO,
-                ReasoningLevel.LOW,
-                ReasoningLevel.MEDIUM,
-                ReasoningLevel.HIGH,
-                ReasoningLevel.XHIGH,
-                ReasoningLevel.MAX,
-            )
-        }
+        listOf("claude-opus-4-6", "claude-sonnet-4-6").any { name == it || name.startsWith("$it-") } ->
+            ReasoningLevel.entries.filterNot { it == ReasoningLevel.XHIGH }
+        listOf("claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5", "claude-mythos-5")
+            .any { name == it || name.startsWith("$it-") } ->
+            ReasoningLevel.entries.filterNot { it == ReasoningLevel.OFF }
         else -> ReasoningLevel.entries.toList()
     }
 }
+
+private fun googleNamedLevels(modelId: String): List<ReasoningLevel>? {
+    val name = modelId.lowercase().removePrefix("models/")
+    fun variant(prefix: String) = name == prefix || name.startsWith("$prefix-")
+    val low = ReasoningLevel.LOW
+    val mid = ReasoningLevel.MEDIUM
+    val high = ReasoningLevel.HIGH
+    return when {
+        variant("gemini-4-neon") || variant("gemini-4-hydrogen") ->
+            keep(low, mid, high, ReasoningLevel.XHIGH)
+        variant("gemini-4-carbon") || variant("gemini-4-argon") ||
+            variant("gemini-3.8-flash") || variant("gemini-3.1-pro") -> keep(low, mid, high)
+        variant("gemini-3-pro") -> keep(low, high)
+        variant("gemini-3.1-flash-lite-image") -> keep(ReasoningLevel.OFF, high)
+        ModelRegistry.GEMINI_3_SERIES.match(modelId = name) ||
+            variant("gemini-3.6-flash") || variant("gemini-3.5-flash-lite") || variant("gemini-3.1-flash-lite") ->
+            keep(ReasoningLevel.OFF, low, mid, high)
+        else -> null
+    }
+}
+
+/** Use the same model profile when emitting the wire value as the chat control uses. */
+internal fun googleThinkingLevelName(modelId: String, requested: ReasoningLevel): String? {
+    val levels = googleNamedLevels(modelId) ?: return null
+    return when (nearestSupportedReasoningLevel(requested, levels)) {
+        ReasoningLevel.AUTO -> null
+        ReasoningLevel.OFF -> "MINIMAL"
+        ReasoningLevel.LOW -> "LOW"
+        ReasoningLevel.MEDIUM -> "MEDIUM"
+        ReasoningLevel.HIGH, ReasoningLevel.MAX -> "HIGH"
+        ReasoningLevel.XHIGH -> "XHIGH"
+    }
+}
+
+internal fun googleUsesThinkingLevels(modelId: String) = googleNamedLevels(modelId) != null
+
+private fun googleLevels(modelId: String): List<ReasoningLevel> =
+    googleNamedLevels(modelId) ?: if (modelId.contains(Regex("2\\.5.*pro", RegexOption.IGNORE_CASE))) {
+        ReasoningLevel.entries.filterNot { it == ReasoningLevel.OFF }
+    } else {
+        ReasoningLevel.entries.toList()
+    }
 
 private fun openAiLevels(provider: ProviderSetting.OpenAI, modelId: String): List<ReasoningLevel> {
     if (provider.useResponseApi) {

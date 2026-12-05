@@ -108,7 +108,8 @@ import com.clma.ai.provider.Model
 import com.clma.ai.provider.ModelType
 import com.clma.ai.provider.ProviderSetting
 import com.clma.ai.provider.nearestSupportedReasoningLevel
-import com.clma.ai.provider.supportedReasoningLevels
+import com.clma.ai.provider.chatReasoningLevels
+import com.clma.ai.provider.reasoningMinimumIsNotOff
 import com.clma.ai.ui.UIMessagePart
 import com.clma.asr.ASRStatus
 import me.rerere.hugeicons.HugeIcons
@@ -503,8 +504,9 @@ fun ChatInput(
                         }
                     }
                     val currentReasoningLevel = effectiveChatModel?.reasoningLevel ?: assistant.reasoningLevel
-                    val supportedReasoningLevelsForModel = remember(effectiveChatModel, settings.providers) {
-                        supportedReasoningLevels(effectiveChatModel?.findProvider(settings.providers), effectiveChatModel)
+                    val reasoningProvider = effectiveChatModel?.findProvider(settings.providers)
+                    val supportedReasoningLevelsForModel = remember(effectiveChatModel, reasoningProvider) {
+                        chatReasoningLevels(reasoningProvider, effectiveChatModel)
                     }
                     val displayReasoningLevel =
                         nearestSupportedReasoningLevel(currentReasoningLevel, supportedReasoningLevelsForModel)
@@ -520,6 +522,11 @@ fun ChatInput(
                                 if (effectiveChatModel != null) onUpdateModelServiceTier(effectiveChatModel, tier)
                             },
                             supportedLevels = supportedReasoningLevelsForModel,
+                            modelKey = effectiveChatModel?.id,
+                            modelName = effectiveChatModel?.displayName?.takeIf(String::isNotBlank)
+                                ?: effectiveChatModel?.modelId,
+                            useMinimalLabel = reasoningMinimumIsNotOff(reasoningProvider, effectiveChatModel),
+                            useFloatingPowerSlider = true,
                         )
                     }
                     ChatInputBar(

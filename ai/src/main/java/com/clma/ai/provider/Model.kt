@@ -45,6 +45,9 @@ data class Model(
      * falls back to the per-token metadata above and then to no cost at all.
      */
     val pricing: ModelPricing? = null,
+    /** Exact reasoning stops advertised by a provider, when its model list includes them. */
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val advertisedReasoningLevels: List<ReasoningLevel>? = null,
 )
 
 @Serializable

@@ -15,6 +15,8 @@ import com.clma.ai.provider.Provider
 import com.clma.ai.provider.ProviderSetting
 import com.clma.ai.provider.TextGenerationParams
 import com.clma.ai.provider.TextGenerationResult
+import com.clma.ai.provider.nearestSupportedReasoningLevel
+import com.clma.ai.provider.supportedReasoningLevels
 import com.clma.ai.provider.providers.PartGroup
 import com.clma.ai.provider.providers.groupPartsByToolBoundary
 import com.clma.ai.provider.stream.SseEvent
@@ -511,7 +513,10 @@ class ClaudeProvider(private val client: OkHttpClient, context: Context? = null)
                 put("cache_control", cacheControlEphemeral(providerSetting.promptCacheTtl))
             }
 
-            if (params.temperature != null && !params.reasoningLevel.isEnabled) put(
+            val selectedReasoning = nearestSupportedReasoningLevel(
+                params.reasoningLevel, supportedReasoningLevels(providerSetting, params.model),
+            )
+            if (params.temperature != null && !selectedReasoning.isEnabled) put(
                 "temperature",
                 params.temperature
             )
@@ -543,7 +548,7 @@ class ClaudeProvider(private val client: OkHttpClient, context: Context? = null)
             // Anthropic 新 API: adaptive 模式 + output_config.effort 控制强度
             // 旧的 type=enabled + budget_tokens 在 Opus 4.7+ 上已不支持
             if (params.model.abilities.contains(ModelAbility.REASONING)) {
-                when (params.reasoningLevel) {
+                when (selectedReasoning) {
                     ReasoningLevel.OFF -> {
                         put("thinking", buildJsonObject { put("type", "disabled") })
                     }
@@ -561,7 +566,7 @@ class ClaudeProvider(private val client: OkHttpClient, context: Context? = null)
                             put("display", "summarized")
                         })
                         put("output_config", buildJsonObject {
-                            put("effort", params.reasoningLevel.effort)
+                            put("effort", selectedReasoning.effort)
                         })
                     }
                 }

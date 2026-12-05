@@ -15,6 +15,8 @@ import com.clma.ai.provider.Provider
 import com.clma.ai.provider.ProviderSetting
 import com.clma.ai.provider.TextGenerationParams
 import com.clma.ai.provider.TextGenerationResult
+import com.clma.ai.provider.googleThinkingLevelName
+import com.clma.ai.provider.googleUsesThinkingLevels
 import com.clma.ai.provider.providers.PartGroup
 import com.clma.ai.provider.providers.google.vertex.ServiceAccountTokenProvider
 import com.clma.ai.provider.providers.groupPartsByToolBoundary
@@ -463,31 +465,18 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
                 put("thinkingConfig", buildJsonObject {
                     put("includeThoughts", true)
 
-                    val isGeminiPro =
-                        params.model.modelId.contains(Regex("2\\.5.*pro", RegexOption.IGNORE_CASE))
-
-                    when (params.reasoningLevel) {
-                        ReasoningLevel.AUTO -> {} // 自动模式，不设置参数
-
-                        ReasoningLevel.OFF -> {
-                            if (ModelRegistry.GEMINI_3_SERIES.match(modelId = params.model.modelId)) {
-                                put("thinkingLevel", "MINIMAL")
-                            } else if (!isGeminiPro) {
+                    val modelId = params.model.modelId
+                    if (googleUsesThinkingLevels(modelId)) {
+                        googleThinkingLevelName(modelId, params.reasoningLevel)?.let { put("thinkingLevel", it) }
+                    } else {
+                        val isGemini25Pro = modelId.contains(Regex("2\\.5.*pro", RegexOption.IGNORE_CASE))
+                        when (params.reasoningLevel) {
+                            ReasoningLevel.AUTO -> {}
+                            ReasoningLevel.OFF -> if (!isGemini25Pro) {
                                 put("thinkingBudget", 0)
                                 put("includeThoughts", false)
                             }
-                        }
-
-                        else -> {
-                            if (ModelRegistry.GEMINI_3_SERIES.match(modelId = params.model.modelId)) {
-                                when (params.reasoningLevel) {
-                                    ReasoningLevel.LOW -> put("thinkingLevel", "LOW")
-                                    ReasoningLevel.MEDIUM -> put("thinkingLevel", "MEDIUM")
-                                    else -> put("thinkingLevel", "HIGH") // HIGH, XHIGH, MAX
-                                }
-                            } else {
-                                put("thinkingBudget", params.reasoningLevel.budgetTokens)
-                            }
+                            else -> put("thinkingBudget", params.reasoningLevel.budgetTokens)
                         }
                     }
                 })

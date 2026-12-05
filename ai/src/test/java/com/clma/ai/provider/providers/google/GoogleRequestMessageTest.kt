@@ -518,7 +518,7 @@ class GoogleRequestMessageTest {
     }
 
     @Test
-    fun `Gemini 3 series models send the canonical uppercase thinkingLevel for each ReasoningLevel`() {
+    fun `Gemini 3 Flash sends the canonical uppercase thinkingLevel for each ReasoningLevel`() {
         // The v1beta discovery document and both official SDKs (@google/genai, python-genai)
         // serialize thinkingLevel as the uppercase proto enum name.
         val expected = mapOf(
@@ -533,7 +533,7 @@ class GoogleRequestMessageTest {
             val messages = listOf(UIMessage.user("hello"))
             val params = TextGenerationParams(
                 model = Model(
-                    modelId = "gemini-3-pro-preview",
+                    modelId = "gemini-3-flash-preview",
                     abilities = listOf(ModelAbility.REASONING)
                 ),
                 reasoningLevel = level,
@@ -547,6 +547,19 @@ class GoogleRequestMessageTest {
                 thinkingLevel,
                 thinkingConfig["thinkingLevel"]?.jsonPrimitive?.content
             )
+        }
+    }
+
+    @Test
+    fun `Gemini 3 Pro never sends unsupported MINIMAL or MEDIUM`() {
+        for ((requested, expected) in listOf(ReasoningLevel.OFF to null, ReasoningLevel.MEDIUM to "LOW")) {
+            val params = TextGenerationParams(
+                model = Model(modelId = "gemini-3-pro-preview", abilities = listOf(ModelAbility.REASONING)),
+                reasoningLevel = requested,
+            )
+            val request = invokeBuildCompletionRequestBody(listOf(UIMessage.user("hello")), params)
+            val config = request["generationConfig"]!!.jsonObject["thinkingConfig"]!!.jsonObject
+            assertEquals(expected, config["thinkingLevel"]?.jsonPrimitive?.content)
         }
     }
 

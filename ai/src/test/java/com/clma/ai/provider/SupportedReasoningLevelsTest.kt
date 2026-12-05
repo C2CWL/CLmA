@@ -77,19 +77,55 @@ class SupportedReasoningLevelsTest {
     }
 
     @Test
-    fun googleGemini3_collapsesAboveHigh_andKeepsOff() {
-        val model = Model(modelId = "gemini-3-pro-preview")
-        val levels = supportedReasoningLevels(ProviderSetting.Google(), model)
+    fun geminiProAndFlashExposeDifferentStops() {
+        val provider = ProviderSetting.Google()
+        val pro = Model(modelId = "gemini-3-pro-preview", abilities = listOf(ModelAbility.REASONING))
+        val flash = pro.copy(modelId = "gemini-3-flash-preview")
+        assertEquals(listOf(ReasoningLevel.AUTO, ReasoningLevel.LOW, ReasoningLevel.HIGH), chatReasoningLevels(provider, pro))
         assertEquals(
-            listOf(
-                ReasoningLevel.OFF,
-                ReasoningLevel.AUTO,
-                ReasoningLevel.LOW,
-                ReasoningLevel.MEDIUM,
-                ReasoningLevel.HIGH,
-            ),
-            levels,
+            listOf(ReasoningLevel.OFF, ReasoningLevel.AUTO, ReasoningLevel.LOW, ReasoningLevel.MEDIUM, ReasoningLevel.HIGH),
+            chatReasoningLevels(provider, flash),
         )
+        assertEquals(false, reasoningMinimumIsNotOff(provider, pro))
+        assertEquals(true, reasoningMinimumIsNotOff(provider, flash))
+        assertEquals(null, googleThinkingLevelName(pro.modelId, ReasoningLevel.OFF))
+        assertEquals("LOW", googleThinkingLevelName(pro.modelId, ReasoningLevel.MEDIUM))
+        assertEquals("MINIMAL", googleThinkingLevelName(flash.modelId, ReasoningLevel.OFF))
+    }
+
+    @Test
+    fun geminiNeonUsesItsAdvertisedExtraHigh() {
+        val model = Model(modelId = "gemini-4-neon", abilities = listOf(ModelAbility.REASONING))
+        assertTrue(ReasoningLevel.XHIGH in chatReasoningLevels(ProviderSetting.Google(), model))
+        assertFalse(ReasoningLevel.MAX in chatReasoningLevels(ProviderSetting.Google(), model))
+        assertEquals("XHIGH", googleThinkingLevelName(model.modelId, ReasoningLevel.XHIGH))
+    }
+
+    @Test
+    fun codexCatalogOverridesGenericStopsAndNonReasoningModelsAreReadOnly() {
+        val model = Model(
+            modelId = "codex-test",
+            abilities = listOf(ModelAbility.REASONING),
+            advertisedReasoningLevels = listOf(ReasoningLevel.MAX, ReasoningLevel.MEDIUM),
+        )
+        val provider = ProviderSetting.Codex()
+        assertEquals(
+            listOf(ReasoningLevel.AUTO, ReasoningLevel.MEDIUM, ReasoningLevel.MAX),
+            chatReasoningLevels(provider, model),
+        )
+        assertEquals(listOf(ReasoningLevel.AUTO), chatReasoningLevels(provider, model.copy(abilities = emptyList())))
+    }
+
+    @Test
+    fun documentedClaudeStopsRespectVersionWithoutGuessingRelaySupport() {
+        val opus = Model(modelId = "claude-opus-5-5")
+        assertFalse(ReasoningLevel.OFF in supportedReasoningLevels(ProviderSetting.Claude(), opus))
+        assertFalse(ReasoningLevel.XHIGH in supportedReasoningLevels(
+            ProviderSetting.Claude(), opus.copy(modelId = "claude-sonnet-4-6"),
+        ))
+        assertTrue(ReasoningLevel.OFF in supportedReasoningLevels(
+            ProviderSetting.Claude(baseUrl = "https://example.test/v1"), opus,
+        ))
     }
 
     @Test
