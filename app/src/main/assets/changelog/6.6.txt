@@ -1,0 +1,16 @@
+## CLmA 6.6
+
+- 修复重新生成回复后用量与版本切换同行挤压的问题 (#526)
+- 恢复用户气泡长按菜单并简化侧栏会话菜单的动画 (#527)
+- 修复连续工具调用批次改写上游请求前缀导致缓存失效的问题 (#528)
+- 将超长应用日志页在加入提示前转存为快照，避免缓存前缀被重写 (#529)
+- 供应商添加模型面板按品牌分组并支持按组批量添加 (#530)
+- 长按发送键滑动选择本轮思考档位后松手发送 (#531)
+
+## Changes
+- Keep usage visible after regenerating a reply (#526)
+- Restore bubble long-press menu and simplify drawer menu motion (#527)
+- Preserve the request prefix across consecutive tool batches (#528)
+- Spill long app log pages before adding them to the prompt (#529)
+- Group fetched provider models by brand in the add-model picker (#530)
+- Hold Send and swipe to pick this turn's thinking level (#531)
