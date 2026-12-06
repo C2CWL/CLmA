@@ -5,7 +5,7 @@
    here without the corresponding exclusion in the new format leaves a hole
    on Android 12+.
 
-   Default: nothing is backed up; we explicitly include only `files/upload/`.
+   Only uploads with client-side backup encryption are included.
    Sensitive paths (Room DBs with SSH credentials, DataStore with tokens,
    `known_hosts`) are excluded as defense-in-depth even though the
    include-only mode already drops them.
@@ -13,7 +13,8 @@
 <full-backup-content>
   <include
     domain="file"
-    path="upload/" />
+    path="upload/"
+    requireFlags="clientSideEncryption" />
   <exclude
     domain="database"
     path="." />

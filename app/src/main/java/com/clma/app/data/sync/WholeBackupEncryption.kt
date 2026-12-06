@@ -137,6 +137,15 @@ internal object WholeBackupEncryption {
         }
     }
 
+    /** Authenticate every record without an intermediate plaintext file. */
+    fun verify(file: File, password: CharArray, checkActive: () -> Unit) {
+        val sink = object : OutputStream() {
+            override fun write(b: Int) = Unit
+            override fun write(b: ByteArray, off: Int, len: Int) = Unit
+        }
+        file.inputStream().buffered().use { read(it, sink, password, checkActive) { Long.MAX_VALUE } }
+    }
+
     private fun key(password: CharArray, header: ByteArray): SecretKey {
         val spec = PBEKeySpec(password, header.copyOfRange(9, 25), iterations, 256)
         return try {

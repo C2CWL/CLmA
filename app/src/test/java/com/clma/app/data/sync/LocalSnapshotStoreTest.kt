@@ -40,6 +40,43 @@ class LocalSnapshotStoreTest {
         archive(), setOf("DATABASE"), rollback, LocalSnapshotConfig(), now,
     )
 
+    @Test fun encryptedSnapshotFailsClosedAndLegacyZipStillVerifies() {
+        kotlinx.coroutines.runBlocking {
+            val store = LocalSnapshotStore(temporary.newFolder())
+            val password = "only on this install".toCharArray()
+            val source = temporary.newFile()
+            source.outputStream().use { out ->
+                WholeBackupEncryption.write(out, password, {}) { zip ->
+                    archive().inputStream().use { it.copyTo(zip) }
+                }
+            }
+            assertTrue(WholeBackupEncryption.isEncrypted(source))
+            assertThrows(IllegalArgumentException::class.java) {
+                store.publish(source, setOf("DATABASE"), false, LocalSnapshotConfig(), 100)
+            }
+            assertTrue(store.list().isEmpty())
+            val verify: (File, () -> Unit) -> Unit = { file, check ->
+                WholeBackupEncryption.verify(file, password, check)
+            }
+            val encrypted = store.publish(
+                source, setOf("DATABASE"), false, LocalSnapshotConfig(), 101, verify,
+            )
+            store.verify(encrypted, verify)
+            assertThrows(WholeBackupEncryption.InvalidArchive::class.java) {
+                store.verify(encrypted, { file, check ->
+                    WholeBackupEncryption.verify(file, "not this install".toCharArray(), check)
+                })
+            }
+            val legacy = publish(store, 102)
+            store.verify(legacy)
+            RandomAccessFile(source, "rw").use { it.setLength(it.length() - 1) }
+            assertThrows(WholeBackupEncryption.InvalidArchive::class.java) {
+                store.publish(source, setOf("DATABASE"), true, LocalSnapshotConfig(), 103, verify)
+            }
+            assertEquals(listOf(legacy.id, encrypted.id), store.list().map { it.id })
+        }
+    }
+
     @Test fun defaultIsConservativeAndConfigurationRoundTrips() {
         val store = LocalSnapshotStore(temporary.newFolder())
         assertEquals(LocalSnapshotConfig(), store.readConfig())

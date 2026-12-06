@@ -73,6 +73,27 @@ class BackupManagerTest {
         directory.deleteRecursively()
     }
 
+    @Test fun localSafetySnapshotIsEncryptedAndRestoresAfterManagerReopen() = runBlocking {
+        val settingsStore = GlobalContext.get().get<SettingsStore>()
+        val writer = LocalSnapshotManager(context, manager, settingsStore)
+        writer.beforeRestore(listOf(BackupItem.DATABASE))
+        val snapshot = writer.list().single()
+        val archive = LocalSnapshotStore(File(context.noBackupFilesDir, "local-snapshots"))
+            .archive(snapshot)
+        assertTrue(WholeBackupEncryption.isEncrypted(archive))
+        assertFalse(archive.readBytes().toString(Charsets.ISO_8859_1).contains("backup_probe"))
+        liveDatabase.openHelper.writableDatabase.execSQL("UPDATE backup_probe SET text = 'changed'")
+        val reopened = LocalSnapshotManager(context, manager, settingsStore)
+        reopened.restoreDatabase(snapshot)
+        assertEquals("changed", probe(liveDatabase))
+        liveDatabase.close()
+        usageDatabase.close()
+        assertTrue(BackupManager.applyPendingRestore(context, JsonInstant))
+        liveDatabase = AppDatabaseFactory.create(context)
+        usageDatabase = UsageLedgerDatabaseFactory.create(context)
+        assertEquals("live", probe(liveDatabase))
+    }
+
     @Test fun oldArchiveIgnoresShmAndLeavesLiveDatabaseUntouchedUntilStartup() = runBlocking {
         val source = File(directory, "source")
         val archive = File(directory, "legacy.zip")
@@ -172,8 +193,21 @@ class BackupManagerTest {
             }
 
             manager.stageRestore(archive, emptyList(), password)
-            val staged = File(context.noBackupFilesDir, "backup-restore/pending/settings.json")
-            val restorable = JsonInstant.decodeFromString<Settings>(staged.readText())
+            val root = File(context.noBackupFilesDir, "backup-restore")
+            val staged = File(root, "pending/settings.json")
+            val protectedStage = File(root, "pending/settings.json.enc")
+            assertFalse(staged.exists())
+            assertTrue(protectedStage.isFile)
+            assertFalse(protectedStage.readBytes().decodeToString().contains(providerKey))
+            val pending = PendingRestore(
+                root = root,
+                databaseFile = context.getDatabasePath("test-settings-only.db"),
+                filesDir = context.filesDir,
+                metadataCodec = RestoreMetadataCipher.androidKeyStore(),
+            )
+            var restoredJson: String? = null
+            assertTrue(pending.installRestore(restoreSettings = { restoredJson = it }))
+            val restorable = JsonInstant.decodeFromString<Settings>(checkNotNull(restoredJson))
             assertFixtureProvider(restorable, provider.id, providerKey)
             assertEquals(settings.imageGenerationModelId, restorable.imageGenerationModelId)
             assertEquals(settings.videoGenerationModelId, restorable.videoGenerationModelId)
