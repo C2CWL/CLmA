@@ -31,6 +31,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dokar.sonner.ToastType
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import com.clma.app.ui.components.ui.AppAlertDialog
 import com.clma.app.ui.components.ui.DialogPrimaryButton
@@ -40,6 +41,10 @@ import com.clma.ai.provider.ProviderSetting
 import com.clma.app.R
 import com.clma.app.data.gemini.GeminiAccount
 import com.clma.app.data.gemini.GeminiAccountRepository
+import com.clma.app.data.gemini.GeminiStage
+import com.clma.app.data.gemini.geminiFailure
+import com.clma.app.data.gemini.GeminiModelListFailure
+import com.clma.app.data.gemini.GeminiRefreshFailure
 import com.clma.app.data.gemini.GeminiOAuthManager
 import com.clma.app.data.gemini.GeminiOAuthStatus
 import com.clma.app.data.gemini.GeminiTokenStatus
@@ -69,15 +74,22 @@ fun GeminiProviderConfigure(
     LaunchedEffect(oauthStatus) {
         when (val status = oauthStatus) {
             is GeminiOAuthStatus.Success -> {
-                runCatching {
-                    providerManager.getProviderByType(provider).listModels(provider)
-                }.onSuccess { models ->
+                try {
+                    val models = providerManager.getProviderByType(provider).listModels(provider)
                     onEdit(provider.copy(models = mergeCodexModels(provider.models, models)))
+                    toaster.show(context.getString(R.string.gemini_oauth_success), type = ToastType.Success)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    val detail = when (error) {
+                        is GeminiModelListFailure, is GeminiRefreshFailure -> error.message
+                        else -> null
+                    } ?: geminiFailure(GeminiStage.MODELS)
+                    toaster.show(
+                        "${context.getString(R.string.gemini_oauth_success)}. $detail",
+                        type = ToastType.Error,
+                    )
                 }
-                toaster.show(
-                    context.getString(R.string.gemini_oauth_success),
-                    type = ToastType.Success,
-                )
                 oauthManager.consumeResult()
             }
 

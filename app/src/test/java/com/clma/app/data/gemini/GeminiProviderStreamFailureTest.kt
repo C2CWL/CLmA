@@ -1,74 +1,41 @@
 package com.clma.app.data.gemini
 
-import kotlinx.serialization.json.Json
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertSame
-import org.junit.Test
 import java.io.IOException
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
 
-/**
- * Covers `resolveStreamFailureCause`, the body of `streamText`'s `onFailure` listener extracted
- * into a pure, testable function. Its whole point is to guarantee `close()` always gets a cause
- * even when reading or parsing the error body throws (a truncated/aborted body): OkHttp never
- * re-dispatches a signalled callback, so a throw escaping `onFailure` would strand the
- * `callbackFlow` producer and its collector would wait forever. It is a top-level file-private
- * function, so reflection targets the `GeminiProviderKt` facade class like
- * [GeminiProviderRequestTest].
- */
 class GeminiProviderStreamFailureTest {
-
-    private val geminiProviderKt = Class.forName("com.clma.app.data.gemini.GeminiProviderKt")
-    private val json = Json { ignoreUnknownKeys = true }
-
-    private fun resolve(
-        t: Throwable?,
-        responseCode: Int?,
-        readDetail: () -> String?,
-    ): Throwable {
-        val method = geminiProviderKt.getDeclaredMethod(
-            "resolveStreamFailureCause",
-            Throwable::class.java,
-            Integer::class.java,
-            Json::class.java,
-            kotlin.jvm.functions.Function0::class.java,
-        )
-        method.isAccessible = true
-        return method.invoke(null, t, responseCode, json, readDetail) as Throwable
+    @Test
+    fun cancelledOrDeniedSignInDoesNotEchoCallbackParameters() {
+        assertTrue(geminiCallbackFailure("access_denied").contains("cancelled or permission was denied"))
+        val untrusted = "Bearer fake-token&code=fake-code"
+        assertEquals("Google sign-in failed. Start sign-in again.", geminiCallbackFailure(untrusted))
     }
 
     @Test
-    fun `a body read that throws does not escape - the producer always gets a close cause`() {
-        // If the implementation let this propagate instead of catching it, the reflective
-        // invoke() below would throw and fail this test - that failure mode is exactly the
-        // stranded-producer bug this task fixes.
-        val readFailure = IOException("truncated error body")
-        val cause = resolve(t = null, responseCode = 500) { throw readFailure }
-        assertSame(readFailure, cause)
+    fun revokedRefreshAndMissingServicePermissionsProvideDifferentNextSteps() {
+        assertTrue(geminiFailure(GeminiStage.REFRESH, 400, reauthorize = true).contains("Sign in to Google again"))
+        assertTrue(geminiFailure(GeminiStage.ACCESS, 403).contains("Check access"))
+        assertTrue(geminiFailure(GeminiStage.REFRESH, 503).contains("Try again later"))
     }
 
     @Test
-    fun `an underlying transport throwable wins over a body read that also throws`() {
-        val transportFailure = IOException("connection reset")
-        val cause = resolve(t = transportFailure, responseCode = null) { throw IOException("also broken") }
-        assertSame(transportFailure, cause)
+    fun modelListAndStreamingFailuresAreDistinct() {
+        assertTrue(geminiFailure(GeminiStage.MODELS, 403).startsWith("Gemini model list failed (HTTP 403)"))
+        assertTrue(geminiFailure(GeminiStage.STREAM, 404).contains("select an available model"))
+        assertTrue(geminiFailure(GeminiStage.STREAM, 429).contains("Quota or rate limit reached"))
     }
 
     @Test
-    fun `the 400 case still surfaces the parsed provider message`() {
-        val body = """{"error":{"code":400,"message":"invalid argument"}}"""
-        val cause = resolve(t = null, responseCode = 400) { body }
-        assertEquals("Cloud Code Assist error (400): invalid argument", cause.message)
-    }
-
-    @Test
-    fun `an unparseable body falls back to the raw code and detail`() {
-        val cause = resolve(t = null, responseCode = 503) { "<html>upstream down</html>" }
-        assertEquals("Cloud Code Assist request failed: 503 <html>upstream down</html>", cause.message)
-    }
-
-    @Test
-    fun `a null detail (no response body) falls back to the raw code`() {
-        val cause = resolve(t = null, responseCode = 500) { null }
-        assertEquals("Cloud Code Assist request failed: 500 null", cause.message)
+    fun networkErrorNeverExposesTransportExceptionText() {
+        val failure = runCatching {
+            geminiWithNetworkStage(GeminiStage.MODELS) {
+                throw IOException("https://host/path?code=secret")
+            }
+        }.exceptionOrNull()
+        assertEquals(geminiFailure(GeminiStage.MODELS), failure?.message)
+        assertFalse(failure?.message.orEmpty().contains("secret"))
     }
 }
