@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setting_startup_motion_title">开屏动画</string>
+    <string name="setting_startup_motion_desc">调整开屏到首页的过渡，下次启动时生效。</string>
+    <string name="setting_startup_motion_system">系统默认</string>
+    <string name="setting_startup_motion_silk">丝绒浮光</string>
+    <string name="setting_startup_motion_orbit">极光环轨</string>
+    <string name="setting_startup_motion_obsidian">黑曜金棱</string>
+    <string name="setting_startup_motion_off">关闭</string>
+    <string name="setting_startup_pace_title">开屏动画速度</string>
+    <string name="setting_startup_pace_desc">只调整开屏退出时的过渡，不延长加载等待。下次启动生效。</string>
+    <string name="setting_startup_pace_fast">快</string>
+    <string name="setting_startup_pace_standard">标准</string>
+    <string name="setting_startup_pace_slow">慢</string>
+    <string name="setting_startup_pace_custom">自定义</string>
+    <string name="setting_startup_custom_title">自定义时长</string>
+    <string name="setting_startup_custom_unit">毫秒</string>
+</resources>

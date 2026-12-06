@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setting_startup_motion_title">Launch animation</string>
+    <string name="setting_startup_motion_desc">Changes how the opening screen moves away. Applies on the next launch.</string>
+    <string name="setting_startup_motion_system">System default</string>
+    <string name="setting_startup_motion_silk">Silk</string>
+    <string name="setting_startup_motion_orbit">Aurora Orbit</string>
+    <string name="setting_startup_motion_obsidian">Obsidian</string>
+    <string name="setting_startup_motion_off">Off</string>
+    <string name="setting_startup_pace_title">Launch animation speed</string>
+    <string name="setting_startup_pace_desc">Changes the exit transition length, without delaying loading. Applies on next launch.</string>
+    <string name="setting_startup_pace_fast">Fast</string>
+    <string name="setting_startup_pace_standard">Standard</string>
+    <string name="setting_startup_pace_slow">Slow</string>
+    <string name="setting_startup_pace_custom">Custom</string>
+    <string name="setting_startup_custom_title">Custom duration</string>
+    <string name="setting_startup_custom_unit">ms</string>
+</resources>
