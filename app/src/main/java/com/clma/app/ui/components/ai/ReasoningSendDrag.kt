@@ -1,16 +1,17 @@
 package com.clma.app.ui.components.ai
 
-/** Map the original pointer's window coordinates onto the visible popup rows. */
-internal fun reasoningSendTarget(
-    x: Float,
-    y: Float,
-    left: Int,
-    top: Int,
-    width: Int,
-    height: Int,
-    rows: Int,
+internal fun reasoningStepAt(x: Float, width: Float, count: Int, rtl: Boolean): Int? {
+    if (count < 2 || !x.isFinite() || !width.isFinite() || width <= 0f || x < 0f || x > width) return null
+    val position = (x / width * count).toInt().coerceAtMost(count - 1)
+    return if (rtl) count - 1 - position else position
+}
+
+/** Select only inside the visible rail/labels or the separate send-only target. */
+internal fun reasoningSendRailTarget(
+    x: Float, y: Float, width: Int, height: Int, header: Int, railEnd: Int,
+    sideInset: Int, levels: Int, rtl: Boolean,
 ): Int? {
-    if (width <= 0 || height <= 0 || rows <= 0) return null
-    if (x < left || x >= left + width || y < top || y >= top + height) return null
-    return (((y - top) * rows) / height).toInt().takeIf { it in 0 until rows }
+    if (!x.isFinite() || !y.isFinite() || levels < 2 || x < 0 || x >= width || y < header || y >= height) return null
+    if (y >= railEnd) return levels
+    return reasoningStepAt(x - sideInset, (width - sideInset * 2).toFloat(), levels, rtl)
 }

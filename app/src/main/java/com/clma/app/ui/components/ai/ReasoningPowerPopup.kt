@@ -6,6 +6,8 @@ import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -53,13 +55,13 @@ internal fun ReasoningPowerPopup(onDismissRequest: () -> Unit, content: @Composa
         }
     }
     val width = with(density) {
-        if (window.width <= 0) 362.dp else minOf(362.dp, (window.width - inset * 2).coerceAtLeast(1).toDp())
+        if (window.width <= 0) 262.dp else minOf(262.dp, (window.width - inset * 2).coerceAtLeast(1).toDp())
     }
     val height = with(density) {
         if (window.height <= 0) 300.dp else minOf(300.dp, (window.height - inset * 2).coerceAtLeast(1).toDp())
     }
     val enter = remember { MutableTransitionState(false).apply { targetState = true } }
-    val easing = remember { CubicBezierEasing(.18f, .85f, .25f, 1f) }
+    val easing = remember { CubicBezierEasing(.2f, 0f, 0f, 1f) }
     Popup(
         popupPositionProvider = position,
         onDismissRequest = onDismissRequest,
@@ -67,18 +69,21 @@ internal fun ReasoningPowerPopup(onDismissRequest: () -> Unit, content: @Composa
     ) {
         AnimatedVisibility(
             visibleState = enter,
-            enter = fadeIn(tween(110)) + scaleIn(
-                initialScale = .98f,
+            enter = fadeIn(tween(170)) + slideInVertically(tween(170, easing = easing)) {
+                with(density) { 8.dp.roundToPx() }
+            } + scaleIn(
+                initialScale = .985f,
                 transformOrigin = TransformOrigin(.5f, 1f),
-                animationSpec = tween(150, easing = easing),
+                animationSpec = tween(170, easing = easing),
             ),
         ) {
             Surface(
                 modifier = Modifier.width(width).heightIn(max = height),
-                shape = RoundedCornerShape(22.dp),
+                shape = RoundedCornerShape(16.dp),
                 color = SettingsDesign.card(),
                 contentColor = SettingsDesign.primary(),
-                shadowElevation = 6.dp,
+                border = BorderStroke(1.dp, SettingsDesign.primary().copy(alpha = .09f)),
+                shadowElevation = 8.dp,
             ) {
                 content()
             }

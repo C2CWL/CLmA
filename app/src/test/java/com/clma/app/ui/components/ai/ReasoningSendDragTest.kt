@@ -6,27 +6,37 @@ import org.junit.Test
 
 class ReasoningSendDragTest {
     @Test
-    fun draggingAcrossRowsPicksTheVisibleLevel() {
-        assertEquals(0, target(x = 170f, y = 60f))
-        assertEquals(1, target(x = 170f, y = 100f))
-        assertEquals(2, target(x = 170f, y = 140f))
-        assertEquals(3, target(x = 170f, y = 219f))
+    fun eachCellSelectsItsVisibleModelStop() {
+        assertEquals(0, target(10f, 32f))
+        assertEquals(1, target(85f, 60f))
+        assertEquals(2, target(120f, 80f))
+        assertEquals(3, target(188f, 109f))
     }
 
     @Test
-    fun releasingOnOriginalButtonOrOutsideCancels() {
-        assertNull(target(x = 170f, y = 251f))
-        assertNull(target(x = 240f, y = 100f))
-        assertNull(target(x = 39f, y = 100f))
-        assertNull(target(x = 170f, y = 59f))
-        assertNull(target(x = 170f, y = 220f))
+    fun rightToLeftMatchesTheMirroredStops() {
+        assertEquals(3, target(10f, 50f, rtl = true))
+        assertEquals(0, target(188f, 50f, rtl = true))
     }
 
     @Test
-    fun noRowsOrNoMeasuredPopupCannotSend() {
-        assertNull(reasoningSendTarget(40f, 60f, 40, 60, 200, 0, 4))
-        assertNull(reasoningSendTarget(40f, 60f, 40, 60, 200, 160, 0))
+    fun onlySendIsSeparateAndReleasingOutsideDoesNotSend() {
+        assertEquals(4, target(100f, 110f))
+        assertEquals(4, target(100f, 153f))
+        assertNull(target(100f, 154f))
+        assertNull(target(100f, 30f))
+        assertNull(target(5f, 40f))
+        assertNull(target(200f, 50f))
     }
 
-    private fun target(x: Float, y: Float): Int? = reasoningSendTarget(x, y, 40, 60, 200, 160, 4)
+    @Test
+    fun invalidOrUnmeasuredRailCannotSend() {
+        assertNull(reasoningStepAt(0f, 0f, 4, false))
+        assertNull(reasoningStepAt(50f, 100f, 1, false))
+        assertNull(reasoningStepAt(Float.NaN, 100f, 4, false))
+        assertEquals(1, reasoningStepAt(100f, 100f, 2, false))
+    }
+
+    private fun target(x: Float, y: Float, rtl: Boolean = false) =
+        reasoningSendRailTarget(x, y, 200, 154, 32, 110, 10, 4, rtl)
 }
