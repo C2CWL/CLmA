@@ -1207,6 +1207,8 @@
   <string name="setting_page_preferences_network_seconds_range">%1$d seconds max (0 disables)</string>
   <string name="setting_page_dynamic_color">Dynamic Color</string>
   <string name="setting_page_dynamic_color_desc">Generate the app theme colors dynamically from your wallpaper</string>
+  <string name="setting_page_random_theme_color">Random theme color</string>
+  <string name="setting_page_random_theme_color_desc">Pick a different theme color on each cold launch. The color stays the same until the app process restarts.</string>
   <string name="setting_page_extensions">Extensions</string>
   <string name="setting_page_general_settings">General Settings</string>
   <string name="setting_page_interaction_notification_settings">Interaction &amp;amp; Notifications</string>

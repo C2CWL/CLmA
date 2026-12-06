@@ -71,7 +71,7 @@ fun SettingPreferencesThemePage(vm: SettingVM = koinViewModel()) {
     val navController = LocalNavController.current
     val context = LocalContext.current
     var appIcon by remember(context) { mutableStateOf(currentAppIcon(context)) }
-    val currentStyle = VisualStyle.current(settings.themeId, settings.dynamicColor)
+    val currentStyle = VisualStyle.current(settings.themeId, settings.dynamicColor || settings.randomThemeColor)
 
     fun updateDisplaySetting(setting: DisplaySetting) {
         displaySetting = setting
@@ -97,7 +97,7 @@ fun SettingPreferencesThemePage(vm: SettingVM = koinViewModel()) {
                                 style.themeId?.let { themeId ->
                                     // Same rule as #38: a palette is a preset theme, and dynamic
                                     // colour would hide it, so picking one turns dynamic colour off.
-                                    vm.updateSettings(settings.copy(themeId = themeId, dynamicColor = false))
+                                    vm.updateSettings { it.copy(themeId = themeId, dynamicColor = false, randomThemeColor = false) }
                                 }
                             },
                             modifier = Modifier.weight(1f),
@@ -119,8 +119,20 @@ fun SettingPreferencesThemePage(vm: SettingVM = koinViewModel()) {
                     supportingContent = { Text(stringResource(R.string.setting_page_dynamic_color_desc)) },
                     trailingContent = {
                         Switch(
-                            checked = settings.dynamicColor,
-                            onCheckedChange = { vm.updateSettings(settings.copy(dynamicColor = it)) },
+                            checked = settings.dynamicColor && !settings.randomThemeColor,
+                            onCheckedChange = { checked ->
+                                vm.updateSettings { it.copy(dynamicColor = checked, randomThemeColor = false) }
+                            },
+                        )
+                    },
+                )
+                item(
+                    headlineContent = { Text(stringResource(R.string.setting_page_random_theme_color)) },
+                    supportingContent = { Text(stringResource(R.string.setting_page_random_theme_color_desc)) },
+                    trailingContent = {
+                        Switch(
+                            checked = settings.randomThemeColor,
+                            onCheckedChange = { checked -> vm.updateSettings { it.copy(randomThemeColor = checked) } },
                         )
                     },
                 )

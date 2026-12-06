@@ -121,7 +121,7 @@ fun SettingThemePage(vm: SettingVM = koinViewModel()) {
             contentPadding = innerPadding + PaddingValues(8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            if (settings.dynamicColor) {
+            if (settings.dynamicColor && !settings.randomThemeColor) {
                 item("dynamicColorHint") {
                     Box(
                         modifier = Modifier
@@ -138,7 +138,7 @@ fun SettingThemePage(vm: SettingVM = koinViewModel()) {
                 }
             }
 
-            if (!settings.dynamicColor) {
+            if (!settings.dynamicColor || settings.randomThemeColor) {
                 item("presetThemes") {
                     Column(
                         modifier = Modifier.padding(horizontal = 8.dp),
@@ -156,10 +156,10 @@ fun SettingThemePage(vm: SettingVM = koinViewModel()) {
                                 .background(MaterialTheme.colorScheme.surfaceBright)
                         ) {
                             PresetThemeButtonGroup(
-                                themeId = settings.themeId,
+                                themeId = settings.themeId.takeUnless { settings.randomThemeColor }.orEmpty(),
                                 modifier = Modifier.fillMaxWidth(),
                                 onChangeTheme = {
-                                    vm.updateSettings(settings.copy(themeId = it))
+                                    vm.updateSettings { current -> current.copy(themeId = it, randomThemeColor = false, dynamicColor = false) }
                                 }
                             )
                         }
@@ -221,9 +221,9 @@ fun SettingThemePage(vm: SettingVM = koinViewModel()) {
                 items(settings.customThemes, key = { it.id }) { theme ->
                     CustomThemeItem(
                         theme = theme,
-                        isSelected = settings.themeId == theme.id,
+                        isSelected = !settings.randomThemeColor && settings.themeId == theme.id,
                         onSelect = {
-                            vm.updateSettings(settings.copy(themeId = theme.id))
+                            vm.updateSettings { it.copy(themeId = theme.id, randomThemeColor = false, dynamicColor = false) }
                         },
                         onExport = {
                             val json = themeJson.encodeToString(theme)
@@ -260,7 +260,9 @@ fun SettingThemePage(vm: SettingVM = koinViewModel()) {
                 vm.updateSettings(
                     settings.copy(
                         customThemes = newThemes,
-                        themeId = theme.id
+                        themeId = theme.id,
+                        randomThemeColor = false,
+                        dynamicColor = false,
                     )
                 )
                 showEditSheet = false
@@ -276,7 +278,9 @@ fun SettingThemePage(vm: SettingVM = koinViewModel()) {
                 vm.updateSettings(
                     settings.copy(
                         customThemes = settings.customThemes + importedTheme,
-                        themeId = importedTheme.id
+                        themeId = importedTheme.id,
+                        randomThemeColor = false,
+                        dynamicColor = false,
                     )
                 )
                 showImportDialog = false

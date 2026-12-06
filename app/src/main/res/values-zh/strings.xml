@@ -1141,6 +1141,8 @@
   <string name="setting_page_display_setting_desc">管理显示设置</string>
   <string name="setting_page_dynamic_color">动态颜色</string>
   <string name="setting_page_dynamic_color_desc">是否基于壁纸动态生成 app 主题配色</string>
+  <string name="setting_page_random_theme_color">随机取色</string>
+  <string name="setting_page_random_theme_color_desc">每次冷启动随机选一个与上次不同的主题色，本次运行期间保持不变。</string>
   <string name="setting_page_extensions">扩展管理</string>
   <string name="setting_page_general_settings">通用设置</string>
   <string name="setting_page_interaction_notification_settings">互动与通知</string>

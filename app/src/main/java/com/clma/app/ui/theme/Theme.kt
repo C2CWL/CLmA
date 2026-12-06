@@ -55,7 +55,11 @@ fun RikkahubTheme(
     }
     val amoledDarkMode by rememberAmoledDarkMode()
 
+    val randomAccent = if (settings.randomThemeColor) rememberRandomThemeAccent().value else null
     val colorScheme = when {
+        randomAccent != null -> remember(randomAccent, darkTheme) {
+            CustomTheme(primaryColorArgb = randomAccent).generateColorScheme(dark = darkTheme)
+        }
         settings.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
