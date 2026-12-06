@@ -67,7 +67,7 @@ class GeminiAccountRepository internal constructor(
         val accessToken = token["access_token"]?.jsonPrimitive?.contentOrNull
             ?: error("Missing access token")
         val refreshToken = token["refresh_token"]?.jsonPrimitive?.contentOrNull
-            ?: error("Missing refresh token. Sign in again and grant offline access.")
+            ?: throw GeminiSignInFailure("Google did not grant offline access. Sign in again and grant permission.")
         val identity = fetchIdentity(accessToken)
         val projectId = discoverProject(accessToken)
         val expiresAt = System.currentTimeMillis() + (
@@ -97,7 +97,7 @@ class GeminiAccountRepository internal constructor(
     }
 
     suspend fun acquireAccount(): GeminiAccount =
-        acquireAccountOrNull() ?: error("No available Google account")
+        acquireAccountOrNull() ?: error("No available Google account. Enable an account or sign in again.")
 
     /**
      * Round-robin selection that skips [excluding] and prefers accounts whose quota snapshot is not
@@ -111,6 +111,7 @@ class GeminiAccountRepository internal constructor(
             if (state.accounts.isEmpty()) error("No Google account is signed in")
             val exhaustedIds = state.accounts.filter { it.isQuotaExhausted() }.map { it.id }.toSet()
             val skipped = excluding.toMutableSet()
+            var lastRefreshFailure: GeminiRefreshFailure? = null
             // Each iteration either returns an account or skips one more, so the account count is a
             // safe upper bound.
             repeat(state.accounts.size) {
@@ -119,13 +120,20 @@ class GeminiAccountRepository internal constructor(
                     startIndex = state.nextAccountIndex,
                     excluding = skipped,
                     exhaustedIds = exhaustedIds,
-                ) ?: return@withLock null
+                ) ?: run {
+                    if (excluding.isEmpty()) lastRefreshFailure?.let { throw it }
+                    return@withLock null
+                }
                 val candidate = state.accounts[index]
                 updateState(state.copy(nextAccountIndex = (index + 1) % state.accounts.size))
-                val fresh = runCatching { ensureFreshLocked(candidate) }.getOrNull()
-                if (fresh != null) return@withLock fresh
+                try {
+                    return@withLock ensureFreshLocked(candidate)
+                } catch (error: GeminiRefreshFailure) {
+                    lastRefreshFailure = error
+                }
                 skipped += candidate.id
             }
+            if (excluding.isEmpty()) lastRefreshFailure?.let { throw it }
             null
         }
 
@@ -183,42 +191,49 @@ class GeminiAccountRepository internal constructor(
             return account
         }
         return logOAuthRefresh("Gemini") {
-            val response = withContext(Dispatchers.IO) {
-                client.newCall(
-                    Request.Builder()
-                        .url(GeminiOAuthManager.TOKEN_URL)
-                        .oauthRequest()
-                        .post(
-                            FormBody.Builder()
-                                .add("client_id", GeminiOAuthManager.CLIENT_ID)
-                                .add("client_secret", GeminiOAuthManager.CLIENT_SECRET)
-                                .add("refresh_token", account.refreshToken)
-                                .add("grant_type", "refresh_token")
-                                .build(),
-                        )
-                        .build(),
-                ).await()
-            }
-            val responseBody = response.body.string()
-            if (!response.isSuccessful) {
-                if (isGeminiRefreshAuthenticationFailure(response.code, responseBody, json)) {
-                    replaceAccount(account.id) { it.copy(tokenStatus = GeminiTokenStatus.INVALID) }
+            try {
+                val response = withContext(Dispatchers.IO) {
+                    client.newCall(
+                        Request.Builder()
+                            .url(GeminiOAuthManager.TOKEN_URL)
+                            .oauthRequest()
+                            .post(
+                                FormBody.Builder()
+                                    .add("client_id", GeminiOAuthManager.CLIENT_ID)
+                                    .add("client_secret", GeminiOAuthManager.CLIENT_SECRET)
+                                    .add("refresh_token", account.refreshToken)
+                                    .add("grant_type", "refresh_token")
+                                    .build(),
+                            )
+                            .build(),
+                    ).await()
                 }
-                error("Token refresh failed: ${response.code}")
+                val responseBody = response.body.string()
+                if (!response.isSuccessful) {
+                    val reauthorize = isGeminiRefreshAuthenticationFailure(response.code, responseBody, json)
+                    if (reauthorize) {
+                        replaceAccount(account.id) { it.copy(tokenStatus = GeminiTokenStatus.INVALID) }
+                    }
+                    throw GeminiRefreshFailure(geminiFailure(GeminiStage.REFRESH, response.code, reauthorize))
+                }
+                val token = json.parseToJsonElement(responseBody).jsonObject
+                val updated = account.copy(
+                    accessToken = token["access_token"]?.jsonPrimitive?.contentOrNull
+                        ?: throw GeminiRefreshFailure("Google sign-in refresh returned no access token. Sign in again."),
+                    refreshToken = token["refresh_token"]?.jsonPrimitive?.contentOrNull
+                        ?: account.refreshToken,
+                    expiresAt = System.currentTimeMillis() + (
+                        token["expires_in"]?.jsonPrimitive?.contentOrNull?.toLongOrNull() ?: 3600L
+                        ) * 1000,
+                    tokenStatus = GeminiTokenStatus.AVAILABLE,
+                )
+                replaceAccount(account.id) { updated }
+                updated
+            } catch (_: java.io.IOException) {
+                throw GeminiRefreshFailure(geminiFailure(GeminiStage.REFRESH))
+            } catch (_: IllegalArgumentException) {
+                throw GeminiRefreshFailure("Google sign-in refresh returned an invalid response. Try again later.")
             }
-            val token = json.parseToJsonElement(responseBody).jsonObject
-            val updated = account.copy(
-                accessToken = token["access_token"]?.jsonPrimitive?.contentOrNull
-                    ?: error("Missing refreshed access token"),
-                refreshToken = token["refresh_token"]?.jsonPrimitive?.contentOrNull
-                    ?: account.refreshToken,
-                expiresAt = System.currentTimeMillis() + (
-                    token["expires_in"]?.jsonPrimitive?.contentOrNull?.toLongOrNull() ?: 3600L
-                    ) * 1000,
-                tokenStatus = GeminiTokenStatus.AVAILABLE,
-            )
-            replaceAccount(account.id) { updated }
-            updated
         }
     }
 
@@ -238,7 +253,7 @@ class GeminiAccountRepository internal constructor(
             if (outcome.code == 401) {
                 replaceAccount(account.id) { it.copy(tokenStatus = GeminiTokenStatus.INVALID) }
             }
-            error("Failed to fetch Gemini usage: ${outcome.code} ${outcome.body}")
+            error(geminiFailure(GeminiStage.USAGE, outcome.code))
         }
         val snapshot = parseGeminiQuotaUsage(json.parseToJsonElement(outcome.body).jsonObject)
         if (snapshot == null) {
@@ -299,7 +314,7 @@ class GeminiAccountRepository internal constructor(
         ).await()
         val loadBody = loadResponse.body.string()
         if (!loadResponse.isSuccessful) {
-            error("loadCodeAssist failed: ${loadResponse.code} $loadBody")
+            throw GeminiSignInFailure(geminiFailure(GeminiStage.ACCESS, loadResponse.code))
         }
         val load = json.parseToJsonElement(loadBody).jsonObject
 
@@ -330,7 +345,7 @@ class GeminiAccountRepository internal constructor(
             ).await()
             val body = response.body.string()
             if (!response.isSuccessful) {
-                error("onboardUser failed: ${response.code} $body")
+                throw GeminiSignInFailure(geminiFailure(GeminiStage.ACCESS, response.code))
             }
             val parsed = json.parseToJsonElement(body).jsonObject
             operation = parsed
@@ -339,7 +354,7 @@ class GeminiAccountRepository internal constructor(
 
         val finished = operation ?: error("onboardUser returned nothing")
         readProjectId(finished["response"]?.jsonObject?.get("cloudaicompanionProject"))
-            ?: error("onboardUser finished without returning a project: $finished")
+            ?: throw GeminiSignInFailure("Gemini account setup did not return a project. Check account access and try again.")
     }
 
     private fun replaceAccount(

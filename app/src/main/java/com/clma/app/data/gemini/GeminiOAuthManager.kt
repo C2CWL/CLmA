@@ -6,7 +6,6 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.Uri
 import android.os.Build
-import android.util.Log
 import com.clma.app.R
 import com.clma.app.data.ai.oauthRequest
 import com.clma.common.android.LogLevel
@@ -83,7 +82,7 @@ class GeminiOAuthManager(
                 if (error.message == CALLBACK_PORTS_UNAVAILABLE) {
                     context.getString(R.string.gemini_oauth_ports_unavailable)
                 } else {
-                    error.message ?: "Unable to open the Google sign-in page"
+                    "Unable to open the Google sign-in page. Check that a browser is installed and try again."
                 }
             )
         }
@@ -108,18 +107,18 @@ class GeminiOAuthManager(
                             val redirectUri = callbackState?.let(sessions::remove)
                             when {
                                 redirectUri == null -> {
-                                    _status.value = GeminiOAuthStatus.Error("OAuth state mismatch")
+                                    _status.value = GeminiOAuthStatus.Error("Google sign-in session expired or did not match. Start sign-in again.")
                                     call.respondText(callbackPage(false), ContentType.Text.Html)
                                 }
 
                                 !error.isNullOrBlank() -> {
-                                    _status.value = GeminiOAuthStatus.Error(error)
+                                    _status.value = GeminiOAuthStatus.Error(geminiCallbackFailure(error))
                                     call.respondText(callbackPage(false), ContentType.Text.Html)
                                 }
 
                                 code.isNullOrBlank() -> {
                                     _status.value =
-                                        GeminiOAuthStatus.Error("Missing authorization code")
+                                        GeminiOAuthStatus.Error("Google did not return an authorization code. Start sign-in again.")
                                     call.respondText(callbackPage(false), ContentType.Text.Html)
                                 }
 
@@ -131,16 +130,13 @@ class GeminiOAuthManager(
                                             Logging.log("Auth", "provider=Gemini login=started")
                                             val account = exchangeCode(code, redirectUri)
                                             _status.value = GeminiOAuthStatus.Success(account.id)
-                                        } catch (error: Throwable) {
+                                        } catch (error: kotlinx.coroutines.CancellationException) {
+                                            throw error
+                                        } catch (error: Exception) {
                                             Logging.log("Auth", "provider=Gemini login=failed type=${error.javaClass.simpleName}", LogLevel.WARN)
-                                            Log.e(
-                                                TAG,
-                                                "OAuth token exchange failed: " +
-                                                    "${error::class.java.name}: ${error.message}",
-                                                error,
-                                            )
                                             _status.value = GeminiOAuthStatus.Error(
-                                                error.message ?: "OAuth token exchange failed"
+                                                (error as? GeminiSignInFailure)?.message
+                                                    ?: geminiFailure(GeminiStage.SIGN_IN)
                                             )
                                         }
                                     }
@@ -196,9 +192,17 @@ class GeminiOAuthManager(
         ).await()
         val body = response.body.string()
         if (!response.isSuccessful) {
-            error("Token exchange failed: ${response.code}")
+            throw GeminiSignInFailure(geminiFailure(GeminiStage.SIGN_IN, response.code, reauthorize = response.code == 400))
         }
-        return repository.saveLogin(body)
+        return try {
+            repository.saveLogin(body)
+        } catch (error: GeminiSignInFailure) {
+            throw error
+        } catch (error: kotlinx.coroutines.CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            throw GeminiSignInFailure("Google did not return usable sign-in details. Start sign-in again.")
+        }
     }
 
     private fun callbackPage(success: Boolean): String {
@@ -232,7 +236,6 @@ class GeminiOAuthManager(
     }
 
     companion object {
-        private const val TAG = "GeminiOAuthManager"
         private const val CALLBACK_PORTS_UNAVAILABLE = "OAuth callback ports are unavailable"
 
         // Google's published Antigravity installed-app credentials, in plaintext on purpose.
@@ -267,3 +270,5 @@ sealed interface GeminiOAuthStatus {
     data class Success(val accountId: String) : GeminiOAuthStatus
     data class Error(val message: String) : GeminiOAuthStatus
 }
+
+internal class GeminiSignInFailure(message: String) : IllegalStateException(message)

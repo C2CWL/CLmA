@@ -17,7 +17,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -49,7 +48,6 @@ import com.clma.ai.util.HttpException
 import com.clma.ai.util.JsonRequestBody
 import com.clma.ai.util.stringSafe
 import com.clma.ai.util.toHeaders
-import com.clma.common.android.Logging
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -78,18 +76,24 @@ class GeminiProvider(
         providerSetting: ProviderSetting.GeminiOAuth,
     ): List<Model> = withContext(Dispatchers.IO) {
         val account = repository.acquireAccount()
-        val outcome = client.postWithEndpointFallback(GEMINI_GENERATE_ENDPOINTS, json) { endpoint ->
-            Request.Builder()
-                .url("$endpoint/v1internal:fetchAvailableModels")
-                .antigravityHeaders(account.accessToken)
-                .post("{}".toRequestBody(JSON_MEDIA_TYPE))
-                .build()
+        val outcome = geminiWithNetworkStage(GeminiStage.MODELS) {
+            client.postWithEndpointFallback(GEMINI_GENERATE_ENDPOINTS, json) { endpoint ->
+                Request.Builder()
+                    .url("$endpoint/v1internal:fetchAvailableModels")
+                    .antigravityHeaders(account.accessToken)
+                    .post("{}".toRequestBody(JSON_MEDIA_TYPE))
+                    .build()
+            }
         }
         if (!outcome.successful) {
             if (outcome.code == 401) repository.markInvalid(account.id)
-            error("Failed to list Gemini models: ${outcome.code} ${outcome.body}")
+            throw GeminiModelListFailure(geminiFailure(GeminiStage.MODELS, outcome.code))
         }
-        mapAvailableModels(outcome.body, json)
+        try {
+            mapAvailableModels(outcome.body, json)
+        } catch (_: IllegalArgumentException) {
+            throw GeminiModelListFailure("Gemini returned an invalid model list. Try again later.")
+        }
     }
 
     override suspend fun generateText(
@@ -135,7 +139,7 @@ class GeminiProvider(
             val account = repository.acquireAccountOrNull(excluding = triedAccountIds)
             if (account == null) {
                 // Nothing was tried at all: no account is signed in, or every one is disabled.
-                if (triedAccountIds.isEmpty()) error("No available Google account")
+                if (triedAccountIds.isEmpty()) error("No available Google account. Enable an account or sign in again.")
                 close(allAccountsFailed(lastFailure, triedAccountIds.size))
                 break@accountLoop
             }
@@ -185,6 +189,7 @@ class GeminiProvider(
             json,
         )
         val adapter = GeminiStreamChunkAdapter()
+        var lastAttemptFailure: Throwable? = null
 
         // Mirrors GEMINI_GENERATE_ENDPOINTS' fallback rule (see its doc comment): every endpoint
         // but the last gets one attempt and hands off to the next on a transient failure; the
@@ -210,6 +215,7 @@ class GeminiProvider(
                         return GeminiAccountOutcome.Delivered(adapter.finish())
 
                     is GeminiStreamAttemptOutcome.Failure -> {
+                        lastAttemptFailure = outcome.cause
                         // Anything already streamed ends the request here - a retry would duplicate
                         // a partial reply - and so does any failure another account cannot answer.
                         if (outcome.emitted || !outcome.classification.retryable) {
@@ -227,9 +233,9 @@ class GeminiProvider(
                 }
             }
         }
-        // Unreachable in practice: the last endpoint's last attempt always returns above.
+        // Preserve the reason when all attempts end in transient errors.
         return GeminiAccountOutcome.Failed(
-            cause = IllegalStateException("Cloud Code Assist request failed"),
+            cause = lastAttemptFailure ?: IllegalStateException(geminiFailure(GeminiStage.STREAM)),
             retryOnAnotherAccount = false,
         )
     }
@@ -279,9 +285,9 @@ class GeminiProvider(
                     payload["error"]?.jsonObject?.let { error ->
                         resumeOnce(
                             GeminiStreamAttemptOutcome.Failure(
-                                cause = IllegalStateException(
-                                    "Cloud Code Assist error: " +
-                                        (error["message"]?.jsonPrimitive?.contentOrNull ?: "unknown")
+                                cause = HttpException(
+                                    geminiFailure(GeminiStage.STREAM, (error["code"] as? JsonPrimitive)?.intOrNull),
+                                    statusCode = (error["code"] as? JsonPrimitive)?.intOrNull,
                                 ),
                                 emitted = emitted,
                                 classification = classifyGeminiError(null, data, json),
@@ -298,7 +304,7 @@ class GeminiProvider(
                     if (reason != null) {
                         resumeOnce(
                             GeminiStreamAttemptOutcome.Failure(
-                                cause = IllegalStateException("Prompt feedback: $reason"),
+                                cause = IllegalStateException("Gemini blocked this prompt. Change the request and try again."),
                                 emitted = emitted,
                                 classification = GeminiErrorClassification(
                                     status = null,
@@ -319,7 +325,7 @@ class GeminiProvider(
                         }
                     }
                 } catch (e: Exception) {
-                    Log.w(TAG, "onEvent: failed to parse chunk, payload=${data.take(PAYLOAD_LOG_LIMIT)}", e)
+                    Log.w(TAG, "onEvent: failed to parse chunk: ${e.javaClass.simpleName}")
                 }
             }
 
@@ -330,10 +336,11 @@ class GeminiProvider(
                 // Read once: resolveStreamFailureCause and classifyGeminiError both want the body,
                 // and a Response's body can only be consumed once.
                 val detailResult = runCatching { response?.takeUnless { it.isSuccessful }?.body?.stringSafe() }
-                val cause = resolveStreamFailureCause(t, response?.code, json) { detailResult.getOrThrow() }
+                val code = response?.takeUnless { it.isSuccessful }?.code
+                val cause = HttpException(geminiFailure(GeminiStage.STREAM, code), statusCode = code)
                 val classification = classifyGeminiError(response?.code, detailResult.getOrNull(), json)
                 val failure = cause.withHttpFailureMetadata(
-                    response, detailResult.getOrNull(), enabled = params.captureQuotaRefusal, outputStarted = emitted,
+                    response, enabled = params.captureQuotaRefusal, outputStarted = emitted,
                 ) ?: cause
                 resumeOnce(GeminiStreamAttemptOutcome.Failure(failure, emitted, classification))
             }
@@ -356,7 +363,6 @@ class GeminiProvider(
     private companion object {
         val JSON_MEDIA_TYPE = "application/json".toMediaType()
         // Keep the diagnostic log line readable; the payload can be many KB of candidate text.
-        const val PAYLOAD_LOG_LIMIT = 500
     }
 }
 
@@ -468,7 +474,7 @@ internal class GeminiStreamChunkAdapter {
                         )
                     }
 
-                    else -> Log.w(TAG, "translate: unsupported delta part $part")
+                    else -> Log.w(TAG, "translate: unsupported delta part: ${part.javaClass.simpleName}")
                 }
             }
             if (delta.annotations.isNotEmpty()) {
@@ -481,21 +487,6 @@ internal class GeminiStreamChunkAdapter {
 
     /** Sent once, right before the underlying event source closes normally. */
     fun finish(): StreamChunk = StreamChunk.Finish()
-}
-
-// Errors are small; this only bounds a pathological body, unlike PAYLOAD_LOG_LIMIT above which
-// bounds streamed candidate text. Caps the rendered error detail appended to the thrown message.
-private const val ERROR_DETAIL_LOG_LIMIT = 2000
-
-private fun parseErrorMessage(body: String?, json: Json): String? {
-    if (body.isNullOrBlank()) return null
-    return runCatching {
-        val error = json.parseToJsonElement(body).jsonObject["error"]?.jsonObject
-        val message = error?.get("message")?.jsonPrimitive?.contentOrNull ?: return null
-        val code = error["code"]?.jsonPrimitive?.intOrNull
-        val prefix = if (code != null) "Cloud Code Assist error ($code): $message" else message
-        prefix + formatErrorDetail(error).take(ERROR_DETAIL_LOG_LIMIT)
-    }.getOrNull()
 }
 
 // gemini-3.1-pro-high is advertised by fetchAvailableModels but Antigravity's
@@ -540,87 +531,6 @@ private fun mapAvailableModels(body: String, json: Json): List<Model> {
                 }
             },
         )
-    }
-}
-
-/**
- * Renders `error.status` and a flattened `error.details[]` for appending after the existing
- * `Cloud Code Assist error (code): message` prefix. `BadRequest` detail entries surface each
- * `fieldViolations[]` entry's `field` and `description` - that is the whole point, since that is
- * where Google names the invalid argument. Other detail entries render as their `@type` plus
- * whatever scalar fields they carry. Any unexpected shape (wrong types, missing keys) is skipped
- * rather than thrown, so a malformed body degrades to just the prefix.
- */
-private fun formatErrorDetail(error: JsonObject): String {
-    val status = (error["status"] as? JsonPrimitive)?.contentOrNull
-    val details = (error["details"] as? JsonArray)
-        ?.mapNotNull { it as? JsonObject }
-        ?.mapNotNull(::formatDetailEntry)
-        .orEmpty()
-    val parts = buildList {
-        status?.let { add("status=$it") }
-        addAll(details)
-    }
-    if (parts.isEmpty()) return ""
-    return " (" + parts.joinToString("; ") + ")"
-}
-
-private fun formatDetailEntry(entry: JsonObject): String? {
-    val violations = (entry["fieldViolations"] as? JsonArray)
-        ?.mapNotNull { it as? JsonObject }
-        ?.mapNotNull { violation ->
-            val field = (violation["field"] as? JsonPrimitive)?.contentOrNull
-            val description = (violation["description"] as? JsonPrimitive)?.contentOrNull
-            if (field == null && description == null) {
-                null
-            } else {
-                "field=${field ?: "unknown"}, description=${description ?: "unknown"}"
-            }
-        }
-    if (!violations.isNullOrEmpty()) {
-        return violations.joinToString("; ")
-    }
-    val type = (entry["@type"] as? JsonPrimitive)?.contentOrNull
-    val scalars = entry.entries
-        .filter { it.key != "@type" && it.key != "fieldViolations" }
-        .mapNotNull { (key, value) -> (value as? JsonPrimitive)?.contentOrNull?.let { "$key=$it" } }
-    if (type == null && scalars.isEmpty()) return null
-    return buildString {
-        append(type ?: "unknown detail type")
-        if (scalars.isNotEmpty()) {
-            append(": ")
-            append(scalars.joinToString(", "))
-        }
-    }
-}
-
-/**
- * Resolves what a `streamText` [EventSourceListener.onFailure] should close the SSE producer
- * with. Reading the error body ([readDetail], normally [stringSafe]) or parsing it
- * ([parseErrorMessage]) can itself throw - e.g. a truncated or aborted body - and OkHttp never
- * re-dispatches a signalled callback, so letting that escape here would strand the producer and
- * the collector would wait forever. Catching it and falling back to the underlying throwable (or
- * the read failure itself) guarantees the caller always has a cause to close with.
- */
-private fun resolveStreamFailureCause(
-    t: Throwable?,
-    responseCode: Int?,
-    json: Json,
-    readDetail: () -> String?,
-): Throwable {
-    return try {
-        val detail = readDetail()
-        t ?: HttpException(
-            parseErrorMessage(detail, json)
-                ?: "Cloud Code Assist request failed: $responseCode $detail",
-            statusCode = responseCode,
-        )
-    } catch (e: Throwable) {
-        // android.util.Log is unmocked in JVM unit tests (throws instead of logging), so this
-        // testable top-level function uses the Logging facade the rest of :app already relies on
-        // for exactly that reason (e.g. ChatService.kt) rather than android.util.Log.
-        Logging.log(TAG, "onFailure: failed to read error body, detail lost: ${e.javaClass.simpleName}: ${e.message}")
-        t ?: e
     }
 }
 
