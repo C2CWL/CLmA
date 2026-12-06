@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="grok_oauth_cancelled">Grok sign-in canceled.</string>
+  <string name="grok_oauth_timeout">Grok sign-in timed out. Start again to get a new code.</string>
+  <string name="grok_oauth_forbidden">xAI refused permission to sign in. Check your account access.</string>
+  <string name="grok_oauth_device_code_failed">Could not obtain a Grok sign-in code. Check your connection and try again.</string>
+  <string name="grok_models_failed_after_login">Signed in, but the Grok model list could not be loaded.</string>
+  <string name="grok_models_reauthenticate">xAI rejected the Grok model-list credentials (HTTP 401). Sign in again.</string>
+  <string name="grok_models_forbidden">xAI denied access to the Grok model list (HTTP 403). Check your account permissions.</string>
+  <string name="grok_models_timeout">Loading the Grok model list timed out. Try again.</string>
+  <string name="grok_refresh_reauthenticate">The Grok sign-in token could not be refreshed. Sign in again.</string>
+  <string name="grok_refresh_forbidden">xAI denied permission to refresh the Grok sign-in token (HTTP 403).</string>
+  <string name="grok_refresh_timeout">Refreshing the Grok sign-in token timed out. Try again.</string>
+</resources>
