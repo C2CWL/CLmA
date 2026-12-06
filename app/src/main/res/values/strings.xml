@@ -633,6 +633,9 @@
   <string name="model_list_favorite">Favorites</string>
   <string name="model_list_no_providers">No available AI providers, please add in settings</string>
   <string name="model_list_search_placeholder">Enter model name to search</string>
+  <string name="model_picker_clear_search">Clear search</string>
+  <string name="model_picker_tool_capability">Tool calling</string>
+  <string name="model_picker_reasoning_capability">Reasoning</string>
   <string name="model_list_select_model">Select Model</string>
   <string name="more_options">More options</string>
   <string name="no_text_content_to_copy">No text content available to copy</string>

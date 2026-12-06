@@ -2,7 +2,6 @@ package com.clma.app.ui.components.ai
 
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -17,28 +16,24 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
@@ -52,11 +47,17 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastAny
@@ -83,6 +84,7 @@ import me.rerere.hugeicons.stroke.MusicNote03
 import me.rerere.hugeicons.stroke.Search01
 import me.rerere.hugeicons.stroke.Text
 import me.rerere.hugeicons.stroke.Tools
+import me.rerere.hugeicons.stroke.Tick02
 import me.rerere.hugeicons.stroke.Video01
 import com.clma.app.R
 import com.clma.app.Screen
@@ -300,14 +302,29 @@ fun ModelListSheet(
             state.close()
         },
         sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
+        dragHandle = {
+            Box(
+                Modifier.padding(top = 8.dp, bottom = 8.dp)
+                    .size(width = 32.dp, height = 4.dp)
+                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f), RoundedCornerShape(2.dp))
+            )
+        },
     ) {
         Column(
             modifier = Modifier
-                .padding(8.dp)
-                .fillMaxHeight(0.8f)
+                .fillMaxHeight(0.84f)
                 .imePadding(),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
+            Text(
+                text = stringResource(R.string.model_list_select_model),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = 20.dp, top = 3.dp, bottom = 11.dp)
+                    .semantics { heading() },
+            )
             if (header != null) {
                 header()
             }
@@ -455,39 +472,16 @@ private fun ColumnScope.ModelList(
         }.toMap()
     }
 
-    Surface(
-        shape = RoundedCornerShape(50),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp),
-    ) {
-        OutlinedTextField(
-            value = searchKeywords,
-            onValueChange = { searchKeywords = it },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = {
-                Text(
-                    text = stringResource(R.string.model_list_search_placeholder),
-                )
-            },
-            shape = RoundedCornerShape(50),
-            colors = TextFieldDefaults.colors(
-                unfocusedIndicatorColor = Color.Transparent,
-                focusedIndicatorColor = Color.Transparent,
-                focusedContainerColor = Color.Transparent,
-                unfocusedContainerColor = Color.Transparent,
-            ),
-            leadingIcon = {
-                Icon(HugeIcons.Search01, null)
-            },
-            maxLines = 1,
-        )
-    }
+    ModelPickerSearch(
+        value = searchKeywords,
+        onValueChange = { searchKeywords = it },
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+    )
 
     LazyColumn(
         state = lazyListState,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 8.dp),
         modifier = Modifier
             .weight(1f)
             .fillMaxWidth()
@@ -513,10 +507,12 @@ private fun ColumnScope.ModelList(
                     Text(
                         text = stringResource(R.string.model_list_favorite),
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier
                             .padding(horizontal = 8.dp)
-                            .padding(bottom = 4.dp, top = 8.dp),
+                            .padding(bottom = 5.dp, top = 10.dp)
+                            .semantics { heading() },
                     )
                 }
             }
@@ -531,6 +527,7 @@ private fun ColumnScope.ModelList(
                 ) { isDragging ->
                     ModelItem(
                         model = model,
+                        pickerType = modelType,
                         onSelect = onSelect,
                         modifier = Modifier
                             .scale(if (isDragging) 0.95f else 1f)
@@ -542,6 +539,7 @@ private fun ColumnScope.ModelList(
                         },
                         tail = {
                             IconButton(
+                                modifier = Modifier.size(44.dp),
                                 onClick = {
                                     coroutineScope.launch {
                                         settingsStore.update { settings ->
@@ -555,24 +553,30 @@ private fun ColumnScope.ModelList(
                                 Icon(
                                     HeartIcon,
                                     contentDescription = stringResource(R.string.chat_message_remove_favorite),
-                                    modifier = Modifier.size(20.dp),
+                                    modifier = Modifier.size(17.dp),
                                     tint = MaterialTheme.colorScheme.primary,
                                 )
                             }
                         },
                         dragHandle = {
-                            Icon(
-                                imageVector = HugeIcons.DragDropHorizontal,
-                                contentDescription = null,
-                                modifier = Modifier.longPressDraggableHandle(
+                            Box(
+                                modifier = Modifier.size(width = 32.dp, height = 44.dp).longPressDraggableHandle(
                                     onDragStarted = {
                                         haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
                                     },
                                     onDragStopped = {
                                         haptic.performHapticFeedback(HapticFeedbackType.GestureEnd)
                                     }
+                                ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = HugeIcons.DragDropHorizontal,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(17.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
-                            )
+                            }
                         }
                     )
                 }
@@ -588,16 +592,20 @@ private fun ColumnScope.ModelList(
                     Row(
                         modifier = Modifier
                             .padding(horizontal = 8.dp)
-                            .padding(bottom = 4.dp, top = 8.dp),
+                            .padding(bottom = 5.dp, top = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
                             text = providerSetting.name,
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).semantics { heading() },
                         )
 
-                        Spacer(modifier = Modifier.weight(1f))
+                        Spacer(modifier = Modifier.size(8.dp))
 
                         ProviderBalanceText(
                             providerSetting = providerSetting,
@@ -617,6 +625,7 @@ private fun ColumnScope.ModelList(
                 val favorite = settings.value.favoriteModels.contains(model.id)
                 ModelItem(
                     model = model,
+                    pickerType = modelType,
                     onSelect = onSelect,
                     modifier = Modifier.animateItem(),
                     providerSetting = providerSetting,
@@ -626,6 +635,7 @@ private fun ColumnScope.ModelList(
                     },
                     tail = {
                         IconButton(
+                            modifier = Modifier.size(44.dp),
                             onClick = {
                                 coroutineScope.launch {
                                     settingsStore.update { settings ->
@@ -647,14 +657,14 @@ private fun ColumnScope.ModelList(
                                 Icon(
                                     HeartIcon,
                                     contentDescription = stringResource(R.string.chat_message_remove_favorite),
-                                    modifier = Modifier.size(20.dp),
+                                    modifier = Modifier.size(17.dp),
                                     tint = MaterialTheme.colorScheme.primary,
                                 )
                             } else {
                                 Icon(
                                     imageVector = HugeIcons.Favourite,
                                     contentDescription = stringResource(R.string.chat_message_add_favorite),
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(17.dp)
                                 )
                             }
                         }
@@ -686,9 +696,9 @@ private fun ColumnScope.ModelList(
     }
     if (providers.isNotEmpty()) {
         LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = 8.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
             state = providerBadgeListState
         ) {
             items(providers, key = { it.id }) { provider ->
@@ -704,25 +714,19 @@ private fun ColumnScope.ModelList(
                             lazyListState.animateScrollToItem(position)
                         }
                     },
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(14.dp),
                     color = if (selected) {
                         MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
                     } else {
-                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                        MaterialTheme.colorScheme.surfaceContainer
                     },
                     contentColor = if (selected) {
                         MaterialTheme.colorScheme.primary
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
-                    border = if (selected) {
-                        androidx.compose.foundation.BorderStroke(
-                            1.dp,
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
-                        )
-                    } else null,
                     tonalElevation = 0.dp,
-                    modifier = Modifier.height(32.dp),
+                    modifier = Modifier.height(38.dp).semantics { this.selected = selected },
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp),
@@ -743,8 +747,53 @@ private fun ColumnScope.ModelList(
 }
 
 @Composable
+private fun ModelPickerSearch(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val style = MaterialTheme.typography.bodyMedium
+    val hint = stringResource(R.string.model_list_search_placeholder)
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier.fillMaxWidth(),
+        textStyle = style.copy(color = colors.onSurface),
+        singleLine = true,
+        cursorBrush = SolidColor(colors.primary),
+        decorationBox = { input ->
+            Row(
+                modifier = Modifier.fillMaxWidth()
+                    .background(colors.surfaceContainer, RoundedCornerShape(13.dp))
+                    .heightIn(min = 46.dp)
+                    .padding(start = 12.dp, end = if (value.isEmpty()) 12.dp else 3.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(HugeIcons.Search01, null, Modifier.size(17.dp), tint = colors.onSurfaceVariant)
+                Box(Modifier.weight(1f)) {
+                    if (value.isEmpty()) {
+                        Text(hint, style = style, color = colors.onSurfaceVariant, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis)
+                    }
+                    input()
+                }
+                if (value.isNotEmpty()) {
+                    IconButton(onClick = { onValueChange("") }, modifier = Modifier.size(44.dp)) {
+                        Icon(HugeIcons.Cancel01, stringResource(R.string.model_picker_clear_search),
+                            Modifier.size(17.dp), tint = colors.onSurfaceVariant)
+                    }
+                }
+            }
+        },
+    )
+}
+
+@Composable
 private fun ModelItem(
     model: Model,
+    pickerType: ModelType,
     providerSetting: ProviderSetting,
     select: Boolean,
     onSelect: (Model) -> Unit,
@@ -755,118 +804,148 @@ private fun ModelItem(
 ) {
     val navController = LocalNavController.current
     val interactionSource = remember { MutableInteractionSource() }
-    val selBg = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
-    Card(
-        modifier = modifier,
-        colors = CardDefaults.cardColors(
-            containerColor = if (select) selBg else MaterialTheme.colorScheme.surface,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+    val colors = MaterialTheme.colorScheme
+    val openProvider = {
+        onDismiss()
+        navController.navigate(Screen.SettingProviderDetail(providerSetting.id.toString()))
+    }
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(15.dp))
+            .background(if (select) colors.primary.copy(alpha = 0.09f) else colors.surfaceContainerLow)
+            .padding(end = if (dragHandle == null) 4.dp else 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 12.dp, horizontal = 12.dp),
+                .weight(1f)
+                .semantics { selected = select }
+                .combinedClickable(
+                    onLongClick = openProvider,
+                    onClick = { onSelect(model) },
+                    interactionSource = interactionSource,
+                    indication = LocalIndication.current,
+                )
+                .heightIn(min = 68.dp)
+                .padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp),
         ) {
             Box(
-                modifier = Modifier
-                    .width(3.5.dp)
-                    .height(28.dp)
-                    .background(
-                        if (select) MaterialTheme.colorScheme.primary else Color.Transparent,
-                        RoundedCornerShape(topEnd = 3.dp, bottomEnd = 3.dp),
-                    ),
-            )
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .combinedClickable(
-                        enabled = true,
-                        onLongClick = {
-                            onDismiss()
-                            navController.navigate(
-                                Screen.SettingProviderDetail(
-                                    providerSetting.id.toString()
-                                )
-                            )
-                        },
-                        onClick = { onSelect(model) },
-                        interactionSource = interactionSource,
-                        indication = LocalIndication.current
-                    ),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.size(34.dp)
+                    .background(colors.surfaceContainerHighest, RoundedCornerShape(10.dp)),
+                contentAlignment = Alignment.Center,
             ) {
-                Surface(
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    shape = MaterialTheme.shapes.small,
-                ) {
-                    AutoAIIcon(
-                        name = model.modelId,
-                        modifier = Modifier
-                            .padding(4.dp)
-                            .size(32.dp)
-                    )
-                }
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = model.displayName,
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-
-                    FlowRow(
-                        modifier = Modifier
-                            .fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        ModelTypeTag(model = model)
-
-                        ModelModalityTag(model = model)
-
-                        ModelAbilityTag(model = model)
-
-                        // 提供商跟在标签流末尾：随标签自动换行，不会和模型名抢同一行被截断
-                        if (providerSetting.name.isNotBlank()) {
-                            Text(
-                                text = "· ${providerSetting.name}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = LocalContentColor.current.copy(alpha = 0.6f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.align(Alignment.CenterVertically),
-                            )
-                        }
-                    }
-                }
-                tail()
-            }
-            IconButton(
-                onClick = {
-                    onDismiss()
-                    navController.navigate(
-                        Screen.SettingProviderDetail(providerSetting.id.toString())
-                    )
-                },
-            ) {
-                Icon(
-                    imageVector = HugeIcons.MoreVertical,
-                    contentDescription = stringResource(R.string.setting_provider_page_title),
-                    modifier = Modifier.size(18.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                AutoAIIcon(
+                    name = model.modelId,
+                    modifier = Modifier.size(25.dp),
+                    color = Color.Transparent,
                 )
             }
-            dragHandle?.let { it() }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = model.displayName,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    if (providerSetting.name.isNotBlank()) {
+                        Text(
+                            text = providerSetting.name,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.align(Alignment.CenterVertically),
+                        )
+                    }
+                    if (model.type != pickerType) {
+                        Text(
+                            text = stringResource(modelTypeLabel(model.type)),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.onSurfaceVariant,
+                            modifier = Modifier.align(Alignment.CenterVertically),
+                        )
+                    }
+                    ModelPickerCapabilities(model, Modifier.align(Alignment.CenterVertically))
+                }
+            }
+            if (select) {
+                Icon(HugeIcons.Tick02, null, Modifier.size(15.dp), tint = colors.primary)
+            }
+        }
+        tail()
+        IconButton(onClick = openProvider, modifier = Modifier.size(44.dp)) {
+            Icon(
+                imageVector = HugeIcons.MoreVertical,
+                contentDescription = stringResource(R.string.setting_provider_page_title),
+                modifier = Modifier.size(17.dp),
+                tint = colors.onSurfaceVariant,
+            )
+        }
+        dragHandle?.invoke(this)
+    }
+}
+
+@Composable
+private fun ModelPickerCapabilities(model: Model, modifier: Modifier = Modifier) {
+    val tint = MaterialTheme.colorScheme.onSurfaceVariant
+    val showModalities = model.inputModalities.any { it != Modality.TEXT } ||
+        model.outputModalities.any { it != Modality.TEXT }
+    if (!showModalities && model.abilities.isEmpty()) return
+
+    FlowRow(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        if (showModalities) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                model.inputModalities.fastForEach { ModelPickerModalityIcon(it, tint) }
+                Icon(HugeIcons.ArrowRight01, null, Modifier.size(11.dp), tint = tint)
+                model.outputModalities.fastForEach { ModelPickerModalityIcon(it, tint) }
+            }
+        }
+        model.abilities.fastForEach { ability ->
+            when (ability) {
+                ModelAbility.TOOL -> Icon(
+                    HugeIcons.Tools, stringResource(R.string.model_picker_tool_capability),
+                    Modifier.size(13.dp), tint = tint,
+                )
+                ModelAbility.REASONING -> Icon(
+                    painterResource(R.drawable.deepthink), stringResource(R.string.model_picker_reasoning_capability),
+                    Modifier.size(13.dp), tint = tint,
+                )
+            }
         }
     }
+}
+
+@Composable
+private fun ModelPickerModalityIcon(modality: Modality, tint: Color) {
+    val icon = when (modality) {
+        Modality.TEXT -> HugeIcons.Text
+        Modality.IMAGE -> HugeIcons.Image03
+        Modality.AUDIO -> HugeIcons.MusicNote03
+        Modality.VIDEO -> HugeIcons.Video01
+    }
+    Icon(icon, contentDescription = null, modifier = Modifier.size(13.dp), tint = tint)
+}
+
+private fun modelTypeLabel(type: ModelType): Int = when (type) {
+    ModelType.CHAT -> R.string.setting_provider_page_chat_model
+    ModelType.EMBEDDING -> R.string.setting_provider_page_embedding_model
+    ModelType.IMAGE -> R.string.setting_provider_page_image_model
+    ModelType.VIDEO -> R.string.setting_provider_page_video_model
 }
 
 @Composable
@@ -875,14 +954,7 @@ fun ModelTypeTag(model: Model) {
         type = TagType.DEFAULT
     ) {
         Text(
-            text = stringResource(
-                when (model.type) {
-                    ModelType.CHAT -> R.string.setting_provider_page_chat_model
-                    ModelType.EMBEDDING -> R.string.setting_provider_page_embedding_model
-                    ModelType.IMAGE -> R.string.setting_provider_page_image_model
-                    ModelType.VIDEO -> R.string.setting_provider_page_video_model
-                }
-            )
+            text = stringResource(modelTypeLabel(model.type))
         )
     }
 }
