@@ -226,13 +226,51 @@ fun ReasoningPicker(
     val content: @Composable () -> Unit = {
         Column(
             modifier = if (floating) {
-                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(14.dp)
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                    .padding(start = 13.dp, top = 10.dp, end = 13.dp, bottom = 9.dp)
             } else {
                 Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp)
             },
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(if (floating) 2.dp else 12.dp),
         ) {
-            Row(
+            if (floating) {
+                val ultra = isPowerUltra(levels, previewLevel)
+                val secondary = SettingsDesign.secondary()
+                var showQuota by remember(ultra) { mutableStateOf(false) }
+                androidx.compose.runtime.LaunchedEffect(ultra) {
+                    if (ultra) {
+                        showQuota = true
+                        kotlinx.coroutines.delay(1_600)
+                        showQuota = false
+                    }
+                }
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = if (levels.size > 1) labelFor(previewLevel) else title,
+                        color = if (ultra) powerVioletLabel() else SettingsDesign.primary(),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    val subtitle = when {
+                        levels.size == 1 -> stringResource(R.string.reasoning_picker_no_levels)
+                        showQuota -> stringResource(R.string.reasoning_picker_max_usage_hint)
+                        else -> modelName.orEmpty()
+                    }
+                    androidx.compose.animation.Crossfade(targetState = subtitle, label = "powerSubtitle") {
+                        Text(
+                            text = it,
+                            color = secondary,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            } else Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -264,11 +302,25 @@ fun ReasoningPicker(
             }
             if (levels.size > 1) {
                 Column(
-                    modifier = Modifier.fillMaxWidth().clip(SettingsDesign.CardShape).background(
-                        MaterialTheme.colorScheme.surfaceContainerLow,
-                    ),
+                    modifier = if (floating) Modifier.fillMaxWidth() else {
+                        Modifier.fillMaxWidth().clip(SettingsDesign.CardShape).background(
+                            MaterialTheme.colorScheme.surfaceContainerLow,
+                        )
+                    },
                 ) {
-                    val slider: @Composable () -> Unit = {
+                    if (floating) {
+                        ReasoningStepRail(
+                            count = levels.size,
+                            index = levels.indexOf(previewLevel).coerceAtLeast(0),
+                            title = title,
+                            labelFor = { labelFor(levels[it]) },
+                            onPreview = { previewLevel = levels[it] },
+                            onCommit = { index ->
+                                if (levels[index] != displayLevel) onUpdateReasoningLevel(levels[index])
+                            },
+                            intense = isPowerUltra(levels, previewLevel),
+                        )
+                    } else {
                         ReasoningEnergyBar(
                             currentLevel = displayLevel,
                             onSelectLevel = onUpdateReasoningLevel,
@@ -278,24 +330,19 @@ fun ReasoningPicker(
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                         )
                     }
-                    if (floating) {
-                        val ultra = previewLevel == levels.last() &&
-                            (previewLevel == ReasoningLevel.MAX || previewLevel == ReasoningLevel.XHIGH)
-                        ReasoningUltraEffects(active = ultra, content = slider)
-                    } else {
-                        slider()
-                    }
                 }
             }
-            Text(
-                text = stringResource(when {
-                    levels.size == 1 -> R.string.reasoning_picker_no_levels
-                    previewLevel == ReasoningLevel.MAX -> R.string.reasoning_picker_max_usage_hint
-                    else -> R.string.reasoning_picker_model_hint
-                }),
-                color = SettingsDesign.secondary(),
-                style = MaterialTheme.typography.bodySmall,
-            )
+            if (!floating) {
+                Text(
+                    text = stringResource(when {
+                        levels.size == 1 -> R.string.reasoning_picker_no_levels
+                        previewLevel == ReasoningLevel.MAX -> R.string.reasoning_picker_max_usage_hint
+                        else -> R.string.reasoning_picker_model_hint
+                    }),
+                    color = SettingsDesign.secondary(),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
 
             // Codex 标准/快速：only when the model supports speed tiers; under the bar to match v7.
             if (showCodexSpeed) {
