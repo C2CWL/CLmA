@@ -238,6 +238,49 @@ class PendingRestoreTest {
 
     private class SimulatedProcessDeath : Error()
 
+    private fun protectedRestore() = PendingRestore(
+        File(temporary.root, "restore"),
+        database(),
+        File(temporary.root, "files"),
+        metadataCodec = RestoreMetadataCipher { javax.crypto.spec.SecretKeySpec(ByteArray(32), "AES") },
+    )
+
+    @Test fun protectedSettingsAndSecretsAreReadableAfterReopen() = runBlocking {
+        val restore = protectedRestore()
+        val staging = restore.createStagingDirectory()
+        restore.stageProtectedMetadata(staging, "settings.json", "saved credential setting")
+        restore.stageProtectedMetadata(staging, "staged_secrets.json", "saved secret")
+        assertFalse(File(staging, "settings.json").exists())
+        assertFalse(File(staging, "staged_secrets.json").exists())
+        assertFalse(File(staging, "settings.json.enc").readBytes().decodeToString().contains("saved credential"))
+        restore.publish(staging)
+        val seen = mutableListOf<String>()
+        assertTrue(protectedRestore().installRestore({ seen.add(it) }, { seen.add(it) }))
+        assertEquals(listOf("saved credential setting", "saved secret"), seen)
+    }
+
+    @Test fun tamperedProtectedSecretsDoNotApplySettingsOrFallbackToPlaintext() = runBlocking {
+        write(database(), "original DB")
+        val restore = protectedRestore()
+        val staging = restore.createStagingDirectory()
+        write(File(staging, "payload/database/rikka_hub"), "restored DB")
+        restore.stageProtectedMetadata(staging, "settings.json", "new settings")
+        restore.stageProtectedMetadata(staging, "staged_secrets.json", "new secret")
+        write(File(staging, "staged_secrets.json"), "legacy fallback")
+        val sealedSecrets = File(staging, "staged_secrets.json.enc")
+        val bytes = sealedSecrets.readBytes()
+        bytes[bytes.lastIndex] = (bytes.last().toInt() xor 1).toByte()
+        sealedSecrets.writeBytes(bytes)
+        restore.publish(staging)
+        assertThrows(RestoreFailedException::class.java) {
+            runBlocking {
+                protectedRestore().installRestore({ error("should not apply settings") },
+                    { error("should not apply secrets") })
+            }
+        }
+        assertEquals("original DB", database().readText())
+    }
+
     @Test fun appliesStagedSecretsWhenPresent() = runBlocking {
         val restore = restore()
         val staging = restore.createStagingDirectory()

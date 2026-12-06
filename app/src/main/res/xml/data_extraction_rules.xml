@@ -3,8 +3,8 @@
    Cloud-backup + device-transfer rules (API 31+).
 
    Default: nothing is backed up. We explicitly include only `files/upload/`
-   so the user's saved attachments survive a device move; everything else
-   stays on-device.
+   so the user's saved attachments survive a device move; cloud copies
+   additionally require platform client-side encryption.
 
    Why deny-by-default: this app stores LLM-agent state that includes
    credentials we cannot afford to walk off the device. Specifically:
@@ -22,7 +22,7 @@
    silently re-enable backup of these paths.
 -->
 <data-extraction-rules>
-  <cloud-backup>
+  <cloud-backup disableIfNoEncryptionCapabilities="true">
     <include domain="file" path="upload/" />
     <exclude domain="database" />
     <exclude domain="sharedpref" />

@@ -238,8 +238,20 @@ class BackupManager(
                             currentCoroutineContext().ensureActive()
                             quota.countEntry()
                             if (entry.isDirectory) continue
+                            if (entry.name == "settings.json") {
+                                if (restoreSettings) {
+                                    require(seen.add(entry.name)) { "Duplicate backup entry: ${entry.name}" }
+                                    val settingsJson = zip.getInputStream(entry).use { input ->
+                                        readRestoreSettings(input, quota) { restoreContext.ensureActive() }
+                                    }
+                                    val settings = json.decodeFromString<Settings>(SettingsJsonMigrator.migrate(settingsJson))
+                                    require(!settings.init) { "Backup contains uninitialized settings" }
+                                    restore.stageProtectedMetadata(staging, entry.name, json.encodeToString(settings))
+                                    restoredEntries++
+                                }
+                                continue
+                            }
                             val target = when (entry.name) {
-                                "settings.json" -> if (restoreSettings) File(staging, "settings.json") else null
                                 DatabaseBackup.ARCHIVE_DATABASE ->
                                     if (BackupItem.DATABASE in selected) stagedDatabase else null
 
@@ -312,18 +324,12 @@ class BackupManager(
                             context.getString(R.string.backup_secrets_enter_password)
                         }
                         val payload = SecretsBackupCrypto.decrypt(secretsEncFile.readBytes(), encryptionPassword.toCharArray(), json)
-                        val stagedSecretsFile = File(staging, "staged_secrets.json")
-                        PendingRestore.writeDurably(stagedSecretsFile, json.encodeToString(SecretsBackupPayload.serializer(), payload))
+                        restore.stageProtectedMetadata(
+                            staging, "staged_secrets.json", json.encodeToString(SecretsBackupPayload.serializer(), payload),
+                        )
                         secretsEncFile.delete()
                     }
 
-                    val settingsFile = File(staging, "settings.json")
-                    if (settingsFile.exists()) {
-                        val settings = json.decodeFromString<Settings>(SettingsJsonMigrator.migrate(settingsFile.readText()))
-                        require(!settings.init) { "Backup contains uninitialized settings" }
-                        // Persist the migrated value once, including generated IDs, for restart/retry consistency.
-                        PendingRestore.writeDurably(settingsFile, json.encodeToString(settings))
-                    }
                     currentCoroutineContext().ensureActive()
                     unlockedZip?.let { check(it.delete() || !it.exists()) { "Could not remove temporary ZIP" } }
                     localSnapshots.beforeRestore(selected)
@@ -335,6 +341,28 @@ class BackupManager(
                 }
             }
         }
+
+    private fun readRestoreSettings(
+        input: java.io.InputStream, quota: RestoreQuota, checkActive: () -> Unit,
+    ): String {
+        // These settings must be decoded into memory either way. Bound the allocation
+        // before encrypted publication instead of expanding an arbitrary ZIP entry.
+        val buffer = java.io.ByteArrayOutputStream()
+        val maximum = 32 * 1024 * 1024
+        val bounded = object : java.io.OutputStream() {
+            override fun write(value: Int) {
+                require(buffer.size() < maximum) { "Backup settings are too large" }
+                buffer.write(value)
+            }
+
+            override fun write(bytes: ByteArray, offset: Int, length: Int) {
+                require(length <= maximum - buffer.size()) { "Backup settings are too large" }
+                buffer.write(bytes, offset, length)
+            }
+        }
+        quota.copy(input, bounded, checkActive)
+        return buffer.toString(Charsets.UTF_8.name())
+    }
 
     private fun addFile(zip: ZipOutputStream, file: File, name: String) {
         zip.putNextEntry(ZipEntry(name))
@@ -348,6 +376,7 @@ class BackupManager(
             databaseFile = context.getDatabasePath(SQLiteConfiguration.DATABASE_NAME),
             filesDir = context.filesDir,
             extraDatabaseFiles = listOf(context.getDatabasePath(UsageLedgerDatabaseFactory.DATABASE_NAME)),
+            metadataCodec = RestoreMetadataCipher.androidKeyStore(),
         )
 
         /** Must finish before Koin, Room, SettingsStore or any background consumers are initialized. */
