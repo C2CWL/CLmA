@@ -47,11 +47,21 @@ import com.clma.app.data.datastore.effectiveLoadingIndicatorStyle
 import com.clma.app.data.datastore.withLoadingIndicatorStyle
 import com.clma.app.ui.components.ui.CardGroup
 import com.clma.app.ui.components.ui.Select
+import com.clma.app.ui.components.ui.SettingSlider
+import com.clma.app.ui.components.ui.parseIntInRange
+import com.clma.app.ui.components.ui.snapToInt
 import com.clma.app.ui.context.LocalNavController
 import com.clma.app.ui.theme.CustomColors
 import com.clma.app.ui.theme.LocalDarkMode
 import com.clma.app.ui.theme.SettingsDesign
+import com.clma.app.ui.theme.STARTUP_CUSTOM_MAX_MS
+import com.clma.app.ui.theme.STARTUP_CUSTOM_MIN_MS
 import com.clma.app.ui.theme.StartupMotion
+import com.clma.app.ui.theme.StartupPace
+import com.clma.app.ui.theme.readStartupCustomMs
+import com.clma.app.ui.theme.readStartupPace
+import com.clma.app.ui.theme.saveStartupCustomMs
+import com.clma.app.ui.theme.saveStartupPace
 import com.clma.app.ui.theme.readStartupMotion
 import com.clma.app.ui.theme.saveStartupMotion
 import com.clma.app.ui.theme.VisualStyle
@@ -60,6 +70,7 @@ import com.clma.app.utils.AppIconStyle
 import com.clma.app.utils.applyAppIcon
 import com.clma.app.utils.currentAppIcon
 import org.koin.androidx.compose.koinViewModel
+import kotlin.math.roundToInt
 
 /**
  * 视觉风格 (route kept as [Screen.SettingPreferencesTheme] so old deep links still land here):
@@ -75,6 +86,8 @@ fun SettingPreferencesThemePage(vm: SettingVM = koinViewModel()) {
     val context = LocalContext.current
     var appIcon by remember(context) { mutableStateOf(currentAppIcon(context)) }
     var startupMotion by remember(context) { mutableStateOf(context.readStartupMotion()) }
+    var startupPace by remember(context) { mutableStateOf(context.readStartupPace()) }
+    var startupCustomMs by remember(context) { mutableStateOf(context.readStartupCustomMs()) }
     val currentStyle = VisualStyle.current(settings.themeId, settings.dynamicColor || settings.randomThemeColor)
 
     fun updateDisplaySetting(setting: DisplaySetting) {
@@ -240,6 +253,54 @@ fun SettingPreferencesThemePage(vm: SettingVM = koinViewModel()) {
                             containerColor = CustomColors.listItemColors.containerColor,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier.width(150.dp),
+                        )
+                    },
+                )
+                item(
+                    headlineContent = { Text(stringResource(R.string.setting_startup_pace_title)) },
+                    supportingContent = { Text(stringResource(R.string.setting_startup_pace_desc)) },
+                    trailingContent = {
+                        Select(
+                            options = StartupPace.entries,
+                            selectedOption = startupPace,
+                            onOptionSelected = { pace ->
+                                context.saveStartupPace(pace)
+                                startupPace = pace
+                            },
+                            optionToString = {
+                                stringResource(when (it) {
+                                    StartupPace.FAST -> R.string.setting_startup_pace_fast
+                                    StartupPace.STANDARD -> R.string.setting_startup_pace_standard
+                                    StartupPace.SLOW -> R.string.setting_startup_pace_slow
+                                    StartupPace.CUSTOM -> R.string.setting_startup_pace_custom
+                                    StartupPace.OFF -> R.string.setting_startup_motion_off
+                                })
+                            },
+                            containerColor = CustomColors.listItemColors.containerColor,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.width(150.dp),
+                        )
+                    },
+                )
+                item(
+                    visible = startupPace == StartupPace.CUSTOM,
+                    headlineContent = { Text(stringResource(R.string.setting_startup_custom_title)) },
+                    supportingContent = {
+                        val range = STARTUP_CUSTOM_MIN_MS.toFloat()..STARTUP_CUSTOM_MAX_MS.toFloat()
+                        val title = stringResource(R.string.setting_startup_custom_title)
+                        val unit = stringResource(R.string.setting_startup_custom_unit)
+                        SettingSlider(
+                            value = startupCustomMs.toFloat(),
+                            onValueChange = { value ->
+                                startupCustomMs = value.roundToInt()
+                                context.saveStartupCustomMs(startupCustomMs)
+                            },
+                            valueRange = range,
+                            title = title,
+                            valueLabel = { "${it.roundToInt()} $unit" },
+                            parseInput = { parseIntInRange(it, range) },
+                            snap = { snapToInt(it, range) },
+                            rangeHint = "$STARTUP_CUSTOM_MIN_MS–$STARTUP_CUSTOM_MAX_MS $unit",
                         )
                     },
                 )

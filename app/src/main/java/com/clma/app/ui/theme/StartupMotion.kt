@@ -13,3 +13,30 @@ internal enum class StartupMotion(val id: String, val durationMs: Long) {
 
     fun animate(animationsEnabled: Boolean): Boolean = animationsEnabled && durationMs > 0L
 }
+
+internal const val STARTUP_CUSTOM_MIN_MS = 100
+internal const val STARTUP_CUSTOM_MAX_MS = 1_200
+internal const val STARTUP_CUSTOM_DEFAULT_MS = 300
+
+internal enum class StartupPace(val id: String) {
+    FAST("fast"), STANDARD("standard"), SLOW("slow"), CUSTOM("custom"), OFF("off");
+
+    companion object {
+        fun fromId(id: String?): StartupPace = entries.firstOrNull { it.id == id } ?: STANDARD
+    }
+
+    fun usePlatformExit(style: StartupMotion): Boolean =
+        style == StartupMotion.SYSTEM && this == STANDARD
+
+    fun durationMs(style: StartupMotion, customMs: Int, animationsEnabled: Boolean): Long {
+        if (!animationsEnabled || style == StartupMotion.OFF || this == OFF || usePlatformExit(style)) return 0L
+        val standard = style.durationMs.takeIf { it > 0L } ?: 240L
+        return when (this) {
+            FAST -> standard * 65L / 100L
+            STANDARD -> standard
+            SLOW -> standard * 165L / 100L
+            CUSTOM -> customMs.coerceIn(STARTUP_CUSTOM_MIN_MS, STARTUP_CUSTOM_MAX_MS).toLong()
+            OFF -> 0L
+        }
+    }
+}

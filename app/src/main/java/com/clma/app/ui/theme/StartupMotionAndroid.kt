@@ -20,6 +20,8 @@ import androidx.core.splashscreen.SplashScreenViewProvider
 // Separate from theme synchronization: we need the choice before DataStore/Compose are ready.
 private const val PREFS = "splash_motion"
 private const val KEY = "exit_motion"
+private const val PACE_KEY = "exit_pace"
+private const val CUSTOM_MS_KEY = "exit_custom_duration_ms"
 
 internal fun Context.readStartupMotion(): StartupMotion =
     StartupMotion.fromId(getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null))
@@ -28,19 +30,36 @@ internal fun Context.saveStartupMotion(motion: StartupMotion) {
     getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, motion.id).apply()
 }
 
-internal fun SplashScreen.installStartupMotion(motion: StartupMotion) {
-    // Preserve platform behavior byte-for-byte for the existing default.
-    if (motion == StartupMotion.SYSTEM) return
+internal fun Context.readStartupPace(): StartupPace =
+    StartupPace.fromId(getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(PACE_KEY, null))
+
+internal fun Context.saveStartupPace(pace: StartupPace) {
+    getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(PACE_KEY, pace.id).apply()
+}
+
+internal fun Context.readStartupCustomMs(): Int =
+    getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(CUSTOM_MS_KEY, STARTUP_CUSTOM_DEFAULT_MS)
+        .coerceIn(STARTUP_CUSTOM_MIN_MS, STARTUP_CUSTOM_MAX_MS)
+
+internal fun Context.saveStartupCustomMs(ms: Int) {
+    getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        .putInt(CUSTOM_MS_KEY, ms.coerceIn(STARTUP_CUSTOM_MIN_MS, STARTUP_CUSTOM_MAX_MS)).apply()
+}
+
+internal fun SplashScreen.installStartupMotion(motion: StartupMotion, pace: StartupPace, customMs: Int) {
+    // Preserve the platform's own exit when both settings are left at default.
+    if (pace.usePlatformExit(motion)) return
     setOnExitAnimationListener { provider ->
-        if (motion.animate(ValueAnimator.areAnimatorsEnabled())) {
-            animateStartupExit(provider, motion)
+        val duration = pace.durationMs(motion, customMs, ValueAnimator.areAnimatorsEnabled())
+        if (duration > 0L) {
+            animateStartupExit(provider, motion, duration)
         } else {
             provider.remove()
         }
     }
 }
 
-private fun animateStartupExit(provider: SplashScreenViewProvider, motion: StartupMotion) {
+private fun animateStartupExit(provider: SplashScreenViewProvider, motion: StartupMotion, durationMs: Long) {
     val splash = provider.view
     val icon = provider.iconView
     if (!splash.isAttachedToWindow || icon.width <= 0 || icon.height <= 0) {
@@ -51,7 +70,7 @@ private fun animateStartupExit(provider: SplashScreenViewProvider, motion: Start
     val originalScaleX = icon.scaleX
     val originalScaleY = icon.scaleY
     val density = splash.resources.displayMetrics.density
-    val decoration = if (motion == StartupMotion.SILK) null else {
+    val decoration = if (motion != StartupMotion.ORBIT && motion != StartupMotion.OBSIDIAN) null else {
         val splashPosition = IntArray(2).also { splash.getLocationInWindow(it) }
         val iconPosition = IntArray(2).also { icon.getLocationInWindow(it) }
         StartupTrace(
@@ -66,7 +85,7 @@ private fun animateStartupExit(provider: SplashScreenViewProvider, motion: Start
         }
     }
     val animator = ValueAnimator.ofFloat(0f, 1f).apply {
-        duration = motion.durationMs
+        duration = durationMs
         interpolator = LinearInterpolator()
     }
     val detach = object : View.OnAttachStateChangeListener {

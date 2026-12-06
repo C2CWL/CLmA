@@ -7,4 +7,12 @@
     <string name="setting_startup_motion_orbit">極光環軌</string>
     <string name="setting_startup_motion_obsidian">黑曜金稜</string>
     <string name="setting_startup_motion_off">關閉</string>
+    <string name="setting_startup_pace_title">開屏動畫速度</string>
+    <string name="setting_startup_pace_desc">僅調整開屏退出時的過場，不延長載入等待。下次啟動生效。</string>
+    <string name="setting_startup_pace_fast">快</string>
+    <string name="setting_startup_pace_standard">標準</string>
+    <string name="setting_startup_pace_slow">慢</string>
+    <string name="setting_startup_pace_custom">自訂</string>
+    <string name="setting_startup_custom_title">自訂時長</string>
+    <string name="setting_startup_custom_unit">毫秒</string>
 </resources>

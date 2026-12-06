@@ -173,7 +173,9 @@ import com.clma.app.ui.theme.RikkahubTheme
 import com.clma.app.ui.theme.SplashStyle
 import com.clma.app.ui.theme.StartupSplashGate
 import com.clma.app.ui.theme.installStartupMotion
+import com.clma.app.ui.theme.readStartupCustomMs
 import com.clma.app.ui.theme.readStartupMotion
+import com.clma.app.ui.theme.readStartupPace
 import com.clma.app.ui.theme.syncSplashTheme
 import com.clma.app.utils.CrashHandler
 import com.clma.app.utils.openUsageAccessSettings
@@ -241,7 +243,7 @@ class RouteActivity : FragmentActivity() {
             return
         }
         if (savedInstanceState == null) {
-            splash.installStartupMotion(readStartupMotion())
+            splash.installStartupMotion(readStartupMotion(), readStartupPace(), readStartupCustomMs())
             handleIntent(intent)
         }
         setContent {
