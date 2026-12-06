@@ -19,3 +19,10 @@ internal fun isLocalStartupWallpaper(model: String): Boolean =
     model.startsWith("/") || model.startsWith("file:", ignoreCase = true) ||
         model.startsWith("content:", ignoreCase = true) ||
         model.startsWith("android.resource:", ignoreCase = true)
+
+/** Only the startup handoff needs to avoid work for a transient assistant binding. */
+internal fun shouldPrepareStartupWallpaper(
+    coldStartup: Boolean,
+    settingsReady: Boolean,
+    conversationReady: Boolean,
+): Boolean = !coldStartup || (settingsReady && conversationReady)

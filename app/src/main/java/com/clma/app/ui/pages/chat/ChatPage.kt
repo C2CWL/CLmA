@@ -89,6 +89,7 @@ import com.clma.app.ui.components.ui.rikkaGlassStyle
 import com.clma.app.ui.components.ui.frostedPlate
 import com.clma.app.ui.components.ui.frostedPlateSpec
 import com.clma.app.ui.components.message.WallpaperOnlySelection
+import com.clma.app.ui.theme.shouldPrepareStartupWallpaper
 import com.clma.app.ui.theme.LocalDarkMode
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -501,15 +502,24 @@ internal fun ChatPageContent(
         modifier = Modifier.fillMaxSize()
     ) {
         // Use the same bound assistant as the message chrome, including on restored chats.
-        val initialWallpaperReady = onStartupReady?.takeIf { vm.initialConversationLoaded && !setting.init }
-        AssistantBackground(
-            setting = setting,
-            assistant = assistant,
-            onStartupReady = initialWallpaperReady,
-            emptyConversation = conversation.messageNodes.isEmpty(),
-            // Keyed so the usage line under replies can blur the wallpaper alone.
-            modifier = Modifier.hazeSource(hazeState, key = CHAT_WALLPAPER_HAZE_KEY),
-        )
+        if (shouldPrepareStartupWallpaper(
+                coldStartup = onStartupReady != null,
+                settingsReady = !setting.init,
+                conversationReady = vm.initialConversationLoaded &&
+                    conversation.assistantId == vm.conversation.value.assistantId,
+            )
+        ) {
+            // During the splash, don't start decoding a placeholder assistant's photo.
+            // Start the actual assistant background as soon as its binding reaches the UI.
+            AssistantBackground(
+                setting = setting,
+                assistant = assistant,
+                onStartupReady = onStartupReady,
+                emptyConversation = conversation.messageNodes.isEmpty(),
+                // Keyed so the usage line under replies can blur the wallpaper alone.
+                modifier = Modifier.hazeSource(hazeState, key = CHAT_WALLPAPER_HAZE_KEY),
+            )
+        }
         GeminiChatDrawer(
             enabled = geminiLayout,
             settings = setting,
