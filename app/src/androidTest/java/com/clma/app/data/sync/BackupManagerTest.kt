@@ -5,7 +5,9 @@ import android.content.ContextWrapper
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
 import com.clma.app.data.datastore.SettingsStore
+import com.clma.app.data.datastore.Settings
 import com.clma.app.data.db.AppDatabase
 import com.clma.app.data.db.AppDatabaseFactory
 import com.clma.ai.core.TokenUsage
@@ -24,9 +26,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.koin.core.context.GlobalContext
 import java.io.File
+import java.io.ByteArrayOutputStream
 import java.nio.file.Files
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
+import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
 @RunWith(AndroidJUnit4::class)
@@ -108,6 +112,29 @@ class BackupManagerTest {
         }
         manager.stageRestore(archive, listOf(BackupItem.DATABASE))
         assertEquals("live", probe(liveDatabase))
+    }
+
+    @Test fun portableBackupReadsProtectedSettingsWithoutCopyingTheirStorageFile() = runBlocking {
+        val password = "Only-a-fixture settings backup 891!"
+        val settings = GlobalContext.get().get<SettingsStore>().settingsFlowRaw.first()
+        val archive = manager.createBackup(emptyList(), password, encryptEntireArchive = true)
+        assertTrue(WholeBackupEncryption.isEncrypted(archive))
+        val decodedZip = ByteArrayOutputStream()
+        archive.inputStream().use {
+            WholeBackupEncryption.read(it, decodedZip, password.toCharArray(), {}, { Long.MAX_VALUE })
+        }
+        ZipInputStream(decodedZip.toByteArray().inputStream()).use { zip ->
+            assertEquals("settings.json", zip.nextEntry?.name)
+            val exported = JsonInstant.decodeFromString<Settings>(zip.readBytes().decodeToString())
+            assertEquals(JsonInstant.encodeToString(settings.copy(
+                webDavConfig = settings.webDavConfig.copy(encryptionPassword = ""),
+                s3Config = settings.s3Config.copy(encryptionPassword = ""),
+            )), JsonInstant.encodeToString(exported))
+            assertEquals(null, zip.nextEntry)
+        }
+        // Verify the real restore entry still accepts the portable settings representation.
+        manager.stageRestore(archive, emptyList(), password)
+        Unit
     }
 
     @Test fun restoresLifetimeTotalsEvenAfterDetailPruning() = runBlocking {
