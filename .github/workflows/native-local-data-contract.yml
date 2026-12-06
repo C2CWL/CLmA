@@ -45,7 +45,6 @@ jobs:
           export JAVA_HOME="$java_home"
           export PATH="$JAVA_HOME/bin:$PATH"
           sdkmanager="$sdk/cmdline-tools/latest/bin/sdkmanager"
-          avdmanager="$sdk/cmdline-tools/latest/bin/avdmanager"
           image='system-images;android-34;google_apis;x86_64'
           ( set +o pipefail; yes | "$sdkmanager" --licenses ) > /dev/null
           # API 37.2 is required to compile :app, not to run the API 34 guest.
@@ -53,7 +52,6 @@ jobs:
           "$sdkmanager" --install 'platforms;android-37.0' 'platforms;android-37.2' \
             'build-tools;36.0.0' 'build-tools;37.0.0' 'ndk;28.2.13676358' \
             'cmake;3.22.1' 'platform-tools' 'emulator' "$image"
-          printf 'no\n' | "$avdmanager" create avd --name clma-privacy --package "$image" --force
           if [ ! -f web-ui/bun.lock ]; then
             (cd web-ui && bun install)
           fi
@@ -72,6 +70,17 @@ jobs:
 
           test -c /dev/kvm || { echo 'Missing KVM on the hosted runner'; exit 1; }
           sudo chmod a+rw /dev/kvm
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libpulse0
+          export ANDROID_USER_HOME="$RUNNER_TEMP/clma-native-android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          sdk="${ANDROID_HOME:?Android SDK is required}"
+          avdmanager="$sdk/cmdline-tools/latest/bin/avdmanager"
+          image="system-images;android-34;google_apis;x86_64"
+          printf 'no\n' | "$avdmanager" create avd --name clma-privacy --package "$image" --path "$ANDROID_AVD_HOME/clma-privacy.avd" --force
+          test -f "$ANDROID_AVD_HOME/clma-privacy.ini"
+          emulator -list-avds | grep -Fx clma-privacy
           emulator -version
           emulator -accel-check
           adb start-server
