@@ -31,6 +31,14 @@ class SettingsSearchQueryTest {
     }
 
     @Test
+    fun `launch animation style and speed are searchable in both languages`() {
+        assertTop("开屏动画", Screen.SettingPreferencesTheme)
+        assertTop("开屏动画速度", Screen.SettingPreferencesTheme)
+        assertTop("Launch animation", Screen.SettingPreferencesTheme, search("Launch animation", text = english, fallback = null))
+        assertTop("Launch animation speed", Screen.SettingPreferencesTheme, search("Launch animation speed", text = english, fallback = null))
+    }
+
+    @Test
     fun `context inspector is reachable from request logs without developer mode`() {
         assertTop("上下文检查器", Screen.Log)
         assertTop("Context inspector", Screen.Log, search("Context inspector", text = english, fallback = null))
