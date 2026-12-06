@@ -22,6 +22,8 @@ import com.clma.app.data.ai.privacy.decorateForCloudTextMasking
 import com.clma.app.data.ai.transformers.AssistantTemplateLoader
 import com.clma.app.data.ai.transformers.TemplateTransformer
 import com.clma.app.data.api.HuggingFaceAPI
+import com.clma.app.data.chatgptplan.ChatGptPlanProvider
+import com.clma.app.data.chatgptplan.ChatGptPlanSession
 import com.clma.app.data.codex.CodexAccountRepository
 import com.clma.app.data.codex.CodexCredentialStore
 import com.clma.app.data.codex.CodexOAuthManager
@@ -383,6 +385,36 @@ val dataSourceModule = module {
         )
     }
 
+    // The official plan clients never log bodies or auth URLs, follow redirects, or
+    // automatically replay a rotating refresh token / an inference request.
+    single<OkHttpClient>(named("chatgpt_plan_auth")) {
+        OkHttpClient.Builder()
+            .applyAppProxy(get<SettingsStore>())
+            .followRedirects(false).followSslRedirects(false)
+            .retryOnConnectionFailure(false)
+            .callTimeout(20, TimeUnit.SECONDS)
+            .build()
+    }
+
+    single<OkHttpClient>(named("chatgpt_plan_inference")) {
+        OkHttpClient.Builder()
+            .applyAppProxy(get<SettingsStore>())
+            .followRedirects(false).followSslRedirects(false)
+            .retryOnConnectionFailure(false)
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(120, TimeUnit.SECONDS)
+            .build()
+    }
+
+    single {
+        ChatGptPlanSession(
+            context = get(),
+            scope = get(),
+            authClient = get(named("chatgpt_plan_auth")),
+            inferenceClient = get(named("chatgpt_plan_inference")),
+        )
+    }
+
     single { ChatContactAliases() }
     single { CloudTextMaskingKey(get()) }
     single { CloudTextMaskingSession(get(), { get<CloudTextMaskingKey>().key }, get()) }
@@ -405,6 +437,10 @@ val dataSourceModule = module {
             pm.registerProvider(
                 "local_llamacpp",
                 get<com.clma.llamacpp.LlamaCppProvider>(),
+            )
+            pm.registerProvider(
+                "chatgpt_plan",
+                ChatGptPlanProvider(get(named("chatgpt_plan_inference")), get()),
             )
             pm.registerProvider(
                 "codex",

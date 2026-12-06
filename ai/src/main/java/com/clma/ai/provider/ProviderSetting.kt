@@ -292,6 +292,7 @@ sealed class ProviderSetting {
     @Serializable
     @SerialName("codex")
     data class Codex(
+        val officialChatGptPlan: Boolean = false,
         override var id: Uuid = Uuid.random(),
         override var enabled: Boolean = false,
         override var name: String = "Codex",

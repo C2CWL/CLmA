@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chatgpt_plan_title">ChatGPT（官方预览）</string>
+    <string name="chatgpt_plan_description">使用符合条件的 ChatGPT 订阅登录。预览版仅支持文本聊天，消耗 ChatGPT 订阅用量，不使用 API 密钥，不影响原有 Codex 登录。</string>
+    <string name="chatgpt_plan_enable">启用此供应商</string>
+    <string name="chatgpt_plan_continue">使用 ChatGPT 继续</string>
+    <string name="chatgpt_plan_waiting">请在浏览器完成授权，再返回 CLmA。</string>
+    <string name="chatgpt_plan_cancel">取消登录</string>
+    <string name="chatgpt_plan_loading">正在获取此账号的模型…</string>
+    <string name="chatgpt_plan_model_count">%1$d 个模型</string>
+    <string name="chatgpt_plan_models">刷新可用模型</string>
+    <string name="chatgpt_plan_usage">ChatGPT 用量和上限</string>
+    <string name="chatgpt_plan_active">当前使用的 ChatGPT 账号</string>
+    <string name="chatgpt_plan_reconnect">重新授权此 ChatGPT 账号</string>
+    <string name="chatgpt_plan_sign_out">退出 %1$s</string>
+    <string name="chatgpt_plan_cancelled">已取消登录。</string>
+    <string name="chatgpt_plan_timeout">登录超时，请重试。</string>
+    <string name="chatgpt_plan_denied">此账号未授予使用 ChatGPT 订阅的权限。</string>
+    <string name="chatgpt_plan_limit">已达到 ChatGPT 订阅用量上限，请稍后再试或查看用量。</string>
+    <string name="chatgpt_plan_network">无法连接 ChatGPT，请检查网络后重试。</string>
+    <string name="chatgpt_plan_storage">此设备无法读取或保存 ChatGPT 连接。</string>
+    <string name="chatgpt_plan_invalid">无法验证 ChatGPT 授权或服务响应。</string>
+    <string name="chatgpt_plan_remote_revoke">已在本机退出。若要在服务端取消授权，请到 ChatGPT 设置断开此应用。</string>
+</resources>

@@ -133,6 +133,7 @@ import com.clma.app.ui.hooks.useEditState
 import com.clma.app.ui.pages.assistant.detail.CustomBodies
 import com.clma.app.ui.pages.assistant.detail.CustomHeaders
 import com.clma.app.ui.pages.setting.components.ProviderConfigure
+import com.clma.app.ui.pages.setting.components.ChatGptPlanConfigure
 import com.clma.app.ui.pages.setting.components.CodexProviderConfigure
 import com.clma.app.ui.pages.setting.components.GeminiProviderConfigure
 import com.clma.app.ui.pages.setting.components.GrokProviderConfigure
@@ -459,6 +460,10 @@ private fun SettingProviderConfigPage(
     onDelete: () -> Unit
 ) {
     if (provider is ProviderSetting.Codex) {
+        if (provider.officialChatGptPlan) {
+            ChatGptPlanConfigure(provider, onEdit)
+            return
+        }
         CodexProviderConfigure(
             provider = provider,
             onEdit = onEdit,

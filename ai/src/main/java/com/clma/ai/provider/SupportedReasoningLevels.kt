@@ -23,7 +23,8 @@ fun supportedReasoningLevels(
     if (provider == null) return ReasoningLevel.entries.toList()
     val modelId = model?.modelId.orEmpty()
     return when (provider) {
-        is ProviderSetting.Codex -> model?.advertisedReasoningLevels?.let { keep(*it.toTypedArray()) } ?: codexLevels()
+        is ProviderSetting.Codex -> if (provider.officialChatGptPlan) listOf(ReasoningLevel.AUTO)
+            else model?.advertisedReasoningLevels?.let { keep(*it.toTypedArray()) } ?: codexLevels()
         is ProviderSetting.Grok -> grokLevels()
         is ProviderSetting.Claude -> claudeLevels(provider, modelId)
         is ProviderSetting.Google,

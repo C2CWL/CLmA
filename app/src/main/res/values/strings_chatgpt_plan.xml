@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chatgpt_plan_title">ChatGPT (Official Preview)</string>
+    <string name="chatgpt_plan_description">Sign in with an eligible ChatGPT plan. Text chat only in this preview. Usage counts toward your ChatGPT plan, not an API key. This does not change your existing Codex connection.</string>
+    <string name="chatgpt_plan_enable">Enable this provider</string>
+    <string name="chatgpt_plan_continue">Continue with ChatGPT</string>
+    <string name="chatgpt_plan_waiting">Finish in your browser, then return to CLmA.</string>
+    <string name="chatgpt_plan_cancel">Cancel sign-in</string>
+    <string name="chatgpt_plan_loading">Loading the account’s catalog…</string>
+    <string name="chatgpt_plan_model_count">%1$d models</string>
+    <string name="chatgpt_plan_models">Refresh available models</string>
+    <string name="chatgpt_plan_usage">ChatGPT usage and limits</string>
+    <string name="chatgpt_plan_active">Active ChatGPT account</string>
+    <string name="chatgpt_plan_reconnect">Reconnect this ChatGPT account</string>
+    <string name="chatgpt_plan_sign_out">Sign out of %1$s</string>
+    <string name="chatgpt_plan_cancelled">Sign-in cancelled.</string>
+    <string name="chatgpt_plan_timeout">Sign-in timed out. Start again.</string>
+    <string name="chatgpt_plan_denied">This account did not grant permission to use its ChatGPT plan.</string>
+    <string name="chatgpt_plan_limit">ChatGPT plan limit reached. Try again later or check usage and limits.</string>
+    <string name="chatgpt_plan_network">Could not reach ChatGPT. Check your connection and try again.</string>
+    <string name="chatgpt_plan_storage">The device could not read or save the ChatGPT connection.</string>
+    <string name="chatgpt_plan_invalid">The ChatGPT authorization or response could not be verified.</string>
+    <string name="chatgpt_plan_remote_revoke">Signed out on this device. To revoke access online, disconnect the app in ChatGPT settings.</string>
+</resources>

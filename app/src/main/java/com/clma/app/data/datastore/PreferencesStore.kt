@@ -1717,7 +1717,7 @@ fun Settings.getSelectedASRProvider(): ASRProviderSetting? {
  * opts in via [Model.supportsSpeedTiers] (relays that forward `service_tier`).
  */
 fun Model.supportsSpeedTier(providers: List<ProviderSetting>): Boolean =
-    supportsSpeedTiers || findProvider(providers) is ProviderSetting.Codex
+    supportsSpeedTiers || (findProvider(providers) as? ProviderSetting.Codex)?.officialChatGptPlan == false
 
 fun Model.findProvider(providers: List<ProviderSetting>, checkOverwrite: Boolean = true): ProviderSetting? {
     val provider = findModelProviderFromList(providers) ?: return null
