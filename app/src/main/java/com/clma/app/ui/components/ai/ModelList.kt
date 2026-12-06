@@ -1,5 +1,6 @@
 package com.clma.app.ui.components.ai
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -26,6 +27,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
@@ -60,6 +62,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastAny
 import androidx.compose.ui.util.fastFilter
 import androidx.compose.ui.util.fastForEach
@@ -320,9 +323,9 @@ fun ModelListSheet(
         ) {
             Text(
                 text = stringResource(R.string.model_list_select_model),
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, lineHeight = 23.sp, letterSpacing = 0.sp),
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(start = 20.dp, top = 3.dp, bottom = 11.dp)
+                modifier = Modifier.padding(start = 19.dp, top = 4.dp, bottom = 9.dp)
                     .semantics { heading() },
             )
             if (header != null) {
@@ -480,7 +483,7 @@ private fun ColumnScope.ModelList(
 
     LazyColumn(
         state = lazyListState,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 8.dp),
         modifier = Modifier
             .weight(1f)
@@ -500,21 +503,7 @@ private fun ColumnScope.ModelList(
 
         if (favoriteModels.isNotEmpty()) {
             stickyHeader {
-                Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text = stringResource(R.string.model_list_favorite),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier
-                            .padding(horizontal = 8.dp)
-                            .padding(bottom = 5.dp, top = 10.dp)
-                            .semantics { heading() },
-                    )
-                }
+                ModelPickerSectionHeader(stringResource(R.string.model_list_favorite))
             }
 
             items(
@@ -585,36 +574,14 @@ private fun ColumnScope.ModelList(
 
         providers.fastForEach { providerSetting ->
             stickyHeader(key = "header:${providerSetting.id}") {
-                Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .padding(horizontal = 8.dp)
-                            .padding(bottom = 5.dp, top = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = providerSetting.name,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f).semantics { heading() },
-                        )
-
-                        Spacer(modifier = Modifier.size(8.dp))
-
-                        ProviderBalanceText(
-                            providerSetting = providerSetting,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            displayMode = ProviderBalanceDisplayMode.Chips,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                    }
+                ModelPickerSectionHeader(providerSetting.name) {
+                    ProviderBalanceText(
+                        providerSetting = providerSetting,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        displayMode = ProviderBalanceDisplayMode.Chips,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
                 }
             }
 
@@ -695,6 +662,7 @@ private fun ColumnScope.ModelList(
             }
     }
     if (providers.isNotEmpty()) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.44f))
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier.fillMaxWidth(),
@@ -726,7 +694,8 @@ private fun ColumnScope.ModelList(
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
                     tonalElevation = 0.dp,
-                    modifier = Modifier.height(38.dp).semantics { this.selected = selected },
+                    border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)) else null,
+                    modifier = Modifier.heightIn(min = 38.dp).semantics { this.selected = selected },
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp),
@@ -736,12 +705,38 @@ private fun ColumnScope.ModelList(
                         AutoAIIcon(name = provider.name, modifier = Modifier.size(16.dp))
                         Text(
                             text = provider.name,
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, lineHeight = 17.sp, letterSpacing = 0.sp),
                             maxLines = 1,
                         )
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ModelPickerSectionHeader(
+    title: String,
+    tail: @Composable RowScope.() -> Unit = {},
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(color = colors.surface, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.padding(start = 7.dp, end = 8.dp, top = 11.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, lineHeight = 17.sp, letterSpacing = 0.sp),
+                fontWeight = FontWeight.SemiBold,
+                color = colors.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).semantics { heading() },
+            )
+            tail()
         }
     }
 }
@@ -753,7 +748,7 @@ private fun ModelPickerSearch(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    val style = MaterialTheme.typography.bodyMedium
+    val style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 19.sp, letterSpacing = 0.sp)
     val hint = stringResource(R.string.model_list_search_placeholder)
     BasicTextField(
         value = value,
@@ -766,7 +761,7 @@ private fun ModelPickerSearch(
             Row(
                 modifier = Modifier.fillMaxWidth()
                     .background(colors.surfaceContainer, RoundedCornerShape(13.dp))
-                    .heightIn(min = 46.dp)
+                    .heightIn(min = 44.dp)
                     .padding(start = 12.dp, end = if (value.isEmpty()) 12.dp else 3.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -812,8 +807,8 @@ private fun ModelItem(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(15.dp))
-            .background(if (select) colors.primary.copy(alpha = 0.09f) else colors.surfaceContainerLow)
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (select) colors.primary.copy(alpha = 0.11f) else colors.surfaceContainerLow)
             .padding(end = if (dragHandle == null) 4.dp else 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -827,27 +822,28 @@ private fun ModelItem(
                     interactionSource = interactionSource,
                     indication = LocalIndication.current,
                 )
-                .heightIn(min = 68.dp)
-                .padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                .heightIn(min = 58.dp)
+                .padding(start = 8.dp, end = 2.dp, top = 7.dp, bottom = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(9.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Box(
-                modifier = Modifier.size(34.dp)
+                modifier = Modifier.size(30.dp)
                     .background(colors.surfaceContainerHighest, RoundedCornerShape(10.dp)),
                 contentAlignment = Alignment.Center,
             ) {
                 AutoAIIcon(
                     name = model.modelId,
-                    modifier = Modifier.size(25.dp),
+                    modifier = Modifier.size(21.dp),
                     color = Color.Transparent,
                 )
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = model.displayName,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 20.sp, letterSpacing = 0.sp),
+                    color = colors.onSurface,
+                    fontWeight = if (select) FontWeight.SemiBold else FontWeight.Medium,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -858,7 +854,7 @@ private fun ModelItem(
                     if (providerSetting.name.isNotBlank()) {
                         Text(
                             text = providerSetting.name,
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, lineHeight = 16.sp, letterSpacing = 0.sp),
                             color = colors.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -868,7 +864,7 @@ private fun ModelItem(
                     if (model.type != pickerType) {
                         Text(
                             text = stringResource(modelTypeLabel(model.type)),
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, lineHeight = 16.sp, letterSpacing = 0.sp),
                             color = colors.onSurfaceVariant,
                             modifier = Modifier.align(Alignment.CenterVertically),
                         )
@@ -901,9 +897,11 @@ private fun ModelPickerCapabilities(model: Model, modifier: Modifier = Modifier)
     if (!showModalities && model.abilities.isEmpty()) return
 
     FlowRow(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
+        modifier = modifier
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.60f), RoundedCornerShape(5.dp))
+            .padding(horizontal = 4.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         if (showModalities) {
             Row(
