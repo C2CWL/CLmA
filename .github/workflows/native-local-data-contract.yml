@@ -1,0 +1,158 @@
+name: Native local data contract (Android 14)
+
+on:
+  push:
+    branches:
+      - security/protected-ocr-cache-ci
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-local-data-contract-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android14-local-data:
+    name: Android 14 OCR Keystore and portable chat database
+    if: >-
+      github.repository == 'C2CWL/CLmA' &&
+      github.ref == 'refs/heads/security/protected-ocr-cache-ci'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env:
+      ANDROID_SERIAL: emulator-5554
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          submodules: recursive
+
+      # Match the dependency bootstrap of build.yml; the web module builds for debug too.
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: 10
+
+      - name: Install build SDK and Android 14 emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          java_home="${JAVA_HOME_17_X64:?Java 17 is required}"
+          sdk="${ANDROID_HOME:?Android SDK is required}"
+          printf 'JAVA_HOME=%s\n' "$java_home" >> "$GITHUB_ENV"
+          printf '%s\n' "$java_home/bin" "$sdk/platform-tools" "$sdk/emulator" >> "$GITHUB_PATH"
+          export JAVA_HOME="$java_home"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          sdkmanager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+          image='system-images;android-34;google_apis;x86_64'
+          ( set +o pipefail; yes | "$sdkmanager" --licenses ) > /dev/null
+          # API 37.2 is required to compile :app, not to run the API 34 guest.
+          # 37.0 also serves the library modules' plain compileSdk = 37.
+          "$sdkmanager" --install 'platforms;android-37.0' 'platforms;android-37.2' \
+            'build-tools;36.0.0' 'build-tools;37.0.0' 'ndk;28.2.13676358' \
+            'cmake;3.22.1' 'platform-tools' 'emulator' "$image"
+          if [ ! -f web-ui/bun.lock ]; then
+            (cd web-ui && bun install)
+          fi
+          # Debug uses its own signing key on the hosted worker; nothing is published.
+          ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+
+      - name: Run and verify both exact native privacy contract tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          ocr_class=com.clma.app.data.ai.document.ProtectedOcrCacheTest
+          ocr_method=migratesAndReloadsTheExactOcrTextWithAndroidKeystore
+          database_class=com.clma.app.data.db.LocalDatabasePrivacyContractTest
+          database_method=portableSnapshotPreservesSearchBranchesAndAttachmentReferences
+          export ocr_class ocr_method database_class database_method
+
+          test -c /dev/kvm || { echo 'Missing KVM on the hosted runner'; exit 1; }
+          sudo chmod a+rw /dev/kvm
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libpulse0
+          export ANDROID_USER_HOME="$RUNNER_TEMP/clma-native-android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          sdk="${ANDROID_HOME:?Android SDK is required}"
+          avdmanager="$sdk/cmdline-tools/latest/bin/avdmanager"
+          image="system-images;android-34;google_apis;x86_64"
+          printf 'no\n' | "$avdmanager" create avd --name clma-privacy --package "$image" --path "$ANDROID_AVD_HOME/clma-privacy.avd" --force
+          test -f "$ANDROID_AVD_HOME/clma-privacy.ini"
+          emulator -list-avds | grep -Fx clma-privacy
+          emulator -version
+          emulator -accel-check
+          adb start-server
+          boot_log="$RUNNER_TEMP/clma-privacy-emulator.log"
+          emulator -avd clma-privacy -port 5554 -accel on -no-window -noaudio \
+            -no-snapshot -no-boot-anim -gpu swiftshader_indirect -feature -Vulkan \
+            > "$boot_log" 2>&1 &
+          emulator_pid=$!
+          boot_ready=0
+          stop_emulator() {
+            local status=$?
+            if (( status != 0 && boot_ready == 0 )); then
+              echo 'Android 14 emulator boot diagnostics:'
+              timeout 5 adb devices -l || true
+              tail -n 100 "$boot_log" || true
+            fi
+            kill "$emulator_pid" 2>/dev/null || true
+            for attempt in $(seq 1 10); do
+              kill -0 "$emulator_pid" 2>/dev/null || break
+              sleep 1
+            done
+            kill -KILL "$emulator_pid" 2>/dev/null || true
+            wait "$emulator_pid" 2>/dev/null || true
+            return "$status"
+          }
+          trap stop_emulator EXIT
+          deadline=$((SECONDS + 300))
+          while (( SECONDS < deadline )); do
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then
+              wait "$emulator_pid" || true
+              echo 'Emulator exited before Android boot completed'
+              exit 1
+            fi
+            if [[ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then
+              test "$(timeout 5 adb shell getprop ro.build.version.sdk | tr -d '\r')" = 34
+              boot_ready=1
+              break
+            fi
+            sleep 3
+          done
+          if (( boot_ready != 1 )); then
+            echo 'Timed out waiting for Android 14 to boot'
+            exit 1
+          fi
+          adb shell input keyevent 82
+          # Fresh guest, no accounts. Run app/instrumentation with guest radios disabled.
+          adb shell cmd connectivity airplane-mode enable
+          adb shell svc wifi disable
+          adb shell svc data disable
+          test "$(adb shell settings get global airplane_mode_on | tr -d '\r')" = 1
+
+          rm -rf app/build/outputs/androidTest-results/connected
+          ./gradlew --no-daemon :app:connectedDebugAndroidTest \
+            "-Pandroid.testInstrumentationRunnerArguments.class=$ocr_class#$ocr_method,$database_class#$database_method"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          from xml.etree import ElementTree as ET
+
+          expected = {
+              (os.environ["ocr_class"], os.environ["ocr_method"]),
+              (os.environ["database_class"], os.environ["database_method"]),
+          }
+          reports = Path("app/build/outputs/androidTest-results/connected")
+          observed = []
+          for path in reports.rglob("TEST-*.xml"):
+              for case in ET.parse(path).iter("testcase"):
+                  if any(case.find(mark) is not None for mark in ("failure", "error", "skipped")):
+                      raise SystemExit("Required encryption or portable database instrumentation failed or was skipped")
+                  observed.append((case.get("classname"), case.get("name")))
+          if len(observed) != len(expected) or set(observed) != expected:
+              raise SystemExit(f"Expected both native tests exactly once; got {observed}")
+          for cls, method in sorted(expected):
+              print(f"Verified on Android 14: {cls}#{method}")
+          PY
