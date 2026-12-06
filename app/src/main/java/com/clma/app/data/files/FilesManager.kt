@@ -376,9 +376,14 @@ class FilesManager(
         // 磁盘 -> 数据库：补录尚未登记的文件
         var inserted = 0
         val diskRelativePaths = HashSet<String>()
+        // Most files are already indexed. One Room read replaces a query per file
+        // while leaving a final lookup for new paths (including concurrent inserts).
+        val knownPaths = if (diskFiles.isEmpty()) emptySet()
+            else repository.listByFolder(folder).first().mapTo(HashSet<String>()) { it.relativePath }
         diskFiles.forEach { file ->
             val relativePath = "${folder}/${file.name}"
             diskRelativePaths.add(relativePath)
+            if (relativePath in knownPaths) return@forEach
             val existing = repository.getByPath(relativePath)
             if (existing == null) {
                 val now = System.currentTimeMillis()

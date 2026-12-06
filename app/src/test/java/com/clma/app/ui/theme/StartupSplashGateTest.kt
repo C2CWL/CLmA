@@ -6,6 +6,15 @@ import org.junit.Test
 
 class StartupSplashGateTest {
     @Test
+    fun coldStartupLoadsOnlyTheResolvedAssistantWallpaper() {
+        assertFalse(shouldPrepareStartupWallpaper(coldStartup = true, settingsReady = false, conversationReady = false))
+        assertFalse(shouldPrepareStartupWallpaper(coldStartup = true, settingsReady = true, conversationReady = false))
+        assertFalse(shouldPrepareStartupWallpaper(coldStartup = true, settingsReady = false, conversationReady = true))
+        assertTrue(shouldPrepareStartupWallpaper(coldStartup = true, settingsReady = true, conversationReady = true))
+        assertTrue(shouldPrepareStartupWallpaper(coldStartup = false, settingsReady = false, conversationReady = false))
+    }
+
+    @Test
     fun waitsOnlyUntilContentIsReady() {
         val gate = StartupSplashGate(startedAtMs = 100)
         assertTrue(gate.keepOnScreen(116))
