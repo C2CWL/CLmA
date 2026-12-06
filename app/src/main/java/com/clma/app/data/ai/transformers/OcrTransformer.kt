@@ -17,6 +17,7 @@ import com.clma.ai.ui.UIMessagePart
 import com.clma.common.cache.LruCache
 import com.clma.common.cache.SingleFileCacheStore
 import com.clma.app.R
+import com.clma.app.data.ai.document.OcrCacheEncoding
 import com.clma.app.data.datastore.ImageRecognitionMode
 import com.clma.app.data.datastore.findModelById
 import com.clma.app.data.datastore.findProvider
@@ -75,10 +76,12 @@ object OcrTransformer : InputMessageTransformer, KoinComponent {
         val context = get<Context>()
         val json = Json { allowStructuredMapKeys = true }
         val store = SingleFileCacheStore(
-            file = File(context.cacheDir, "ocr_cache.json"),
+            file = File(context.cacheDir, "ocr_cache.enc"),
+            legacyPlaintextFile = File(context.cacheDir, "ocr_cache.json"),
             keySerializer = String.serializer(),
             valueSerializer = String.serializer(),
-            json = json
+            json = json,
+            encoding = OcrCacheEncoding.androidKeyStore(),
         )
         LruCache(
             capacity = 256,
