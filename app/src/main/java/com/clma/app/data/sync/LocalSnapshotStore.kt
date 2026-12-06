@@ -98,12 +98,16 @@ internal class LocalSnapshotStore(private val root: File) {
         return File(root, "${snapshot.id}/backup.zip")
     }
 
-    fun verify(snapshot: LocalSnapshot, checkCancelled: () -> Unit = {}) {
+    fun verify(
+        snapshot: LocalSnapshot,
+        verifyEncrypted: ((File, () -> Unit) -> Unit)? = null,
+        checkCancelled: () -> Unit = {},
+    ) {
         val file = archive(snapshot)
         require(file.length() == snapshot.sizeBytes && digest(file, checkCancelled) == snapshot.sha256) {
             "Local snapshot checksum mismatch"
         }
-        verifyZip(file, checkCancelled)
+        verifyArchive(file, checkCancelled, verifyEncrypted)
     }
 
     fun publish(
@@ -112,6 +116,7 @@ internal class LocalSnapshotStore(private val root: File) {
         rollback: Boolean,
         config: LocalSnapshotConfig,
         now: Long,
+        verifyEncrypted: ((File, () -> Unit) -> Unit)? = null,
         checkCancelled: () -> Unit = {},
     ): LocalSnapshot {
         require(source.isFile) { "Snapshot archive is missing" }
@@ -134,7 +139,7 @@ internal class LocalSnapshotStore(private val root: File) {
                     output.fd.sync()
                 }
             }
-            verifyZip(archive, checkCancelled)
+            verifyArchive(archive, checkCancelled, verifyEncrypted)
             val snapshot = LocalSnapshot("snapshot-${UUID.randomUUID()}", now, rollback, items, archive.length(), digest(archive, checkCancelled))
             writeProperties(File(staging, "manifest.properties"), Properties().apply {
                 setProperty("version", "1")
@@ -197,6 +202,16 @@ internal class LocalSnapshotStore(private val root: File) {
             }
         }
         return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun verifyArchive(file: File, checkCancelled: () -> Unit,
+        verifyEncrypted: ((File, () -> Unit) -> Unit)?,
+    ) {
+        if (WholeBackupEncryption.isEncrypted(file)) {
+            requireNotNull(verifyEncrypted) { "Local snapshot key unavailable" }.invoke(file, checkCancelled)
+        } else {
+            verifyZip(file, checkCancelled)
+        }
     }
 
     private fun verifyZip(file: File, checkCancelled: () -> Unit) {

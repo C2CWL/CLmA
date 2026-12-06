@@ -91,16 +91,17 @@ class LocalSnapshotManager(
         restoreSettings: Boolean = true,
     ) {
         require(items.all { it.name in snapshot.items })
-        val archive = withContext(Dispatchers.IO) {
+        val (archive, password) = withContext(Dispatchers.IO) {
             mutex.withLock {
                 require(store.list().contains(snapshot)) { "Local snapshot is no longer available" }
                 val coroutine = currentCoroutineContext()
-                store.verify(snapshot) { coroutine.ensureActive() }
+                val password = snapshotPassword(store.archive(snapshot), items)
+                store.verify(snapshot, verifyEncryptedWith(password)) { coroutine.ensureActive() }
                 // Pin the selected archive: creating the safety copy may prune its original.
                 val copy = File.createTempFile("local-restore-", ".zip", context.cacheDir)
                 try {
                     store.archive(snapshot).copyTo(copy, overwrite = true)
-                    copy
+                    copy to password
                 } catch (e: Throwable) {
                     copy.delete()
                     throw e
@@ -108,9 +109,6 @@ class LocalSnapshotManager(
             }
         }
         try {
-            val password = if (BackupItem.SECRETS in items) withContext(Dispatchers.IO) {
-                mutex.withLock { localPassword() }
-            } else ""
             backupManager.stageRestore(archive, items, password, restoreSettings)
         } finally {
             withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { archive.delete() }
@@ -118,13 +116,19 @@ class LocalSnapshotManager(
     }
 
     private suspend fun create(items: Collection<BackupItem>, rollback: Boolean, config: LocalSnapshotConfig) {
-        val password = if (BackupItem.SECRETS in items) localPassword() else ""
-        val archive = backupManager.createBackup(items, password)
+        val password = localPassword()
+        val archive = backupManager.createBackup(items, password, encryptEntireArchive = true)
         try {
             val coroutine = currentCoroutineContext()
-            val published = store.publish(archive, items.map { it.name }.toSet(), rollback, config, System.currentTimeMillis()) {
-                coroutine.ensureActive()
-            }
+            val published = store.publish(
+                archive,
+                items.map { it.name }.toSet(),
+                rollback,
+                config,
+                System.currentTimeMillis(),
+                checkCancelled = { coroutine.ensureActive() },
+                verifyEncrypted = verifyEncryptedWith(password),
+            )
             store.prune(config, published)
         } finally {
             archive.delete()
@@ -133,7 +137,22 @@ class LocalSnapshotManager(
 
     private fun restorePending() = File(context.noBackupFilesDir, "backup-restore/pending").exists()
 
-    /** Only the rollback secrets payload needs a password; the wrapping key never leaves Keystore. */
+    /** Legacy plain ZIPs only needed the device password for a nested secrets payload. */
+    private fun snapshotPassword(archive: File, items: List<BackupItem>): String =
+        if (WholeBackupEncryption.isEncrypted(archive) || BackupItem.SECRETS in items) localPassword() else ""
+
+    private fun verifyEncryptedWith(password: String): (File, () -> Unit) -> Unit =
+        { file, checkCancelled ->
+            check(password.isNotEmpty()) { "Local snapshot key unavailable" }
+            val chars = password.toCharArray()
+            try {
+                WholeBackupEncryption.verify(file, chars, checkCancelled)
+            } finally {
+                chars.fill('\u0000')
+            }
+        }
+
+    /** The per-install snapshot password is wrapped by a key that never leaves Android Keystore. */
     private fun localPassword(): String {
         val alias = "clma_local_snapshot_password"
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -141,6 +160,7 @@ class LocalSnapshotManager(
             KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore",
         ).apply {
             init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setKeySize(256)
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
                 .build())
