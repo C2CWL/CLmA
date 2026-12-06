@@ -65,6 +65,27 @@ class BackupManagerTest {
         directory.deleteRecursively()
     }
 
+    @Test fun localSafetySnapshotIsEncryptedAndRestoresAfterManagerReopen() = runBlocking {
+        val settingsStore = GlobalContext.get().get<SettingsStore>()
+        val writer = LocalSnapshotManager(context, manager, settingsStore)
+        writer.beforeRestore(listOf(BackupItem.DATABASE))
+        val snapshot = writer.list().single()
+        val archive = LocalSnapshotStore(File(context.noBackupFilesDir, "local-snapshots"))
+            .archive(snapshot)
+        assertTrue(WholeBackupEncryption.isEncrypted(archive))
+        assertFalse(archive.readBytes().toString(Charsets.ISO_8859_1).contains("backup_probe"))
+        liveDatabase.openHelper.writableDatabase.execSQL("UPDATE backup_probe SET text = 'changed'")
+        val reopened = LocalSnapshotManager(context, manager, settingsStore)
+        reopened.restoreDatabase(snapshot)
+        assertEquals("changed", probe(liveDatabase))
+        liveDatabase.close()
+        usageDatabase.close()
+        assertTrue(BackupManager.applyPendingRestore(context, JsonInstant))
+        liveDatabase = AppDatabaseFactory.create(context)
+        usageDatabase = UsageLedgerDatabaseFactory.create(context)
+        assertEquals("live", probe(liveDatabase))
+    }
+
     @Test fun oldArchiveIgnoresShmAndLeavesLiveDatabaseUntouchedUntilStartup() = runBlocking {
         val source = File(directory, "source")
         val archive = File(directory, "legacy.zip")
