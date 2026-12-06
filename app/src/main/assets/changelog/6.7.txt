@@ -1,0 +1,8 @@
+## CLmA 6.7
+
+- 改进英文 README，补全模型、聊天媒体、设备工具与隐私日志介绍 (#533)
+- 新增发送文本气泡从输入框滑入消息列表的动效，仅匹配本次输入产生的消息 (#534)
+
+## Changes
+- Rewrite the README with a plain-English overview of CLmA (#533)
+- Animate the sent text bubble from the composer into the chat list (#534)
