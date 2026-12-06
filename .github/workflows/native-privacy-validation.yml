@@ -47,7 +47,6 @@ jobs:
           export JAVA_HOME="$java_home"
           export PATH="$JAVA_HOME/bin:$PATH"
           sdkmanager="$sdk/cmdline-tools/latest/bin/sdkmanager"
-          avdmanager="$sdk/cmdline-tools/latest/bin/avdmanager"
           image='system-images;android-34;google_apis;x86_64'
           ( set +o pipefail; yes | "$sdkmanager" --licenses ) > /dev/null
           # API 37.2 is required to compile :app, not to run the API 34 guest.
@@ -55,7 +54,6 @@ jobs:
           "$sdkmanager" --install 'platforms;android-37.0' 'platforms;android-37.2' \
             'build-tools;36.0.0' 'build-tools;37.0.0' 'ndk;28.2.13676358' \
             'cmake;3.22.1' 'platform-tools' 'emulator' "$image"
-          printf 'no\n' | "$avdmanager" create avd --name clma-privacy --package "$image" --force
           if [ ! -f web-ui/bun.lock ]; then
             (cd web-ui && bun install)
           fi
@@ -81,25 +79,61 @@ jobs:
 
           test -c /dev/kvm || { echo 'Missing KVM on the hosted runner'; exit 1; }
           sudo chmod a+rw /dev/kvm
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libpulse0
+          export ANDROID_USER_HOME="$RUNNER_TEMP/clma-native-android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          sdk="${ANDROID_HOME:?Android SDK is required}"
+          avdmanager="$sdk/cmdline-tools/latest/bin/avdmanager"
+          image="system-images;android-34;google_apis;x86_64"
+          printf 'no\n' | "$avdmanager" create avd --name clma-privacy --package "$image" --path "$ANDROID_AVD_HOME/clma-privacy.avd" --force
+          test -f "$ANDROID_AVD_HOME/clma-privacy.ini"
+          emulator -list-avds | grep -Fx clma-privacy
+          emulator -version
           emulator -accel-check
-          emulator -avd clma-privacy -port 5554 -accel on -no-window -no-audio \
-            -no-snapshot -no-boot-anim -gpu swiftshader > "$RUNNER_TEMP/clma-privacy-emulator.log" 2>&1 &
+          adb start-server
+          boot_log="$RUNNER_TEMP/clma-privacy-emulator.log"
+          emulator -avd clma-privacy -port 5554 -accel on -no-window -noaudio \
+            -no-snapshot -no-boot-anim -gpu swiftshader_indirect -feature -Vulkan \
+            > "$boot_log" 2>&1 &
           emulator_pid=$!
+          boot_ready=0
           stop_emulator() {
+            local status=$?
+            if (( status != 0 && boot_ready == 0 )); then
+              echo 'Android 14 emulator boot diagnostics:'
+              timeout 5 adb devices -l || true
+              tail -n 100 "$boot_log" || true
+            fi
             kill "$emulator_pid" 2>/dev/null || true
+            for attempt in $(seq 1 10); do
+              kill -0 "$emulator_pid" 2>/dev/null || break
+              sleep 1
+            done
+            kill -KILL "$emulator_pid" 2>/dev/null || true
             wait "$emulator_pid" 2>/dev/null || true
+            return "$status"
           }
           trap stop_emulator EXIT
-          timeout 90 adb wait-for-device
-          for attempt in $(seq 1 60); do
-            kill -0 "$emulator_pid"
-            if [ "$(timeout 5 adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then
+          deadline=$((SECONDS + 300))
+          while (( SECONDS < deadline )); do
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then
+              wait "$emulator_pid" || true
+              echo 'Emulator exited before Android boot completed'
+              exit 1
+            fi
+            if [[ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then
+              test "$(timeout 5 adb shell getprop ro.build.version.sdk | tr -d '\r')" = 34
+              boot_ready=1
               break
             fi
-            sleep 4
+            sleep 3
           done
-          test "$(timeout 5 adb shell getprop sys.boot_completed | tr -d '\r')" = 1
-          test "$(timeout 5 adb shell getprop ro.build.version.sdk | tr -d '\r')" = 34
+          if (( boot_ready != 1 )); then
+            echo 'Timed out waiting for Android 14 to boot'
+            exit 1
+          fi
           adb shell input keyevent 82
           # Fresh guest, no accounts. Run app/instrumentation with guest radios disabled.
           adb shell cmd connectivity airplane-mode enable
