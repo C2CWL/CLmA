@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setting_startup_motion_title">开屏动画</string>
+    <string name="setting_startup_motion_desc">调整开屏到首页的过渡，下次启动时生效。</string>
+    <string name="setting_startup_motion_system">系统默认</string>
+    <string name="setting_startup_motion_silk">丝绒浮光</string>
+    <string name="setting_startup_motion_orbit">极光环轨</string>
+    <string name="setting_startup_motion_obsidian">黑曜金棱</string>
+    <string name="setting_startup_motion_off">关闭</string>
+</resources>

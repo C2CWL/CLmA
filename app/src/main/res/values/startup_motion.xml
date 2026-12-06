@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setting_startup_motion_title">Launch animation</string>
+    <string name="setting_startup_motion_desc">Changes how the opening screen moves away. Applies on the next launch.</string>
+    <string name="setting_startup_motion_system">System default</string>
+    <string name="setting_startup_motion_silk">Silk</string>
+    <string name="setting_startup_motion_orbit">Aurora Orbit</string>
+    <string name="setting_startup_motion_obsidian">Obsidian</string>
+    <string name="setting_startup_motion_off">Off</string>
+</resources>

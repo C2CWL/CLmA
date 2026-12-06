@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setting_startup_motion_title">開屏動畫</string>
+    <string name="setting_startup_motion_desc">調整開屏到首頁的過場，下次啟動時生效。</string>
+    <string name="setting_startup_motion_system">系統預設</string>
+    <string name="setting_startup_motion_silk">絲絨浮光</string>
+    <string name="setting_startup_motion_orbit">極光環軌</string>
+    <string name="setting_startup_motion_obsidian">黑曜金稜</string>
+    <string name="setting_startup_motion_off">關閉</string>
+</resources>

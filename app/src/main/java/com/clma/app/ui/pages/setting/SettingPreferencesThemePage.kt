@@ -51,6 +51,9 @@ import com.clma.app.ui.context.LocalNavController
 import com.clma.app.ui.theme.CustomColors
 import com.clma.app.ui.theme.LocalDarkMode
 import com.clma.app.ui.theme.SettingsDesign
+import com.clma.app.ui.theme.StartupMotion
+import com.clma.app.ui.theme.readStartupMotion
+import com.clma.app.ui.theme.saveStartupMotion
 import com.clma.app.ui.theme.VisualStyle
 import com.clma.app.ui.theme.findPresetTheme
 import com.clma.app.utils.AppIconStyle
@@ -71,6 +74,7 @@ fun SettingPreferencesThemePage(vm: SettingVM = koinViewModel()) {
     val navController = LocalNavController.current
     val context = LocalContext.current
     var appIcon by remember(context) { mutableStateOf(currentAppIcon(context)) }
+    var startupMotion by remember(context) { mutableStateOf(context.readStartupMotion()) }
     val currentStyle = VisualStyle.current(settings.themeId, settings.dynamicColor || settings.randomThemeColor)
 
     fun updateDisplaySetting(setting: DisplaySetting) {
@@ -208,6 +212,34 @@ fun SettingPreferencesThemePage(vm: SettingVM = koinViewModel()) {
                             onCheckedChange = {
                                 updateDisplaySetting(displaySetting.copy(enableBlurEffect = it))
                             },
+                        )
+                    },
+                )
+                item(
+                    headlineContent = { Text(stringResource(R.string.setting_startup_motion_title)) },
+                    supportingContent = { Text(stringResource(R.string.setting_startup_motion_desc)) },
+                    trailingContent = {
+                        Select(
+                            options = StartupMotion.entries,
+                            selectedOption = startupMotion,
+                            onOptionSelected = { motion ->
+                                context.saveStartupMotion(motion)
+                                startupMotion = motion
+                            },
+                            optionToString = {
+                                stringResource(
+                                    when (it) {
+                                        StartupMotion.SYSTEM -> R.string.setting_startup_motion_system
+                                        StartupMotion.SILK -> R.string.setting_startup_motion_silk
+                                        StartupMotion.ORBIT -> R.string.setting_startup_motion_orbit
+                                        StartupMotion.OBSIDIAN -> R.string.setting_startup_motion_obsidian
+                                        StartupMotion.OFF -> R.string.setting_startup_motion_off
+                                    },
+                                )
+                            },
+                            containerColor = CustomColors.listItemColors.containerColor,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.width(150.dp),
                         )
                     },
                 )

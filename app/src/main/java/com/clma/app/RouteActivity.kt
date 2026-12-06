@@ -172,6 +172,8 @@ import com.clma.app.ui.theme.LocalDarkMode
 import com.clma.app.ui.theme.RikkahubTheme
 import com.clma.app.ui.theme.SplashStyle
 import com.clma.app.ui.theme.StartupSplashGate
+import com.clma.app.ui.theme.installStartupMotion
+import com.clma.app.ui.theme.readStartupMotion
 import com.clma.app.ui.theme.syncSplashTheme
 import com.clma.app.utils.CrashHandler
 import com.clma.app.utils.openUsageAccessSettings
@@ -239,6 +241,7 @@ class RouteActivity : FragmentActivity() {
             return
         }
         if (savedInstanceState == null) {
+            splash.installStartupMotion(readStartupMotion())
             handleIntent(intent)
         }
         setContent {
