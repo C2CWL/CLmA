@@ -18,6 +18,7 @@ internal class PendingRestore(
     private val databaseFile: File,
     private val filesDir: File,
     private val extraDatabaseFiles: List<File> = emptyList(),
+    private val metadataCodec: RestoreMetadataCodec? = null,
 ) {
     private val pending get() = File(root, "pending")
     private val databaseFiles = listOf(databaseFile) + extraDatabaseFiles
@@ -31,6 +32,26 @@ internal class PendingRestore(
     fun publish(staging: File) {
         check(!pending.exists()) { "A backup restore is already pending. Restart the app first." }
         move(staging, pending)
+    }
+
+    fun stageProtectedMetadata(staging: File, name: String, json: String) {
+        val codec = checkNotNull(metadataCodec)
+        val bytes = json.encodeToByteArray()
+        try {
+            writeDurably(File(staging, "$name.enc"), codec.seal(name, bytes))
+        } finally {
+            bytes.fill(0)
+        }
+    }
+
+    private fun readStagedMetadata(name: String): String? {
+        val protected = File(pending, "$name.enc")
+        if (protected.exists()) {
+            // A broken protected record never falls back to an older plaintext record.
+            val bytes = checkNotNull(metadataCodec).open(name, protected.readBytes())
+            return try { bytes.decodeToString() } finally { bytes.fill(0) }
+        }
+        return File(pending, name).takeIf { it.isFile }?.readText()
     }
 
     /** Installs the staged payload. Deliberately not named `apply`, which silently falls back to the stdlib scope function. */
@@ -58,6 +79,9 @@ internal class PendingRestore(
             }
         }
         try {
+            // Verify both records before invoking callbacks or moving files, on retries too.
+            val settings = readStagedMetadata("settings.json")
+            val stagedSecrets = if (restoreSecrets != null) readStagedMetadata("staged_secrets.json") else null
             entries.forEach { entry ->
                 val target = targetFile(entry.path)
                 val original = File(pending, "originals/${entry.path}")
@@ -70,13 +94,8 @@ internal class PendingRestore(
                     if (entry.install) move(source, target)
                 }
             }
-            val settings = File(pending, "settings.json")
-            if (settings.isFile) restoreSettings(settings.readText())
-
-            val stagedSecrets = File(pending, "staged_secrets.json")
-            if (stagedSecrets.isFile && restoreSecrets != null) {
-                restoreSecrets(stagedSecrets.readText())
-            }
+            if (settings != null) restoreSettings(settings)
+            if (stagedSecrets != null) restoreSecrets?.invoke(stagedSecrets)
         } catch (e: Exception) {
             try {
                 rollback(entries)
@@ -163,10 +182,12 @@ internal class PendingRestore(
             return target
         }
 
-        fun writeDurably(file: File, text: String) {
+        fun writeDurably(file: File, text: String) = writeDurably(file, text.encodeToByteArray())
+
+        private fun writeDurably(file: File, bytes: ByteArray) {
             val temporary = File(file.parentFile, file.name + ".tmp")
             FileOutputStream(temporary).use { output ->
-                output.write(text.toByteArray(Charsets.UTF_8))
+                output.write(bytes)
                 output.fd.sync()
             }
             move(temporary, file)
