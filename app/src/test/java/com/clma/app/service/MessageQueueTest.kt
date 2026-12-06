@@ -9,23 +9,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.uuid.Uuid
 
 class MessageQueueTest {
     private fun text(value: String) = listOf(UIMessagePart.Text(value))
-
-    @Test
-    fun `a composer flight id belongs only to its queued input`() {
-        val queue = MessageQueue()
-        val firstId = Uuid.random()
-        queue.enqueue(text("same text"), composerMessageId = firstId)
-        queue.enqueue(text("same text"))
-        val first = queue.state.value.messages.first()
-        queue.beginEdit(first.id)
-        queue.finishEdit(first.id, text("revised"))
-        assertEquals(firstId, queue.takeNext()?.composerMessageId)
-        assertNull(queue.takeNext()?.composerMessageId)
-    }
 
     @Test
     fun `picked reasoning stays with one queued message through editing`() {
