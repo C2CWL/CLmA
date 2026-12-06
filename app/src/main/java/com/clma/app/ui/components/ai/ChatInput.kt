@@ -209,6 +209,7 @@ fun ChatInput(
     // when the field really holds it. Defaults to a no-op for callers that do not care.
     onInputFocusChanged: (Boolean) -> Unit = {},
     botReplySuggestion: String? = null,
+    composerMotionModifier: Modifier = Modifier,
     statusContent: (@Composable () -> Unit)? = null,
 ) {
     val toaster = LocalToaster.current
@@ -389,7 +390,7 @@ fun ChatInput(
             // Clean and modern toggle between liquid glass and a flat solid card via
             // DisplaySetting.cleanLayoutGlass (see useGlass / usesLiquidGlassChrome above).
             Surface(
-                modifier = Modifier
+                modifier = composerMotionModifier
                     .fillMaxWidth()
                     .then(
                         // 现代：卡片悬浮在内容之上，靠一层很淡的阴影而不是描边与背景分开。

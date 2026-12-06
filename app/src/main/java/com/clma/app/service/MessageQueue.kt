@@ -23,6 +23,7 @@ data class QueuedMessage(
     val onGenerationStarted: (() -> Unit)? = null,
     val expectedVoiceBotId: Uuid? = null,
     val reasoningOverride: ReasoningLevel? = null,
+    val composerMessageId: Uuid? = null,
 )
 
 data class MessageQueueState(
@@ -55,6 +56,7 @@ class MessageQueue {
         reply: CompletableDeferred<String?>? = null,
         expectedVoiceBotId: Uuid? = null,
         reasoningOverride: ReasoningLevel? = null,
+        composerMessageId: Uuid? = null,
     ) {
         if (parts.isEmptyInputMessage()) {
             reply?.complete(null)
@@ -67,6 +69,7 @@ class MessageQueue {
                 reply = reply,
                 expectedVoiceBotId = expectedVoiceBotId,
                 reasoningOverride = reasoningOverride,
+                composerMessageId = composerMessageId,
             ),
         )
     }

@@ -418,10 +418,14 @@ class ChatVM(
         content: List<UIMessagePart>,
         answer: Boolean = true,
         reasoningOverride: ReasoningLevel? = null,
+        composerMessageId: Uuid? = null,
     ) {
         if (content.isEmptyInputMessage()) return
 
-        chatService.sendMessage(_conversationId, content, answer, reasoningOverride = reasoningOverride)
+        chatService.sendMessage(
+            _conversationId, content, answer, reasoningOverride = reasoningOverride,
+            composerMessageId = composerMessageId,
+        )
         drafts.clear(_conversationId)
     }
 
