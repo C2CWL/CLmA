@@ -50,6 +50,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -61,6 +65,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastAny
@@ -95,6 +100,7 @@ import com.clma.app.data.datastore.SettingsStore
 import com.clma.app.data.datastore.findModelById
 import com.clma.app.data.datastore.findProvider
 import com.clma.app.ui.components.ui.AutoAIIcon
+import com.clma.app.ui.components.ui.ModelAIIcon
 import com.clma.app.ui.components.ui.consumeSheetTopOverscroll
 import com.clma.app.ui.components.ui.Tag
 import com.clma.app.ui.components.ui.TagType
@@ -219,6 +225,9 @@ internal fun ModelSelectorButton(
     onClear: () -> Unit = {},
 ) {
     val model = state.currentModel
+    val providerName = state.providers.firstOrNull { provider ->
+        provider.models.fastAny { it.id == model?.id }
+    }?.name
 
     if (!onlyIcon) {
         Row(
@@ -230,12 +239,12 @@ internal fun ModelSelectorButton(
                 },
                 modifier = modifier
             ) {
-                model?.modelId?.let {
-                    AutoAIIcon(
-                        it, Modifier
-                            .padding(end = 4.dp)
-                            .size(36.dp),
-                        color = Color.Transparent
+                if (model != null) {
+                    ModelAIIcon(
+                        modelId = model.modelId,
+                        displayName = model.displayName,
+                        providerName = providerName,
+                        modifier = Modifier.padding(end = 4.dp).size(36.dp),
                     )
                 }
                 Text(
@@ -263,10 +272,11 @@ internal fun ModelSelectorButton(
             },
         ) {
             if (model != null) {
-                AutoAIIcon(
+                ModelAIIcon(
+                    modelId = model.modelId,
+                    displayName = model.displayName,
+                    providerName = providerName,
                     modifier = Modifier.size(36.dp),
-                    name = model.modelId,
-                    color = Color.Transparent
                 )
             } else {
                 Icon(
@@ -808,7 +818,20 @@ private fun ModelItem(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(if (select) colors.primary.copy(alpha = 0.11f) else colors.surfaceContainerLow)
+            .background(if (select) colors.primary.copy(alpha = 0.16f) else colors.surfaceContainerLow)
+            .drawBehind {
+                if (select) {
+                    val markerWidth = 3.dp.toPx()
+                    val markerHeight = (size.height * 0.56f).coerceAtMost(30.dp.toPx())
+                    val start = if (layoutDirection == LayoutDirection.Ltr) 0f else size.width - markerWidth
+                    drawRoundRect(
+                        color = colors.primary,
+                        topLeft = Offset(start, (size.height - markerHeight) / 2f),
+                        size = Size(markerWidth, markerHeight),
+                        cornerRadius = CornerRadius(markerWidth / 2f),
+                    )
+                }
+            }
             .padding(end = if (dragHandle == null) 4.dp else 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -823,7 +846,7 @@ private fun ModelItem(
                     indication = LocalIndication.current,
                 )
                 .heightIn(min = 58.dp)
-                .padding(start = 8.dp, end = 2.dp, top = 7.dp, bottom = 7.dp),
+                .padding(start = 11.dp, end = 2.dp, top = 7.dp, bottom = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -832,10 +855,11 @@ private fun ModelItem(
                     .background(colors.surfaceContainerHighest, RoundedCornerShape(10.dp)),
                 contentAlignment = Alignment.Center,
             ) {
-                AutoAIIcon(
-                    name = model.modelId,
-                    modifier = Modifier.size(21.dp),
-                    color = Color.Transparent,
+                ModelAIIcon(
+                    modelId = model.modelId,
+                    displayName = model.displayName,
+                    providerName = providerSetting.name,
+                    modifier = Modifier.size(24.dp),
                 )
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -873,7 +897,13 @@ private fun ModelItem(
                 }
             }
             if (select) {
-                Icon(HugeIcons.Tick02, null, Modifier.size(15.dp), tint = colors.primary)
+                Box(
+                    modifier = Modifier.size(22.dp)
+                        .background(colors.primary, RoundedCornerShape(7.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(HugeIcons.Tick02, null, Modifier.size(14.dp), tint = colors.onPrimary)
+                }
             }
         }
         tail()
