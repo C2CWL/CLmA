@@ -4,6 +4,8 @@ import com.clma.app.data.ai.logOAuthRefresh
 import com.clma.app.data.ai.oauthRequest
 import com.clma.common.android.Logging
 import com.clma.common.http.await
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -82,18 +84,22 @@ class GrokAccountRepository internal constructor(
 
     suspend fun acquireAccount(): GrokAccount = mutex.withLock {
         if (state.accounts.isEmpty()) error("No Grok account is signed in")
+        var refreshFailure: GrokFailure? = null
         repeat(state.accounts.size) {
             val index = selectGrokAccountIndex(
                 accounts = state.accounts,
                 startIndex = state.nextAccountIndex,
-            ) ?: error("No available Grok account")
+            ) ?: throw (refreshFailure ?: IllegalStateException("No available Grok account"))
             val candidate = state.accounts[index]
             if (!candidate.isAvailable()) return@repeat
             updateState(state.copy(nextAccountIndex = (index + 1) % state.accounts.size))
-            val fresh = runCatching { ensureFreshLocked(candidate) }.getOrNull() ?: return@repeat
-            return fresh
+            try {
+                return ensureFreshLocked(candidate)
+            } catch (failure: GrokFailure) {
+                refreshFailure = failure
+            }
         }
-        error("No available Grok account")
+        throw (refreshFailure ?: IllegalStateException("No available Grok account"))
     }
 
     suspend fun setEnabled(accountId: String, enabled: Boolean) = mutex.withLock {
@@ -117,13 +123,27 @@ class GrokAccountRepository internal constructor(
         val account = state.accounts.firstOrNull { it.id == accountId }
             ?: error("Grok account not found")
         val fresh = ensureFreshLocked(account, force = true)
-        runCatching { fetchUsageLocked(fresh) }.getOrDefault(fresh)
+        try {
+            fetchUsageLocked(fresh)
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            fresh
+        }
     }
 
     suspend fun refreshAll() {
+        var failure: Exception? = null
         accounts.value.forEach { account ->
-            runCatching { refreshAccount(account.id) }
+            try {
+                refreshAccount(account.id)
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (error: Exception) {
+                failure = error
+            }
         }
+        failure?.let { throw it }
     }
 
     private suspend fun ensureFreshLocked(
@@ -133,43 +153,52 @@ class GrokAccountRepository internal constructor(
         if (!force && account.expiresAt > System.currentTimeMillis() + REFRESH_MARGIN_MS) {
             return account
         }
-        return logOAuthRefresh("Grok") {
-            val response = withContext(Dispatchers.IO) {
-                val body = FormBody.Builder()
-                    .add("grant_type", "refresh_token")
-                    .add("client_id", GrokOAuthManager.CLIENT_ID)
-                    .add("refresh_token", account.refreshToken)
-                    .build()
-                client.newCall(
-                    Request.Builder()
-                        .url(GrokOAuthManager.TOKEN_URL)
-                        .oauthRequest()
-                        .post(body)
-                        .build(),
-                ).await()
-            }
-            val responseBody = response.body.string()
-            if (!response.isSuccessful) {
-                if (isGrokRefreshAuthenticationFailure(response.code, responseBody, json)) {
-                    replaceAccount(account.id) { it.copy(tokenStatus = GrokTokenStatus.INVALID) }
-                }
-                error("Token refresh failed: ${response.code}")
-            }
-            val token = json.parseToJsonElement(responseBody).jsonObject
-            val updated = account.copy(
-                accessToken = token["access_token"]?.jsonPrimitive?.contentOrNull
-                    ?: error("Missing refreshed access token"),
-                // xAI rotates the refresh_token on every refresh.
-                refreshToken = token["refresh_token"]?.jsonPrimitive?.contentOrNull
-                    ?: account.refreshToken,
-                expiresAt = System.currentTimeMillis() + (
-                    token["expires_in"]?.jsonPrimitive?.contentOrNull?.toLongOrNull() ?: 3600L
-                    ) * 1000,
-                tokenStatus = GrokTokenStatus.AVAILABLE,
-            )
-            replaceAccount(account.id) { updated }
-            updated
+        return try {
+            logOAuthRefresh("Grok") { refreshTokenLocked(account) }
+        } catch (failure: GrokFailure) {
+            throw failure
+        } catch (error: IOException) {
+            throw grokTransportFailure(GrokStage.TOKEN_REFRESH, error)
         }
+    }
+
+    private suspend fun refreshTokenLocked(account: GrokAccount): GrokAccount {
+        val response = withContext(Dispatchers.IO) {
+            val body = FormBody.Builder()
+                .add("grant_type", "refresh_token")
+                .add("client_id", GrokOAuthManager.CLIENT_ID)
+                .add("refresh_token", account.refreshToken)
+                .build()
+            client.newCall(
+                Request.Builder()
+                    .url(GrokOAuthManager.TOKEN_URL)
+                    .oauthRequest()
+                    .post(body)
+                    .build(),
+            ).await()
+        }
+        val responseBody = response.use { it.body.string() }
+        if (!response.isSuccessful) {
+            val rejected = isGrokRefreshAuthenticationFailure(response.code, responseBody, json)
+            if (rejected) {
+                replaceAccount(account.id) { it.copy(tokenStatus = GrokTokenStatus.INVALID) }
+            }
+            throw grokHttpFailure(GrokStage.TOKEN_REFRESH, response.code, rejected)
+        }
+        val token = json.parseToJsonElement(responseBody).jsonObject
+        val updated = account.copy(
+            accessToken = token["access_token"]?.jsonPrimitive?.contentOrNull
+                ?: error("Missing refreshed access token"),
+            // xAI rotates the refresh_token on every refresh.
+            refreshToken = token["refresh_token"]?.jsonPrimitive?.contentOrNull
+                ?: account.refreshToken,
+            expiresAt = System.currentTimeMillis() + (
+                token["expires_in"]?.jsonPrimitive?.contentOrNull?.toLongOrNull() ?: 3600L
+                ) * 1000,
+            tokenStatus = GrokTokenStatus.AVAILABLE,
+        )
+        replaceAccount(account.id) { updated }
+        return updated
     }
 
     private suspend fun fetchUsageLocked(account: GrokAccount): GrokAccount {

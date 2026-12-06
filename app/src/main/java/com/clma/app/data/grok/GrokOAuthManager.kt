@@ -86,10 +86,20 @@ class GrokOAuthManager(
                 throw cancel
             } catch (error: Exception) {
                 currentCoroutineContext().ensureActive()
-                Logging.log("Auth", "provider=Grok login=failed type=${error.javaClass.simpleName}", LogLevel.WARN)
+                val details = (error as? GrokFailure)?.let {
+                    " stage=${it.stage} kind=${it.kind} http=${it.status ?: "none"}"
+                }.orEmpty()
+                Logging.log("Auth", "provider=Grok login=failed type=${error.javaClass.simpleName}$details", LogLevel.WARN)
                 val message = when (error) {
                     is DeviceLoginExpired -> R.string.grok_oauth_expired
                     is DeviceLoginDenied -> R.string.grok_oauth_denied
+                    is GrokFailure -> when (error.kind) {
+                        GrokFailureKind.TIMEOUT -> R.string.grok_oauth_timeout
+                        GrokFailureKind.PERMISSION -> R.string.grok_oauth_forbidden
+                        else -> if (error.stage == GrokStage.DEVICE_CODE) {
+                            R.string.grok_oauth_device_code_failed
+                        } else R.string.grok_oauth_failed
+                    }
                     else -> R.string.grok_oauth_failed
                 }
                 _status.value = GrokOAuthStatus.Error(message)
@@ -106,16 +116,16 @@ class GrokOAuthManager(
 
     /** A browser round trip is not a cancellation. Only the owning settings entry can cancel. */
     @MainThread
-    fun cancel(owner: Any) {
+    fun cancel(owner: Any, showStatus: Boolean = false) {
         if (loginOwner !== owner) return
-        loginOwner = null
+        if (!showStatus) loginOwner = null
         when (_status.value) {
             is GrokOAuthStatus.Starting, is GrokOAuthStatus.AwaitingApproval -> {
                 pollJob?.cancel()
                 pollJob = null
-                _status.value = GrokOAuthStatus.Idle
+                _status.value = if (showStatus) GrokOAuthStatus.Cancelled else GrokOAuthStatus.Idle
             }
-            is GrokOAuthStatus.Error, is GrokOAuthStatus.Success -> _status.value = GrokOAuthStatus.Idle
+            GrokOAuthStatus.Cancelled, is GrokOAuthStatus.Error, is GrokOAuthStatus.Success -> _status.value = GrokOAuthStatus.Idle
             GrokOAuthStatus.Idle -> Unit
         }
     }
@@ -126,11 +136,11 @@ class GrokOAuthManager(
     }
 
     private suspend fun requestDeviceCode(): DeviceAuthorization {
-        val (success, body) = post(DEVICE_CODE_URL) {
+        val (status, body) = post(DEVICE_CODE_URL, GrokStage.DEVICE_CODE) {
             add("client_id", CLIENT_ID)
             add("scope", SCOPE)
         }
-        check(success)
+        if (status !in 200..299) throw grokHttpFailure(GrokStage.DEVICE_CODE, status)
         val obj = json.parseToJsonElement(body).jsonObject
         fun str(key: String) = obj[key]?.jsonPrimitive?.contentOrNull
         val browserUrl = grokVerificationUrl(str("verification_uri_complete"), str("verification_uri"))
@@ -153,14 +163,19 @@ class GrokOAuthManager(
             delay(minOf(intervalMs, remainingMs))
             val afterDelayMs = device.expiresAtMillis - SystemClock.elapsedRealtime()
             if (afterDelayMs <= 0) throw DeviceLoginExpired()
-            val (success, body) = post(TOKEN_URL, timeoutMs = minOf(afterDelayMs, REQUEST_TIMEOUT_MS)) {
-                add("grant_type", DEVICE_CODE_GRANT_TYPE)
-                add("device_code", device.deviceCode)
-                add("client_id", CLIENT_ID)
+            val (status, body) = try {
+                post(TOKEN_URL, GrokStage.DEVICE_APPROVAL, timeoutMs = minOf(afterDelayMs, REQUEST_TIMEOUT_MS)) {
+                    add("grant_type", DEVICE_CODE_GRANT_TYPE)
+                    add("device_code", device.deviceCode)
+                    add("client_id", CLIENT_ID)
+                }
+            } catch (failure: GrokFailure) {
+                if (SystemClock.elapsedRealtime() >= device.expiresAtMillis) throw DeviceLoginExpired()
+                throw failure
             }
             currentCoroutineContext().ensureActive()
             if (SystemClock.elapsedRealtime() >= device.expiresAtMillis) throw DeviceLoginExpired()
-            if (success) return repository.saveLogin(body)
+            if (status in 200..299) return repository.saveLogin(body)
             when (json.runCatching {
                 parseToJsonElement(body).jsonObject["error"]?.jsonPrimitive?.contentOrNull
             }.getOrNull()) {
@@ -168,16 +183,17 @@ class GrokOAuthManager(
                 "slow_down" -> intervalMs += 5_000L
                 "expired_token" -> throw DeviceLoginExpired()
                 "access_denied", "authorization_denied" -> throw DeviceLoginDenied()
-                else -> error("Grok device login request failed")
+                else -> throw grokHttpFailure(GrokStage.DEVICE_APPROVAL, status)
             }
         }
     }
 
     private suspend fun post(
         url: String,
+        stage: GrokStage,
         timeoutMs: Long = REQUEST_TIMEOUT_MS,
         form: FormBody.Builder.() -> Unit,
-    ): Pair<Boolean, String> = suspendCancellableCoroutine { continuation ->
+    ): Pair<Int, String> = suspendCancellableCoroutine { continuation ->
         val call = client.newCall(
             Request.Builder()
                 .oauthRequest()
@@ -191,7 +207,7 @@ class GrokOAuthManager(
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
-                if (continuation.isActive) continuation.resumeWithException(e)
+                if (continuation.isActive) continuation.resumeWithException(grokTransportFailure(stage, e))
             }
 
             override fun onResponse(call: Call, response: Response) {
@@ -199,11 +215,15 @@ class GrokOAuthManager(
                     response.use {
                         val source = it.body.source()
                         check(!source.request(MAX_OAUTH_BODY_BYTES + 1))
-                        it.isSuccessful to source.readUtf8()
+                        it.code to source.readUtf8()
                     }
                 }
                 // Keep the cancellation callback installed until the response body is closed.
-                if (continuation.isActive) continuation.resumeWith(result)
+                if (continuation.isActive) {
+                    continuation.resumeWith(result.recoverCatching { error ->
+                        throw if (error is IOException) grokTransportFailure(stage, error) else error
+                    })
+                }
             }
         })
     }
@@ -248,6 +268,7 @@ private class DeviceLoginDenied : Exception()
 sealed interface GrokOAuthStatus {
     data object Idle : GrokOAuthStatus
     data object Starting : GrokOAuthStatus
+    data object Cancelled : GrokOAuthStatus
     data class AwaitingApproval(
         val userCode: String,
         val verificationUri: String,

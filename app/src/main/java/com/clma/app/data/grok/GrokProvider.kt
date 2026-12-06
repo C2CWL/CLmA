@@ -1,9 +1,13 @@
 package com.clma.app.data.grok
 
+import com.clma.ai.util.HttpException
 import com.clma.ai.util.withHttpFailureMetadata
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -40,6 +44,8 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.ResponseBody.Companion.asResponseBody
+import java.io.IOException
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 
@@ -58,12 +64,20 @@ class GrokProvider(
                 .grokHeaders(account)
                 .get()
                 .build()
-            val response = client.newCall(request).await()
-            if (!response.isSuccessful) {
-                if (response.code == 401) repository.markInvalid(account.id)
-                error("Failed to get Grok models: ${response.code} ${response.body.string()}")
+            val modelListBody = try {
+                client.newCall(request).await().use { response ->
+                    if (!response.isSuccessful) {
+                        if (response.code == 401) repository.markInvalid(account.id)
+                        throw grokHttpFailure(GrokStage.MODELS, response.code)
+                    }
+                    response.body.string()
+                }
+            } catch (failure: GrokFailure) {
+                throw failure
+            } catch (error: IOException) {
+                throw grokTransportFailure(GrokStage.MODELS, error)
             }
-            val models = json.parseToJsonElement(response.body.string())
+            val models = json.parseToJsonElement(modelListBody)
                 .jsonObject["data"]?.jsonArray
                 ?: return@withContext emptyList()
             models.mapNotNull { element ->
@@ -99,24 +113,49 @@ class GrokProvider(
         params: TextGenerationParams,
     ): TextGenerationResult {
         val account = repository.acquireAccount()
-        return responseApiFor(account).generateText(
-            providerSetting = syntheticSetting(providerSetting, account),
-            messages = messages,
-            params = withGrokParams(params, account),
-        )
+        val status = AtomicInteger(0)
+        return try {
+            responseApiFor(account, status).generateText(
+                providerSetting = syntheticSetting(providerSetting, account),
+                messages = messages,
+                params = withGrokParams(params, account),
+            )
+        } catch (error: Exception) {
+            throw inferenceFailure(status.get(), error)
+        }
     }
 
     override suspend fun streamText(
         providerSetting: ProviderSetting.Grok,
         messages: List<UIMessage>,
         params: TextGenerationParams,
-    ): Flow<StreamChunk> {
+    ): Flow<StreamChunk> = flow {
         val account = repository.acquireAccount()
-        return responseApiFor(account).streamText(
+        val status = AtomicInteger(0)
+        val stream = responseApiFor(account, status).streamText(
             providerSetting = syntheticSetting(providerSetting, account),
             messages = messages,
             params = withGrokParams(params, account),
         )
+        var emitted = false
+        stream.catch { error ->
+            // Keep the original exception and its partial-output metadata once streaming began.
+            throw if (emitted) error else inferenceFailure(status.get(), error)
+        }.collect { chunk ->
+            emitted = true
+            emit(chunk)
+        }
+    }
+
+    private fun inferenceFailure(status: Int, error: Throwable): Throwable = when {
+        // Quota-aware retries depend on retaining the provider's original exception.
+        error is CancellationException || error is HttpException -> error
+        status == 401 || status == 403 || status == 408 || status == 504 ->
+            grokHttpFailure(GrokStage.INFERENCE, status).also { failure ->
+                error.suppressed.forEach(failure::addSuppressed)
+            }
+        status == 0 && error is IOException -> grokTransportFailure(GrokStage.INFERENCE, error)
+        else -> error
     }
 
     // apiKey = the account's own OAuth token, so ResponseAPI's normal "Authorization: Bearer
@@ -155,10 +194,11 @@ class GrokProvider(
      * network round-trip. Also patches a missing Content-Type so OkHttp's SSE factory recognizes
      * the stream - some xAI backend responses omit it.
      */
-    private fun responseApiFor(account: GrokAccount): ResponseAPI {
+    private fun responseApiFor(account: GrokAccount, status: AtomicInteger): ResponseAPI {
         val accountAwareClient = client.newBuilder()
             .addNetworkInterceptor { chain ->
                 val response = chain.proceed(chain.request())
+                status.set(response.code)
                 if (response.code == 401) {
                     scope.launch { repository.markInvalid(account.id) }
                 }

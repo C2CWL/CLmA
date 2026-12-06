@@ -51,6 +51,9 @@ import com.clma.app.data.grok.GrokAccount
 import com.clma.app.data.grok.GrokAccountRepository
 import com.clma.app.data.grok.GrokOAuthManager
 import com.clma.app.data.grok.GrokOAuthStatus
+import com.clma.app.data.grok.GrokFailure
+import com.clma.app.data.grok.GrokFailureKind
+import com.clma.app.data.grok.GrokStage
 import com.clma.app.data.grok.GrokTokenStatus
 import com.clma.app.data.grok.GrokUsageWindow
 import com.clma.app.ui.context.LocalToaster
@@ -65,8 +68,8 @@ import kotlin.math.roundToInt
 private class GrokLoginEntry(private val manager: GrokOAuthManager) : ViewModel() {
     fun begin() = manager.startLogin(this)
     fun continueInBrowser() = manager.continueLogin(this)
-    fun cancel() = manager.cancel(this)
-    override fun onCleared() = cancel()
+    fun cancel() = manager.cancel(this, showStatus = true)
+    override fun onCleared() = manager.cancel(this)
 }
 
 @Composable
@@ -91,18 +94,21 @@ fun GrokProviderConfigure(
     LaunchedEffect(oauthStatus) {
         when (val status = oauthStatus) {
             is GrokOAuthStatus.Success -> {
+                toaster.show(
+                    context.getString(R.string.grok_oauth_success),
+                    type = ToastType.Success,
+                )
                 try {
                     val models = providerManager.getProviderByType(provider).listModels(provider)
                     onEdit(provider.copy(models = mergeGrokModels(provider.models, models)))
                 } catch (cancel: CancellationException) {
                     throw cancel
-                } catch (_: Exception) {
-                    // The account is authorized even if loading models fails.
+                } catch (error: Exception) {
+                    toaster.show(
+                        context.getString(grokFailureMessage(error, R.string.grok_models_failed_after_login)),
+                        type = ToastType.Error,
+                    )
                 }
-                toaster.show(
-                    context.getString(R.string.grok_oauth_success),
-                    type = ToastType.Success,
-                )
                 oauthManager.consumeResult(status)
             }
 
@@ -206,6 +212,11 @@ fun GrokProviderConfigure(
                 }
             }
 
+            GrokOAuthStatus.Cancelled -> Text(
+                text = stringResource(R.string.grok_oauth_cancelled),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+
             is GrokOAuthStatus.Error -> Text(
                 text = stringResource(status.message),
                 style = MaterialTheme.typography.bodyMedium,
@@ -252,7 +263,20 @@ fun GrokProviderConfigure(
                 style = MaterialTheme.typography.titleMedium,
             )
             OutlinedButton(
-                onClick = { scope.launch { repository.refreshAll() } },
+                onClick = {
+                    scope.launch {
+                        try {
+                            repository.refreshAll()
+                        } catch (cancel: CancellationException) {
+                            throw cancel
+                        } catch (error: Exception) {
+                            toaster.show(
+                                context.getString(grokFailureMessage(error, R.string.grok_refresh_failed)),
+                                type = ToastType.Error,
+                            )
+                        }
+                    }
+                },
                 enabled = accounts.isNotEmpty(),
             ) {
                 Text(stringResource(R.string.grok_check_status))
@@ -281,13 +305,16 @@ fun GrokProviderConfigure(
                     },
                     onRefresh = {
                         scope.launch {
-                            runCatching { repository.refreshAccount(account.id) }
-                                .onFailure {
-                                    toaster.show(
-                                        it.message ?: context.getString(R.string.grok_refresh_failed),
-                                        type = ToastType.Error,
-                                    )
-                                }
+                            try {
+                                repository.refreshAccount(account.id)
+                            } catch (cancel: CancellationException) {
+                                throw cancel
+                            } catch (error: Exception) {
+                                toaster.show(
+                                    context.getString(grokFailureMessage(error, R.string.grok_refresh_failed)),
+                                    type = ToastType.Error,
+                                )
+                            }
                         }
                     },
                     canReauthenticate = !loginInProgress,
@@ -303,6 +330,25 @@ fun GrokProviderConfigure(
                 )
             }
         }
+    }
+}
+
+private fun grokFailureMessage(error: Exception, fallback: Int): Int {
+    val failure = error as? GrokFailure ?: return fallback
+    return when (failure.stage) {
+        GrokStage.TOKEN_REFRESH -> when (failure.kind) {
+            GrokFailureKind.AUTHENTICATION -> R.string.grok_refresh_reauthenticate
+            GrokFailureKind.PERMISSION -> R.string.grok_refresh_forbidden
+            GrokFailureKind.TIMEOUT -> R.string.grok_refresh_timeout
+            else -> R.string.grok_refresh_failed
+        }
+        GrokStage.MODELS -> when (failure.kind) {
+            GrokFailureKind.AUTHENTICATION -> R.string.grok_models_reauthenticate
+            GrokFailureKind.PERMISSION -> R.string.grok_models_forbidden
+            GrokFailureKind.TIMEOUT -> R.string.grok_models_timeout
+            else -> fallback
+        }
+        else -> fallback
     }
 }
 
