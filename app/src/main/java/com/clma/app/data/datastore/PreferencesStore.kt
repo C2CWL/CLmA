@@ -226,6 +226,7 @@ class SettingsStore(
 
         // UI设置
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
+        val RANDOM_THEME_COLOR = booleanPreferencesKey("random_theme_color")
         val THEME_ID = stringPreferencesKey("theme_id")
         val CUSTOM_THEMES = stringPreferencesKey("custom_themes")
         val DISPLAY_SETTING = stringPreferencesKey("display_setting")
@@ -375,6 +376,7 @@ class SettingsStore(
         private suspend fun persistSettings(dataStore: DataStore<Preferences>, settings: Settings) {
             dataStore.edit { preferences ->
                 preferences[DYNAMIC_COLOR] = settings.dynamicColor
+                preferences[RANDOM_THEME_COLOR] = settings.randomThemeColor
                 preferences[THEME_ID] = settings.themeId
                 preferences[CUSTOM_THEMES] = JsonInstant.encodeToString(settings.customThemes)
                 preferences[DEVELOPER_MODE] = settings.developerMode
@@ -627,6 +629,7 @@ class SettingsStore(
                     )
                 }.getOrDefault(SubAgentDispatchProfile.NEVER),
                 dynamicColor = preferences[DYNAMIC_COLOR] != false,
+                randomThemeColor = preferences[RANDOM_THEME_COLOR] == true,
                 themeId = preferences[THEME_ID] ?: PresetThemes[0].id,
                 customThemes = preferences[CUSTOM_THEMES]?.let { raw ->
                     runCatching { JsonInstant.decodeFromString<List<CustomTheme>>(raw) }.getOrElse {
@@ -1155,6 +1158,7 @@ data class Settings(
     @Transient
     val init: Boolean = false,
     val dynamicColor: Boolean = true,
+    val randomThemeColor: Boolean = false,
     val themeId: String = PresetThemes[0].id,
     val customThemes: List<CustomTheme> = emptyList(),
     val developerMode: Boolean = false,

@@ -495,7 +495,10 @@ private fun hubItemSummary(id: SettingsHubItemId, settings: Settings, status: Hu
         SettingsHubItemId.FLOATING_BALL -> onOff(settings.floatingBallEnabled)
         SettingsHubItemId.WEB -> onOff(settings.webServerEnabled)
         SettingsHubItemId.VISUAL_STYLE ->
-            stringResource(VisualStyle.current(settings.themeId, settings.dynamicColor).nameRes)
+            stringResource(
+                if (settings.randomThemeColor) R.string.setting_page_random_theme_color
+                else VisualStyle.current(settings.themeId, settings.dynamicColor).nameRes
+            )
         SettingsHubItemId.COLOR_MODE -> status.colorModeLabel
         SettingsHubItemId.FONTS -> {
             val standard = display.fontSizeRatio == 1f && display.uiFontScale == 1f &&

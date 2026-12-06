@@ -112,6 +112,7 @@ val settingsSearchPages: List<SettingsSearchPageSpec> = listOf(
         altTitles = listOf(R.string.setting_page_preferences_theme, R.string.theme_name_claude, R.string.theme_name_gemini),
         items = listOf(
             row(R.string.setting_page_dynamic_color, R.string.setting_page_dynamic_color_desc),
+            row(R.string.setting_page_random_theme_color, R.string.setting_page_random_theme_color_desc),
             row(R.string.setting_visual_style_section_details),
             row(R.string.setting_display_page_popup_menu_style_title, R.string.setting_display_page_popup_menu_style_desc, R.string.setting_display_page_popup_menu_style_classic, R.string.setting_display_page_popup_menu_style_expressive),
             row(R.string.setting_display_page_loading_indicator_style_title, R.string.setting_display_page_loading_indicator_style_desc),
