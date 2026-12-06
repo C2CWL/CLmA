@@ -11,7 +11,7 @@ internal class StartupSplashGate(private val startedAtMs: Long) {
     }
 
     internal companion object {
-        const val MAX_WAIT_MS = 1_000L
+        const val MAX_WAIT_MS = 600L
     }
 }
 

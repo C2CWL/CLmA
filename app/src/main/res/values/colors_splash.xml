@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Launch-screen colours (see themes_splash.xml). Approximations of the Claude / Gemini look, not official palettes. -->
 <resources>
-  <color name="splash_claude_light_bg">#FAF8F5</color>
-  <color name="splash_claude_light_circle">#F5E2D6</color>
-  <color name="splash_claude_light_ink">#2E2A26</color>
-  <color name="splash_claude_light_accent">#D97757</color>
-  <color name="splash_claude_dark_bg">#1F1E1D</color>
-  <color name="splash_claude_dark_circle">#45302A</color>
-  <color name="splash_claude_dark_ink">#ECE8E1</color>
-  <color name="splash_claude_dark_accent">#D97757</color>
+  <color name="splash_claude_light_bg">#F6F7F9</color>
+  <color name="splash_claude_light_circle">#E7EBF1</color>
+  <color name="splash_claude_light_ink">#252B34</color>
+  <color name="splash_claude_light_accent">#C87D63</color>
+  <color name="splash_claude_dark_bg">#111418</color>
+  <color name="splash_claude_dark_circle">#252D37</color>
+  <color name="splash_claude_dark_ink">#E9EDF3</color>
+  <color name="splash_claude_dark_accent">#C87D63</color>
   <color name="splash_gemini_light_bg">#F8FAFD</color>
   <color name="splash_gemini_light_circle">#D3E3FD</color>
   <color name="splash_gemini_light_ink">#1F1F1F</color>

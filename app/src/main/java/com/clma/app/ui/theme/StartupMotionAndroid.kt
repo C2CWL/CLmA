@@ -11,6 +11,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.RectF
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.view.View
 import android.view.animation.LinearInterpolator
@@ -52,7 +53,15 @@ internal fun SplashScreen.installStartupMotion(motion: StartupMotion, pace: Star
     setOnExitAnimationListener { provider ->
         val duration = pace.durationMs(motion, customMs, ValueAnimator.areAnimatorsEnabled())
         if (duration > 0L) {
-            animateStartupExit(provider, motion, duration)
+            val visual = motion.exitVisual()
+            val icon = provider.iconView
+            if (icon.width > 0 && icon.height > 0) {
+                animateStartupExit(provider, visual, duration)
+            } else {
+                // Some system builds dispatch the callback before the icon is laid out.
+                // Retry once; the background fade still works if there is no icon at all.
+                provider.view.postOnAnimation { animateStartupExit(provider, visual, duration) }
+            }
         } else {
             provider.remove()
         }
@@ -62,15 +71,20 @@ internal fun SplashScreen.installStartupMotion(motion: StartupMotion, pace: Star
 private fun animateStartupExit(provider: SplashScreenViewProvider, motion: StartupMotion, durationMs: Long) {
     val splash = provider.view
     val icon = provider.iconView
-    if (!splash.isAttachedToWindow || icon.width <= 0 || icon.height <= 0) {
+    if (!splash.isAttachedToWindow) {
         provider.remove()
         return
     }
     val originalY = icon.translationY
+    val originalRotation = icon.rotation
+    val backdrop = (splash.background as? ColorDrawable)?.mutate()
+    val originalBackgroundAlpha = backdrop?.alpha ?: 255
     val originalScaleX = icon.scaleX
     val originalScaleY = icon.scaleY
     val density = splash.resources.displayMetrics.density
-    val decoration = if (motion != StartupMotion.ORBIT && motion != StartupMotion.OBSIDIAN) null else {
+    val decoration = if (icon.width <= 0 || icon.height <= 0 ||
+        (motion != StartupMotion.ORBIT && motion != StartupMotion.OBSIDIAN)
+    ) null else {
         val splashPosition = IntArray(2).also { splash.getLocationInWindow(it) }
         val iconPosition = IntArray(2).also { icon.getLocationInWindow(it) }
         StartupTrace(
@@ -95,16 +109,19 @@ private fun animateStartupExit(provider: SplashScreenViewProvider, motion: Start
     splash.addOnAttachStateChangeListener(detach)
     animator.addUpdateListener {
         val progress = it.animatedValue as Float
-        val settling = 1f - (1f - progress) * (1f - progress)
-        val fade = progress * progress * (3f - 2f * progress)
-        splash.alpha = 1f - fade
+        val frame = startupExitFrame(progress, separateBackdrop = backdrop != null)
+        // Let the actual page appear before the logo and brand lettering finish moving.
+        backdrop?.alpha = (originalBackgroundAlpha * frame.backdropAlpha).toInt()
+        splash.alpha = frame.foregroundAlpha
+        val movement = frame.movement
         val scale = when (motion) {
-            StartupMotion.SILK -> 1f - .055f * settling
-            StartupMotion.ORBIT -> 1f + .035f * settling
-            StartupMotion.OBSIDIAN -> 1f - .02f * settling
+            StartupMotion.SILK -> 1f - .12f * movement
+            StartupMotion.ORBIT -> 1f + .065f * movement
+            StartupMotion.OBSIDIAN -> 1f - .09f * movement
             else -> 1f
         }
-        if (motion == StartupMotion.SILK) icon.translationY = originalY - 12f * density * settling
+        if (motion == StartupMotion.SILK) icon.translationY = originalY - 22f * density * movement
+        if (motion == StartupMotion.ORBIT) icon.rotation = originalRotation + 9f * movement
         icon.scaleX = originalScaleX * scale
         icon.scaleY = originalScaleY * scale
         decoration?.let { trace ->

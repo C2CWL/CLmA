@@ -25,8 +25,8 @@ class StartupSplashGateTest {
     @Test
     fun stopsWaitingEvenWhenContentNeverSignals() {
         val gate = StartupSplashGate(startedAtMs = 100)
-        assertTrue(gate.keepOnScreen(1099))
-        assertFalse(gate.keepOnScreen(1100))
+        assertTrue(gate.keepOnScreen(699))
+        assertFalse(gate.keepOnScreen(700))
         assertFalse(gate.keepOnScreen(2000))
     }
 
