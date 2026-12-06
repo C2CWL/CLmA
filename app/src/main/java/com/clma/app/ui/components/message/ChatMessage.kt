@@ -137,6 +137,7 @@ import com.clma.app.utils.openUrl
 import com.clma.app.utils.urlDecode
 import com.dokar.sonner.ToastType
 import java.util.Locale
+import kotlin.uuid.Uuid
 import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
@@ -266,6 +267,9 @@ fun ChatMessage(
                     onToolApproval = onToolApproval,
                     onToolAnswer = onToolAnswer,
                     onRerunTool = onRerunTool,
+                    animatedMessageId = message.id.takeIf {
+                        message.role == MessageRole.USER && message.parts.singleOrNull() is UIMessagePart.Text
+                    },
                     userMessageMenuItems =
                         if (message.role == MessageRole.USER) {
                             listOf(
@@ -467,6 +471,7 @@ private fun MessagePartsBlock(
     onToolAnswer: ((toolCallId: String, answer: String) -> Unit)? = null,
     onRerunTool: (suspend (toolCallId: String) -> com.clma.app.service.ChatService.RerunToolResult)? = null,
     userMessageMenuItems: List<AppMenuEntry> = emptyList(),
+    animatedMessageId: Uuid? = null,
 ) {
     val context = LocalContext.current
     val toaster = LocalToaster.current
@@ -674,6 +679,7 @@ private fun MessagePartsBlock(
                                             MaterialTheme.colorScheme.primaryContainer
                                         }
                                     ).copy(alpha = settings.displaySetting.bubbleOpacity),
+                                    modifier = sendBubbleTarget(animatedMessageId),
                                     capsule = settings.displaySetting.usesGeminiChatUi,
                                     modern = modern,
                                     menuItems = userMessageMenuItems,
@@ -978,6 +984,7 @@ internal fun UserMessageBubble(
     bubbleColor: Color,
     menuItems: List<AppMenuEntry>,
     onClickCitation: (String) -> Unit,
+    modifier: Modifier = Modifier,
     // Gemini 风格：更大的圆角胶囊，右下角收一点，读起来像一语气泡而不是卡片。
     capsule: Boolean = false,
     // 现代：右上角收一个小尖角，四周留白多一点。
@@ -996,7 +1003,7 @@ internal fun UserMessageBubble(
         } else {
             RoundedCornerShape(16.dp)
         }
-    Box {
+    Box(modifier) {
         Surface(
             modifier = Modifier
                 .animateContentSize()

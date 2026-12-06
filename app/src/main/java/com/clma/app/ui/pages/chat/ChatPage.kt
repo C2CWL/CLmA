@@ -67,6 +67,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -88,6 +89,9 @@ import dev.chrisbanes.haze.rememberHazeState
 import com.clma.app.ui.components.ui.rikkaGlassStyle
 import com.clma.app.ui.components.ui.frostedPlate
 import com.clma.app.ui.components.ui.frostedPlateSpec
+import com.clma.app.ui.components.message.LocalSendBubbleMotion
+import com.clma.app.ui.components.message.RunSendBubbleMotion
+import com.clma.app.ui.components.message.SendBubbleMotion
 import com.clma.app.ui.components.message.WallpaperOnlySelection
 import com.clma.app.ui.theme.LocalDarkMode
 import kotlinx.coroutines.Job
@@ -495,7 +499,14 @@ internal fun ChatPageContent(
 
     // MiuixTheme 注入的 overscroll graphicsLayer 会破坏 haze 的背景捕获。只在聊天页关掉它，
     // 避免把整个 App 的 Miuix 回弹都禁掉；Bot 聊天也走 ChatPageContent，同样覆盖到。
-    CompositionLocalProvider(LocalOverscrollFactory provides null) {
+    val sendBubbleMotion = remember(conversation.id) { SendBubbleMotion() }
+    RunSendBubbleMotion(sendBubbleMotion)
+    fun beginSendMotion(): Uuid? =
+        if (!previewMode && !inputState.isEmpty()) sendBubbleMotion.start() else null
+    CompositionLocalProvider(
+        LocalOverscrollFactory provides null,
+        LocalSendBubbleMotion provides sendBubbleMotion,
+    ) {
     Surface(
         color = MaterialTheme.colorScheme.background,
         modifier = Modifier.fillMaxSize()
@@ -529,6 +540,7 @@ internal fun ChatPageContent(
                     val messageQueue by vm.messageQueue.collectAsStateWithLifecycle()
                     val voiceState by vm.voiceSession.state.collectAsStateWithLifecycle()
                     ChatInput(
+                        composerMotionModifier = Modifier.onGloballyPositioned(sendBubbleMotion::placeComposer),
                         onStartVoiceMode = onStartVoiceMode,
                         onInputFocusChanged = onInputFocusChanged,
                         voiceState = voiceState,
@@ -568,7 +580,7 @@ internal fun ChatPageContent(
                                     messageId = inputState.editingMessage!!,
                                 )
                             } else {
-                                vm.handleMessageSend(inputState.getContents())
+                                vm.handleMessageSend(inputState.getContents(), composerMessageId = beginSendMotion())
                                 scope.launch {
                                     delay(100.milliseconds)
                                     chatListState.requestScrollToItem(conversation.currentMessages.size + 5)
@@ -583,7 +595,10 @@ internal fun ChatPageContent(
                                     messageId = inputState.editingMessage!!,
                                 )
                             } else {
-                                vm.handleMessageSend(content = inputState.getContents(), answer = false)
+                                vm.handleMessageSend(
+                                    content = inputState.getContents(), answer = false,
+                                    composerMessageId = beginSendMotion(),
+                                )
                                 scope.launch {
                                     chatListState.requestScrollToItem(conversation.currentMessages.size + 5)
                                 }
@@ -594,7 +609,10 @@ internal fun ChatPageContent(
                             if (!setting.init && currentChatModel != null &&
                                 !inputState.isEditing() && !inputState.isEmpty()
                             ) {
-                                vm.handleMessageSend(inputState.getContents(), reasoningOverride = level)
+                                vm.handleMessageSend(
+                                    inputState.getContents(), reasoningOverride = level,
+                                    composerMessageId = beginSendMotion(),
+                                )
                                 inputState.clearInput()
                                 scope.launch {
                                     delay(100.milliseconds)
@@ -953,6 +971,8 @@ internal fun ChatPageContent(
                 }
             }
         }
+
+        Spacer(Modifier.fillMaxSize().then(sendBubbleMotion.overlayModifier()))
 
         if (showFilesSheet) {
             ChatFilesPickerSheet(
