@@ -3,6 +3,7 @@ package com.clma.app.ui.components.ui
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -21,6 +22,9 @@ import com.clma.app.R
 import com.clma.app.ui.hooks.rememberAvatarShape
 import com.clma.app.ui.theme.LocalDarkMode
 import com.clma.app.utils.computeAIIconByName
+import com.clma.app.utils.computeModelIconPath
+import me.rerere.hugeicons.HugeIcons
+import me.rerere.hugeicons.stroke.Cpu
 import com.clma.app.utils.toCssHex
 
 @Composable
@@ -80,6 +84,29 @@ fun AutoAIIcon(
         loading = loading,
         color = color,
     )
+}
+
+/** Model family first, provider brand only as fallback, a neutral chip for unknown routes. */
+@Composable
+internal fun ModelAIIcon(
+    modelId: String,
+    displayName: String,
+    providerName: String?,
+    modifier: Modifier = Modifier,
+) {
+    val path = remember(modelId, displayName, providerName) {
+        computeModelIconPath(modelId, displayName, providerName)
+    }
+    if (path != null) {
+        AIIcon(path, displayName, modifier = modifier, color = Color.Transparent)
+    } else {
+        Icon(
+            imageVector = HugeIcons.Cpu,
+            contentDescription = null,
+            modifier = modifier.padding(3.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 /**

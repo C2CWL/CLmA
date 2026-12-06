@@ -66,6 +66,15 @@ fun computeAIIconByName(name: String): String? {
     return result
 }
 
+/** Model icons describe the family, not the gateway namespace in ids like tencent/Hy4-flash. */
+internal fun computeModelIconPath(modelId: String, displayName: String, providerName: String?): String? {
+    val canonicalId = modelId.trim().trimEnd('/').substringAfterLast('/').trim()
+    val title = displayName.trim().trimEnd('/').substringAfterLast('/').trim()
+    return computeAIIconByName(canonicalId)
+        ?: computeAIIconByName(title)
+        ?: providerName?.takeIf(String::isNotBlank)?.let(::computeAIIconByName)
+}
+
 private val PATTERN_CODEX = Regex("codex")
 private val PATTERN_OPENAI = Regex("(gpt|openai|o\\d)")
 private val PATTERN_GEMINI = Regex("(gemini|nano-banana)")
@@ -80,7 +89,9 @@ private val PATTERN_OPENROUTER = Regex("openrouter")
 private val PATTERN_ZHIPU = Regex("zhipu|智谱|glm")
 private val PATTERN_MISTRAL = Regex("mistral")
 private val PATTERN_META = Regex("meta\\b|(?<!o)llama|muse")
-private val PATTERN_HUNYUAN = Regex("hunyuan|tencent")
+private val PATTERN_HUNYUAN = Regex(
+    """hunyuan|tencent|混元|(?<![a-z0-9])hy[-_.\s]?4(?:[-_.\s]?(?:flash|std|standard|preview))?(?![a-z0-9])"""
+)
 private val PATTERN_GEMMA = Regex("gemma")
 private val PATTERN_PERPLEXITY = Regex("perplexity")
 private val PATTERN_BYTEDANCE = Regex("bytedance|火山")
