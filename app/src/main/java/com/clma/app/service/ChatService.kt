@@ -1206,17 +1206,13 @@ class ChatService(
         content: List<UIMessagePart>,
         answer: Boolean = true,
         reasoningOverride: ReasoningLevel? = null,
-        composerMessageId: Uuid? = null,
     ) {
         if (content.isEmptyInputMessage()) return
         FunctionalDiagnostics.event("message.enqueue")
         val session = getOrCreateSession(conversationId)
         synchronized(session) {
             if (session.messageQueue.state.value.messages.isEmpty()) session.messageQueue.resume()
-            session.messageQueue.enqueue(
-                content, answer, reasoningOverride = reasoningOverride.takeIf { answer },
-                composerMessageId = composerMessageId,
-            )
+            session.messageQueue.enqueue(content, answer, reasoningOverride = reasoningOverride.takeIf { answer })
             dispatchNextQueuedMessage(conversationId)
         }
     }
@@ -1370,7 +1366,7 @@ class ChatService(
                 // 添加消息到列表
                 val withUser = currentConversation.copy(
                     messageNodes = currentConversation.messageNodes + UIMessage(
-                        id = queued.composerMessageId ?: Uuid.random(),
+                        id = Uuid.random(),
                         role = MessageRole.USER,
                         parts = processedContent,
                     ).toMessageNode(),
