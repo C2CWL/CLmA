@@ -40,3 +40,26 @@ internal enum class StartupPace(val id: String) {
         }
     }
 }
+
+/** Standard system exit stays native; explicitly adjusting its pace gets a visible logo motion. */
+internal fun StartupMotion.exitVisual(): StartupMotion =
+    if (this == StartupMotion.SYSTEM) StartupMotion.SILK else this
+
+internal data class StartupExitFrame(
+    val movement: Float,
+    val backdropAlpha: Float,
+    val foregroundAlpha: Float,
+)
+
+internal fun startupExitFrame(progress: Float, separateBackdrop: Boolean): StartupExitFrame {
+    val p = progress.coerceIn(0f, 1f)
+    fun fade(from: Float, to: Float): Float {
+        val t = ((p - from) / (to - from)).coerceIn(0f, 1f)
+        return 1f - t * t * (3f - 2f * t)
+    }
+    return StartupExitFrame(
+        movement = p * (2f - p),
+        backdropAlpha = fade(0f, .54f),
+        foregroundAlpha = if (separateBackdrop) fade(.48f, 1f) else fade(.12f, 1f),
+    )
+}

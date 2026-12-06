@@ -48,4 +48,28 @@ class StartupMotionTest {
         assertEquals(0L, StartupPace.OFF.durationMs(StartupMotion.OBSIDIAN, 300, true))
         assertEquals(0L, StartupPace.SLOW.durationMs(StartupMotion.ORBIT, 300, false))
     }
+
+    @Test
+    fun customSystemPaceHasVisibleMotionWithoutAlteringTheNativeDefault() {
+        assertTrue(StartupPace.STANDARD.usePlatformExit(StartupMotion.SYSTEM))
+        assertEquals(StartupMotion.SILK, StartupMotion.SYSTEM.exitVisual())
+        assertEquals(StartupMotion.ORBIT, StartupMotion.ORBIT.exitVisual())
+        assertEquals(1_200L, StartupPace.CUSTOM.durationMs(StartupMotion.SYSTEM, 1_200, true))
+    }
+
+    @Test
+    fun thePageIsRevealedEarlyButTheMovingLogoIsStillVisible() {
+        val begin = startupExitFrame(0f, separateBackdrop = true)
+        val middle = startupExitFrame(.65f, separateBackdrop = true)
+        val almostDone = startupExitFrame(.85f, separateBackdrop = true)
+        val end = startupExitFrame(1f, separateBackdrop = true)
+        assertEquals(1f, begin.backdropAlpha, 0f)
+        assertEquals(0f, middle.backdropAlpha, 0f)
+        assertTrue(middle.foregroundAlpha > .7f)
+        assertTrue(almostDone.foregroundAlpha > 0f)
+        assertTrue(almostDone.movement > middle.movement)
+        assertEquals(0f, end.foregroundAlpha, 0f)
+        val fallback = startupExitFrame(.65f, separateBackdrop = false)
+        assertTrue(fallback.foregroundAlpha in 0f..0.5f)
+    }
 }
