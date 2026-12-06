@@ -1,0 +1,14 @@
+## CLmA 6.9
+
+- 优化聊天模型选择面板的视觉层级与列表密度 (#543)
+- 调整静态启动页等待时间并保留退出动效 (#544)
+- 改进 Grok 登录、续期和请求失败提示 (#545)
+- 改进 Gemini 授权与模型错误提示，避免暴露上游细节 (#546)
+- 新增上游兼容检查工作流，定期比对 Codex、反重力与 Grok 版本 (#548)
+
+## Changes
+- Clarify the chat model picker hierarchy and compact its list (#543)
+- Shorten the static splash hold while keeping its exit motion (#544)
+- Distinguish Grok sign-in, refresh, and request failures (#545)
+- Show safer Gemini OAuth and model error details (#546)
+- Add a scheduled upstream compatibility check for Codex, Antigravity, and Grok (#548)
