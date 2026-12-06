@@ -9,12 +9,9 @@ import android.util.Log
 import androidx.datastore.core.CorruptionException
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.IOException
-import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
@@ -91,7 +88,6 @@ import com.clma.search.SearchServiceOptions
 import com.clma.tts.provider.TTSProviderSetting
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.get
-import java.io.File
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.uuid.Uuid
 
@@ -163,6 +159,11 @@ private fun dropDeniedGeminiOAuthModels(models: List<Model>): List<Model> =
     models.distinctBy { model -> model.id }.filterNot { model -> model.modelId in DENIED_MODEL_IDS }
 
 private const val SETTINGS_STORE_NAME = "settings"
+private const val PROTECTED_SETTINGS_STORE_NAME = "settings.secure"
+
+internal fun settingsPreferencesStorageBytes(context: Context): Long =
+    context.preferencesDataStoreFile(PROTECTED_SETTINGS_STORE_NAME).length() +
+        context.preferencesDataStoreFile(SETTINGS_STORE_NAME).length()
 
 // 读取失败时的最大重试次数
 private const val READ_MAX_RETRIES = 3
@@ -177,18 +178,9 @@ private val Context.settingsStore: DataStore<Preferences>
     }
 
 private fun createSettingsDataStore(context: Context): DataStore<Preferences> {
-    val file = context.preferencesDataStoreFile(SETTINGS_STORE_NAME)
-    return PreferenceDataStoreFactory.create(
-        corruptionHandler = ReplaceFileCorruptionHandler { exception ->
-            // 文件已损坏无法解析, 先留一份原文件用于排查/抢救, 再重建为空
-            Log.e(TAG, "Settings datastore corrupted, resetting", exception)
-            runCatching {
-                file.copyTo(File(file.parentFile, "${file.name}.corrupt-${System.currentTimeMillis()}"))
-            }.onFailure {
-                Log.e(TAG, "Failed to backup corrupted settings file", it)
-            }
-            emptyPreferences()
-        },
+    return protectedSettingsDataStore(
+        protectedFile = context.preferencesDataStoreFile(PROTECTED_SETTINGS_STORE_NAME),
+        legacyFile = context.preferencesDataStoreFile(SETTINGS_STORE_NAME),
         migrations = listOf(
             PreferenceStoreV1Migration(),
             PreferenceStoreV2Migration(),
@@ -203,7 +195,6 @@ private fun createSettingsDataStore(context: Context): DataStore<Preferences> {
             PreferenceStoreV11Migration(),
             PreferenceStoreV12Migration(),
         ),
-        produceFile = { file },
     )
 }
 

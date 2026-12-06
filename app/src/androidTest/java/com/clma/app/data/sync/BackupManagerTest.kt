@@ -2,13 +2,17 @@ package com.clma.app.data.sync
 
 import android.content.Context
 import android.content.ContextWrapper
+import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
 import com.clma.app.data.datastore.SettingsStore
+import com.clma.app.data.datastore.Settings
 import com.clma.app.data.db.AppDatabase
 import com.clma.app.data.db.AppDatabaseFactory
 import com.clma.ai.core.TokenUsage
+import com.clma.ai.provider.ProviderSetting
 import com.clma.app.data.usage.LifetimeUsage
 import com.clma.app.data.usage.UsageLedger
 import com.clma.app.data.usage.UsageLedgerDatabase
@@ -19,15 +23,19 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.koin.core.context.GlobalContext
 import java.io.File
+import java.io.ByteArrayOutputStream
 import java.nio.file.Files
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
+import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+import kotlin.uuid.Uuid
 
 @RunWith(AndroidJUnit4::class)
 class BackupManagerTest {
@@ -129,6 +137,93 @@ class BackupManagerTest {
         }
         manager.stageRestore(archive, listOf(BackupItem.DATABASE))
         assertEquals("live", probe(liveDatabase))
+    }
+
+    @Test fun portableBackupReadsProtectedSettingsWithoutCopyingTheirStorageFile() = runBlocking {
+        // This test deliberately writes the primary settings through the app singleton.
+        // The branch CI uses a fresh offline guest; don't do this on someone's debug install.
+        assumeTrue(InstrumentationRegistry.getArguments().getString("clmaDisposableSettingsFixture") == "true")
+        val password = "Only-a-fixture settings backup 891!"
+        val providerKey = "mock-provider-credential-settings-fixture"
+        val provider = ProviderSetting.OpenAI(
+            id = Uuid.parse("54f1037a-73a9-4411-b661-d0134c8cecf0"),
+            name = "Synthetic settings backup provider",
+            apiKey = providerKey,
+            baseUrl = "https://never-requested.invalid/v1",
+        )
+        val settingsStore = GlobalContext.get().get<SettingsStore>()
+        val original = settingsStore.settingsFlowRaw.first()
+        try {
+            // Empty preferences compute new media/OCR IDs on every collection. Use a real
+            // committed settings snapshot rather than comparing two transient default reads.
+            settingsStore.update { current ->
+                current.copy(
+                    providers = current.providers + provider,
+                    imageGenerationModelId = Uuid.parse("0fc759c7-ff98-4728-8477-1284547b5a60"),
+                    videoGenerationModelId = Uuid.parse("3c787d4c-83fc-4bb1-aeef-8e4b1071fcd8"),
+                    ocrModelId = Uuid.parse("24f76910-858d-42f3-84e0-e9190eb1696d"),
+                    webDavConfig = current.webDavConfig.copy(encryptionPassword = "fixture-webdav-secret"),
+                    s3Config = current.s3Config.copy(encryptionPassword = "fixture-s3-secret"),
+                )
+            }
+            val settings = settingsStore.settingsFlowRaw.first()
+            assertFixtureProvider(settings, provider.id, providerKey)
+            assertEquals("fixture-webdav-secret", settings.webDavConfig.encryptionPassword)
+            assertEquals("fixture-s3-secret", settings.s3Config.encryptionPassword)
+            val protected = InstrumentationRegistry.getInstrumentation().targetContext
+                .preferencesDataStoreFile("settings.secure")
+            assertTrue(protected.isFile)
+            assertFalse(protected.readBytes().decodeToString().contains(providerKey))
+
+            val archive = manager.createBackup(emptyList(), password, encryptEntireArchive = true)
+            assertTrue(WholeBackupEncryption.isEncrypted(archive))
+            val decodedZip = ByteArrayOutputStream()
+            archive.inputStream().use {
+                WholeBackupEncryption.read(it, decodedZip, password.toCharArray(), {}, { Long.MAX_VALUE })
+            }
+            ZipInputStream(decodedZip.toByteArray().inputStream()).use { zip ->
+                assertEquals("settings.json", zip.nextEntry?.name)
+                val exported = zip.readBytes().decodeToString()
+                val expected = JsonInstant.encodeToString(settings.copy(
+                    webDavConfig = settings.webDavConfig.copy(encryptionPassword = ""),
+                    s3Config = settings.s3Config.copy(encryptionPassword = ""),
+                ))
+                assertEquals(JsonInstant.parseToJsonElement(expected), JsonInstant.parseToJsonElement(exported))
+                assertEquals(null, zip.nextEntry)
+            }
+
+            manager.stageRestore(archive, emptyList(), password)
+            val root = File(context.noBackupFilesDir, "backup-restore")
+            val staged = File(root, "pending/settings.json")
+            val protectedStage = File(root, "pending/settings.json.enc")
+            assertFalse(staged.exists())
+            assertTrue(protectedStage.isFile)
+            assertFalse(protectedStage.readBytes().decodeToString().contains(providerKey))
+            val pending = PendingRestore(
+                root = root,
+                databaseFile = context.getDatabasePath("test-settings-only.db"),
+                filesDir = context.filesDir,
+                metadataCodec = RestoreMetadataCipher.androidKeyStore(),
+            )
+            var restoredJson: String? = null
+            assertTrue(pending.installRestore(restoreSettings = { restoredJson = it }))
+            val restorable = JsonInstant.decodeFromString<Settings>(checkNotNull(restoredJson))
+            assertFixtureProvider(restorable, provider.id, providerKey)
+            assertEquals(settings.imageGenerationModelId, restorable.imageGenerationModelId)
+            assertEquals(settings.videoGenerationModelId, restorable.videoGenerationModelId)
+            assertEquals(settings.ocrModelId, restorable.ocrModelId)
+            assertEquals("", restorable.webDavConfig.encryptionPassword)
+            assertEquals("", restorable.s3Config.encryptionPassword)
+        } finally {
+            settingsStore.update(original)
+        }
+        Unit
+    }
+
+    private fun assertFixtureProvider(settings: Settings, id: Uuid, key: String) {
+        val provider = settings.providers.single { it.id == id } as ProviderSetting.OpenAI
+        assertEquals(key, provider.apiKey)
+        assertEquals("https://never-requested.invalid/v1", provider.baseUrl)
     }
 
     @Test fun restoresLifetimeTotalsEvenAfterDetailPruning() = runBlocking {

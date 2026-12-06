@@ -15,6 +15,7 @@ import com.clma.app.workflow.secrets.WorkflowSecretsStore
 import com.clma.app.skills.js.SkillSecretsStore
 import com.clma.app.data.datastore.Settings
 import com.clma.app.data.datastore.SettingsStore
+import com.clma.app.data.datastore.settingsPreferencesStorageBytes
 import com.clma.app.data.datastore.migration.SettingsJsonMigrator
 import com.clma.app.data.db.AppDatabaseFactory
 import com.clma.app.data.db.AppDatabase
@@ -58,7 +59,7 @@ class BackupManager(
     internal suspend fun estimateStorageUsage(): StorageUsage = withContext(Dispatchers.IO) {
         StorageUsage(
             items = estimateItemSizes(),
-            settingsBytes = File(context.filesDir, "datastore/settings.preferences_pb").length(),
+            settingsBytes = settingsPreferencesStorageBytes(context),
             cacheBytes = BackupSizeEstimator.directorySize(context.cacheDir),
             snapshotBytes = BackupSizeEstimator.directorySize(File(context.noBackupFilesDir, "local-snapshots")),
         )
