@@ -1,0 +1,104 @@
+name: SQLCipher FTS exact Android 14 prototype
+
+on:
+  push:
+    branches:
+      - verify/sqlcipher-fts-android14
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sqlcipher-fts-android14-prototype
+  cancel-in-progress: true
+
+jobs:
+  exact-x86-64-tokenizer:
+    name: Android 14 exact CLmA tokenizer with keyed SQLCipher
+    if: >-
+      github.repository == 'C2CWL/CLmA' &&
+      github.ref == 'refs/heads/verify/sqlcipher-fts-android14'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      ANDROID_SERIAL: emulator-5554
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Install official Android 14 guest and pinned NDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:?Android SDK required}"
+          java_home="${JAVA_HOME_17_X64:?Java 17 required}"
+          export JAVA_HOME="$java_home"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/clma-sqlcipher-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'ANDROID_AVD_HOME=%s\nANDROID_NDK_HOME=%s\n' "$ANDROID_AVD_HOME" \
+              "$sdk/ndk/28.2.13676358" >> "$GITHUB_ENV"
+          printf '%s\n' "$sdk/platform-tools" "$sdk/emulator" >> "$GITHUB_PATH"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends libpulse0
+          sdkmanager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+          avdmanager="$sdk/cmdline-tools/latest/bin/avdmanager"
+          image='system-images;android-34;google_apis;x86_64'
+          ( set +o pipefail; yes | "$sdkmanager" --licenses ) >/dev/null
+          "$sdkmanager" --install 'platform-tools' 'emulator' 'ndk;28.2.13676358' "$image"
+          avd_path="$ANDROID_AVD_HOME/clma-sqlcipher.avd"
+          printf 'no\n' | "$avdmanager" create avd --name clma-sqlcipher --package "$image" \
+            --path "$avd_path" --force
+          test -f "$ANDROID_AVD_HOME/clma-sqlcipher.ini"
+          test -f "$avd_path/config.ini"
+
+      - name: Verify exact bundled dependency in fresh offline Android guest
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -c /dev/kvm || { echo 'Missing KVM on the hosted runner'; exit 1; }
+          sudo chmod a+rw /dev/kvm
+          emulator -version
+          emulator -accel-check
+          adb start-server
+          boot="$RUNNER_TEMP/clma-sqlcipher-android14.log"
+          emulator -avd clma-sqlcipher -port 5554 -accel on -no-window -noaudio \
+            -no-snapshot -no-boot-anim -gpu swiftshader_indirect -feature -Vulkan \
+            > "$boot" 2>&1 &
+          pid=$!
+          finish() {
+            local code=$?
+            if (( code != 0 )); then
+              echo "Android 14 prototype failed (exit $code)"
+              timeout 5 adb devices -l || true
+              tail -n 100 "$boot" || true
+            fi
+            kill "$pid" 2>/dev/null || true
+            for i in $(seq 1 10); do
+              kill -0 "$pid" 2>/dev/null || break
+              sleep 1
+            done
+            kill -KILL "$pid" 2>/dev/null || true
+            wait "$pid" 2>/dev/null || true
+            return "$code"
+          }
+          trap finish EXIT
+          deadline=$((SECONDS + 300))
+          while (( SECONDS < deadline )); do
+            kill -0 "$pid" || { echo 'Emulator exited during boot'; exit 1; }
+            if [[ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]]; then
+              break
+            fi
+            sleep 3
+          done
+          test "$(timeout 5 adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          test "$(timeout 5 adb shell getprop ro.build.version.sdk | tr -d '\r')" = 34
+          adb shell cmd connectivity airplane-mode enable
+          adb shell svc wifi disable
+          adb shell svc data disable
+          test "$(adb shell settings get global airplane_mode_on | tr -d '\r')" = 1
+          output="$RUNNER_TEMP/clma-sqlcipher-prototype.txt"
+          timeout 10m ./prototypes/sqlcipher-fts/run.sh android | tee "$output"
+          grep -F 'Chinese FTS/snippet parity, keyed reopen, JSON1, encrypted WAL, wrong/no key rejected, plaintext→encrypted→portable exports verified' "$output"
+          grep -F 'both encrypted files rejected; portable snapshot readable' "$output"
