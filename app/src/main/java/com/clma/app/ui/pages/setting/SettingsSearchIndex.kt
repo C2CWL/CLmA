@@ -379,6 +379,13 @@ val settingsSearchPages: List<SettingsSearchPageSpec> = listOf(
         altTitles = listOf(R.string.setting_page_mcp),
         items = listOf(row(R.string.setting_mcp_page_import_title)),
     ),
+    // Searches for the former account connector route open MCP configuration.
+    SettingsSearchPageSpec(
+        route = Screen.SettingConnectors,
+        parent = Screen.SettingMcp,
+        titleRes = R.string.setting_account_connection_mcp_title,
+        descriptionRes = R.string.setting_account_connection_mcp_summary,
+    ),
     SettingsSearchPageSpec(
         route = Screen.SettingWorkflows,
         items = listOf(row(R.string.setting_page_workflows_how_it_works_dialog_title)),
@@ -498,7 +505,7 @@ val settingsSearchPages: List<SettingsSearchPageSpec> = listOf(
             row(R.string.setting_secrets_page_about_title),
         ),
     ),
-SettingsSearchPageSpec(
+    SettingsSearchPageSpec(
         route = Screen.SettingWeb,
         items = listOf(
             row(R.string.setting_page_web_server_port, R.string.setting_page_web_server_port_desc),
