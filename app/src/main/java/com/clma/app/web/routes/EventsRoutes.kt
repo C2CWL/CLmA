@@ -14,8 +14,10 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import com.clma.app.data.datastore.SettingsStore
+import com.clma.app.data.datastore.WebDavConfig
 import com.clma.app.data.repository.ConversationRepository
 import com.clma.app.data.repository.FolderRepository
+import com.clma.app.data.sync.s3.S3Config
 import com.clma.app.service.ChatService
 import com.clma.app.utils.JsonInstant
 import com.clma.app.web.dto.ConversationListInvalidateEvent
@@ -40,6 +42,7 @@ fun Route.eventsRoutes(
     conversationRepo: ConversationRepository,
     folderRepo: FolderRepository,
     settingsStore: SettingsStore,
+    authenticationRequired: Boolean,
 ) {
     sse("/events") {
         heartbeat {
@@ -49,6 +52,11 @@ fun Route.eventsRoutes(
         // Full settings snapshot; StateFlow emits the current value immediately on connect.
         val settingsEvents = settingsStore.settingsFlow.filter { !it.init }.map { settings ->
             EventPayload(event = "settings", json = JsonInstant.encodeToString(settings.withAssistantInLibrary(settings.activeLibraryIsBot()).copy(
+                // Report the live listener's auth mode without sending its password or cloud backup credentials.
+                webServerJwtEnabled = authenticationRequired,
+                webServerAccessPassword = "",
+                webDavConfig = WebDavConfig(),
+                s3Config = S3Config(),
                 assistants = settings.assistants.filter { settings.isInActiveLibrary(it.id) },
                 displaySetting = if (settings.activeLibraryIsBot()) settings.displaySetting else settings.displaySetting.copy(
                     botPinnedAssistantIds = emptyList(),

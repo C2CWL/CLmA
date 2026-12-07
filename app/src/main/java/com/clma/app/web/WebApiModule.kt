@@ -46,27 +46,15 @@ private const val WEB_JWT_SUBJECT = "web-access"
 private const val WEB_JWT_TTL_MILLIS = 30L * 24 * 60 * 60 * 1000
 private const val WEB_AUTH_REALM = "rikkahub-web-api"
 
-/**
- * Configure Web API for the Ktor application.
- * This should be called from app module when starting the web server.
- *
- * Example usage:
- * ```
- * startWebServer(port = 8080) {
- *     configureWebApi(context, chatService, conversationRepo, settingsStore, filesManager)
- * }
- * ```
- */
-fun Application.configureWebApi(
+internal fun Application.configureWebApi(
     context: Context,
     chatService: ChatService,
     conversationRepo: ConversationRepository,
     folderRepo: FolderRepository,
     settingsStore: SettingsStore,
-    filesManager: FilesManager
+    filesManager: FilesManager,
+    authenticationRequired: Boolean,
 ) {
-    val jwtEnabled = settingsStore.settingsFlow.value.webServerJwtEnabled
-
     install(ContentNegotiation) {
         json(JsonInstant)
     }
@@ -86,7 +74,7 @@ fun Application.configureWebApi(
         }
     }
 
-    if (jwtEnabled) {
+    if (authenticationRequired) {
         install(Authentication) {
             jwt("auth-jwt") {
                 realm = WEB_AUTH_REALM
@@ -136,12 +124,11 @@ fun Application.configureWebApi(
     routing {
         route("/api") {
             post("/auth/token") {
-                val settings = settingsStore.settingsFlow.value
-                if (!settings.webServerJwtEnabled) {
+                if (!authenticationRequired) {
                     throw BadRequestException("JWT auth is disabled")
                 }
 
-                val accessPassword = settings.webServerAccessPassword
+                val accessPassword = settingsStore.settingsFlow.value.webServerAccessPassword
                 if (accessPassword.isBlank()) {
                     throw BadRequestException("Access password is not configured")
                 }
@@ -163,11 +150,11 @@ fun Application.configureWebApi(
 
             aiIconRoutes(context)
 
-            if (jwtEnabled) {
+            if (authenticationRequired) {
                 authenticate("auth-jwt") {
                     conversationRoutes(chatService, conversationRepo, folderRepo, settingsStore)
                     folderRoutes(chatService, folderRepo, settingsStore)
-                    eventsRoutes(chatService, conversationRepo, folderRepo, settingsStore)
+                    eventsRoutes(chatService, conversationRepo, folderRepo, settingsStore, authenticationRequired)
                     settingsRoutes(settingsStore)
                     filesRoutes(filesManager, context, conversationRepo, settingsStore)
                     assetsRoutes(context)
@@ -175,7 +162,7 @@ fun Application.configureWebApi(
             } else {
                 conversationRoutes(chatService, conversationRepo, folderRepo, settingsStore)
                 folderRoutes(chatService, folderRepo, settingsStore)
-                eventsRoutes(chatService, conversationRepo, folderRepo, settingsStore)
+                eventsRoutes(chatService, conversationRepo, folderRepo, settingsStore, authenticationRequired)
                 settingsRoutes(settingsStore)
                 filesRoutes(filesManager, context, conversationRepo, settingsStore)
                 assetsRoutes(context)

@@ -16,7 +16,7 @@ data class S3Config(
     // write by BackupItem.normalize.
     val items: List<BackupItem> = BackupItem.selectable,
     val encryptionPassword: String = "",
-    val encryptEntireArchive: Boolean = false,
+    val encryptEntireArchive: Boolean = true,
 ) {
     val host: String
         get() = endpoint

@@ -3303,7 +3303,7 @@ HARDLINE protections still apply: rm -rf /, mkfs, shutdown / reboot, dd to block
   <string name="setting_ssh_page_key_forgotten">Host key forgotten</string>
   <string name="setting_ssh_page_forget_key_confirm_title">Forget host key?</string>
   <string name="setting_ssh_page_forget_key_confirm_message">The stored key for %1$s will be removed. The next connection will trust whatever the server presents, so only do this if the server was reinstalled.</string>
-  <string name="setting_ssh_page_secrets_note">Passwords and private keys are stored unencrypted in the local database.</string>
+  <string name="setting_ssh_page_secrets_note">Passwords and private keys are stored in the encrypted app database. A plain backup that includes the database may expose them.</string>
   <string name="setting_ssh_page_error_name_blank">Enter a name</string>
   <string name="setting_ssh_page_error_name_taken">A host with this name already exists</string>
   <string name="setting_ssh_page_error_host_blank">Enter a host</string>
@@ -3460,7 +3460,7 @@ HARDLINE protections still apply: rm -rf /, mkfs, shutdown / reboot, dd to block
   <string name="storage_usage_settings">Preferences and settings</string>
   <string name="storage_usage_cache">Cache</string>
   <string name="local_snapshot_description">Disabled by default. After 15 seconds in the foreground, a due snapshot saves settings, conversations, skills and assistant memory. No background worker or cloud upload. Large attachments, workspaces, extra configuration stores and secret vaults are excluded from automatic snapshots.</string>
-  <string name="local_snapshot_privacy">Settings and conversations can contain API keys or private data. Archives are stored unencrypted in app-private, system-backup-excluded storage. Only secret-vault payloads in restore safety copies are encrypted with a device-bound key. Uninstalling or clearing app data removes snapshots; these are not off-device backups.</string>
+  <string name="local_snapshot_privacy">New snapshots are encrypted with a device-bound key. Older snapshots are not retroactively encrypted. Uninstalling or clearing app data removes snapshots; keep a separate encrypted backup if you need off-device recovery.</string>
   <string name="local_snapshot_enable">Automatic local snapshots</string>
   <string name="local_snapshot_interval">Interval (hours)</string>
   <string name="local_snapshot_keep">Maximum automatic snapshots</string>

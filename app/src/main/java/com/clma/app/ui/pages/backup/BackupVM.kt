@@ -12,6 +12,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.clma.app.data.datastore.Settings
 import com.clma.app.data.datastore.SettingsStore
+import com.clma.app.data.datastore.WebDavConfig
+import com.clma.app.data.sync.s3.S3Config
 import com.clma.app.data.files.FilesManager
 import com.clma.app.data.files.saveUploadFromBytes
 import com.clma.app.data.repository.ConversationRepository
@@ -101,8 +103,8 @@ class BackupVM(
         webDavSync.testConnection(settings.value.webDavConfig)
     }
 
-    suspend fun backup() {
-        webDavSync.backup(settings.value.webDavConfig)
+    suspend fun backup(config: WebDavConfig) {
+        webDavSync.backup(config)
         recordBackupTime()
     }
 
@@ -234,8 +236,8 @@ class BackupVM(
         s3Sync.testS3(settings.value.s3Config)
     }
 
-    suspend fun backupToS3() {
-        s3Sync.backupToS3(settings.value.s3Config)
+    suspend fun backupToS3(config: S3Config) {
+        s3Sync.backupToS3(config)
         recordBackupTime()
     }
 
