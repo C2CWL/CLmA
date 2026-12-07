@@ -72,7 +72,7 @@ val dataSourceModule = module {
 
     single {
         val context: Context = get()
-        AppDatabaseFactory.create(context)
+        AppDatabaseFactory.createLive(context)
     }
 
     // P2-11c - the usage ledger lives in its own database file (see UsageLedgerDatabase for
