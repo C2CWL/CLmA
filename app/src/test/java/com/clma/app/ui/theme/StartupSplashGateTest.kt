@@ -6,6 +6,22 @@ import org.junit.Test
 
 class StartupSplashGateTest {
     @Test
+    fun onlyFirstFreshRouteInProcessUsesLaunchMotion() {
+        val session = StartupSplashSession()
+        assertTrue(session.shouldAnimate(restoringActivity = false))
+        assertFalse(session.shouldAnimate(restoringActivity = false))
+        assertFalse(session.shouldAnimate(restoringActivity = true))
+        assertTrue(StartupSplashSession().shouldAnimate(restoringActivity = false))
+    }
+
+    @Test
+    fun restoredTaskDoesNotReplayLaunchMotionAfterProcessDeath() {
+        val session = StartupSplashSession()
+        assertFalse(session.shouldAnimate(restoringActivity = true))
+        assertFalse(session.shouldAnimate(restoringActivity = false))
+    }
+
+    @Test
     fun coldStartupLoadsOnlyTheResolvedAssistantWallpaper() {
         assertFalse(shouldPrepareStartupWallpaper(coldStartup = true, settingsReady = false, conversationReady = false))
         assertFalse(shouldPrepareStartupWallpaper(coldStartup = true, settingsReady = true, conversationReady = false))

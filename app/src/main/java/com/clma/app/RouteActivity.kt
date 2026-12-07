@@ -172,6 +172,7 @@ import com.clma.app.ui.theme.LocalDarkMode
 import com.clma.app.ui.theme.RikkahubTheme
 import com.clma.app.ui.theme.SplashStyle
 import com.clma.app.ui.theme.StartupSplashGate
+import com.clma.app.ui.theme.StartupSplashSession
 import com.clma.app.ui.theme.installStartupMotion
 import com.clma.app.ui.theme.readStartupCustomMs
 import com.clma.app.ui.theme.readStartupMotion
@@ -201,6 +202,7 @@ class RouteActivity : FragmentActivity() {
     companion object {
         const val EXTRA_OPEN_CODEX_SETTINGS = "open_codex_settings"
         const val EXTRA_OPEN_GEMINI_SETTINGS = "open_gemini_settings"
+        private val startupSplashSession = StartupSplashSession()
     }
 
     private val okHttpClient by inject<OkHttpClient>()
@@ -229,12 +231,18 @@ class RouteActivity : FragmentActivity() {
         // Keep the system splash over the initial layout, never over an unbounded load.
         // installSplashScreen must still run before super.onCreate on every creation.
         val splash = installSplashScreen()
-        val startup = if (savedInstanceState == null) StartupSplashGate(SystemClock.uptimeMillis()) else null
+        val startup = if (startupSplashSession.shouldAnimate(savedInstanceState != null)) {
+            StartupSplashGate(SystemClock.uptimeMillis())
+        } else null
         enableEdgeToEdge()
         disableNavigationBarContrast()
         super.onCreate(savedInstanceState)
         if (startup != null) {
             splash.setKeepOnScreenCondition { startup.keepOnScreen(SystemClock.uptimeMillis()) }
+        } else {
+            // Android may still create a starting window on a warm launch. Remove it
+            // at the handoff without playing either the platform exit or our custom exit.
+            splash.setOnExitAnimationListener { it.remove() }
         }
         FunctionalDiagnostics.event("activity.create", System.identityHashCode(this), if (savedInstanceState == null) 0 else 1)
         if (CrashHandler.hasCrashed(this)) {
@@ -242,10 +250,10 @@ class RouteActivity : FragmentActivity() {
             finish()
             return
         }
-        if (savedInstanceState == null) {
+        if (startup != null) {
             splash.installStartupMotion(readStartupMotion(), readStartupPace(), readStartupCustomMs())
-            handleIntent(intent)
         }
+        if (savedInstanceState == null) handleIntent(intent)
         setContent {
             RikkahubTheme() {
                 @OptIn(coil3.annotation.ExperimentalCoilApi::class)
