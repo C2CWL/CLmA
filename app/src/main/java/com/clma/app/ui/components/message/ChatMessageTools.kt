@@ -1688,7 +1688,7 @@ private fun PendingInteractionReminder(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(HugeIcons.Stroke.BubbleChatQuestion, contentDescription = null,
+            Icon(HugeIcons.BubbleChatQuestion, contentDescription = null,
                 modifier = Modifier.size(20.dp), tint = colors.primary)
             Column(Modifier.weight(1f)) {
                 Text(
