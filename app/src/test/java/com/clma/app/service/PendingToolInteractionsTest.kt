@@ -15,6 +15,16 @@ class PendingToolInteractionsTest {
         UIMessagePart.Tool(toolCallId = name, toolName = name, input = "{}", approvalState = state)
 
     @Test
+    fun `retired connector calls neither wait nor hide actual MCP approvals`() {
+        val mcp = tool("mcp__github__github_issue_create")
+        val messages = listOf(UIMessage(
+            role = MessageRole.ASSISTANT,
+            parts = listOf(tool("github_issue_create"), tool("connectors_list"), mcp),
+        ))
+        assertEquals(listOf(mcp), PendingToolInteractions.pendingTools(messages))
+    }
+
+    @Test
     fun `only pending tools in the current turn are selected`() {
         val current = tool("ssh_exec_saved")
         val messages = listOf(

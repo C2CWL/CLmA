@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setting_account_connection_mcp_title">通过 MCP 管理账号连接</string>
+    <string name="setting_account_connection_mcp_summary">原内置连接已移除，可自行配置 MCP 服务器。</string>
+</resources>

@@ -18,7 +18,6 @@ object ConnectorWriteApproval {
      * user one call at a time, never by Auto mode, a chat-wide grant or an unattended run.
      */
     val WRITE_TOOL_NAMES: Set<String> = setOf(
-        "github_issue_create", "github_comment_create",
         com.clma.app.data.botmode.connections.BotConnectionTools.MAIL_SEND,
     ) + com.clma.app.data.botmode.BotMainTools.WRITE_TOOL_NAMES
     private data class Call(val conversationId: String, val toolCallId: String)
@@ -44,6 +43,7 @@ object ConnectorWriteApproval {
         approved: Boolean,
         headless: Boolean,
     ): List<UIMessagePart> {
+        if (RetiredGitHubConnector.isTool(tool.name)) return RetiredGitHubConnector.unavailableOutput
         if (!requiresApproval(tool.name)) return tool.execute(args)
         val consent = conversationId?.let { consents.remove(Call(it, toolCallId)) }
         if (!approved || headless || consent != Consent(tool.name, args)) {

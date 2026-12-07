@@ -34,14 +34,14 @@ class BotSettingsTest {
     @Test
     fun fullRespectsHumanQuestionsOutboundAndSafetyFloor() {
         val defaults = BotModeSettings(approvalLevel = BotApprovalLevel.FULL)
-        val profile = BotProfile(alwaysAllow = listOf("ask_user", "request_secret", "send_sms", "github_issue_create"))
+        val profile = BotProfile(alwaysAllow = listOf("ask_user", "request_secret", "send_sms", com.clma.app.data.botmode.connections.BotConnectionTools.MAIL_SEND))
         assertTrue(botAutoVerdict("update_note", defaults, profile))
         assertFalse(botAutoVerdict("ask_user", defaults, profile))
         assertFalse(botAutoVerdict("request_secret", defaults, profile))
         assertFalse(botAutoVerdict("mcp__server__AskUserQuestion", defaults, profile))
         assertFalse(botAutoVerdict("send_sms", defaults, profile))
         assertTrue(botAutoVerdict("send_sms", defaults, profile.copy(outbound = BotOutboundPolicy.ALLOW)))
-        assertFalse(botAutoVerdict("github_issue_create", defaults, profile, safetyFloor = true))
+        assertFalse(botAutoVerdict(com.clma.app.data.botmode.connections.BotConnectionTools.MAIL_SEND, defaults, profile, safetyFloor = true))
     }
 
     @Test

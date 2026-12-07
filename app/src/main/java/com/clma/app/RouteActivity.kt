@@ -156,6 +156,7 @@ import com.clma.app.ui.pages.setting.SettingRuntimePage
 import com.clma.app.ui.pages.setting.SettingThemePage
 import com.clma.app.ui.pages.setting.SettingFilesPage
 import com.clma.app.ui.pages.setting.SettingMcpPage
+import com.clma.app.ui.pages.setting.LegacyConnectorsRedirect
 import com.clma.app.ui.pages.setting.SettingPluginsPage
 import com.clma.app.ui.pages.setting.SettingModelPage
 import com.clma.app.ui.pages.setting.SettingPage
@@ -899,7 +900,8 @@ class RouteActivity : FragmentActivity() {
 
                             entry<Screen.SettingConnectors> {
                                 SettingsChrome {
-                                    com.clma.app.ui.pages.setting.SettingConnectorsPage()
+                                    // Saved back stacks may still contain the retired connector route.
+                                    LegacyConnectorsRedirect()
                                 }
                             }
 

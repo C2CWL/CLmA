@@ -1,21 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="setting_connectors_title">连接器</string>
-    <string name="setting_connectors_desc">连接 GitHub 账号</string>
-    <string name="assistant_page_local_tools_github_title">GitHub 仓库</string>
-    <string name="connector_privacy_title">账号与审批</string>
-    <string name="connector_privacy_body">凭据由设备 Keystore 加密，不纳入备份，也不会交给模型。读取工具会将选定的仓库内容提供给当前模型；仓库文字始终是不可信数据。请在助手设置中启用 GitHub 工具组。即使在 Auto 模式，外部写操作也必须逐次确认完整调用。后台任务不能向 GitHub 发帖。</string>
-    <string name="connector_not_connected">未连接</string>
-    <string name="connector_connect_readonly">连接并授权读取</string>
-    <string name="connector_disconnect">断开连接</string>
-    <string name="connector_github_setup">使用已启用 Device Flow 的 GitHub App。仅配置所需仓库和权限：Metadata / Issues / Pull requests 读取；需要发帖时才授予 Issues 写权限。先将 App 安装到选定仓库。这里只填写公开 Client ID，不要填写客户端密钥或 Token。用户令牌可能过期，届时请重新连接。</string>
-    <string name="connector_github_client_id">GitHub App Client ID（公开）</string>
-    <string name="connector_github_writes">启用创建 Issue 与评论</string>
-    <string name="connector_github_device_instructions">请在 GitHub 官方设备授权页输入下方代码。CLmA 在此等待，离开此页将取消轮询；请勿分享代码。</string>
-    <string name="connector_open_authorization">打开 GitHub 授权页</string>
-    <string name="connector_cancel">取消</string>
-    <string name="connector_disconnect_github_note">移除本地用户令牌；可重新连接恢复访问。此操作不会卸载 GitHub App 或远程撤销授权，请在 GitHub Settings &gt; Applications 管理远端访问。</string>
+    <string name="setting_connectors_title">MCP</string>
     <string name="connector_write_approval_warning">请核对完整的账号、目标、标题和正文。本次确认只授权一次外部写入。全对话授权、Auto 模式、直接执行和无人值守任务都不能批准它。结果不确定时，请先到远端服务核对，再请求下一次写入。</string>
-    <string name="connector_enable">启用</string>
-    <string name="connector_operation_error">操作失败：%1$s。请检查授权、账号配置及网络访问。</string>
 </resources>

@@ -4,6 +4,7 @@ import com.clma.ai.core.MessageRole
 import com.clma.ai.ui.UIMessage
 import com.clma.ai.ui.UIMessagePart
 import com.clma.app.data.ai.tools.ToolApprovalPolicy
+import com.clma.app.connectors.RetiredGitHubConnector
 
 /** Shared selection for dialogs and the edge indicator; historical turns never block a new turn. */
 object PendingToolInteractions {
@@ -18,7 +19,7 @@ object PendingToolInteractions {
         return messages.asSequence().drop(currentTurnStart)
             .flatMap { it.parts.asSequence() }
             .filterIsInstance<UIMessagePart.Tool>()
-            .filter { it.isPending }
+            .filter { it.isPending && !RetiredGitHubConnector.isTool(it.toolName) }
     }
 
     fun needsInput(tool: UIMessagePart.Tool): Boolean = tool.toolName == ToolApprovalPolicy.ASK_USER_TOOL_NAME ||

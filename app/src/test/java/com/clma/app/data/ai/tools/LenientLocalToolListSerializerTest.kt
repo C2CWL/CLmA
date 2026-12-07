@@ -46,6 +46,15 @@ class LenientLocalToolListSerializerTest {
     }
 
     @Test
+    fun `removed GitHub option is ignored in existing assistant or agent settings`() {
+        val decoded = json.decodeFromString(
+            LenientLocalToolListSerializer,
+            """[{"type":"time_info"},{"type":"github"},{"type":"ask_user"}]""",
+        )
+        assertEquals(listOf(LocalToolOption.TimeInfo, LocalToolOption.AskUser), decoded)
+    }
+
+    @Test
     fun encode_matchesStrictListSerializer() {
         val tools = listOf(LocalToolOption.TimeInfo, LocalToolOption.Clipboard)
         val lenient = json.encodeToString(LenientLocalToolListSerializer, tools)

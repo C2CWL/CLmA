@@ -34,7 +34,6 @@ enum class SettingsHubItemId {
     TERMUX,
     SSH,
     BROWSER,
-    CONNECTORS,
     SECRETS,
 
     // 设备与权限（仍属执行环境分组）
@@ -149,7 +148,6 @@ val settingsHubItems: Map<SettingsHubItemId, SettingsHubItemDef> = listOf(
     hubItem(SettingsHubItemId.TERMUX, Screen.SettingTermux, R.string.setting_page_termux, R.string.setting_page_termux_desc),
     hubItem(SettingsHubItemId.SSH, Screen.SettingSsh, R.string.setting_page_ssh, R.string.setting_page_ssh_desc),
     hubItem(SettingsHubItemId.BROWSER, Screen.SettingBrowser, R.string.setting_page_browser, R.string.setting_page_browser_desc),
-    hubItem(SettingsHubItemId.CONNECTORS, Screen.SettingConnectors, R.string.setting_connectors_title, R.string.setting_connectors_desc),
     hubItem(SettingsHubItemId.SECRETS, Screen.SettingSecrets, R.string.setting_page_secrets, R.string.setting_page_secrets_desc),
 
     hubItem(SettingsHubItemId.PERMISSIONS, Screen.SettingPermissions, R.string.setting_hub_permissions, R.string.setting_page_permissions_desc),
@@ -222,7 +220,6 @@ val settingsHubSections: List<SettingsHubSectionDef> = listOf(
             SettingsHubItemId.PLUGINS,
             SettingsHubItemId.SUB_AGENTS,
             SettingsHubItemId.TOOL_APPROVALS,
-            SettingsHubItemId.CONNECTORS,
             SettingsHubItemId.WORKFLOWS,
             SettingsHubItemId.SCHEDULED,
         ),

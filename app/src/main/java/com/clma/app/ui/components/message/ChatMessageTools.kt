@@ -275,7 +275,7 @@ fun ChainOfThoughtScope.ChatMessageToolStep(
     // 父卡片的 animateContentSize 把收起播出来。
     // 胶囊样式反过来：内联摘要默认收起，审批中 / 已拒绝 / 图片 / WebView 需要看见，强制展开。
     var userExpanded by remember { mutableStateOf<Boolean?>(null) }
-    val isPending = tool.isPending
+    val isPending = tool.isPending && !com.clma.app.connectors.RetiredGitHubConnector.isTool(tool.toolName)
     val isDenied = tool.approvalState is ToolApprovalState.Denied
     val images = tool.output.filterIsInstance<UIMessagePart.Image>()
     val documents = if (tool.toolName == com.clma.app.data.ai.tools.local.BOT_VOICE_NOTE_TOOL) {
