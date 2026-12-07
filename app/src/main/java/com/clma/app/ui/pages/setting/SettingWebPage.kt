@@ -64,6 +64,7 @@ import com.clma.app.ui.context.LocalToaster
 import com.clma.app.ui.theme.CustomColors
 import com.clma.app.utils.plus
 import com.clma.app.web.WebServerManager
+import com.clma.app.web.requiresWebAuthentication
 import org.koin.compose.koinInject
 
 @Composable
@@ -106,6 +107,13 @@ fun SettingWebPage() {
         }
     }
     val accessPasswordText = accessPasswordField.text
+    val startingOrRunning = serverState.isLoading || serverState.isRunning
+    val localhostOnly = if (serverState.isRunning) serverState.localhostOnly else settings.webServerLocalhostOnly
+    val authenticationRequired = if (serverState.isRunning) {
+        serverState.authenticationRequired
+    } else {
+        requiresWebAuthentication(localhostOnly, settings.webServerJwtEnabled)
+    }
     var passwordVisible by remember {
         mutableStateOf(false)
     }
@@ -236,7 +244,7 @@ fun SettingWebPage() {
                                 singleLine = true,
                                 isError = portText.toIntOrNull()?.let { it !in 1024..65535 } ?: true,
                                 modifier = Modifier.width(100.dp),
-                                enabled = !serverState.isRunning,
+                                enabled = !startingOrRunning,
                                 shape = CircleShape,
                                 colors = TextFieldDefaults.colors(
                                     focusedIndicatorColor = Color.Transparent,
@@ -252,7 +260,7 @@ fun SettingWebPage() {
                         supportingContent = { Text(stringResource(R.string.setting_page_web_server_localhost_only_desc)) },
                         trailingContent = {
                             Switch(
-                                checked = settings.webServerLocalhostOnly,
+                                checked = localhostOnly,
                                 onCheckedChange = { checked ->
                                     scope.launch {
                                         settingsStore.update {
@@ -261,16 +269,22 @@ fun SettingWebPage() {
                                     }
                                 },
                                 // 运行中不允许切换 需重启服务生效
-                                enabled = !serverState.isRunning,
+                                enabled = !startingOrRunning,
                             )
                         },
                     )
                     item(
                         headlineContent = { Text(stringResource(R.string.setting_page_web_server_jwt_enable)) },
-                        supportingContent = { Text(stringResource(R.string.setting_page_web_server_jwt_enable_desc)) },
+                        supportingContent = {
+                            Text(stringResource(if (localhostOnly) {
+                                R.string.setting_page_web_server_jwt_enable_desc
+                            } else {
+                                R.string.web_server_lan_auth_note
+                            }))
+                        },
                         trailingContent = {
                             Switch(
-                                checked = settings.webServerJwtEnabled,
+                                checked = authenticationRequired,
                                 onCheckedChange = { checked ->
                                     scope.launch {
                                         settingsStore.update {
@@ -278,7 +292,8 @@ fun SettingWebPage() {
                                         }
                                     }
                                 },
-                                enabled = settings.webServerJwtEnabled || accessPasswordText.isNotBlank(),
+                                enabled = !startingOrRunning && settings.webServerLocalhostOnly &&
+                                    (settings.webServerJwtEnabled || accessPasswordText.isNotBlank()),
                             )
                         },
                     )
@@ -304,7 +319,8 @@ fun SettingWebPage() {
                                     }
                                 },
                                 singleLine = true,
-                                isError = settings.webServerJwtEnabled && accessPasswordText.isBlank(),
+                                enabled = !startingOrRunning,
+                                isError = authenticationRequired && accessPasswordText.isBlank(),
                                 modifier = Modifier.width(180.dp),
                                 shape = CircleShape,
                                 colors = TextFieldDefaults.colors(

@@ -84,6 +84,7 @@ fun S3Tab(
     var showBackupFiles by remember { mutableStateOf(false) }
     var restoringItemId by remember { mutableStateOf<String?>(null) }
     var isBackingUp by remember { mutableStateOf(false) }
+    var pendingPlainBackup by remember { mutableStateOf<S3Config?>(null) }
 
     fun updateS3Config(newConfig: S3Config) {
         vm.updateSettings(settings.copy(s3Config = newConfig))
@@ -146,6 +147,27 @@ fun S3Tab(
         UiState.Loading -> "${stringResource(R.string.backup_page_files)}: ..."
         UiState.Idle -> "${stringResource(R.string.backup_page_files)}: -"
         is UiState.Error -> "${stringResource(R.string.backup_page_files)}: -"
+    }
+
+    fun runBackup(config: S3Config) {
+        scope.launch {
+            isBackingUp = true
+            runCatching {
+                vm.backupToS3(config)
+                vm.loadS3BackupFileItems()
+                toaster.show(
+                    context.getString(R.string.backup_page_backup_success),
+                    type = ToastType.Success
+                )
+            }.onFailure {
+                it.printStackTrace()
+                toaster.show(
+                    it.message ?: context.getString(R.string.backup_page_unknown_error),
+                    type = ToastType.Error
+                )
+            }
+            isBackingUp = false
+        }
     }
 
     Column(
@@ -343,24 +365,8 @@ fun S3Tab(
 
             Button(
                 onClick = {
-                    scope.launch {
-                        isBackingUp = true
-                        runCatching {
-                            vm.backupToS3()
-                            vm.loadS3BackupFileItems()
-                            toaster.show(
-                                context.getString(R.string.backup_page_backup_success),
-                                type = ToastType.Success
-                            )
-                        }.onFailure {
-                            it.printStackTrace()
-                            toaster.show(
-                                it.message ?: context.getString(R.string.backup_page_unknown_error),
-                                type = ToastType.Error
-                            )
-                        }
-                        isBackingUp = false
-                    }
+                    if (s3Config.encryptEntireArchive) runBackup(s3Config)
+                    else pendingPlainBackup = s3Config
                 },
                 enabled = !isBackingUp
             ) {
@@ -381,6 +387,16 @@ fun S3Tab(
                 )
             }
         }
+    }
+
+    pendingPlainBackup?.let { config ->
+        PlainBackupWarningDialog(
+            onDismiss = { pendingPlainBackup = null },
+            onConfirm = {
+                pendingPlainBackup = null
+                runBackup(config)
+            },
+        )
     }
 
     if (showBackupFiles) {

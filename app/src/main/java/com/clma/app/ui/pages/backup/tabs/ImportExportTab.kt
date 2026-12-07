@@ -75,7 +75,8 @@ fun ImportExportTab(
     var isRestoring by remember { mutableStateOf(false) }
     var showImportConfirmDialog by remember { mutableStateOf(false) }
 
-    var encryptEntireArchive by remember { mutableStateOf(false) }
+    var encryptEntireArchive by remember { mutableStateOf(true) }
+    var confirmPlainExport by remember { mutableStateOf(false) }
     var restoringEncryptedArchive by remember { mutableStateOf(false) }
     var showExportPasswordDialog by remember { mutableStateOf(false) }
     var exportPassword by remember { mutableStateOf("") }
@@ -340,16 +341,13 @@ fun ImportExportTab(
                 item(
                     onClick = if (!isExporting) {
                         {
-                            if (encryptEntireArchive || BackupItem.SECRETS in selectedBackupItems) {
+                            if (encryptEntireArchive) {
                                 exportPassword = ""
                                 exportPasswordConfirm = ""
                                 exportPasswordVisible = false
                                 showExportPasswordDialog = true
                             } else {
-                                exportPassword = ""
-                                val timestamp = LocalDateTime.now()
-                                    .format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"))
-                                createDocumentLauncher.launch(BackupNaming.localExportFileName(timestamp))
+                                confirmPlainExport = true
                             }
                         }
                     } else null,
@@ -465,6 +463,24 @@ fun ImportExportTab(
             dismissButton = {
                 TextButton(onClick = { showImportConfirmDialog = false }) {
                     Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+
+    if (confirmPlainExport) {
+        PlainBackupWarningDialog(
+            onDismiss = { confirmPlainExport = false },
+            onConfirm = {
+                confirmPlainExport = false
+                exportPassword = ""
+                exportPasswordConfirm = ""
+                exportPasswordVisible = false
+                if (BackupItem.SECRETS in selectedBackupItems) {
+                    showExportPasswordDialog = true
+                } else {
+                    val timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"))
+                    createDocumentLauncher.launch(BackupNaming.localExportFileName(timestamp))
                 }
             },
         )

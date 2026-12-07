@@ -3003,7 +3003,7 @@ HARDLINE 保护仍然生效：rm -rf /、mkfs、shutdown / reboot、向块设备
   <string name="setting_ssh_page_key_forgotten">已忘记主机密钥</string>
   <string name="setting_ssh_page_forget_key_confirm_title">忘记主机密钥？</string>
   <string name="setting_ssh_page_forget_key_confirm_message">将删除 %1$s 的已存密钥，下次连接会信任服务器出示的任何密钥。仅在你重装过该服务器时才这样做。</string>
-  <string name="setting_ssh_page_secrets_note">密码与私钥以明文存储在应用本地数据库中。</string>
+  <string name="setting_ssh_page_secrets_note">密码与私钥存储在应用的加密数据库中。包含数据库的普通备份可能暴露这些凭据。</string>
   <string name="setting_ssh_page_error_name_blank">请输入名称</string>
   <string name="setting_ssh_page_error_name_taken">已存在同名主机</string>
   <string name="setting_ssh_page_error_host_blank">请输入主机地址</string>
@@ -3448,7 +3448,7 @@ HARDLINE 保护仍然生效：rm -rf /、mkfs、shutdown / reboot、向块设备
   <string name="storage_usage_settings">偏好与设置</string>
   <string name="storage_usage_cache">缓存</string>
   <string name="local_snapshot_description">默认关闭。启动或回到前台 15 秒后按需保存设置、会话、技能与助手记忆，不运行常驻任务、不上传云端。自动快照不含大型附件、工作区、额外配置存储与密钥库。</string>
-  <string name="local_snapshot_privacy">设置和会话可能含 API 密钥或隐私数据。快照以未加密归档存于应用私有、排除系统备份的目录；仅恢复保护副本中的密钥库载荷使用设备绑定密钥加密。卸载或清除数据会丢失快照，不能替代异地备份。</string>
+  <string name="local_snapshot_privacy">新快照使用设备绑定密钥加密，不会追溯加密旧快照。卸载或清除数据会丢失快照；如需在其他设备上恢复，请另存一份加密备份。</string>
   <string name="local_snapshot_enable">自动本地快照</string>
   <string name="local_snapshot_interval">快照间隔（小时）</string>
   <string name="local_snapshot_keep">自动快照保留上限（份）</string>

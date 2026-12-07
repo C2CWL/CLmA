@@ -2,14 +2,13 @@ package com.clma.app.web
 
 import android.content.Context
 import android.util.Log
+import com.clma.app.R
 import io.ktor.server.cio.CIOApplicationEngine
 import io.ktor.server.engine.EmbeddedServer
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import com.clma.app.AppScope
 import com.clma.app.data.datastore.SettingsStore
@@ -17,7 +16,6 @@ import com.clma.app.data.files.FilesManager
 import com.clma.app.data.repository.ConversationRepository
 import com.clma.app.data.repository.FolderRepository
 import com.clma.app.service.ChatService
-import com.clma.app.web.startWebServer
 import java.net.ServerSocket
 
 private const val TAG = "WebServerManager"
@@ -29,7 +27,8 @@ data class WebServerState(
     val isLoading: Boolean = false,
     val port: Int = 8080,
     val serviceName: String = DEFAULT_SERVICE_NAME,
-    val localhostOnly: Boolean = false,
+    val localhostOnly: Boolean = true,
+    val authenticationRequired: Boolean = false,
     val hostname: String? = null,
     val address: String? = null,
     val error: String? = null,
@@ -61,7 +60,7 @@ class WebServerManager(
     fun start(
         port: Int = 8080,
         serviceName: String = DEFAULT_SERVICE_NAME,
-        localhostOnly: Boolean = false
+        localhostOnly: Boolean = true
     ) {
         if (server != null) {
             Log.w(TAG, "Server already running")
@@ -84,6 +83,12 @@ class WebServerManager(
             )
             try {
                 _state.value = _state.value.copy(isLoading = true, startId = startId)
+                val settings = settingsStore.settingsFlowRaw.first()
+                val authenticationRequired = requiresWebAuthentication(localhostOnly, settings.webServerJwtEnabled)
+                if (authenticationRequired && settings.webServerAccessPassword.isBlank()) {
+                    _state.value = baseState.copy(error = context.getString(R.string.web_server_auth_password_required))
+                    return@launch
+                }
                 Log.i(TAG, "Starting web server on $host:$port")
                 if (!isPortAvailable(port)) {
                     Log.w(TAG, "Port $port is already in use")
@@ -91,10 +96,13 @@ class WebServerManager(
                     return@launch
                 }
                 server = startWebServer(port = port, host = host) {
-                    configureWebApi(context, chatService, conversationRepo, folderRepo, settingsStore, filesManager)
+                    configureWebApi(
+                        context, chatService, conversationRepo, folderRepo, settingsStore, filesManager,
+                        authenticationRequired = authenticationRequired,
+                    )
                 }.start(wait = false)
 
-                _state.value = baseState.copy(isRunning = true)
+                _state.value = baseState.copy(isRunning = true, authenticationRequired = authenticationRequired)
                 // 仅局域网模式注册 mDNS
                 if (!localhostOnly) {
                     runCatching {

@@ -1,0 +1,4 @@
+<resources>
+    <string name="web_server_auth_password_required">Set a web access password before starting the server with authentication.</string>
+    <string name="web_server_lan_auth_note">LAN access always requires a password. The built-in server uses HTTP; use it only on a trusted network.</string>
+</resources>

@@ -84,6 +84,7 @@ fun WebDavTab(
     var showBackupFiles by remember { mutableStateOf(false) }
     var restoringItemId by remember { mutableStateOf<String?>(null) }
     var isBackingUp by remember { mutableStateOf(false) }
+    var pendingPlainBackup by remember { mutableStateOf<WebDavConfig?>(null) }
 
     fun updateWebDavConfig(newConfig: WebDavConfig) {
         vm.updateSettings(settings.copy(webDavConfig = newConfig))
@@ -139,6 +140,27 @@ fun WebDavTab(
         UiState.Loading -> "${stringResource(R.string.backup_page_files)}: ..."
         UiState.Idle -> "${stringResource(R.string.backup_page_files)}: -"
         is UiState.Error -> "${stringResource(R.string.backup_page_files)}: -"
+    }
+
+    fun runBackup(config: WebDavConfig) {
+        scope.launch {
+            isBackingUp = true
+            runCatching {
+                vm.backup(config)
+                vm.loadBackupFileItems()
+                toaster.show(
+                    context.getString(R.string.backup_page_backup_success),
+                    type = ToastType.Success
+                )
+            }.onFailure {
+                it.printStackTrace()
+                toaster.show(
+                    it.message ?: context.getString(R.string.backup_page_unknown_error),
+                    type = ToastType.Error
+                )
+            }
+            isBackingUp = false
+        }
     }
 
     Column(
@@ -312,24 +334,8 @@ fun WebDavTab(
             }
             Button(
                 onClick = {
-                    scope.launch {
-                        isBackingUp = true
-                        runCatching {
-                            vm.backup()
-                            vm.loadBackupFileItems()
-                            toaster.show(
-                                context.getString(R.string.backup_page_backup_success),
-                                type = ToastType.Success
-                            )
-                        }.onFailure {
-                            it.printStackTrace()
-                            toaster.show(
-                                it.message ?: context.getString(R.string.backup_page_unknown_error),
-                                type = ToastType.Error
-                            )
-                        }
-                        isBackingUp = false
-                    }
+                    if (webDavConfig.encryptEntireArchive) runBackup(webDavConfig)
+                    else pendingPlainBackup = webDavConfig
                 },
                 enabled = !isBackingUp
             ) {
@@ -350,6 +356,16 @@ fun WebDavTab(
                 )
             }
         }
+    }
+
+    pendingPlainBackup?.let { config ->
+        PlainBackupWarningDialog(
+            onDismiss = { pendingPlainBackup = null },
+            onConfirm = {
+                pendingPlainBackup = null
+                runBackup(config)
+            },
+        )
     }
 
     if (showBackupFiles) {
