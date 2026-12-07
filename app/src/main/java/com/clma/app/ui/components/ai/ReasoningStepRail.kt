@@ -142,32 +142,55 @@ internal fun ReasoningStepRail(
             val cell = size.width / count
             if (cell <= 0f) return@Canvas
             fun x(stop: Float) = cell * (if (rtl) count - stop - .5f else stop + .5f)
-            val start = x(0f)
-            val end = x((count - 1).toFloat())
-            val left = minOf(start, end)
-            val top = center.y - 3.dp.toPx()
-            val trackHeight = 6.dp.toPx()
-            val corners = CornerRadius(trackHeight / 2)
+            // Material 3 expressive proportions: keep the thumb separated from both
+            // rail segments. The shared cell centers still line up with the labels below.
+            val trackHeight = 10.dp.toPx()
+            val endInset = minOf(6.dp.toPx(), cell / 2)
+            val first = x(0f)
+            val last = x((count - 1).toFloat())
+            val left = minOf(first, last) - endInset
+            val right = maxOf(first, last) + endInset
             val thumb = x(visualIndex)
-            drawRoundRect(colors.surfaceVariant, Offset(left, top), Size(abs(end - start), trackHeight), corners)
-            val fill = abs(thumb - start)
-            if (fill > 0f) {
-                drawRoundRect(accent, Offset(minOf(start, thumb), top), Size(fill, trackHeight), corners)
-            }
-            for (stop in 0 until count) {
-                val stopX = x(stop.toFloat())
-                val filled = if (rtl) stopX >= thumb else stopX <= thumb
-                drawCircle(
-                    if (filled) colors.surface else secondary,
-                    radius = 1.dp.toPx(),
-                    center = Offset(stopX, center.y),
+            val thumbWidth = minOf(6.dp.toPx(), cell * .25f)
+            val thumbGap = minOf(4.dp.toPx(), cell * .15f)
+            val split = thumbWidth / 2 + thumbGap
+            val activeColor = accent.copy(alpha = .24f)
+            val inactiveColor = colors.surfaceVariant
+
+            fun rail(from: Float, to: Float, color: Color) {
+                val width = to - from
+                if (width <= 0f) return
+                drawRoundRect(
+                    color = color,
+                    topLeft = Offset(from, center.y - trackHeight / 2),
+                    size = Size(width, trackHeight),
+                    cornerRadius = CornerRadius(minOf(width, trackHeight) / 2),
                 )
             }
-            val thumbCenter = Offset(thumb, center.y)
-            val radius = minOf(8.dp.toPx(), cell / 2)
-            drawCircle(color = colors.surface, radius = radius + 1.dp.toPx(), center = thumbCenter)
-            drawCircle(color = accent, radius = radius, center = thumbCenter)
+            rail(left, thumb - split, if (rtl) inactiveColor else activeColor)
+            rail(thumb + split, right, if (rtl) activeColor else inactiveColor)
 
+            val stopRadius = minOf(1.5.dp.toPx(), cell * .08f)
+            for (stop in 0 until count) {
+                val stopX = x(stop.toFloat())
+                val clearance = abs(thumb - stopX)
+                // Fade stops under the moving thumb rather than blinking off at its edge.
+                val visibility = ((clearance - split - stopRadius) / thumbGap).coerceIn(0f, 1f)
+                val filled = if (rtl) stopX > thumb else stopX < thumb
+                drawCircle(
+                    color = if (filled) accent else secondary,
+                    radius = stopRadius,
+                    center = Offset(stopX, center.y),
+                    alpha = visibility * (if (filled) .85f else .6f),
+                )
+            }
+            val thumbHeight = 24.dp.toPx()
+            drawRoundRect(
+                color = accent,
+                topLeft = Offset(thumb - thumbWidth / 2, center.y - thumbHeight / 2),
+                size = Size(thumbWidth, thumbHeight),
+                cornerRadius = CornerRadius(thumbWidth / 2),
+            )
         }
         Row(Modifier.fillMaxWidth().selectableGroup()) {
             repeat(count) { stop ->
