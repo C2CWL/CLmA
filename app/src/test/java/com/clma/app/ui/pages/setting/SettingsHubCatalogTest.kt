@@ -48,16 +48,12 @@ class SettingsHubCatalogTest {
     }
 
     @Test
-    fun `connectors live under agent with workflows and schedules`() {
-        val connector = settingsHubItems.getValue(SettingsHubItemId.CONNECTORS)
-        assertEquals(Screen.SettingConnectors, connector.route)
-        assertEquals(R.string.setting_connectors_title, connector.titleRes)
-        assertEquals(R.string.setting_connectors_desc, connector.descriptionRes)
+    fun `only MCP is offered in settings instead of the retired account connector`() {
+        assertTrue(settingsHubSearchRows().none { it.first.route == Screen.SettingConnectors })
+        assertTrue(settingsHubItems.values.any { it.route == Screen.SettingMcp })
         val agent = settingsHubSections.single { it.id == SettingsHubSectionId.AGENT }
-        assertTrue(agent.items.contains(SettingsHubItemId.CONNECTORS))
         assertTrue(agent.items.contains(SettingsHubItemId.WORKFLOWS))
         assertTrue(agent.items.contains(SettingsHubItemId.SCHEDULED))
-        assertEquals(1, settingsHubSearchRows().count { it.first.id == connector.id })
     }
 
     @Test

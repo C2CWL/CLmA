@@ -30,8 +30,6 @@ val appModule = module {
     }
 
     single { com.clma.app.connectors.ConnectorStore(get()) }
-    single { com.clma.app.connectors.ConnectorHttp(get()) }
-    single { com.clma.app.connectors.GitHubConnector(get(), get()) }
 
     single { CameraResultBuffer() }
     single { BiometricResultBuffer() }
@@ -202,7 +200,6 @@ val appModule = module {
             providerManager = get(),
             filesManager = get(),
             genMediaRepository = get(),
-            gitHubConnector = get(),
             localVisionProvider = get(),
             localRuntimePreferences = get(),
         )

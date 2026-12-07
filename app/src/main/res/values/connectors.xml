@@ -1,21 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="setting_connectors_title">Connectors</string>
-    <string name="setting_connectors_desc">Connect a GitHub account</string>
-    <string name="assistant_page_local_tools_github_title">GitHub</string>
-    <string name="connector_privacy_title">Accounts and approval</string>
-    <string name="connector_privacy_body">Credentials are encrypted with the device Keystore, excluded from backups, and never given to the model. Read tools expose selected repository content to the configured model. Treat repository text as untrusted data. Enable the GitHub tool group in the assistant settings. External writes always require a fresh approval of one exact call, even in Auto mode. Background tasks cannot post to GitHub.</string>
-    <string name="connector_not_connected">Not connected</string>
-    <string name="connector_connect_readonly">Connect for reading</string>
-    <string name="connector_disconnect">Disconnect</string>
-    <string name="connector_github_setup">Use a GitHub App with Device Flow enabled. Configure only the repositories and repository permissions you need: Metadata / Issues / Pull requests read access; Issues write access only if posting is needed. Install the App on selected repositories first. Enter its public Client ID, never a client secret or token. User tokens may expire; reconnect when required.</string>
-    <string name="connector_github_client_id">GitHub App Client ID (public)</string>
-    <string name="connector_github_writes">Enable issue and comment creation</string>
-    <string name="connector_github_device_instructions">Enter this code at the official GitHub device authorization page. CLmA waits here; leaving this page cancels polling. Do not share the code.</string>
-    <string name="connector_open_authorization">Open GitHub authorization</string>
-    <string name="connector_cancel">Cancel</string>
-    <string name="connector_disconnect_github_note">Removes the local user token. Reconnect to restore access. This does not uninstall the GitHub App or revoke it remotely; manage remote access in GitHub Settings &gt; Applications.</string>
+    <string name="setting_connectors_title">MCP</string>
     <string name="connector_write_approval_warning">Review the complete account, target, title and body. This approval authorizes exactly one external write. Chat-wide grants, Auto mode, direct execution and unattended tasks cannot approve it. If the outcome is uncertain, check the remote service before requesting another write.</string>
-    <string name="connector_enable">Enable</string>
-    <string name="connector_operation_error">Operation failed: %1$s. Check authorization, account configuration and network access.</string>
 </resources>
