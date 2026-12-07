@@ -30,3 +30,19 @@ fun resolveInitialChatStack(
         listOf(defaultId)
     }
 }
+
+internal data class InitialChatLaunch(val chatIds: List<String>, val freshChatId: String?)
+
+internal fun resolveInitialChatLaunch(
+    deepLinkConversationId: String?,
+    createNewOnStart: Boolean,
+    lastConversationId: String?,
+    newId: () -> String,
+): InitialChatLaunch {
+    var generatedId: String? = null
+    val ids = resolveInitialChatStack(
+        deepLinkConversationId, createNewOnStart, lastConversationId,
+    ) { newId().also { generatedId = it } }
+    // A notification target is never treated as an unverified, fresh chat.
+    return InitialChatLaunch(ids, generatedId.takeUnless { it == deepLinkConversationId })
+}

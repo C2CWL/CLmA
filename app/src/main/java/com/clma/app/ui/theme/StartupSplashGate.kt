@@ -38,4 +38,5 @@ internal fun shouldPrepareStartupWallpaper(
     coldStartup: Boolean,
     settingsReady: Boolean,
     conversationReady: Boolean,
-): Boolean = !coldStartup || (settingsReady && conversationReady)
+    freshLaunch: Boolean = false,
+): Boolean = if (freshLaunch) settingsReady else !coldStartup || (settingsReady && conversationReady)

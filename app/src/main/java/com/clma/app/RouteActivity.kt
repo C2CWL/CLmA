@@ -189,7 +189,7 @@ import com.clma.app.ui.theme.readStartupPace
 import com.clma.app.ui.theme.syncSplashTheme
 import com.clma.app.utils.CrashHandler
 import com.clma.app.utils.openUsageAccessSettings
-import com.clma.app.utils.resolveInitialChatStack
+import com.clma.app.utils.resolveInitialChatLaunch
 import com.clma.app.data.botmode.isInLibrary
 import com.clma.app.data.botmode.isInActiveLibrary
 import com.clma.app.data.botmode.activeLibraryScope
@@ -425,8 +425,8 @@ class RouteActivity : FragmentActivity() {
         // Resolve once per composition (not on every recomposition) so a later mutation of the
         // Intent's extras can't flip which rememberNavBackStack() branch below gets called.
         val deepLinkConversationId = remember { intent?.getStringExtra("conversationId") }
-        val initialChatIds = remember {
-            resolveInitialChatStack(
+        val initialChatLaunch = remember {
+            resolveInitialChatLaunch(
                 deepLinkConversationId = deepLinkConversationId,
                 createNewOnStart = readBooleanPreference("create_new_conversation_on_start", true),
                 lastConversationId = readStringPreference("lastConversationId", null),
@@ -437,7 +437,7 @@ class RouteActivity : FragmentActivity() {
         val useHomeAsStartPage by rememberSharedPreferenceBoolean(HOME_AS_START_PAGE_PREF_KEY, false)
         val initialStack = remember {
             initialRootStack(
-                chatIds = initialChatIds,
+                chatIds = initialChatLaunch.chatIds,
                 deepLinkConversationId = deepLinkConversationId,
                 useHomeAsStartPage = useHomeAsStartPage,
             )
@@ -553,10 +553,15 @@ class RouteActivity : FragmentActivity() {
                                     fadeIn(Motion.enter(Motion.PAGE)) togetherWith fadeOut(Motion.exit(Motion.FAST))
                                 }
                             ) { key ->
+                                val freshLaunch = key.id == initialChatLaunch.freshChatId
                                 var retry by remember(key) { mutableIntStateOf(0) }
                                 val access by produceState(
-                                    ChatEntryAccess.Checking, key, settings.activeLibraryScope(), retry
+                                    if (freshLaunch) ChatEntryAccess.Allowed else ChatEntryAccess.Checking,
+                                    key, settings.activeLibraryScope(), retry
                                 ) {
+                                    // Only the UUID generated for this launch can open immediately.
+                                    // Restored IDs, share/deep-link targets and old chats still check ownership.
+                                    if (freshLaunch) return@produceState
                                     value = ChatEntryAccess.Checking
                                     value = checkChatEntryAccess(
                                         onError = { Log.w(TAG, "Chat entry access check failed: ${it.javaClass.simpleName}") },
@@ -581,6 +586,7 @@ class RouteActivity : FragmentActivity() {
                                     messageId = key.messageId?.let { Uuid.parse(it) },
                                     isTemporary = key.isTemporary,
                                     onStartupReady = onStartupReady,
+                                    freshLaunch = freshLaunch,
                                 ) else {
                                     // If the splash hits its bounded deadline, the entry must
                                     // still paint something instead of showing the bare window.
