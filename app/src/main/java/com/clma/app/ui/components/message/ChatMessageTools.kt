@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
@@ -46,6 +47,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -639,8 +641,16 @@ private fun AskUserToolCard(
     val isAnswered = tool.approvalState is ToolApprovalState.Answered
     val isDenied = tool.approvalState is ToolApprovalState.Denied
     val questions = remember(tool.input) { parseAskUserQuestions(tool.inputAsJson()) }
-    val answers = remember(tool.toolCallId) { mutableStateMapOf<String, String>() }
-    val multiAnswers = remember(tool.toolCallId) { mutableStateMapOf<String, Set<String>>() }
+    val drafts = LocalAskUserDrafts.current ?: remember(tool.toolCallId) {
+        mutableStateMapOf<String, AskUserDraft>()
+    }
+    val draft = drafts[tool.toolCallId] ?: AskUserDraft()
+    val answers = draft.answers
+    val multiAnswers = draft.multiAnswers
+    fun updateDraft(update: (AskUserDraft) -> AskUserDraft) {
+        val latest = drafts[tool.toolCallId] ?: AskUserDraft()
+        drafts[tool.toolCallId] = update(latest)
+    }
     var inFlight by remember(tool.toolCallId) { mutableStateOf(false) }
 
     if (isDenied) {
@@ -699,29 +709,32 @@ private fun AskUserToolCard(
                         tint = MaterialTheme.colorScheme.primary,
                     )
                 }
-                MarkdownBlock(
-                    content = title,
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    ),
-                    modifier = Modifier
-                        .padding(start = 6.dp)
-                        .weight(1f)
-                        .shimmer(isLoading = loading && questions.isEmpty()),
-                )
+                SelectionContainer(
+                    modifier = Modifier.padding(start = 6.dp).weight(1f),
+                ) {
+                    MarkdownBlock(
+                        content = title,
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        ),
+                        modifier = Modifier.shimmer(isLoading = loading && questions.isEmpty()),
+                    )
+                }
             }
 
             questions.forEach { q ->
                 val repeatQuestion = questions.size > 1 && q.question.isNotBlank()
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (repeatQuestion) {
-                        MarkdownBlock(
-                            content = q.question,
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                color = MaterialTheme.colorScheme.onSurface,
-                            ),
-                        )
+                        SelectionContainer {
+                            MarkdownBlock(
+                                content = q.question,
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                ),
+                            )
+                        }
                     }
                     if (showForm) {
                         if (q.options.isNotEmpty()) {
@@ -740,14 +753,14 @@ private fun AskUserToolCard(
                                         label = option,
                                         isSelected = isSelected,
                                         onClick = {
-                                            if (q.selectionType == "multi") {
-                                                multiAnswers[q.id] = if (option in selectedOptions) {
-                                                    selectedOptions - option
+                                            updateDraft { current ->
+                                                if (q.selectionType == "multi") {
+                                                    val choices = current.multiAnswers[q.id].orEmpty()
+                                                    val revised = if (option in choices) choices - option else choices + option
+                                                    current.copy(multiAnswers = current.multiAnswers + (q.id to revised))
                                                 } else {
-                                                    selectedOptions + option
+                                                    current.copy(answers = current.answers + (q.id to option))
                                                 }
-                                            } else {
-                                                answers[q.id] = option
                                             }
                                         },
                                     )
@@ -756,7 +769,9 @@ private fun AskUserToolCard(
                         }
                         OutlinedTextField(
                             value = answers[q.id] ?: "",
-                            onValueChange = { answers[q.id] = it },
+                            onValueChange = { value ->
+                                updateDraft { it.copy(answers = it.answers + (q.id to value)) }
+                            },
                             modifier = Modifier.fillMaxWidth(),
                             textStyle = MaterialTheme.typography.bodySmall,
                             singleLine = false,
@@ -868,23 +883,27 @@ private fun AskUserAnsweredCard(tool: UIMessagePart.Tool) {
                     color = MaterialTheme.colorScheme.primary,
                 )
             }
-            // Keep the original questions visible in history, paired with their answers.
-            details.forEach { detail ->
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    if (detail.question.isNotBlank()) {
-                        MarkdownBlock(
-                            content = detail.question,
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                color = MaterialTheme.colorScheme.onSurface,
-                            ),
-                        )
-                    }
-                    if (detail.answer.isNotBlank()) {
-                        Text(
-                            text = stringResource(R.string.chat_interactive_card_answered, detail.answer),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+            // Select across the original question and its submitted answer, not the status badge.
+            SelectionContainer {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    details.forEach { detail ->
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            if (detail.question.isNotBlank()) {
+                                MarkdownBlock(
+                                    content = detail.question,
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    ),
+                                )
+                            }
+                            if (detail.answer.isNotBlank()) {
+                                Text(
+                                    text = stringResource(R.string.chat_interactive_card_answered, detail.answer),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -1563,6 +1582,14 @@ internal fun ToolApprovalForm(
 
 private val LocalPendingToolDialog = staticCompositionLocalOf<((String) -> Unit)?> { null }
 
+private data class AskUserDraft(
+    val answers: Map<String, String> = emptyMap(),
+    val multiAnswers: Map<String, Set<String>> = emptyMap(),
+)
+
+private val LocalAskUserDrafts =
+    staticCompositionLocalOf<MutableMap<String, AskUserDraft>?> { null }
+
 @Composable
 private fun PendingToolButton(tool: UIMessagePart.Tool) {
     val open = LocalPendingToolDialog.current
@@ -1589,6 +1616,15 @@ fun ToolInteractionDialogHost(
         if (com.clma.app.data.botmode.BotConfirmedChatTools.contains(it.toolName)) false
         else if (it.isInteractiveInputTool()) onToolAnswer != null else onToolApproval != null
     }
+    // Dialogs can leave composition when parked. Keep ordinary answer drafts above
+    // the dialog, scoped to this conversation. Don't write them into the state Bundle
+    // or touch the separate request_secret form.
+    val answerDrafts = remember(conversation.id) { mutableStateMapOf<String, AskUserDraft>() }
+    val pendingQuestionIds = pending.filter { it.toolName == ToolApprovalPolicy.ASK_USER_TOOL_NAME }
+        .map { it.toolCallId }.toSet()
+    LaunchedEffect(conversation.id, pendingQuestionIds) {
+        answerDrafts.keys.toList().filterNot { it in pendingQuestionIds }.forEach { answerDrafts.remove(it) }
+    }
     // Closing is not denying. Save only opaque call IDs, never request or response text.
     var deferred by rememberSaveable(conversation.id.toString()) { mutableStateOf(arrayListOf<String>()) }
     var requested by remember(conversation.id) { mutableStateOf<String?>(null) }
@@ -1601,6 +1637,7 @@ fun ToolInteractionDialogHost(
     val parked = pending.firstOrNull { it.toolCallId in deferred }
     CompositionLocalProvider(
         LocalPendingToolDialog provides if (botModeEnabled) null else ::reopen,
+        LocalAskUserDrafts provides answerDrafts,
         LocalBotModeEnabled provides botModeEnabled,
         LocalBotToolConversation provides conversation.id.takeIf { isBotConversation },
     ) {
@@ -1651,7 +1688,10 @@ fun ToolInteractionDialogHost(
                     )
                     if (active.isInteractiveInputTool()) {
                         // Do not let the compact-row provider replace the actual form.
-                        CompositionLocalProvider(LocalPendingToolDialog provides null) {
+                        CompositionLocalProvider(
+                            LocalPendingToolDialog provides null,
+                            LocalAskUserDrafts provides answerDrafts,
+                        ) {
                             InteractiveToolCard(active, onToolApproval = onToolApproval, onToolAnswer = onToolAnswer)
                         }
                     } else if (onToolApproval != null) {

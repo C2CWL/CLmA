@@ -320,6 +320,7 @@ private fun ReasoningTitle(title: String, loading: Boolean) {
 fun ChainOfThoughtScope.ChatMessageNarrationStep(
     text: UIMessagePart.Text,
     assistant: Assistant?,
+    selectable: Boolean = false,
 ) {
     val chatFontFamily = LocalTextStyle.current.fontFamily
     val body = remember(text.text, assistant) {
@@ -363,23 +364,33 @@ fun ChainOfThoughtScope.ChatMessageNarrationStep(
                 )
             },
             content = {
-                MarkdownBlock(
-                    content = body,
-                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = chatFontFamily),
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                SelectableNarration(selectable) {
+                    MarkdownBlock(
+                        content = body,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = chatFontFamily),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             },
         )
     } else {
         ChainOfThoughtStep(
             icon = icon,
             label = {
-                Text(
-                    text = body,
-                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = chatFontFamily),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                SelectableNarration(selectable) {
+                    Text(
+                        text = body,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = chatFontFamily),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             },
         )
     }
+}
+
+@Composable
+private fun SelectableNarration(selectable: Boolean, content: @Composable () -> Unit) {
+    // Match the main reply: rebuilding selectable nodes mid-stream can crash Compose.
+    if (selectable) SelectionContainer(content = content) else content()
 }
