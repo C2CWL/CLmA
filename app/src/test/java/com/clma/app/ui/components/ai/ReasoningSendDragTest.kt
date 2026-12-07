@@ -6,37 +6,30 @@ import org.junit.Test
 
 class ReasoningSendDragTest {
     @Test
-    fun eachCellSelectsItsVisibleModelStop() {
-        assertEquals(0, target(10f, 32f))
-        assertEquals(1, target(85f, 60f))
-        assertEquals(2, target(120f, 80f))
-        assertEquals(3, target(188f, 109f))
+    fun selectsModelStopsFromTopToBottomIncludingOffAboveCancel() {
+        assertEquals(0, target(136f, 0f))
+        assertEquals(1, target(136f, 44f))
+        assertEquals(2, target(136f, 88f))
+        assertEquals(3, target(136f, 175.9f))
     }
 
     @Test
-    fun rightToLeftMatchesTheMirroredStops() {
-        assertEquals(3, target(10f, 50f, rtl = true))
-        assertEquals(0, target(188f, 50f, rtl = true))
+    fun crossAndOutsideAreNotReasoningStops() {
+        assertEquals(4, target(136f, 176f))
+        assertEquals(4, target(136f, 219.9f))
+        assertNull(target(136f, 220f))
+        assertNull(target(136f, -1f))
+        assertNull(target(156f, 150f))
+        assertNull(target(-1f, 150f))
     }
 
     @Test
-    fun onlySendIsSeparateAndReleasingOutsideDoesNotSend() {
-        assertEquals(4, target(100f, 110f))
-        assertEquals(4, target(100f, 153f))
-        assertNull(target(100f, 154f))
-        assertNull(target(100f, 30f))
-        assertNull(target(5f, 40f))
-        assertNull(target(200f, 50f))
+    fun unmeasuredOrInvalidMenuCannotSend() {
+        assertNull(reasoningSendVerticalTarget(0f, 0f, 156, 0, 4))
+        assertNull(reasoningSendVerticalTarget(0f, 0f, 156, 220, 1))
+        assertNull(target(Float.NaN, 10f))
+        assertNull(target(136f, Float.POSITIVE_INFINITY))
     }
 
-    @Test
-    fun invalidOrUnmeasuredRailCannotSend() {
-        assertNull(reasoningStepAt(0f, 0f, 4, false))
-        assertNull(reasoningStepAt(50f, 100f, 1, false))
-        assertNull(reasoningStepAt(Float.NaN, 100f, 4, false))
-        assertEquals(1, reasoningStepAt(100f, 100f, 2, false))
-    }
-
-    private fun target(x: Float, y: Float, rtl: Boolean = false) =
-        reasoningSendRailTarget(x, y, 200, 154, 32, 110, 10, 4, rtl)
+    private fun target(x: Float, y: Float) = reasoningSendVerticalTarget(x, y, 156, 220, 4)
 }
