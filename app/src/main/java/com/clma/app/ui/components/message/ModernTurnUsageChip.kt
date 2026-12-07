@@ -339,10 +339,11 @@ private fun TurnUsagePopoverContent(
         }
         item { UsageDivider() }
         item {
-            UsageMetric(stringResource(R.string.chat_message_turn_grid_calls), number.format(usage.callCount))
+            UsageMetric(stringResource(R.string.chat_usage_reported_calls), number.format(usage.callCount))
             UsageMetric(stringResource(R.string.chat_message_turn_grid_elapsed), elapsed)
             UsageMetric(stringResource(R.string.chat_message_turn_grid_speed), speed)
             if (cost != null) UsageMetric(stringResource(R.string.chat_message_turn_grid_cost), cost, prominent = true)
+            UsageCoverageHint(footer.running)
         }
         if (details.opening != null || details.toolContinuations.isNotEmpty() || details.other.isNotEmpty()) {
             item { UsageDivider() }

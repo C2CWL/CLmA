@@ -19,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -69,7 +70,7 @@ internal fun TurnUsageLine(
             if (usage == null) {
                 Text(text = stringResource(R.string.chat_message_turn_pending))
             } else {
-                Text(text = stringResource(R.string.chat_message_turn_calls, usage.callCount))
+                Text(text = pluralStringResource(R.plurals.chat_usage_reported_calls_summary, usage.callCount, usage.callCount))
                 Text(
                     text = stringResource(
                         R.string.chat_message_turn_total_tokens,
@@ -147,6 +148,7 @@ internal fun TurnUsageLine(
                     modifier = Modifier.padding(top = 2.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
+                    UsageCoverageHint(footer.running)
                     usage.calls.forEach { call -> UsageCallRow(call) }
                     // The list can run longer than the screen, so the summary line's chevron —
                     // the only way back — may be scrolled out of sight. Mirror it at the bottom
@@ -286,3 +288,17 @@ private fun usagePurposeLabel(purpose: String): Int = when (purpose) {
 /** `formatNumber()` is Int-only; turn totals are Long, so clamp before formatting. */
 private fun Long.tokensText(): String =
     if (this in 0..Int.MAX_VALUE.toLong()) toInt().formatNumber() else toString()
+
+
+/** Separate transport usage from the independently rendered reasoning/tool timeline. */
+@Composable
+internal fun UsageCoverageHint(running: Boolean) {
+    Text(
+        text = stringResource(
+            if (running) R.string.chat_usage_coverage_running else R.string.chat_usage_coverage_done,
+        ),
+        modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
