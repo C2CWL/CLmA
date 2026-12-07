@@ -1,5 +1,18 @@
 package com.clma.app.ui.theme
 
+/** Lives with the app process, not with any one RouteActivity. Called on the main thread. */
+internal class StartupSplashSession {
+    private var hasCreatedRoute = false
+
+    fun shouldAnimate(restoringActivity: Boolean): Boolean {
+        // An Activity can be created without a Bundle while its process and floating window
+        // are still alive. Conversely, a restored task should not replay the full launch.
+        val firstFreshRoute = !hasCreatedRoute && !restoringActivity
+        hasCreatedRoute = true
+        return firstFreshRoute
+    }
+}
+
 /** A cold-start-only deadline; callers never wait on network or a failed/missing asset. */
 internal class StartupSplashGate(private val startedAtMs: Long) {
     private var ready = false
