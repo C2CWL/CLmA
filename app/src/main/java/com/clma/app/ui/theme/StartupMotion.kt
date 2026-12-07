@@ -2,9 +2,9 @@ package com.clma.app.ui.theme
 
 internal enum class StartupMotion(val id: String, val durationMs: Long) {
     SYSTEM("system", 0L),
-    SILK("silk", 220L),
-    ORBIT("orbit", 270L),
-    OBSIDIAN("obsidian", 285L),
+    SILK("silk", 300L),
+    ORBIT("orbit", 350L),
+    OBSIDIAN("obsidian", 365L),
     OFF("off", 0L);
 
     companion object {
@@ -15,7 +15,7 @@ internal enum class StartupMotion(val id: String, val durationMs: Long) {
 }
 
 internal const val STARTUP_CUSTOM_MIN_MS = 100
-internal const val STARTUP_CUSTOM_MAX_MS = 1_200
+internal const val STARTUP_CUSTOM_MAX_MS = 3_000
 internal const val STARTUP_CUSTOM_DEFAULT_MS = 300
 
 internal enum class StartupPace(val id: String) {
@@ -49,17 +49,21 @@ internal data class StartupExitFrame(
     val movement: Float,
     val backdropAlpha: Float,
     val foregroundAlpha: Float,
+    val traceAlpha: Float,
 )
 
-internal fun startupExitFrame(progress: Float, separateBackdrop: Boolean): StartupExitFrame {
+internal fun startupExitFrame(progress: Float, separateBackdrop: Boolean, durationMs: Long): StartupExitFrame {
     val p = progress.coerceIn(0f, 1f)
     fun fade(from: Float, to: Float): Float {
         val t = ((p - from) / (to - from)).coerceIn(0f, 1f)
         return 1f - t * t * (3f - 2f * t)
     }
+    // A long user-selected exit extends the moving logo, not a static curtain over the homepage.
+    val backdropEnd = minOf(.68f, 640f / durationMs.coerceAtLeast(1L))
     return StartupExitFrame(
-        movement = p * (2f - p),
-        backdropAlpha = fade(0f, .54f),
-        foregroundAlpha = if (separateBackdrop) fade(.48f, 1f) else fade(.12f, 1f),
+        movement = p * p * (3f - 2f * p),
+        backdropAlpha = fade(0f, backdropEnd),
+        foregroundAlpha = if (separateBackdrop) fade(.70f, 1f) else fade(.48f, 1f),
+        traceAlpha = (1f - fade(0f, .24f)) * fade(.68f, 1f),
     )
 }

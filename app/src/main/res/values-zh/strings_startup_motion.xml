@@ -15,4 +15,6 @@
     <string name="setting_startup_pace_custom">自定义</string>
     <string name="setting_startup_custom_title">自定义时长</string>
     <string name="setting_startup_custom_unit">毫秒</string>
+    <string name="setting_startup_pace_seconds_display">%1$s · %2$s 秒</string>
+    <string name="setting_startup_pace_system_display">%1$s · 由系统决定</string>
 </resources>
