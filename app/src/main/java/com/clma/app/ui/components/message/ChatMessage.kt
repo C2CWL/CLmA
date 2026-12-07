@@ -623,6 +623,7 @@ private fun MessagePartsBlock(
                                     ChatMessageNarrationStep(
                                         text = step.text,
                                         assistant = assistant,
+                                        loading = loading,
                                     )
                                 }
                             }

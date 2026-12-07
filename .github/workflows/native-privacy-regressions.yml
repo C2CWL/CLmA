@@ -15,6 +15,7 @@ on:
       - 'app/src/main/java/com/clma/app/di/**'
       - 'app/src/main/java/com/clma/app/skills/js/**'
       - 'app/src/main/java/com/clma/app/workflow/secrets/**'
+      - 'app/src/main/java/com/clma/app/ui/components/message/ChatMessageTools.kt'
       - 'app/src/main/res/xml/**'
       - 'app/src/main/jniLibs/**'
       - 'ai/**'
@@ -98,6 +99,7 @@ jobs:
             'com.clma.app.data.sync.BackupManagerTest#oldArchiveIgnoresShmAndLeavesLiveDatabaseUntouchedUntilStartup'
             'com.clma.app.data.sync.BackupManagerTest#portableBackupReadsProtectedSettingsWithoutCopyingTheirStorageFile'
             'com.clma.app.data.sync.ProtectedPendingRestoreTest#keystoreProtectedMetadataCanBeRestoredAfterReopen'
+            'com.clma.app.ui.components.message.AskUserDraftTest#laterAndReopenKeepTypedAnswerAndSelectedOptionsWithoutSubmitting'
           )
           filters=$(IFS=,; echo "${tests[*]}")
 
