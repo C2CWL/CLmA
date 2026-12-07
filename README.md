@@ -37,7 +37,7 @@ It can read contacts (name, numbers, email), the call log, and SMS if you enable
 
 Other optional tools include files, the in-app browser, downloads, SSH, Termux, scheduled jobs, workflows, sub-agents, skills, MCP, and plugins. A scheduled job is confirmed before it is created.
 
-You can also start a local web server (off by default) and open CLmA from a browser for conversations, files, and settings. It listens on localhost, port 8080, unless you allow LAN access. A password is optional and off until you set one.
+You can also start a local web server (off by default) and open CLmA from a browser for conversations, files, and settings. It listens on localhost, port 8080, unless you allow LAN access. Keep it on localhost unless you need access from another device. For LAN access, configure and enable password verification before starting the server. The built-in server uses HTTP, not HTTPS; do not expose it on an untrusted network.
 
 ## Usage, backup, and appearance
 
@@ -47,7 +47,9 @@ Themes, fonts, chat layout, and light/dark mode are in settings. An optional edg
 
 ## Privacy and logs
 
-Talking to a cloud model sends the conversation to the provider you configured. You can mask things like phone numbers and emails before they leave the phone; that is off by default. The local preview of masking is not sent or saved. Text in documents attached to a message is checked; images and binary attachments are not. Secrets live in the Android Keystore, stay out of chat history, and do not leave the device.
+Talking to a cloud model sends the conversation to the provider you configured. You can mask things like phone numbers and emails before they leave the phone; that is off by default. The local preview of masking is not sent or saved. Text in documents attached to a message is checked; images and binary attachments are not.
+
+CLmA encrypts the on-device chat database, main settings, and new automatic or pre-restore snapshots with keys protected by Android Keystore. This does not encrypt portable backups by default. A standard ZIP can contain provider credentials in settings and saved SSH credentials in the database. Enable [whole-backup encryption](docs/backup-archive-encryption.md) before sharing or uploading a backup that contains private data.
 
 Once a local model is on the phone, that chat does not need a cloud model API. Downloading the weights still needs a network. CLmA does not ship sponsored relay providers.
 
