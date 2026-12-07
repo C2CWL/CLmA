@@ -43,7 +43,7 @@ class LocalDatabasePrivacyContractTest {
         val portable = File(root, "portable-snapshot")
         val fixture = "从北京到南京"
         try {
-            AppDatabaseFactory.create(first).use { old ->
+            AppDatabaseFactory.create(first).withOpen { old ->
                 val db = old.openHelper.writableDatabase
                 db.execSQL("CREATE TABLE privacy_probe (message TEXT)")
                 DatabaseBackup.checkpoint(db)
@@ -61,7 +61,7 @@ class LocalDatabasePrivacyContractTest {
             committedCopy.copyTo(sourceWal, overwrite = true)
             assertTrue(ChatCipherDatabase.legacyPlaintext(legacy))
 
-            AppDatabaseFactory.createLive(first).use { encrypted ->
+            AppDatabaseFactory.createLive(first).withOpen { encrypted ->
                 val db = encrypted.openHelper.writableDatabase
                 db.query("SELECT message FROM privacy_probe").use {
                     assertTrue(it.moveToFirst())
@@ -94,14 +94,14 @@ class LocalDatabasePrivacyContractTest {
             portable.copyTo(receivingFile)
             ChatDatabaseProtection.protectPreparedRestore(second, receivingFile)
             assertFalse(ChatCipherDatabase.legacyPlaintext(receivingFile))
-            AppDatabaseFactory.createLive(second).use { received ->
+            AppDatabaseFactory.createLive(second).withOpen { received ->
                 assertTrue(MessageFtsManager(received).search("南京").any { it.nodeId == "fixture-node" })
                 received.openHelper.readableDatabase.query("SELECT message FROM privacy_probe").use {
                     assertTrue(it.moveToFirst())
                     assertEquals(fixture, it.getString(0))
                 }
             }
-            AppDatabaseFactory.createLive(first).use { reopened ->
+            AppDatabaseFactory.createLive(first).withOpen { reopened ->
                 assertTrue(MessageFtsManager(reopened).search("北京").any { it.nodeId == "fixture-node" })
             }
         } finally {
@@ -164,3 +164,6 @@ class LocalDatabasePrivacyContractTest {
         Unit
     }
 }
+
+private inline fun <T> AppDatabase.withOpen(block: (AppDatabase) -> T): T =
+    try { block(this) } finally { close() }
