@@ -59,4 +59,22 @@ class ChatStackResolverTest {
         )
         assertEquals(listOf("new-id"), result)
     }
+
+    @Test
+    fun `only a generated blank chat can skip the restored chat access check`() {
+        assertEquals("new", resolveInitialChatLaunch(null, true, "old") { "new" }.freshChatId)
+        assertEquals(null, resolveInitialChatLaunch(null, false, "old") { "new" }.freshChatId)
+        val linked = resolveInitialChatLaunch("linked", true, "old") { "new" }
+        assertEquals(listOf("new", "linked"), linked.chatIds)
+        assertEquals("new", linked.freshChatId)
+        assertEquals(null, resolveInitialChatLaunch("linked", true, null) { "linked" }.freshChatId)
+    }
+
+    @Test
+    fun `the initial fresh chat permission cannot be reused after navigation`() {
+        val credit = resolveInitialChatLaunch(null, true, null) { "new" }.freshChatCredit()
+        assertEquals(false, credit.claim("old"))
+        assertEquals(true, credit.claim("new"))
+        assertEquals(false, credit.claim("new"))
+    }
 }

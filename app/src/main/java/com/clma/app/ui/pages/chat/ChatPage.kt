@@ -105,6 +105,7 @@ import com.clma.app.R
 import com.clma.app.costguards.TokenBudgetTracker
 import com.clma.app.data.usage.TurnFooter
 import com.clma.app.data.datastore.ChatLayout
+import com.clma.app.data.botmode.withAssistantInLibrary
 import com.clma.app.data.datastore.Settings
 import com.clma.app.data.datastore.effectiveChatLayout
 import com.clma.app.data.ai.AssistantResolver
@@ -158,6 +159,7 @@ fun ChatPage(
     isTemporary: Boolean = false,
     messageId: Uuid? = null,
     onStartupReady: (() -> Unit)? = null,
+    freshLaunch: Boolean = false,
 ) {
     val vm: ChatVM = koinViewModel(
         parameters = {
@@ -295,6 +297,7 @@ fun ChatPage(
                     onOpenDrawer = requestDrawerOpen,
                     onInputFocusChanged = { isTextInputFocused = it },
                     onStartupReady = onStartupReady,
+                    freshLaunch = freshLaunch,
                 )
             }
         }
@@ -334,6 +337,7 @@ fun ChatPage(
                     onOpenDrawer = requestDrawerOpen,
                     onInputFocusChanged = { isTextInputFocused = it },
                     onStartupReady = onStartupReady,
+                    freshLaunch = freshLaunch,
                 )
             }
             DrawerBackHandlers(
@@ -430,6 +434,7 @@ internal fun ChatPageContent(
     onInputFocusChanged: (Boolean) -> Unit = {},
     onOpenDrawer: () -> Unit = {},
     onStartupReady: (() -> Unit)? = null,
+    freshLaunch: Boolean = false,
 ) {
     val scope = rememberCoroutineScope()
     // 换会话「先藏 → 落到底 → 再露」（学 Kelivo）：旧会话随页面淡出，新会话的消息列表
@@ -501,19 +506,23 @@ internal fun ChatPageContent(
         color = MaterialTheme.colorScheme.background,
         modifier = Modifier.fillMaxSize()
     ) {
-        // Use the same bound assistant as the message chrome, including on restored chats.
+        val boundConversationReady = vm.initialConversationLoaded &&
+            conversation.assistantId == vm.conversation.value.assistantId
         if (shouldPrepareStartupWallpaper(
                 coldStartup = onStartupReady != null,
                 settingsReady = !setting.init,
-                conversationReady = vm.initialConversationLoaded &&
-                    conversation.assistantId == vm.conversation.value.assistantId,
+                conversationReady = boundConversationReady,
+                freshLaunch = freshLaunch,
             )
         ) {
-            // During the splash, don't start decoding a placeholder assistant's photo.
-            // Start the actual assistant background as soon as its binding reaches the UI.
+            // A fresh chat uses the selected classic assistant, exactly as initialization
+            // will bind it. Restored chats wait for their real binding to avoid a wrong photo.
+            val wallpaperAssistant = if (freshLaunch && !boundConversationReady) {
+                setting.withAssistantInLibrary(botMode = false).getCurrentAssistant()
+            } else assistant
             AssistantBackground(
                 setting = setting,
-                assistant = assistant,
+                assistant = wallpaperAssistant,
                 onStartupReady = onStartupReady,
                 emptyConversation = conversation.messageNodes.isEmpty(),
                 // Keyed so the usage line under replies can blur the wallpaper alone.

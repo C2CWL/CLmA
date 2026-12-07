@@ -31,6 +31,13 @@ class StartupSplashGateTest {
     }
 
     @Test
+    fun freshChatWallpaperNeedsSettingsButDoesNotWaitForHistory() {
+        assertTrue(shouldPrepareStartupWallpaper(true, true, false, freshLaunch = true))
+        assertFalse(shouldPrepareStartupWallpaper(true, false, false, freshLaunch = true))
+        assertFalse(shouldPrepareStartupWallpaper(true, true, false, freshLaunch = false))
+    }
+
+    @Test
     fun waitsOnlyUntilContentIsReady() {
         val gate = StartupSplashGate(startedAtMs = 100)
         assertTrue(gate.keepOnScreen(116))

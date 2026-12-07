@@ -30,3 +30,30 @@ fun resolveInitialChatStack(
         listOf(defaultId)
     }
 }
+
+internal data class InitialChatLaunch(val chatIds: List<String>, val freshChatId: String?) {
+    fun freshChatCredit() = FreshLaunchChatCredit(freshChatId)
+}
+
+/** Main-thread one-shot proof that an ID was just generated, not evidence for a later visit. */
+internal class FreshLaunchChatCredit(private var id: String?) {
+    fun claim(candidate: String): Boolean {
+        if (id != candidate) return false
+        id = null
+        return true
+    }
+}
+
+internal fun resolveInitialChatLaunch(
+    deepLinkConversationId: String?,
+    createNewOnStart: Boolean,
+    lastConversationId: String?,
+    newId: () -> String,
+): InitialChatLaunch {
+    var generatedId: String? = null
+    val ids = resolveInitialChatStack(
+        deepLinkConversationId, createNewOnStart, lastConversationId,
+    ) { newId().also { generatedId = it } }
+    // A notification target is never treated as an unverified, fresh chat.
+    return InitialChatLaunch(ids, generatedId.takeUnless { it == deepLinkConversationId })
+}

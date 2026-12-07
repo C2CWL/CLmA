@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_entry_opening">Opening conversation…</string>
+    <string name="chat_entry_unavailable">This conversation is not available in this chat library.</string>
+    <string name="chat_entry_retryable">Could not open the conversation. Your messages have not been changed.</string>
+    <string name="chat_entry_retry">Try again</string>
+    <string name="chat_entry_home">Go to home</string>
+</resources>
