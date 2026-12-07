@@ -66,7 +66,9 @@ jobs:
           ocr_method=encryptedMigrationPreservesCommittedWalAndDifferentInstallRestore
           database_class=com.clma.app.data.db.LocalDatabasePrivacyContractTest
           database_method=portableSnapshotPreservesSearchBranchesAndAttachmentReferences
-          export ocr_class ocr_method database_class database_method
+          restore_class=com.clma.app.data.sync.BackupManagerTest
+          restore_method=oldArchiveIgnoresShmAndLeavesLiveDatabaseUntouchedUntilStartup
+          export ocr_class ocr_method database_class database_method restore_class restore_method
 
           test -c /dev/kvm || { echo 'Missing KVM on the hosted runner'; exit 1; }
           sudo chmod a+rw /dev/kvm
@@ -134,7 +136,7 @@ jobs:
 
           rm -rf app/build/outputs/androidTest-results/connected
           ./gradlew --no-daemon :app:connectedDebugAndroidTest \
-            "-Pandroid.testInstrumentationRunnerArguments.class=$ocr_class#$ocr_method,$database_class#$database_method"
+            "-Pandroid.testInstrumentationRunnerArguments.class=$ocr_class#$ocr_method,$database_class#$database_method,$restore_class#$restore_method"
           python3 - <<'PY'
           import os
           from pathlib import Path
@@ -143,6 +145,7 @@ jobs:
           expected = {
               (os.environ["ocr_class"], os.environ["ocr_method"]),
               (os.environ["database_class"], os.environ["database_method"]),
+              (os.environ["restore_class"], os.environ["restore_method"]),
           }
           reports = Path("app/build/outputs/androidTest-results/connected")
           observed = []
@@ -152,7 +155,7 @@ jobs:
                       raise SystemExit("Required encryption or portable database instrumentation failed or was skipped")
                   observed.append((case.get("classname"), case.get("name")))
           if len(observed) != len(expected) or set(observed) != expected:
-              raise SystemExit(f"Expected both native tests exactly once; got {observed}")
+              raise SystemExit(f"Expected all native tests exactly once; got {observed}")
           for cls, method in sorted(expected):
               print(f"Verified on Android 14: {cls}#{method}")
           PY

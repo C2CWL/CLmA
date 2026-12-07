@@ -72,6 +72,13 @@ class LocalDatabasePrivacyContractTest {
                 assertFalse(legacy.readBytes().toString(Charsets.UTF_8).contains(fixture))
                 ChatDatabaseProtection.exportPortable(first, portable)
                 assertTrue(ChatCipherDatabase.legacyPlaintext(portable))
+                // Requery staging and SQLCipher live search use separate Simple instances.
+                // Exercise both while the encrypted Room connection remains open.
+                AppDatabaseFactory.create(first, portable.absolutePath).withOpen { plain ->
+                    assertTrue(MessageFtsManager(plain).search("北京").any { it.nodeId == "fixture-node" })
+                    assertTrue(MessageFtsManager(encrypted).search("南京").any { it.nodeId == "fixture-node" })
+                    assertTrue(MessageFtsManager(plain).search("南京").any { it.nodeId == "fixture-node" })
+                }
             }
             val wrongKey = ChatDatabaseKey.load(second, allowCreate = true)
             val rightKey = ChatDatabaseKey.load(first, allowCreate = false)

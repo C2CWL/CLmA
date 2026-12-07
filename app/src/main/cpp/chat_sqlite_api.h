@@ -14,6 +14,6 @@ typedef struct sqlite3_api_routines sqlite3_api_routines;
 #define SQLITE_NOMEM 7
 #define SQLITE_UTF8 1
 #define SQLITE_DIRECTONLY 0x000080000
-#define SQLITE_DBCONFIG_ENABLE_LOAD_EXTENSION 1005
+#define SQLITE_OK_LOAD_PERMANENTLY (SQLITE_OK | (1 << 8))
 #endif
 #endif
