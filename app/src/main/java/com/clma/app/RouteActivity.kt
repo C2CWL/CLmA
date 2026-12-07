@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.KeyEvent
+import android.util.Log
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
@@ -36,6 +37,8 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -44,6 +47,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextAlign
 import androidx.core.net.toUri
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.fragment.app.FragmentActivity
@@ -51,6 +55,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavKey
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import androidx.navigation3.runtime.entryProvider
@@ -81,6 +86,10 @@ import com.clma.app.data.event.AppEvent
 import com.clma.app.data.event.AppEventBus
 import com.clma.app.ui.activity.SafeModeActivity
 import com.clma.app.ui.components.ui.TTSController
+import com.clma.app.ui.components.ui.DialogPrimaryButton
+import com.clma.app.ui.components.ui.DialogSecondaryButton
+import com.clma.app.utils.ChatEntryAccess
+import com.clma.app.utils.checkChatEntryAccess
 import com.clma.app.ui.context.LocalNavController
 import com.clma.app.ui.context.LocalASRState
 import com.clma.app.ui.context.LocalSettings
@@ -364,8 +373,17 @@ class RouteActivity : FragmentActivity() {
     /** Drops conversation pages of the other library from the stack (see [libraryGuardedStack]). */
     private suspend fun guardStackLibrary(backStack: MutableList<NavKey>, settings: Settings, newChat: () -> Screen.Chat) {
         val before = backStack.toList()
-        val owners = before.mapNotNull { it.routeConversationId() }.distinct().associateWith { id ->
-            runCatching { Uuid.parse(id) }.getOrNull()?.let { conversationRepo.getAssistantIdOfConversation(it) }
+        val owners = try {
+            before.mapNotNull { it.routeConversationId() }.distinct().associateWith { id ->
+                runCatching { Uuid.parse(id) }.getOrNull()?.let { conversationRepo.getAssistantIdOfConversation(it) }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Keep the stack unchanged if ownership could not be verified.
+            // The chat entry below will surface its own loading or retry state.
+            Log.w(TAG, "Chat stack access check failed: ${e.javaClass.simpleName}")
+            return
         }
         val guarded = libraryGuardedStack(before, settings, owners, newChat)
         // Only apply if the user has not navigated meanwhile.
@@ -535,11 +553,17 @@ class RouteActivity : FragmentActivity() {
                                     fadeIn(Motion.enter(Motion.PAGE)) togetherWith fadeOut(Motion.exit(Motion.FAST))
                                 }
                             ) { key ->
-                                val allowed by produceState(false, key, settings.init, settings.activeLibraryScope()) {
-                                    value = false
-                                    if (!settings.init) {
+                                var retry by remember(key) { mutableIntStateOf(0) }
+                                val access by produceState(
+                                    ChatEntryAccess.Checking, key, settings.activeLibraryScope(), retry
+                                ) {
+                                    value = ChatEntryAccess.Checking
+                                    value = checkChatEntryAccess(
+                                        onError = { Log.w(TAG, "Chat entry access check failed: ${it.javaClass.simpleName}") },
+                                    ) {
+                                        val ready = settingsStore.settingsFlow.first { !it.init }
                                         val owner = conversationRepo.getAssistantIdOfConversation(Uuid.parse(key.id))
-                                        value = owner == null || settings.isInLibrary(owner, bot = false)
+                                        owner == null || ready.isInLibrary(owner, bot = false)
                                     }
                                 }
                                 val onStartupReady: (() -> Unit)? = remember(startup, backStack, key) {
@@ -549,7 +573,7 @@ class RouteActivity : FragmentActivity() {
                                         }
                                     }
                                 }
-                                if (allowed) ChatPage(
+                                if (access == ChatEntryAccess.Allowed) ChatPage(
                                     id = Uuid.parse(key.id),
                                     text = key.text,
                                     files = key.files.map { it.toUri() },
@@ -557,7 +581,17 @@ class RouteActivity : FragmentActivity() {
                                     messageId = key.messageId?.let { Uuid.parse(it) },
                                     isTemporary = key.isTemporary,
                                     onStartupReady = onStartupReady,
-                                )
+                                ) else {
+                                    // If the splash hits its bounded deadline, the entry must
+                                    // still paint something instead of showing the bare window.
+                                    ChatEntryPlaceholder(
+                                        access = access,
+                                        onRetry = { retry++ },
+                                        onHome = {
+                                            if (backStack.lastOrNull() == key) resetStackTo(backStack, Screen.Home)
+                                        },
+                                    )
+                                }
                             }
 
                             entry<Screen.ShareHandler> { key ->
@@ -1090,6 +1124,34 @@ class RouteActivity : FragmentActivity() {
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatEntryPlaceholder(access: ChatEntryAccess, onRetry: () -> Unit, onHome: () -> Unit) {
+    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            if (access == ChatEntryAccess.Checking) CircularProgressIndicator()
+            Text(
+                stringResource(when (access) {
+                    ChatEntryAccess.Checking -> R.string.chat_entry_opening
+                    ChatEntryAccess.Unavailable -> R.string.chat_entry_unavailable
+                    else -> R.string.chat_entry_retryable
+                }),
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (access == ChatEntryAccess.Retryable) {
+                DialogPrimaryButton(onClick = onRetry) { Text(stringResource(R.string.chat_entry_retry)) }
+            }
+            if (access == ChatEntryAccess.Unavailable || access == ChatEntryAccess.Retryable) {
+                DialogSecondaryButton(onClick = onHome) { Text(stringResource(R.string.chat_entry_home)) }
             }
         }
     }
