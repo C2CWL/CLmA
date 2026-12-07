@@ -109,7 +109,7 @@ private fun animateStartupExit(provider: SplashScreenViewProvider, motion: Start
     splash.addOnAttachStateChangeListener(detach)
     animator.addUpdateListener {
         val progress = it.animatedValue as Float
-        val frame = startupExitFrame(progress, separateBackdrop = backdrop != null)
+        val frame = startupExitFrame(progress, separateBackdrop = backdrop != null, durationMs = durationMs)
         // Let the actual page appear before the logo and brand lettering finish moving.
         backdrop?.alpha = (originalBackgroundAlpha * frame.backdropAlpha).toInt()
         splash.alpha = frame.foregroundAlpha
@@ -126,6 +126,7 @@ private fun animateStartupExit(provider: SplashScreenViewProvider, motion: Start
         icon.scaleY = originalScaleY * scale
         decoration?.let { trace ->
             trace.progress = progress
+            trace.visibility = frame.traceAlpha
             trace.invalidateSelf()
         }
     }
@@ -148,6 +149,7 @@ private class StartupTrace(
     private val density: Float,
 ) : Drawable() {
     var progress: Float = 0f
+    var visibility: Float = 0f
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
@@ -158,7 +160,6 @@ private class StartupTrace(
 
     override fun draw(canvas: Canvas) {
         val phase = progress.coerceIn(0f, 1f)
-        val visibility = 4f * phase * (1f - phase)
         val size = radius * (1f + .3f * phase)
         if (motion == StartupMotion.ORBIT) {
             oval.set(centerX - size, centerY - size, centerX + size, centerY + size)

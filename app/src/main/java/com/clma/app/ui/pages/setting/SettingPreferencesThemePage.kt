@@ -70,6 +70,7 @@ import com.clma.app.utils.AppIconStyle
 import com.clma.app.utils.applyAppIcon
 import com.clma.app.utils.currentAppIcon
 import org.koin.androidx.compose.koinViewModel
+import java.text.NumberFormat
 import kotlin.math.roundToInt
 
 /**
@@ -267,14 +268,26 @@ fun SettingPreferencesThemePage(vm: SettingVM = koinViewModel()) {
                                 context.saveStartupPace(pace)
                                 startupPace = pace
                             },
-                            optionToString = {
-                                stringResource(when (it) {
-                                    StartupPace.FAST -> R.string.setting_startup_pace_fast
-                                    StartupPace.STANDARD -> R.string.setting_startup_pace_standard
-                                    StartupPace.SLOW -> R.string.setting_startup_pace_slow
-                                    StartupPace.CUSTOM -> R.string.setting_startup_pace_custom
-                                    StartupPace.OFF -> R.string.setting_startup_motion_off
-                                })
+                            optionToString = { pace ->
+                                val name = stringResource(
+                                    when (pace) {
+                                        StartupPace.FAST -> R.string.setting_startup_pace_fast
+                                        StartupPace.STANDARD -> R.string.setting_startup_pace_standard
+                                        StartupPace.SLOW -> R.string.setting_startup_pace_slow
+                                        StartupPace.CUSTOM -> R.string.setting_startup_pace_custom
+                                        StartupPace.OFF -> R.string.setting_startup_motion_off
+                                    },
+                                )
+                                if (pace.usePlatformExit(startupMotion)) {
+                                    stringResource(R.string.setting_startup_pace_system_display, name)
+                                } else {
+                                    val duration = pace.durationMs(startupMotion, startupCustomMs, animationsEnabled = true)
+                                    val seconds = NumberFormat.getNumberInstance().apply {
+                                        minimumFractionDigits = 1
+                                        maximumFractionDigits = 3
+                                    }.format(duration / 1000.0)
+                                    stringResource(R.string.setting_startup_pace_seconds_display, name, seconds)
+                                }
                             },
                             containerColor = CustomColors.listItemColors.containerColor,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),

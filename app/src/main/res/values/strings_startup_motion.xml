@@ -15,4 +15,6 @@
     <string name="setting_startup_pace_custom">Custom</string>
     <string name="setting_startup_custom_title">Custom duration</string>
     <string name="setting_startup_custom_unit">ms</string>
+    <string name="setting_startup_pace_seconds_display">%1$s · %2$s s</string>
+    <string name="setting_startup_pace_system_display">%1$s · System timing</string>
 </resources>
