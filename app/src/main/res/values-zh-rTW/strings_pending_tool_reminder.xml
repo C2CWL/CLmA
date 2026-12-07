@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_pending_interaction_open">繼續處理</string>
+    <string name="chat_pending_interaction_queue">處理這項請求前，新訊息會留在傳送佇列。</string>
+</resources>
