@@ -320,7 +320,7 @@ private fun ReasoningTitle(title: String, loading: Boolean) {
 fun ChainOfThoughtScope.ChatMessageNarrationStep(
     text: UIMessagePart.Text,
     assistant: Assistant?,
-    loading: Boolean,
+    selectable: Boolean = false,
 ) {
     val chatFontFamily = LocalTextStyle.current.fontFamily
     val body = remember(text.text, assistant) {
@@ -364,7 +364,7 @@ fun ChainOfThoughtScope.ChatMessageNarrationStep(
                 )
             },
             content = {
-                SelectableNarration(loading) {
+                SelectableNarration(selectable) {
                     MarkdownBlock(
                         content = body,
                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = chatFontFamily),
@@ -377,7 +377,7 @@ fun ChainOfThoughtScope.ChatMessageNarrationStep(
         ChainOfThoughtStep(
             icon = icon,
             label = {
-                SelectableNarration(loading) {
+                SelectableNarration(selectable) {
                     Text(
                         text = body,
                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = chatFontFamily),
@@ -390,7 +390,7 @@ fun ChainOfThoughtScope.ChatMessageNarrationStep(
 }
 
 @Composable
-private fun SelectableNarration(loading: Boolean, content: @Composable () -> Unit) {
+private fun SelectableNarration(selectable: Boolean, content: @Composable () -> Unit) {
     // Match the main reply: rebuilding selectable nodes mid-stream can crash Compose.
-    if (loading) content() else SelectionContainer(content = content)
+    if (selectable) SelectionContainer(content = content) else content()
 }
