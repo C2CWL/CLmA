@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_usage_reported_calls">已計入用量的呼叫</string>
+    <plurals name="chat_usage_reported_calls_summary">
+        <item quantity="other">已計用量 %d 次</item>
+    </plurals>
+    <string name="chat_usage_coverage_running">只統計已完成且回報用量的模型呼叫。本輪仍在進行，過程步驟不等於呼叫。</string>
+    <string name="chat_usage_coverage_done">只統計已完成且回報用量的模型呼叫。過程步驟不等於呼叫。</string>
+</resources>

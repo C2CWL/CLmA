@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_usage_reported_calls">Calls with usage</string>
+    <plurals name="chat_usage_reported_calls_summary">
+        <item quantity="one">%d call with usage</item>
+        <item quantity="other">%d calls with usage</item>
+    </plurals>
+    <string name="chat_usage_coverage_running">Includes only completed model calls that reported usage. This turn is still running; timeline steps are not calls.</string>
+    <string name="chat_usage_coverage_done">Includes only completed model calls that reported usage. Timeline steps are not calls.</string>
+</resources>
