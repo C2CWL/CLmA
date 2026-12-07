@@ -6,12 +6,17 @@ internal fun reasoningStepAt(x: Float, width: Float, count: Int, rtl: Boolean): 
     return if (rtl) count - 1 - position else position
 }
 
-/** Select only inside the visible rail/labels or the separate send-only target. */
-internal fun reasoningSendRailTarget(
-    x: Float, y: Float, width: Int, height: Int, header: Int, railEnd: Int,
-    sideInset: Int, levels: Int, rtl: Boolean,
+/**
+ * Row under the original pointer. The final row (index [levels]) is cancel,
+ * never a reasoning level. Outside the visible control is also a no-op.
+ */
+internal fun reasoningSendVerticalTarget(
+    x: Float,
+    y: Float,
+    width: Int,
+    height: Int,
+    levels: Int,
 ): Int? {
-    if (!x.isFinite() || !y.isFinite() || levels < 2 || x < 0 || x >= width || y < header || y >= height) return null
-    if (y >= railEnd) return levels
-    return reasoningStepAt(x - sideInset, (width - sideInset * 2).toFloat(), levels, rtl)
+    if (!x.isFinite() || !y.isFinite() || levels < 2 || x < 0 || x >= width || y < 0 || y >= height) return null
+    return (y.toDouble() * (levels + 1) / height).toInt()
 }
