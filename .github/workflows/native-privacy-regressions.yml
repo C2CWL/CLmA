@@ -1,23 +1,46 @@
-name: Protected settings validation (Android 14)
+name: Native privacy regressions (Android 14)
 
 on:
-  push:
-    branches:
-      - draft/protected-app-settings
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/native-privacy-regressions.yml'
+      - '.gitmodules'
+      - 'app/build.gradle.kts'
+      - 'app/schemas/**'
+      - 'app/src/androidTest/**'
+      - 'app/src/main/AndroidManifest.xml'
+      - 'app/src/main/java/com/clma/app/ClmaApp.kt'
+      - 'app/src/main/java/com/clma/app/data/**'
+      - 'app/src/main/java/com/clma/app/di/**'
+      - 'app/src/main/java/com/clma/app/skills/js/**'
+      - 'app/src/main/java/com/clma/app/workflow/secrets/**'
+      - 'app/src/main/res/xml/**'
+      - 'app/src/main/jniLibs/**'
+      - 'ai/**'
+      - 'common/**'
+      - 'document/**'
+      - 'build-logic/**'
+      - 'build.gradle.kts'
+      - 'gradle.properties'
+      - 'gradlew'
+      - 'gradle/**'
+      - 'settings.gradle.kts'
+  schedule:
+    - cron: '23 2 * * 1'
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: native-privacy-${{ github.ref }}
+  group: native-privacy-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  android14-keystore:
-    name: Android 14 settings, rollback, and portable backup
-    if: >-
-      github.repository == 'C2CWL/CLmA' &&
-      github.ref == 'refs/heads/draft/protected-app-settings'
+  android14-local-data:
+    name: Android 14 encryption, migration and restore
+    if: github.repository == 'C2CWL/CLmA'
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     env:
@@ -58,16 +81,25 @@ jobs:
           # Debug uses its own signing key on the hosted worker; nothing is published.
           ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
 
-      - name: Run and verify settings migration, rollback, and backup
+      - name: Run and verify native privacy contract tests
         shell: bash
         run: |
           set -euo pipefail
-          settings_class=com.clma.app.data.datastore.ProtectedSettingsStorageTest
-          backup_class=com.clma.app.data.sync.BackupManagerTest
-          migration="$settings_class#migratesExistingSettingsAndKeepsTheirExactValuesAcrossReopen"
-          rollback="$settings_class#failedEncryptionKeepsOldBytesAndFailingToUnlockNeverUsesLegacyData"
-          backup="$backup_class#portableBackupReadsProtectedSettingsWithoutCopyingTheirStorageFile"
-          export migration rollback backup
+          tests=(
+            'com.clma.app.data.ai.document.ProtectedOcrCacheTest#migratesAndReloadsTheExactOcrTextWithAndroidKeystore'
+            'com.clma.app.data.datastore.ProtectedSettingsStorageTest#migratesExistingSettingsAndKeepsTheirExactValuesAcrossReopen'
+            'com.clma.app.data.datastore.ProtectedSettingsStorageTest#failedEncryptionKeepsOldBytesAndFailingToUnlockNeverUsesLegacyData'
+            'com.clma.app.data.db.LocalDatabasePrivacyContractTest#encryptedMigrationPreservesCommittedWalAndDifferentInstallRestore'
+            'com.clma.app.data.db.LocalDatabasePrivacyContractTest#portableSnapshotPreservesSearchBranchesAndAttachmentReferences'
+            'com.clma.app.data.secrets.SecretStoresEncryptionTest#agentWritesCiphertextAndReadsLegacyEntries'
+            'com.clma.app.data.secrets.SecretStoresEncryptionTest#workflowWritesCiphertextAndReadsLegacyEntries'
+            'com.clma.app.data.secrets.SecretStoresEncryptionTest#skillWritesCiphertextAndReadsLegacyIvNamespace'
+            'com.clma.app.data.sync.BackupManagerTest#localSafetySnapshotIsEncryptedAndRestoresAfterManagerReopen'
+            'com.clma.app.data.sync.BackupManagerTest#oldArchiveIgnoresShmAndLeavesLiveDatabaseUntouchedUntilStartup'
+            'com.clma.app.data.sync.BackupManagerTest#portableBackupReadsProtectedSettingsWithoutCopyingTheirStorageFile'
+            'com.clma.app.data.sync.ProtectedPendingRestoreTest#keystoreProtectedMetadataCanBeRestoredAfterReopen'
+          )
+          filters=$(IFS=,; echo "${tests[*]}")
 
           test -c /dev/kvm || { echo 'Missing KVM on the hosted runner'; exit 1; }
           sudo chmod a+rw /dev/kvm
@@ -134,24 +166,36 @@ jobs:
           test "$(adb shell settings get global airplane_mode_on | tr -d '\r')" = 1
 
           rm -rf app/build/outputs/androidTest-results/connected
+          # Only this disposable guest may enable the app singleton settings fixture.
           ./gradlew --no-daemon :app:connectedDebugAndroidTest \
-            "-Pandroid.testInstrumentationRunnerArguments.class=$migration,$rollback,$backup" \
+            "-Pandroid.testInstrumentationRunnerArguments.class=$filters" \
             -Pandroid.testInstrumentationRunnerArguments.clmaDisposableSettingsFixture=true
-          python3 - <<'PY'
-          import os
+          python3 - "${tests[@]}" <<'PY'
+          from collections import Counter
           from pathlib import Path
+          import sys
           from xml.etree import ElementTree as ET
 
-          expected = sorted(tuple(os.environ[name].split("#", 1)) for name in ("migration", "rollback", "backup"))
+          expected = Counter(tuple(test.split("#", 1)) for test in sys.argv[1:])
           reports = Path("app/build/outputs/androidTest-results/connected")
-          observed = []
+          observed = Counter()
           for path in reports.rglob("TEST-*.xml"):
               for case in ET.parse(path).iter("testcase"):
+                  test = (case.get("classname"), case.get("name"))
                   if any(case.find(mark) is not None for mark in ("failure", "error", "skipped")):
-                      raise SystemExit("Required Keystore instrumentation failed or was skipped")
-                  observed.append((case.get("classname"), case.get("name")))
-          if sorted(observed) != expected:
-              raise SystemExit(f"Expected exactly {expected}; got {observed}")
-          for test_class, method in expected:
-              print(f"Verified on Android 14: {test_class}#{method}")
+                      raise SystemExit(f"Native privacy test failed or was skipped: {test}")
+                  observed[test] += 1
+          if observed != expected:
+              raise SystemExit(f"Missing: {expected - observed}; unexpected or repeated: {observed - expected}")
+          for cls, method in sorted(expected):
+              print(f"Verified on Android 14: {cls}#{method}")
           PY
+
+      - name: Upload native privacy test reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: native-privacy-test-report
+          path: app/build/outputs/androidTest-results/connected/
+          if-no-files-found: ignore
+          retention-days: 7
