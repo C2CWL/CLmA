@@ -164,6 +164,7 @@ fun ChatList(
         onToolAnswer,
         botModeEnabled = settings.displaySetting.botModeEnabled,
         isBotConversation = settings.assistants.any { it.id == conversation.assistantId && it.isBot },
+        reminderBottomPadding = innerPadding.calculateBottomPadding() + 40.dp,
     ) {
         AnimatedContent(
             targetState = previewMode,

@@ -7,11 +7,19 @@ import com.clma.app.data.ai.tools.ToolApprovalPolicy
 
 /** Shared selection for dialogs and the edge indicator; historical turns never block a new turn. */
 object PendingToolInteractions {
-    fun pendingTools(messages: List<UIMessage>): List<UIMessagePart.Tool> = messages
-        .drop(messages.indexOfLast { it.role == MessageRole.USER } + 1)
-        .flatMap { it.parts }
-        .filterIsInstance<UIMessagePart.Tool>()
-        .filter { it.isPending }
+    fun hasPendingTools(messages: List<UIMessage>): Boolean =
+        pendingParts(messages).any()
+
+    fun pendingTools(messages: List<UIMessage>): List<UIMessagePart.Tool> =
+        pendingParts(messages).toList()
+
+    private fun pendingParts(messages: List<UIMessage>): Sequence<UIMessagePart.Tool> {
+        val currentTurnStart = messages.indexOfLast { it.role == MessageRole.USER } + 1
+        return messages.asSequence().drop(currentTurnStart)
+            .flatMap { it.parts.asSequence() }
+            .filterIsInstance<UIMessagePart.Tool>()
+            .filter { it.isPending }
+    }
 
     fun needsInput(tool: UIMessagePart.Tool): Boolean = tool.toolName == ToolApprovalPolicy.ASK_USER_TOOL_NAME ||
         tool.toolName == ToolApprovalPolicy.REQUEST_SECRET_TOOL_NAME

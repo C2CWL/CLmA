@@ -15,6 +15,8 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
 import com.clma.app.service.PendingToolInteractions
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -50,6 +52,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -60,6 +63,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -1578,29 +1582,46 @@ fun ToolInteractionDialogHost(
     onToolAnswer: ((String, String) -> Unit)?,
     botModeEnabled: Boolean = false,
     isBotConversation: Boolean = false,
+    reminderBottomPadding: Dp = 0.dp,
     content: @Composable () -> Unit,
 ) {
     val pending = PendingToolInteractions.pendingTools(conversation.currentMessages).filter {
         if (com.clma.app.data.botmode.BotConfirmedChatTools.contains(it.toolName)) false
         else if (it.isInteractiveInputTool()) onToolAnswer != null else onToolApproval != null
     }
-    // Closing is not denying: leave the turn paused and a compact reopen action in the chat.
-    val dismissed = remember(conversation.id) { mutableStateMapOf<String, Boolean>() }
+    // Closing is not denying. Save only opaque call IDs, never request or response text.
+    var deferred by rememberSaveable(conversation.id.toString()) { mutableStateOf(arrayListOf<String>()) }
     var requested by remember(conversation.id) { mutableStateOf<String?>(null) }
+    fun reopen(id: String) {
+        deferred = ArrayList(deferred.filterNot { it == id })
+        requested = id
+    }
     val active = pending.firstOrNull { it.toolCallId == requested }
-        ?: pending.firstOrNull { dismissed[it.toolCallId] != true }
-    // Bot mode: approvals stay inline in the chat bubble; classic mode keeps the modal dialog.
+        ?: pending.firstOrNull { it.toolCallId !in deferred }
+    val parked = pending.firstOrNull { it.toolCallId in deferred }
     CompositionLocalProvider(
-        LocalPendingToolDialog provides if (botModeEnabled) null else { id ->
-            dismissed.remove(id)
-            requested = id
-        },
+        LocalPendingToolDialog provides if (botModeEnabled) null else ::reopen,
         LocalBotModeEnabled provides botModeEnabled,
         LocalBotToolConversation provides conversation.id.takeIf { isBotConversation },
-    ) { content() }
+    ) {
+        Box(Modifier.fillMaxSize()) {
+            content()
+            if (!botModeEnabled && active == null && parked != null) {
+                PendingInteractionReminder(
+                    needsInput = parked.isInteractiveInputTool(),
+                    onOpen = { reopen(parked.toolCallId) },
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                        .padding(start = 16.dp, end = 16.dp, bottom = reminderBottomPadding)
+                        .widthIn(max = 480.dp),
+                )
+            }
+        }
+    }
     if (!botModeEnabled && active != null) key(conversation.id, active.toolCallId) {
         val close = {
-            dismissed[active.toolCallId] = true
+            deferred = ArrayList(pending.map { it.toolCallId }.filter {
+                it == active.toolCallId || it in deferred
+            })
             requested = null
         }
         Dialog(
@@ -1641,6 +1662,50 @@ fun ToolInteractionDialogHost(
                     }
                 }
             }
+        }
+    }
+}
+
+
+/** Outside the timeline so scrolling can't hide the only way back. */
+@Composable
+private fun PendingInteractionReminder(
+    needsInput: Boolean,
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MiuixTheme.colorScheme
+    Surface(
+        onClick = onOpen,
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = colors.surfaceContainerHigh,
+        border = BorderStroke(1.dp, colors.primary.copy(alpha = .55f)),
+        shadowElevation = 3.dp,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(HugeIcons.BubbleChatQuestion, contentDescription = null,
+                modifier = Modifier.size(20.dp), tint = colors.primary)
+            Column(Modifier.weight(1f)) {
+                Text(
+                    stringResource(if (needsInput) R.string.chat_interactive_card_waiting
+                        else R.string.chat_interaction_approval),
+                    color = colors.onSurface,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    stringResource(R.string.chat_pending_interaction_queue),
+                    color = colors.onSurface.copy(alpha = .74f),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            Text(stringResource(R.string.chat_pending_interaction_open), color = colors.primary,
+                style = MaterialTheme.typography.labelLarge)
         }
     }
 }
