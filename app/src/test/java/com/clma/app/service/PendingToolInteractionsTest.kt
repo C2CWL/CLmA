@@ -34,6 +34,25 @@ class PendingToolInteractionsTest {
     }
 
     @Test
+    fun `answering the latest question unblocks continuation and only after its pending sibling`() {
+        val old = tool("historical")
+        val question = tool(ToolApprovalPolicy.ASK_USER_TOOL_NAME)
+        val sibling = tool("other_current_tool")
+        val history = listOf(
+            UIMessage(role = MessageRole.ASSISTANT, parts = listOf(old)),
+            UIMessage(role = MessageRole.USER, parts = listOf(UIMessagePart.Text("current turn"))),
+        )
+        fun turn(vararg tools: UIMessagePart.Tool) =
+            history + UIMessage(role = MessageRole.ASSISTANT, parts = tools.toList())
+        val answered = question.copy(approvalState = ToolApprovalState.Answered("test answer"))
+        assertTrue(PendingToolInteractions.hasPendingTools(turn(question)))
+        assertTrue(PendingToolInteractions.hasPendingTools(turn(answered, sibling)))
+        assertEquals(listOf(sibling), PendingToolInteractions.pendingTools(turn(answered, sibling)))
+        assertFalse(PendingToolInteractions.hasPendingTools(turn(answered)))
+        assertTrue(PendingToolInteractions.pendingTools(turn(answered)).isEmpty())
+    }
+
+    @Test
     fun `pending interaction works without a preceding user message`() {
         val pending = tool(ToolApprovalPolicy.ASK_USER_TOOL_NAME)
         assertEquals(listOf(pending), PendingToolInteractions.pendingTools(listOf(

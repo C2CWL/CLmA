@@ -909,9 +909,9 @@ class ChatService(
                     val session = sessions[id]
                     messageDeleteBarriers.remove(id)
                     if (cause != null && cause !is ChannelTurnCancelled) session?.messageQueue?.pause()
-                    if (session?.state?.value?.currentMessages?.any { message ->
-                            message.parts.any { it is UIMessagePart.Tool && it.isPending }
-                        } == true) {
+                    if (session != null &&
+                        PendingToolInteractions.hasPendingTools(session.state.value.currentMessages)
+                    ) {
                         session.messageQueue.failReplyWaiters(context.getString(R.string.chat_page_voice_tool_approval))
                     }
                     appScope.launch { dispatchNextQueuedMessage(id) }
@@ -1294,9 +1294,7 @@ class ChatService(
             check(!session.messageQueue.state.value.paused || session.messageQueue.state.value.messages.isEmpty()) {
                 context.getString(R.string.chat_page_voice_resume_queue)
             }
-            check(session.state.value.currentMessages.none { message ->
-                message.parts.any { it is UIMessagePart.Tool && it.isPending }
-            }) { context.getString(R.string.chat_page_voice_tools_before_resume) }
+            check(!PendingToolInteractions.hasPendingTools(session.state.value.currentMessages)) { context.getString(R.string.chat_page_voice_tools_before_resume) }
             if (session.messageQueue.state.value.messages.isEmpty()) session.messageQueue.resume()
             session.messageQueue.enqueue(
                 listOf(UIMessagePart.Text(text)),
@@ -1311,9 +1309,9 @@ class ChatService(
         val session = sessions[conversationId] ?: return null
         synchronized(session) {
             // A pending tool approval is still part of the current turn.
-            if (session.getJob() != null || session.state.value.currentMessages.any { message ->
-                    message.parts.any { it is UIMessagePart.Tool && it.isPending }
-                }) return null
+            if (session.getJob() != null ||
+                PendingToolInteractions.hasPendingTools(session.state.value.currentMessages)
+            ) return null
             val next = session.messageQueue.takeNext() ?: return null
             session.submittingMessage = next
             return sendQueuedMessage(session, next)
@@ -1395,7 +1393,7 @@ class ChatService(
                 queued.reply?.completeWith(runCatching {
                     val messages = session.state.value.currentMessages
                     check(!session.messageQueue.state.value.paused) { context.getString(R.string.chat_page_voice_generation_failed) }
-                    check(messages.none { message -> message.parts.any { it is UIMessagePart.Tool && it.isPending } }) {
+                    check(!PendingToolInteractions.hasPendingTools(messages)) {
                         context.getString(R.string.chat_page_voice_tool_approval)
                     }
                     val previousIds = currentConversation.currentMessages.map { it.id }.toSet()
@@ -1404,7 +1402,9 @@ class ChatService(
                 })
                 // Voice owns playback, including when its observer has already left the page.
                 // The ordinary autoplay collector must not read a late voice reply again.
-                if (queued.reply == null) _generationDoneFlow.emit(conversationId)
+                if (queued.reply == null && pendingCurrentToolIds(session).isEmpty()) {
+                    _generationDoneFlow.emit(conversationId)
+                }
             } catch (e: Exception) {
                 diagnosticFailed = true
                 FunctionalDiagnostics.event(if (e is CancellationException) "message.cancelled" else "message.failed", diagnosticInstance)
@@ -1714,12 +1714,8 @@ class ChatService(
                             return@withLock
                         }
                         // Ignore double taps and stale approvals for completed or inactive tools.
-                        if (conversation.currentMessages.none { message ->
-                                message.getTools().any { it.toolCallId == toolCallId && it.isPending }
-                            }) return@withLock
-                        val pendingCall = conversation.currentMessages.asSequence()
-                            .flatMap { it.getTools().asSequence() }
-                            .first { it.toolCallId == toolCallId && it.isPending }
+                        val pendingCall = PendingToolInteractions.pendingTools(conversation.currentMessages)
+                            .firstOrNull { it.toolCallId == toolCallId } ?: return@withLock
                         if (BotConfirmedChatTools.contains(pendingCall.toolName)) return@withLock
                         if (com.clma.app.connectors.ConnectorWriteApproval.requiresApproval(pendingCall.toolName)) {
                             if (answer != null || (approved && scope != ApprovalScope.Once) ||
@@ -1766,9 +1762,15 @@ class ChatService(
                         accepted = approved || answer != null,
                         remaining = remaining,
                     )
-                    if (remaining.isEmpty()) handleMessageComplete(conversationId, reasoningOverride = reasoningOverride)
+                    if (remaining.isEmpty()) {
+                        handleMessageComplete(conversationId, reasoningOverride = reasoningOverride)
+                        // The resumed generation may ask again. In that case it has
+                        // paused, not finished, and must not trigger reply autoplay.
+                        if (pendingCurrentToolIds(session).isEmpty()) {
+                            _generationDoneFlow.emit(conversationId)
+                        }
+                    }
                 }
-                _generationDoneFlow.emit(conversationId)
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 session.messageQueue.pause()
@@ -2451,11 +2453,8 @@ class ChatService(
     // ---- 处理消息补全 ----
 
     private fun pendingCurrentToolIds(session: ConversationSession): Set<String> =
-        session.state.value.currentMessages.asSequence()
-            .flatMap { it.getTools().asSequence() }
-            .filter { it.isPending }
-            .map { it.toolCallId }
-            .toSet()
+        PendingToolInteractions.pendingTools(session.state.value.currentMessages)
+            .mapTo(mutableSetOf()) { it.toolCallId }
 
     private suspend fun handleMessageComplete(
         conversationId: Uuid,
@@ -2871,12 +2870,8 @@ class ChatService(
                     // Bot routine runs post their own result / approval notification.
                     !com.clma.app.data.ai.tools.HeadlessConversations.canParkForApproval(conversationId)
                 ) {
-                    val pendingTool = updatedConversation.currentMessages
-                        .asReversed()
-                        .asSequence()
-                        .flatMap { it.parts.asReversed().asSequence() }
-                        .filterIsInstance<UIMessagePart.Tool>()
-                        .firstOrNull { it.isPending }
+                    val pendingTool = PendingToolInteractions
+                        .pendingTools(updatedConversation.currentMessages).lastOrNull()
                     if (pendingTool != null) {
                         sendToolApprovalRequiredNotification(
                             conversationId = conversationId,
