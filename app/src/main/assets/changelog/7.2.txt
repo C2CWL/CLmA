@@ -1,0 +1,10 @@
+## CLmA 7.2
+
+- 优化用量卡片的模型调用统计文案（#562）
+- 修复显式思考标签出现在续答中的问题（#563）
+- 移除内置 GitHub 连接器并保留 MCP 配置（#564）
+
+## Changes
+- Clarify which model calls the usage card counts (#562)
+- Keep explicit think tags out of continuation answers (#563)
+- Remove the built-in GitHub connector and keep configurable MCP (#564)
