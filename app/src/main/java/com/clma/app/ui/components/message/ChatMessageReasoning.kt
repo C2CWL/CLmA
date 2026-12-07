@@ -1,17 +1,13 @@
 package com.clma.app.ui.components.message
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -28,6 +24,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
@@ -45,20 +42,17 @@ import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Atom02
 import me.rerere.hugeicons.stroke.Message01
 import com.clma.app.R
+import com.clma.app.data.datastore.usesModernChatUi
 import com.clma.app.data.model.Assistant
 import com.clma.app.data.model.AssistantAffectScope
 import com.clma.app.data.model.replaceRegexes
 import com.clma.app.ui.components.richtext.MarkdownBlock
 import com.clma.app.ui.components.ui.ChainOfThoughtScope
+import com.clma.app.ui.components.ui.rememberLoopPhase
 import com.clma.app.ui.context.LocalSettings
-import com.clma.app.data.datastore.usesModernChatUi
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.clip
-import com.clma.app.ui.modifier.shimmer
 import com.clma.app.utils.extractThinkingTitle
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -229,15 +223,8 @@ fun ChainOfThoughtScope.ChatMessageReasoningStep(
         expanded = state.expandState == ReasoningCardState.Expanded,
         onExpandedChange = { state.onExpandedChange(it, loading) },
         icon = {
-            if (modern) {
-                Box(modifier = Modifier.size(16.dp), contentAlignment = Alignment.Center) {
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary),
-                    )
-                }
+            if (loading || modern) {
+                ReasoningActivityDot(loading)
             } else {
                 Icon(
                     imageVector = HugeIcons.Atom02,
@@ -249,7 +236,7 @@ fun ChainOfThoughtScope.ChatMessageReasoningStep(
         },
         label = {
             if (showThinkingTitle) {
-                ReasoningTitle(title = thinkingTitle, loading = loading)
+                ReasoningTitle(title = thinkingTitle)
             } else {
                 Text(
                     text = stringResource(
@@ -258,7 +245,6 @@ fun ChainOfThoughtScope.ChatMessageReasoningStep(
                     ),
                     style = MaterialTheme.typography.titleSmall.copy(fontFamily = chatFontFamily),
                     color = MaterialTheme.colorScheme.secondary,
-                    modifier = Modifier.shimmer(isLoading = loading),
                 )
             }
         },
@@ -268,7 +254,6 @@ fun ChainOfThoughtScope.ChatMessageReasoningStep(
                     text = state.duration.toString(DurationUnit.SECONDS, 1),
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = chatFontFamily),
                     color = MaterialTheme.colorScheme.secondary,
-                    modifier = Modifier.shimmer(isLoading = loading),
                 )
             }
         },
@@ -289,23 +274,28 @@ fun ChainOfThoughtScope.ChatMessageReasoningStep(
 
 
 @Composable
-private fun ReasoningTitle(title: String, loading: Boolean) {
-    val chatFontFamily = LocalTextStyle.current.fontFamily
-    AnimatedContent(
-        targetState = title,
-        transitionSpec = {
-            (slideInVertically { height -> height } + fadeIn()).togetherWith(
-                slideOutVertically { height -> -height } + fadeOut()
-            )
+private fun ReasoningActivityDot(loading: Boolean) {
+    val color = MaterialTheme.colorScheme.primary
+    val phase = if (loading) {
+        rememberLoopPhase(1800, staticPhase = 0f, label = "reasoning-activity-dot")
+    } else null
+    Box(Modifier.size(16.dp).drawBehind {
+        val pulse = phase?.let { (1f - cos(it() * (2 * PI).toFloat())) / 2f } ?: 0f
+        if (pulse > 0f) {
+            drawCircle(color, radius = (3.5f + 3.5f * pulse).dp.toPx(), alpha = .20f * pulse)
         }
-    ) {
+        drawCircle(color, radius = 3.5.dp.toPx())
+    })
+}
+
+@Composable
+private fun ReasoningTitle(title: String) {
+    val chatFontFamily = LocalTextStyle.current.fontFamily
+    Crossfade(targetState = title, animationSpec = tween(140), label = "reasoning-title") {
         Text(
             text = it,
             style = MaterialTheme.typography.titleSmall.copy(fontFamily = chatFontFamily),
             color = MaterialTheme.colorScheme.secondary,
-            modifier = Modifier
-                .padding(horizontal = 4.dp)
-                .shimmer(isLoading = loading),
         )
     }
 }

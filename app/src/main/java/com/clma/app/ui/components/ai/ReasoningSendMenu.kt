@@ -1,24 +1,32 @@
 package com.clma.app.ui.components.ai
 
-import androidx.compose.foundation.Canvas
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.updateTransition
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -28,9 +36,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
@@ -38,11 +46,11 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
@@ -50,6 +58,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -60,6 +69,8 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.clma.ai.core.ReasoningLevel
 import com.clma.app.R
+import me.rerere.hugeicons.HugeIcons
+import me.rerere.hugeicons.stroke.Cancel01
 import kotlin.uuid.Uuid
 
 private data class UpBeforeHold(val change: PointerInputChange?)
@@ -96,12 +107,11 @@ internal fun ReasoningSendMenu(
     val anchor = remember(modelId, levels) { ReasoningSendAnchor() }
     var showMenu by remember(modelId, levels) { mutableStateOf(false) }
     var explicitMenu by remember(modelId, levels) { mutableStateOf(false) }
-    var highlighted by remember(modelId, levels) { mutableStateOf<Int?>(null) }
+    var highlighted by remember(modelId, levels) { mutableStateOf(levels.size) }
+    var pointerInside by remember(modelId, levels) { mutableStateOf(false) }
 
     fun dismiss() {
         showMenu = false
-        highlighted = null
-        anchor.menu = null
     }
 
     fun sendChoice(index: Int) {
@@ -150,7 +160,7 @@ internal fun ReasoningSendMenu(
 
                     explicitMenu = false
                     highlighted = levels.size
-                    anchor.menu = null
+                    pointerInside = true
                     showMenu = true
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     try {
@@ -159,10 +169,11 @@ internal fun ReasoningSendMenu(
                             val pointer = event.changes.firstOrNull { it.id == down.id } ?: break
                             if (pointer.isConsumed || event.changes.any { it.id != down.id && (it.pressed || it.previousPressed) } || !showMenu) break
                             val index = anchor.target(pointer.position, levels.size)
-                            if (index != highlighted) {
+                            if (index != null && (!pointerInside || index != highlighted)) {
                                 highlighted = index
-                                if (index != null) haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                                haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
                             }
+                            pointerInside = index != null
                             pointer.consume()
                             if (!pointer.pressed) {
                                 if (index != null && index < levels.size) sendChoice(index)
@@ -177,7 +188,8 @@ internal fun ReasoningSendMenu(
         contentAlignment = Alignment.Center,
     ) {
         content()
-        if (showMenu) {
+        val visibility = updateTransition(showMenu, label = "reasoning-send")
+        if (showMenu || visibility.currentState || visibility.isRunning) {
             val window = LocalWindowInfo.current.containerSize
             val density = LocalDensity.current
             val marginPx = with(density) { 4.dp.roundToPx() }
@@ -214,101 +226,142 @@ internal fun ReasoningSendMenu(
                 }
             }
             val menuWidth = with(density) {
-                if (window.width > 0) minOf(156.dp, (window.width - marginPx * 2).coerceAtLeast(1).toDp()) else 156.dp
+                if (window.width > 0) minOf(164.dp, (window.width - marginPx * 2).coerceAtLeast(1).toDp()) else 164.dp
             }
+            val origin = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1f else 0f
+            val opacity by visibility.animateFloat(transitionSpec = {
+                tween(if (targetState) 150 else 100)
+            }, label = "opacity") { if (it) 1f else 0f }
+            val scale by visibility.animateFloat(transitionSpec = {
+                tween(if (targetState) 180 else 100, easing = FastOutSlowInEasing)
+            }, label = "scale") { if (it) 1f else .96f }
+            val canClick = explicitMenu && showMenu
+            val currentIndex = orderedLevels.indexOf(currentLevel)
+            val activeRow = if (explicitMenu) currentIndex + 1 else highlighted
+            val hasHighlight = if (explicitMenu) currentIndex >= 0 else pointerInside
+            val highlightOffset by animateDpAsState(
+                rowHeight * activeRow,
+                animationSpec = tween(110, easing = FastOutSlowInEasing),
+                label = "reasoning-send-highlight-position",
+            )
+            val highlightAlpha by animateFloatAsState(
+                if (hasHighlight) 1f else 0f,
+                animationSpec = tween(100),
+                label = "reasoning-send-highlight-opacity",
+            )
             val scheme = MaterialTheme.colorScheme
+            val shape = RoundedCornerShape(18.dp)
             Popup(
                 popupPositionProvider = position,
                 onDismissRequest = { dismiss() },
-                properties = PopupProperties(focusable = explicitMenu, dismissOnClickOutside = explicitMenu),
+                properties = PopupProperties(focusable = canClick, dismissOnClickOutside = canClick),
             ) {
-                Column(Modifier.width(menuWidth).onGloballyPositioned { anchor.menu = it }) {
-                    if (explicitMenu) {
-                        Box(
-                            Modifier.fillMaxWidth().height(rowHeight).clip(RoundedCornerShape(16.dp))
-                                .background(scheme.surfaceContainerHigh)
-                                .clickable(role = Role.Button) { dismiss(); latestWithoutAnswer() },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(sendOnlyLabel, style = MaterialTheme.typography.labelMedium, maxLines = 1)
-                        }
-                    }
-                    orderedLevels.forEachIndexed { index, level ->
-                        val active = if (explicitMenu) level == currentLevel else index == highlighted
-                        val roundedTrack = when (index) {
-                            0 -> RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)
-                            orderedLevels.lastIndex -> RoundedCornerShape(bottomStart = 18.dp, bottomEnd = 18.dp)
-                            else -> RoundedCornerShape(0.dp)
-                        }
-                        Row(
-                            Modifier.fillMaxWidth().height(rowHeight).then(
-                                if (explicitMenu) Modifier.clickable(role = Role.Button) { sendChoice(index) } else Modifier,
-                            ),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End) {
-                                Text(
-                                    labelFor(level),
-                                    modifier = Modifier.clip(RoundedCornerShape(10.dp))
-                                        .background(scheme.surfaceContainerHigh)
-                                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                                    color = if (active) scheme.primary else scheme.onSurfaceVariant,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                // Keep this hit box stationary; only its painted child animates. The original
+                // pointer can select a level even while the popup is entering.
+                Box(Modifier.width(menuWidth).onGloballyPositioned { anchor.menu = it }) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().graphicsLayer {
+                            alpha = opacity
+                            scaleX = scale
+                            scaleY = scale
+                            transformOrigin = TransformOrigin(origin, 1f)
+                        },
+                        shape = shape,
+                        color = scheme.surfaceContainerHigh,
+                        border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = .6f)),
+                        shadowElevation = 6.dp,
+                    ) {
+                        Box {
+                            Box(
+                                Modifier.fillMaxWidth()
+                                    .offset { IntOffset(0, highlightOffset.roundToPx()) }
+                                    .padding(horizontal = 4.dp, vertical = 3.dp)
+                                    .height(rowHeight - 6.dp)
+                                    .graphicsLayer { alpha = highlightAlpha }
+                                    .background(scheme.primary.copy(alpha = .16f), RoundedCornerShape(12.dp)),
+                            )
+                            Column {
+                                if (explicitMenu) {
+                                    ReasoningSendRow(
+                                        label = sendOnlyLabel,
+                                        height = rowHeight,
+                                        markerWidth = trackWidth,
+                                        onClick = if (canClick) {
+                                            {
+                                                dismiss()
+                                                latestWithoutAnswer()
+                                            }
+                                        } else null,
+                                    )
+                                }
+                                orderedLevels.forEachIndexed { index, level ->
+                                    ReasoningSendRow(
+                                        label = labelFor(level),
+                                        height = rowHeight,
+                                        markerWidth = trackWidth,
+                                        active = if (explicitMenu) level == currentLevel else pointerInside && index == highlighted,
+                                        current = level == currentLevel,
+                                        onClick = if (canClick) ({ sendChoice(index) }) else null,
+                                    )
+                                }
+                                ReasoningSendRow(
+                                    label = cancelLabel,
+                                    height = rowHeight,
+                                    markerWidth = trackWidth,
+                                    active = !explicitMenu && pointerInside && highlighted == levels.size,
+                                    cancel = true,
+                                    onClick = if (canClick) ({ dismiss() }) else null,
                                 )
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            Box(
-                                Modifier.width(trackWidth).height(rowHeight).clip(roundedTrack)
-                                    .background(scheme.surfaceContainerHigh),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                if (active) {
-                                    Box(Modifier.size(28.dp).background(scheme.primary, CircleShape), contentAlignment = Alignment.Center) {
-                                        val tint = scheme.onPrimary
-                                        Canvas(Modifier.size(14.dp)) {
-                                            val x = size.width / 2
-                                            val y = size.height / 4
-                                            val stroke = 1.6.dp.toPx()
-                                            drawLine(tint, Offset(x, y), Offset(x, size.height * .82f), stroke, StrokeCap.Round)
-                                            drawLine(tint, Offset(x, y), Offset(size.width * .22f, size.height * .52f), stroke, StrokeCap.Round)
-                                            drawLine(tint, Offset(x, y), Offset(size.width * .78f, size.height * .52f), stroke, StrokeCap.Round)
-                                        }
-                                    }
-                                } else {
-                                    Box(Modifier.size(7.dp).background(scheme.onSurfaceVariant, CircleShape))
-                                }
-                            }
-                        }
-                    }
-                    Box(Modifier.fillMaxWidth().height(rowHeight), contentAlignment = Alignment.CenterEnd) {
-                        val active = !explicitMenu && highlighted == levels.size
-                        Box(
-                            Modifier.width(trackWidth).height(rowHeight).then(
-                                if (explicitMenu) Modifier.semantics { contentDescription = cancelLabel }
-                                    .clickable(role = Role.Button) { dismiss() } else Modifier,
-                            ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Box(
-                                Modifier.size(28.dp).background(
-                                    if (active) scheme.onSurface else scheme.surfaceContainerHigh, CircleShape,
-                                ),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                val tint = if (active) scheme.surface else scheme.onSurface
-                                Canvas(Modifier.size(11.dp)) {
-                                    val stroke = 1.6.dp.toPx()
-                                    val inset = stroke / 2
-                                    drawLine(tint, Offset(inset, inset), Offset(size.width - inset, size.height - inset), stroke, StrokeCap.Round)
-                                    drawLine(tint, Offset(size.width - inset, inset), Offset(inset, size.height - inset), stroke, StrokeCap.Round)
-                                }
                             }
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReasoningSendRow(
+    label: String,
+    height: Dp,
+    markerWidth: Dp,
+    active: Boolean = false,
+    current: Boolean = false,
+    cancel: Boolean = false,
+    onClick: (() -> Unit)? = null,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val textColor by animateColorAsState(
+        if (active) scheme.onSurface else scheme.onSurfaceVariant,
+        animationSpec = tween(100),
+        label = "reasoning-send-label-color",
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth().height(height).then(
+            if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier,
+        ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            modifier = Modifier.weight(1f).padding(start = 12.dp),
+            color = textColor,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Box(Modifier.width(markerWidth), contentAlignment = Alignment.Center) {
+            if (cancel) {
+                Icon(HugeIcons.Cancel01, null, Modifier.size(14.dp), tint = textColor)
+            } else {
+                Box(
+                    Modifier.size(if (current) 7.dp else 4.dp).background(
+                        if (current) scheme.primary else scheme.onSurfaceVariant.copy(alpha = .45f),
+                        CircleShape,
+                    ),
+                )
             }
         }
     }
