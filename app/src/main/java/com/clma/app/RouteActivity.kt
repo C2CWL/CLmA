@@ -434,6 +434,7 @@ class RouteActivity : FragmentActivity() {
             )
         }
 
+        val freshChatCredit = remember(initialChatLaunch) { initialChatLaunch.freshChatCredit() }
         val useHomeAsStartPage by rememberSharedPreferenceBoolean(HOME_AS_START_PAGE_PREF_KEY, false)
         val initialStack = remember {
             initialRootStack(
@@ -553,22 +554,27 @@ class RouteActivity : FragmentActivity() {
                                     fadeIn(Motion.enter(Motion.PAGE)) togetherWith fadeOut(Motion.exit(Motion.FAST))
                                 }
                             ) { key ->
-                                val freshLaunch = key.id == initialChatLaunch.freshChatId
+                                val libraryScope = settings.activeLibraryScope()
+                                val freshLaunch = remember(key, libraryScope) {
+                                    key == backStack.lastOrNull() &&
+                                        key == Screen.Chat(key.id) && freshChatCredit.claim(key.id)
+                                }
                                 var retry by remember(key) { mutableIntStateOf(0) }
-                                val access by produceState(
-                                    if (freshLaunch) ChatEntryAccess.Allowed else ChatEntryAccess.Checking,
-                                    key, settings.activeLibraryScope(), retry
-                                ) {
-                                    // Only the UUID generated for this launch can open immediately.
-                                    // Restored IDs, share/deep-link targets and old chats still check ownership.
-                                    if (freshLaunch) return@produceState
-                                    value = ChatEntryAccess.Checking
-                                    value = checkChatEntryAccess(
-                                        onError = { Log.w(TAG, "Chat entry access check failed: ${it.javaClass.simpleName}") },
+                                val access by androidx.compose.runtime.key(key, libraryScope) {
+                                    produceState(
+                                        if (freshLaunch) ChatEntryAccess.Allowed else ChatEntryAccess.Checking, retry
                                     ) {
-                                        val ready = settingsStore.settingsFlow.first { !it.init }
-                                        val owner = conversationRepo.getAssistantIdOfConversation(Uuid.parse(key.id))
-                                        owner == null || ready.isInLibrary(owner, bot = false)
+                                        // Only the initial fresh, currently visible route claims this path.
+                                        // Returning to that same ID later goes through normal ownership checks.
+                                        if (freshLaunch) return@produceState
+                                        value = ChatEntryAccess.Checking
+                                        value = checkChatEntryAccess(
+                                            onError = { Log.w(TAG, "Chat entry access check failed: ${it.javaClass.simpleName}") },
+                                        ) {
+                                            val ready = settingsStore.settingsFlow.first { !it.init }
+                                            val owner = conversationRepo.getAssistantIdOfConversation(Uuid.parse(key.id))
+                                            owner == null || ready.isInLibrary(owner, bot = false)
+                                        }
                                     }
                                 }
                                 val onStartupReady: (() -> Unit)? = remember(startup, backStack, key) {

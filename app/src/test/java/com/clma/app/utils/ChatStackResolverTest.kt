@@ -69,4 +69,12 @@ class ChatStackResolverTest {
         assertEquals("new", linked.freshChatId)
         assertEquals(null, resolveInitialChatLaunch("linked", true, null) { "linked" }.freshChatId)
     }
+
+    @Test
+    fun `the initial fresh chat permission cannot be reused after navigation`() {
+        val credit = resolveInitialChatLaunch(null, true, null) { "new" }.freshChatCredit()
+        assertEquals(false, credit.claim("old"))
+        assertEquals(true, credit.claim("new"))
+        assertEquals(false, credit.claim("new"))
+    }
 }

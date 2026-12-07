@@ -31,7 +31,18 @@ fun resolveInitialChatStack(
     }
 }
 
-internal data class InitialChatLaunch(val chatIds: List<String>, val freshChatId: String?)
+internal data class InitialChatLaunch(val chatIds: List<String>, val freshChatId: String?) {
+    fun freshChatCredit() = FreshLaunchChatCredit(freshChatId)
+}
+
+/** Main-thread one-shot proof that an ID was just generated, not evidence for a later visit. */
+internal class FreshLaunchChatCredit(private var id: String?) {
+    fun claim(candidate: String): Boolean {
+        if (id != candidate) return false
+        id = null
+        return true
+    }
+}
 
 internal fun resolveInitialChatLaunch(
     deepLinkConversationId: String?,
