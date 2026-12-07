@@ -22,6 +22,13 @@ plugins {
 val skipLintVital = providers.gradleProperty("skipLintVital").isPresent
 
 android {
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
+
     namespace = "com.clma.app"
     compileSdk {
         version = release(37) {
@@ -216,6 +223,7 @@ kotlin {
 }
 
 dependencies {
+    implementation("net.zetetic:sqlcipher-android:4.21.0")
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.lifecycle.runtime.ktx)

@@ -18,6 +18,7 @@ import com.clma.app.data.datastore.SettingsStore
 import com.clma.app.data.datastore.settingsPreferencesStorageBytes
 import com.clma.app.data.datastore.migration.SettingsJsonMigrator
 import com.clma.app.data.db.AppDatabaseFactory
+import com.clma.app.data.db.ChatDatabaseProtection
 import com.clma.app.data.db.AppDatabase
 import com.clma.app.data.db.ImportedDatabaseReconciler
 import com.clma.app.data.db.SQLiteConfiguration
@@ -89,7 +90,9 @@ class BackupManager(
                 if (BackupItem.DATABASE in selected) {
                     usageLedger.initializeLifetimeUsage()
                     val snapshot = File(staging, SQLiteConfiguration.DATABASE_NAME)
-                    DatabaseBackup.createSnapshot(database.openHelper.writableDatabase, snapshot)
+                    // Opening Room first finishes any pending upgrade of the live schema.
+                    database.openHelper.writableDatabase
+                    ChatDatabaseProtection.exportPortable(context, snapshot)
                     addFile(zip, snapshot, DatabaseBackup.ARCHIVE_DATABASE)
                     // The usage ledger is a separate file, but it belongs to the chat-records item:
                     // lifetime totals must survive the same backup and restore as the conversations.
@@ -307,6 +310,7 @@ class BackupManager(
                             room.close()
                         }
                         DatabaseBackup.removeSidecars(stagedDatabase)
+                        ChatDatabaseProtection.protectPreparedRestore(context, stagedDatabase)
                     }
                     if (stagedUsage.exists()) {
                         DatabaseBackup.normalize(context, stagedUsage)

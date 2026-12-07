@@ -57,7 +57,7 @@ class BackupManagerTest {
             override fun getDatabasePath(name: String): File = if (File(name).isAbsolute) File(name)
                 else File(directory, "databases/$name").also { it.parentFile!!.mkdirs() }
         }
-        liveDatabase = AppDatabaseFactory.create(context)
+        liveDatabase = AppDatabaseFactory.createLive(context)
         liveDatabase.openHelper.writableDatabase.execSQL("CREATE TABLE backup_probe (text TEXT)")
         liveDatabase.openHelper.writableDatabase.execSQL("INSERT INTO backup_probe VALUES ('live')")
         usageDatabase = UsageLedgerDatabaseFactory.create(context)
@@ -89,7 +89,7 @@ class BackupManagerTest {
         liveDatabase.close()
         usageDatabase.close()
         assertTrue(BackupManager.applyPendingRestore(context, JsonInstant))
-        liveDatabase = AppDatabaseFactory.create(context)
+        liveDatabase = AppDatabaseFactory.createLive(context)
         usageDatabase = UsageLedgerDatabaseFactory.create(context)
         assertEquals("live", probe(liveDatabase))
     }
@@ -115,11 +115,12 @@ class BackupManagerTest {
         assertEquals("live", probe(liveDatabase))
         val staged = File(context.noBackupFilesDir, "backup-restore/pending/payload/database/rikka_hub")
         assertTrue(staged.isFile)
+        assertFalse(com.clma.app.data.db.ChatCipherDatabase.legacyPlaintext(staged))
         assertFalse(File(staged.path + "-wal").exists())
         assertFalse(File(staged.path + "-shm").exists())
         liveDatabase.close()
         BackupManager.applyPendingRestore(context, JsonInstant)
-        liveDatabase = AppDatabaseFactory.create(context)
+        liveDatabase = AppDatabaseFactory.createLive(context)
         assertEquals("archived", probe(liveDatabase))
         ZipFile(archive).use { assertTrue(it.getEntry(DatabaseBackup.SHM) != null) }
     }

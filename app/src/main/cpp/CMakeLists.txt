@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(clma_chat_tokenizer LANGUAGES C)
+add_library(clma_chat_tokenizer SHARED chat_tokenizer_jni.c)
+target_compile_features(clma_chat_tokenizer PRIVATE c_std_11)
+target_compile_options(clma_chat_tokenizer PRIVATE -Wall -Wextra -Werror -fvisibility=hidden)
+target_link_libraries(clma_chat_tokenizer PRIVATE dl)
