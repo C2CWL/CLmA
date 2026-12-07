@@ -113,6 +113,38 @@ class ThinkTagTransformerTest {
         assertEquals(now, finishedResult.parts.filterIsInstance<UIMessagePart.Reasoning>().single().finishedAt)
     }
 
+    @Test
+    fun `a new tool round can have separate reasoning without rewriting prior answers`() {
+        val firstAnswer = UIMessagePart.Text("First answer")
+        val tool = UIMessagePart.Tool(toolCallId = "fixture", toolName = "fixture", input = "{}")
+        val parts = listOf(
+            firstAnswer, tool, UIMessagePart.Reasoning("native continuation"),
+            UIMessagePart.Text("<think>tagged continuation</think>Second answer"),
+            UIMessagePart.Text("<think>literal example"),
+        )
+        val result = listOf(UIMessage(role = MessageRole.ASSISTANT, parts = parts))
+            .transformThinkTags(now, generationFinished = true).single().parts
+
+        assertEquals(firstAnswer, result[0])
+        assertEquals(tool, result[1])
+        assertEquals("native continuation\n\ntagged continuation",
+            (result[2] as UIMessagePart.Reasoning).reasoning)
+        assertEquals(UIMessagePart.Text("Second answer"), result[3])
+        assertEquals(parts.last(), result.last())
+    }
+
+    @Test
+    fun `an explicitly tagged live continuation stays out of the answer`() {
+        val message = UIMessage(role = MessageRole.ASSISTANT, parts = listOf(
+            UIMessagePart.Reasoning("native"),
+            UIMessagePart.Text("<think>tagged but not finished"),
+        ))
+        val parts = listOf(message).transformThinkTags(now, generationFinished = false).single().parts
+        assertEquals("native\n\ntagged but not finished",
+            parts.filterIsInstance<UIMessagePart.Reasoning>().single().reasoning)
+        assertEquals("", parts.filterIsInstance<UIMessagePart.Text>().single().text)
+    }
+
     private fun transform(text: String): UIMessage {
         val message = UIMessage.assistant(text)
         return listOf(message).transformThinkTags(now, generationFinished = true).single()
