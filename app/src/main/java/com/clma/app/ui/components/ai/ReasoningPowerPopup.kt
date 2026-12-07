@@ -1,12 +1,9 @@
 package com.clma.app.ui.components.ai
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
@@ -15,7 +12,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.IntOffset
@@ -61,7 +57,6 @@ internal fun ReasoningPowerPopup(onDismissRequest: () -> Unit, content: @Composa
         if (window.height <= 0) 300.dp else minOf(300.dp, (window.height - inset * 2).coerceAtLeast(1).toDp())
     }
     val enter = remember { MutableTransitionState(false).apply { targetState = true } }
-    val easing = remember { CubicBezierEasing(.2f, 0f, 0f, 1f) }
     Popup(
         popupPositionProvider = position,
         onDismissRequest = onDismissRequest,
@@ -69,13 +64,7 @@ internal fun ReasoningPowerPopup(onDismissRequest: () -> Unit, content: @Composa
     ) {
         AnimatedVisibility(
             visibleState = enter,
-            enter = fadeIn(tween(170)) + slideInVertically(tween(170, easing = easing)) {
-                with(density) { 8.dp.roundToPx() }
-            } + scaleIn(
-                initialScale = .985f,
-                transformOrigin = TransformOrigin(.5f, 1f),
-                animationSpec = tween(170, easing = easing),
-            ),
+            enter = fadeIn(tween(150)),
         ) {
             Surface(
                 modifier = Modifier.width(width).heightIn(max = height),
