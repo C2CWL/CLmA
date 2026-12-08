@@ -158,6 +158,7 @@ import com.clma.app.ui.pages.setting.SettingColorModePage
 import com.clma.app.ui.pages.setting.SettingFontsPage
 import com.clma.app.ui.pages.setting.SettingChatLayoutPage
 import com.clma.app.ui.pages.setting.SettingRuntimePage
+import com.clma.app.ui.pages.setting.SettingsDetailSection
 import com.clma.app.ui.pages.setting.SettingThemePage
 import com.clma.app.ui.pages.setting.SettingFilesPage
 import com.clma.app.ui.pages.setting.SettingMcpPage
@@ -843,6 +844,18 @@ class RouteActivity : FragmentActivity() {
                                 }
                             }
 
+                            entry<Screen.SettingsDetail> { key ->
+                                SettingsChrome {
+                                    when (key.section.parent) {
+                                        Screen.SettingPreferencesTheme -> SettingPreferencesThemePage(section = key.section)
+                                        Screen.SettingChatLayout -> SettingChatLayoutPage(section = key.section)
+                                        Screen.SettingPreferencesUI -> SettingPreferencesUIPage(section = key.section)
+                                        Screen.SettingPreferencesGeneral -> SettingPreferencesGeneralPage(section = key.section)
+                                        Screen.SettingRuntime -> SettingRuntimePage(section = key.section)
+                                        else -> error("Unknown settings section: ${key.section}")
+                                    }
+                                }
+                            }
                             entry<Screen.SettingRuntime> {
                                 SettingsChrome {
                                     SettingRuntimePage()
@@ -1315,6 +1328,9 @@ sealed interface Screen : NavKey {
 
     @Serializable
     data object SettingRuntime : Screen
+
+    @Serializable
+    data class SettingsDetail(val section: SettingsDetailSection) : Screen
 
     @Serializable
     data object SettingPreferencesNetwork : Screen

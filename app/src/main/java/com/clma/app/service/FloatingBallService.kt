@@ -260,6 +260,7 @@ class FloatingBallService : Service(), KoinComponent {
             var library = settingsStore.settingsFlow.value.activeLibraryScope()
             settingsStore.settingsFlow.collect { settings ->
                 barView?.barColor = settings.floatingBallBarColor
+                barView?.barStyle = settings.displaySetting.edgeBarStyle
                 val nextLibrary = settings.activeLibraryScope()
                 if (library != nextLibrary) {
                     library = nextLibrary
@@ -466,6 +467,7 @@ class FloatingBallService : Service(), KoinComponent {
 
         val view = EdgeBarView(this).apply {
             barColor = settingsStore.settingsFlow.value.floatingBallBarColor
+            barStyle = settingsStore.settingsFlow.value.displaySetting.edgeBarStyle
             darkMode = isDarkMode(resources.configuration)
             contentDescription = getString(R.string.setting_floating_ball_bar_a11y)
             isClickable = true

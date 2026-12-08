@@ -17,12 +17,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -83,10 +88,17 @@ internal fun ReasoningStepRail(
     val currentPreview by rememberUpdatedState(onPreview)
     val currentCommit by rememberUpdatedState(onCommit)
     val currentIndex by rememberUpdatedState(safeIndex)
+    var dragPosition by remember(count, rtl) { mutableStateOf<Float?>(null) }
+    val dragging = dragPosition != null
     val visualIndex by animateFloatAsState(
-        safeIndex.toFloat(),
-        animationSpec = tween(110, easing = FastOutSlowInEasing),
+        dragPosition ?: safeIndex.toFloat(),
+        animationSpec = tween(if (dragging) 42 else 120, easing = FastOutSlowInEasing),
         label = "reasoning-rail-position",
+    )
+    val activity by animateFloatAsState(
+        if (dragging) 1f else 0f,
+        animationSpec = tween(if (dragging) 100 else 150),
+        label = "reasoning-starlight",
     )
     val label = labelFor(safeIndex)
     Column(modifier.fillMaxWidth()) {
@@ -111,7 +123,9 @@ internal fun ReasoningStepRail(
                         var previewed = initial
                         var committed = false
                         fun move(x: Float) {
-                            val next = reasoningStepAt(x.coerceIn(0f, touchWidth), touchWidth, count, rtl) ?: return
+                            val clamped = x.coerceIn(0f, touchWidth)
+                            val next = reasoningStepAt(clamped, touchWidth, count, rtl) ?: return
+                            dragPosition = reasoningDragPosition(clamped, touchWidth, count, rtl)
                             if (next != previewed) {
                                 previewed = next
                                 haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
@@ -134,6 +148,7 @@ internal fun ReasoningStepRail(
                                 }
                             }
                         } finally {
+                            dragPosition = null
                             if (!committed) currentPreview(initial)
                         }
                     }
@@ -142,54 +157,66 @@ internal fun ReasoningStepRail(
             val cell = size.width / count
             if (cell <= 0f) return@Canvas
             fun x(stop: Float) = cell * (if (rtl) count - stop - .5f else stop + .5f)
-            // Material 3 expressive proportions: keep the thumb separated from both
-            // rail segments. The shared cell centers still line up with the labels below.
-            val trackHeight = 10.dp.toPx()
-            val endInset = minOf(6.dp.toPx(), cell / 2)
-            val first = x(0f)
-            val last = x((count - 1).toFloat())
-            val left = minOf(first, last) - endInset
-            val right = maxOf(first, last) + endInset
+            val trackHeight = 4.dp.toPx()
+            val left = minOf(x(0f), x((count - 1).toFloat()))
+            val right = maxOf(x(0f), x((count - 1).toFloat()))
+            val start = x(0f)
             val thumb = x(visualIndex)
-            val thumbWidth = minOf(6.dp.toPx(), cell * .25f)
-            val thumbGap = minOf(4.dp.toPx(), cell * .15f)
-            val split = thumbWidth / 2 + thumbGap
-            val activeColor = accent.copy(alpha = .24f)
-            val inactiveColor = colors.surfaceVariant
+            val thumbWidth = minOf((17f + 9f * activity).dp.toPx(), cell * .72f)
+            val thumbHeight = (8f + 2f * activity).dp.toPx()
+            val rim = androidx.compose.ui.graphics.lerp(accent, Color.White, .36f)
 
-            fun rail(from: Float, to: Float, color: Color) {
-                val width = to - from
-                if (width <= 0f) return
+            drawLine(colors.onSurface.copy(alpha = .16f), Offset(left, center.y),
+                Offset(right, center.y), trackHeight, cap = StrokeCap.Round)
+            if (abs(thumb - start) > 0.5f) {
+                drawLine(
+                    brush = Brush.linearGradient(
+                        listOf(accent.copy(alpha = .48f), accent, rim),
+                        start = Offset(start, center.y),
+                        end = Offset(thumb, center.y),
+                    ),
+                    start = Offset(start, center.y),
+                    end = Offset(thumb, center.y),
+                    strokeWidth = trackHeight,
+                    cap = StrokeCap.Round,
+                )
+            }
+
+            if (activity > .01f) {
+                // A short moving flare and a few clipped star glints; no idle animation or stop dots.
+                val bloomWidth = (27f + 20f * activity).dp.toPx()
                 drawRoundRect(
-                    color = color,
-                    topLeft = Offset(from, center.y - trackHeight / 2),
-                    size = Size(width, trackHeight),
-                    cornerRadius = CornerRadius(minOf(width, trackHeight) / 2),
+                    brush = Brush.horizontalGradient(
+                        listOf(Color.Transparent, accent.copy(alpha = .18f * activity), Color.Transparent),
+                        startX = thumb - bloomWidth, endX = thumb + bloomWidth,
+                    ),
+                    topLeft = Offset(thumb - bloomWidth, center.y - 9.dp.toPx()),
+                    size = Size(bloomWidth * 2, 18.dp.toPx()),
+                    cornerRadius = CornerRadius(9.dp.toPx()),
                 )
+                val toward = if (rtl) -1f else 1f
+                val wave = visualIndex * 1.9f
+                repeat(4) { i ->
+                    val sx = thumb + toward * (-32f + 15f * i).dp.toPx()
+                    val sy = center.y + (if (i % 2 == 0) -10f else 9f).dp.toPx() +
+                        kotlin.math.sin(wave + i) * 3.dp.toPx()
+                    if (sx in 4.dp.toPx()..(size.width - 4.dp.toPx())) {
+                        val radius = (1.2f + (i % 3) * .48f).dp.toPx() * activity
+                        val tint = rim.copy(alpha = (.30f + .14f * i) * activity)
+                        drawLine(tint, Offset(sx - radius, sy), Offset(sx + radius, sy), .8.dp.toPx())
+                        drawLine(tint, Offset(sx, sy - radius), Offset(sx, sy + radius), .8.dp.toPx())
+                    }
+                }
             }
-            rail(left, thumb - split, if (rtl) inactiveColor else activeColor)
-            rail(thumb + split, right, if (rtl) activeColor else inactiveColor)
-
-            val stopRadius = minOf(1.5.dp.toPx(), cell * .08f)
-            for (stop in 0 until count) {
-                val stopX = x(stop.toFloat())
-                val clearance = abs(thumb - stopX)
-                // Fade stops under the moving thumb rather than blinking off at its edge.
-                val visibility = ((clearance - split - stopRadius) / thumbGap).coerceIn(0f, 1f)
-                val filled = if (rtl) stopX > thumb else stopX < thumb
-                drawCircle(
-                    color = if (filled) accent else secondary,
-                    radius = stopRadius,
-                    center = Offset(stopX, center.y),
-                    alpha = visibility * (if (filled) .85f else .6f),
-                )
-            }
-            val thumbHeight = 24.dp.toPx()
             drawRoundRect(
-                color = accent,
+                brush = Brush.verticalGradient(
+                    listOf(rim, accent),
+                    startY = center.y - thumbHeight / 2,
+                    endY = center.y + thumbHeight / 2,
+                ),
                 topLeft = Offset(thumb - thumbWidth / 2, center.y - thumbHeight / 2),
                 size = Size(thumbWidth, thumbHeight),
-                cornerRadius = CornerRadius(thumbWidth / 2),
+                cornerRadius = CornerRadius(thumbHeight / 2),
             )
         }
         Row(Modifier.fillMaxWidth().selectableGroup()) {
@@ -197,7 +224,7 @@ internal fun ReasoningStepRail(
                 val selected = stop == safeIndex
                 Box(
                     Modifier.weight(1f).heightIn(min = 40.dp)
-                        .selectable(selected, role = Role.RadioButton, onClick = {
+                        .selectable(selected, enabled = acceptsDrag, role = Role.RadioButton, onClick = {
                             if (!selected) haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
                             currentPreview(stop)
                             currentCommit(stop)

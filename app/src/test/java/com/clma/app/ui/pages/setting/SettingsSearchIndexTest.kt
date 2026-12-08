@@ -16,9 +16,19 @@ class SettingsSearchIndexTest {
     fun `per-model compaction is searchable in Chinese and English`() {
         val entries = settingsSearchIndex(developerMode = false)
         val entry = entries.single { it.titleRes == R.string.model_compaction_settings }
-        assertEquals(Screen.SettingRuntime, entry.route)
+        assertEquals(SettingsDetailSection.COMPACTION.route, entry.route)
         assertTrue(entry in rankSettingsSearch("按模型设置压缩", entries, SettingsSearchTestStrings.chinese))
         assertTrue(entry in rankSettingsSearch("summary output target", entries, SettingsSearchTestStrings.english))
+    }
+
+    @Test
+    fun `every detail section has a searchable destination under its old page`() {
+        val entries = settingsSearchIndex(developerMode = false)
+        SettingsDetailSection.entries.forEach { section ->
+            val parent = entries.single { it.route == section.parent && it.breadcrumbRes.isEmpty() }
+            val destination = entries.single { it.route == section.route && it.titleRes == section.titleRes }
+            assertEquals(listOf(parent.titleRes), destination.breadcrumbRes)
+        }
     }
 
     @Test
@@ -104,12 +114,12 @@ class SettingsSearchIndexTest {
     }
 
     @Test
-    fun `message display rows point at the message display page`() {
+    fun `message display search hits open their own child pages`() {
         val nested = settingsSearchIndex(developerMode = false)
-            .filter { it.route == Screen.SettingPreferencesUI && it.parentTitleRes != null }
+            .filter { (it.route as? Screen.SettingsDetail)?.section?.parent == Screen.SettingPreferencesUI }
         assertTrue(nested.size > 10)
         nested.forEach { entry ->
-            assertEquals(R.string.setting_hub_message_display, entry.parentTitleRes)
+            assertEquals(R.string.setting_hub_message_display, entry.breadcrumbRes.first())
         }
         assertFalse(nested.any { it.titleRes == R.string.setting_display_page_popup_menu_style_title })
     }
@@ -118,16 +128,16 @@ class SettingsSearchIndexTest {
     fun `moved rows follow their new pages`() {
         val entries = settingsSearchIndex(developerMode = false)
         fun routeOf(title: Int) = entries.single { it.titleRes == title && it.parentTitleRes != null }.route
-        assertEquals(Screen.SettingPreferencesTheme, routeOf(R.string.setting_display_page_popup_menu_style_title))
-        assertEquals(Screen.SettingPreferencesTheme, routeOf(R.string.setting_display_page_app_icon_title))
+        assertEquals(SettingsDetailSection.INTERFACE_EFFECTS.route, routeOf(R.string.setting_display_page_popup_menu_style_title))
+        assertEquals(SettingsDetailSection.STARTUP_IDENTITY.route, routeOf(R.string.setting_display_page_app_icon_title))
         assertEquals(Screen.SettingColorMode, routeOf(R.string.setting_display_page_amoled_dark_mode_title))
         assertEquals(Screen.SettingFonts, routeOf(R.string.setting_display_page_ui_font_scale_title))
         assertEquals(Screen.SettingChatLayout, routeOf(R.string.setting_display_page_clean_layout_title))
-        assertEquals(Screen.SettingPreferencesGeneral, routeOf(R.string.error_auto_dismiss_title))
-        assertEquals(Screen.SettingRuntime, routeOf(R.string.setting_model_page_turn_budget))
-        assertEquals(Screen.SettingRuntime, routeOf(R.string.setting_model_page_max_tool_steps))
-        assertEquals(Screen.SettingRuntime, routeOf(R.string.setting_model_page_enable_auto_compaction))
-        assertEquals(Screen.SettingRuntime, routeOf(R.string.setting_display_page_parse_text_tool_calls_title))
+        assertEquals(SettingsDetailSection.FEEDBACK.route, routeOf(R.string.error_auto_dismiss_title))
+        assertEquals(SettingsDetailSection.RUNTIME_LIMITS.route, routeOf(R.string.setting_model_page_turn_budget))
+        assertEquals(SettingsDetailSection.RUNTIME_LIMITS.route, routeOf(R.string.setting_model_page_max_tool_steps))
+        assertEquals(SettingsDetailSection.COMPACTION.route, routeOf(R.string.setting_model_page_enable_auto_compaction))
+        assertEquals(SettingsDetailSection.RUNTIME_LIMITS.route, routeOf(R.string.setting_display_page_parse_text_tool_calls_title))
     }
 
     @Test
@@ -175,12 +185,12 @@ class SettingsSearchIndexTest {
     @Test
     fun `compress model and prompt resolve to runtime`() {
         assertEquals(
-            Screen.SettingRuntime,
+            SettingsDetailSection.COMPACTION.route,
             settingsSearchIndex(developerMode = false)
                 .single { it.titleRes == R.string.setting_model_page_compress_model }.route,
         )
         assertEquals(
-            Screen.SettingRuntime,
+            SettingsDetailSection.COMPACTION.route,
             settingsSearchIndex(developerMode = false)
                 .single { it.titleRes == R.string.setting_model_page_prompt_compress }.route,
         )

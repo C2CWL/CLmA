@@ -73,12 +73,11 @@ class WallpaperContrastTest {
         }
     }
 
-    @Test fun `plain chat glass samples messages and artwork glass avoids the live list`() {
-        assertTrue(chatChromeUsesSource(CHAT_MESSAGES_HAZE_KEY, hasArtwork = false))
-        assertFalse(chatChromeUsesSource(CHAT_MESSAGES_HAZE_KEY, hasArtwork = true))
-        assertTrue(chatChromeUsesSource(CHAT_WALLPAPER_HAZE_KEY, hasArtwork = false))
-        assertTrue(chatChromeUsesSource(CHAT_WALLPAPER_HAZE_KEY, hasArtwork = true))
-        assertFalse(chatChromeUsesSource(null, hasArtwork = false))
+    @Test fun `chrome glass keeps both backdrop layers and excludes overlay sources`() {
+        assertTrue(chatChromeUsesSource(CHAT_MESSAGES_HAZE_KEY))
+        assertTrue(chatChromeUsesSource(CHAT_WALLPAPER_HAZE_KEY))
+        assertFalse(chatChromeUsesSource("drawer"))
+        assertFalse(chatChromeUsesSource(null))
     }
 
     @Test fun `bare assistant text gets a plate only on a light-theme photo`() {

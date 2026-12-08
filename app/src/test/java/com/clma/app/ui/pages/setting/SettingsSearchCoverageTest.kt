@@ -20,7 +20,6 @@ class SettingsSearchCoverageTest {
         "ShareHandler" to "share-sheet entry point",
         "History" to "conversation history",
         "Favorite" to "favourite messages",
-        "Translator" to "translator tool",
         "Setting" to "the settings hub itself",
         "ImageGen" to "image generation tool",
         "VideoGen" to "video generation tool",
@@ -149,6 +148,7 @@ class SettingsSearchCoverageTest {
         "SettingColorMode" to listOf("ui/pages/setting/SettingColorModePage.kt"),
         "SettingFonts" to listOf("ui/pages/setting/SettingFontsPage.kt"),
         "SettingChatLayout" to listOf("ui/pages/setting/SettingChatLayoutPage.kt"),
+        "SettingsDetail" to listOf("ui/pages/setting/SettingsDetailSections.kt"),
         "SettingPreferencesUI" to listOf("ui/pages/setting/SettingPreferencesUIPage.kt"),
         "SettingPreferencesGeneral" to listOf("ui/pages/setting/SettingPreferencesGeneralPage.kt"),
         "SettingPreferencesNotification" to listOf("ui/pages/setting/SettingPreferencesNotificationPage.kt"),
@@ -159,6 +159,7 @@ class SettingsSearchCoverageTest {
         "SettingSearch" to listOf("ui/pages/setting/SettingSearchPage.kt"),
         "SettingSpeech" to listOf("ui/pages/setting/SettingSpeechPage.kt"),
         "SettingPreferencesNetwork" to listOf("ui/pages/setting/SettingPreferencesNetworkPage.kt"),
+        "Translator" to listOf("ui/pages/translator/TranslatorPage.kt"),
         "Assistant" to listOf("ui/pages/assistant/AssistantPage.kt"),
         "QuickMessages" to listOf("ui/pages/extensions/QuickMessagesPage.kt"),
         "Prompts" to listOf("ui/pages/extensions/PromptPage.kt"),
@@ -196,7 +197,7 @@ class SettingsSearchCoverageTest {
         "SettingDoctor" to listOf("ui/pages/setting/doctor/DoctorScreen.kt"),
         "Log" to listOf("ui/pages/log/LogPage.kt"),
         "ContextOperationLog" to listOf("ui/pages/log/ContextOperationLogPage.kt"),
-        "SettingAbout" to listOf("ui/pages/setting/SettingAboutPage.kt"),
+        "SettingAbout" to listOf("ui/pages/setting/SettingAboutPage.kt", "ui/pages/setting/OfficialUpdateSettings.kt"),
         "Developer" to listOf("ui/pages/developer/DeveloperPage.kt"),
     )
 
@@ -204,6 +205,7 @@ class SettingsSearchCoverageTest {
     private val headlineNotSettings = setOf(
         "release_history_installed", // The installed version is informational, not a setting.
         "release_history_empty", // Runtime empty-state label.
+        "app_update_confirm_text", // status shown only while Android waits for consent
         "assistant_page_clone",
         "assistant_page_delete",
         "setting_page_notifications_recent_empty",
@@ -249,7 +251,12 @@ class SettingsSearchCoverageTest {
         val entries = allStaticEntries()
         val problems = mutableListOf<String>()
         for ((page, files) in pageSources) {
-            val childPages = settingsSearchPages.filter { it.parent?.name == page }.map { it.route.name }.toSet()
+            val specsByRoute = settingsSearchPages.associateBy { it.route }
+            val childPages = settingsSearchPages.filter { spec ->
+                generateSequence(spec.parent) { route -> specsByRoute[route]?.parent }
+                    .take(settingsSearchPages.size)
+                    .any { it.name == page }
+            }.map { it.route.name }.toSet()
             val covered = entries
                 .filter { it.route.name == page || it.route.name in childPages }
                 .flatMap { listOf(it.titleRes) + it.altTitles + listOfNotNull(it.descriptionRes) }

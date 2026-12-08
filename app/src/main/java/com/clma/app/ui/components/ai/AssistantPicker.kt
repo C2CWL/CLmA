@@ -119,6 +119,19 @@ internal fun AssistantPickerSheet(
     val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
     val scope = rememberCoroutineScope()
     val defaultAssistantName = stringResource(R.string.assistant_page_default_assistant)
+    var completing by remember { mutableStateOf(false) }
+    fun finishAfterHide(action: () -> Unit) {
+        if (completing) return
+        completing = true
+        scope.launch {
+            try {
+                sheetState.hide()
+                action()
+            } finally {
+                completing = false
+            }
+        }
+    }
 
     // 标签过滤状态
     var selectedTagIds by remember { mutableStateOf(emptySet<Uuid>()) }
@@ -135,8 +148,9 @@ internal fun AssistantPickerSheet(
     }
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!completing) onDismiss() },
         sheetState = sheetState,
+        sheetGesturesEnabled = !completing,
     ) {
         Column(
             modifier = Modifier
@@ -184,7 +198,7 @@ internal fun AssistantPickerSheet(
                 items(filteredAssistants, key = { it.id }) { assistant ->
                     val checked = assistant.id == currentAssistant.id
                     Card(
-                        onClick = { onAssistantSelected(assistant) },
+                        onClick = { finishAfterHide { onAssistantSelected(assistant) } },
                         modifier = Modifier.animateItem(),
                         shape = MaterialTheme.shapes.large,
                         colors = CardDefaults.cardColors(
@@ -196,8 +210,7 @@ internal fun AssistantPickerSheet(
                             assistant = assistant,
                             defaultAssistantName = defaultAssistantName,
                             onEdit = {
-                                scope.launch {
-                                    sheetState.hide()
+                                finishAfterHide {
                                     onDismiss()
                                     navController.navigate(Screen.AssistantDetail(assistant.id.toString()))
                                 }

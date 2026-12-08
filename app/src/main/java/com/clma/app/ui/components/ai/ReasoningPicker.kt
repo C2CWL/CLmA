@@ -217,6 +217,7 @@ fun ReasoningPicker(
     val levels = remember(supportedLevels) { supportedLevels.ifEmpty { listOf(ReasoningLevel.AUTO) } }
     val displayLevel = nearestSupportedReasoningLevel(reasoningLevel, levels)
     var previewLevel by remember(levels, displayLevel) { mutableStateOf(displayLevel) }
+    var closingPower by remember { mutableStateOf(false) }
     val title = stringResource(R.string.reasoning_picker_sheet_title)
     val labelFor: @Composable (ReasoningLevel) -> String = { level ->
         if (useMinimalLabel && level == ReasoningLevel.OFF) stringResource(R.string.reasoning_picker_level_minimal)
@@ -244,31 +245,28 @@ fun ReasoningPicker(
                         showQuota = false
                     }
                 }
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 3.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        text = if (levels.size > 1) labelFor(previewLevel) else title,
-                        color = if (ultra) powerVioletLabel() else SettingsDesign.primary(),
+                        text = if (levels.size == 1) stringResource(R.string.reasoning_picker_no_levels)
+                            else if (showQuota) stringResource(R.string.reasoning_picker_max_usage_hint)
+                            else title,
+                        modifier = Modifier.weight(1f),
+                        color = if (showQuota || levels.size == 1) secondary else SettingsDesign.primary(),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    val subtitle = when {
-                        levels.size == 1 -> stringResource(R.string.reasoning_picker_no_levels)
-                        showQuota -> stringResource(R.string.reasoning_picker_max_usage_hint)
-                        else -> modelName.orEmpty()
-                    }
-                    androidx.compose.animation.Crossfade(targetState = subtitle, label = "powerSubtitle") {
-                        Text(
-                            text = it,
-                            color = secondary,
-                            style = MaterialTheme.typography.bodySmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                    if (levels.size > 1) Text(
+                        text = labelFor(previewLevel),
+                        color = if (ultra) powerVioletLabel() else MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
             } else Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -316,8 +314,12 @@ fun ReasoningPicker(
                             labelFor = { labelFor(levels[it]) },
                             onPreview = { previewLevel = levels[it] },
                             onCommit = { index ->
-                                if (levels[index] != displayLevel) onUpdateReasoningLevel(levels[index])
+                                if (!closingPower) {
+                                    if (levels[index] != displayLevel) onUpdateReasoningLevel(levels[index])
+                                    closingPower = true
+                                }
                             },
+                            acceptsDrag = !closingPower,
                             intense = isPowerUltra(levels, previewLevel),
                         )
                     } else {
@@ -355,7 +357,12 @@ fun ReasoningPicker(
         }
     }
     if (floating) {
-        ReasoningPowerPopup(onDismissRequest = onDismissRequest, content = content)
+        ReasoningPowerPopup(
+            closing = closingPower,
+            onDismissRequest = { closingPower = true },
+            onCloseFinished = onDismissRequest,
+            content = content,
+        )
     } else {
         ModalBottomSheet(
             onDismissRequest = onDismissRequest,

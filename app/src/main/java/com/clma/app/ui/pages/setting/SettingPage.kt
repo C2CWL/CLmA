@@ -48,6 +48,8 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.rerere.hugeicons.HugeIcons
+import me.rerere.hugeicons.stroke.LanguageCircle
+import com.clma.app.data.ai.local.TranslationEngineChoice
 import me.rerere.hugeicons.stroke.AiSparkles
 import me.rerere.hugeicons.stroke.Alert01
 import me.rerere.hugeicons.stroke.ArrowRight01
@@ -517,6 +519,12 @@ private fun hubItemSummary(id: SettingsHubItemId, settings: Settings, status: Hu
             if (display.sendOnEnter) R.string.setting_hub_summary_send_on_enter
             else R.string.setting_hub_summary_enter_newline
         )
+        SettingsHubItemId.TRANSLATION -> stringResource(
+            when (settings.translationEngine) {
+                TranslationEngineChoice.MODEL -> R.string.translator_engine_model
+                TranslationEngineChoice.OPEN_SOURCE -> R.string.translator_engine_oss
+            },
+        )
         SettingsHubItemId.QUICK_MESSAGES -> count(settings.quickMessages.size)
         SettingsHubItemId.NOTIF_PREFS ->
             onOff(display.enableNotificationOnMessageGeneration || display.enableLiveUpdateNotification)
@@ -588,6 +596,7 @@ private fun hubItemIcon(id: SettingsHubItemId): ImageVector = when (id) {
     SettingsHubItemId.CHAT_LAYOUT -> HugeIcons.LayoutTop
     SettingsHubItemId.MESSAGE_DISPLAY -> HugeIcons.View
     SettingsHubItemId.INPUT -> HugeIcons.Keyboard
+    SettingsHubItemId.TRANSLATION -> HugeIcons.LanguageCircle
     SettingsHubItemId.QUICK_MESSAGES -> HugeIcons.Zap
     SettingsHubItemId.NOTIF_PREFS -> HugeIcons.Notification01
     SettingsHubItemId.BACKUP -> HugeIcons.Database02

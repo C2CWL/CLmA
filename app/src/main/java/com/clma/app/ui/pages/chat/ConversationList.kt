@@ -415,6 +415,7 @@ private fun ConversationItem(
                 }
                 FeatureActionMenu(
                     expanded = showDropdownMenu,
+                    compactConversation = true,
                     onDismissRequest = { showDropdownMenu = false },
                     onClosed = {
                         val followUp = afterMenuClose
@@ -426,12 +427,12 @@ private fun ConversationItem(
                         AppMenuEntry(
                             text = pinLabel,
                             icon = if (conversation.isPinned) HugeIcons.PinOff else HugeIcons.Pin,
-                            onClick = { onPin(conversation) },
+                            onClick = { afterMenuClose = { onPin(conversation) } },
                         ),
                         AppMenuEntry(
                             text = stringResource(R.string.chat_page_rename_chat),
                             icon = HugeIcons.PencilEdit01,
-                            onClick = { onRename(conversation) },
+                            onClick = { afterMenuClose = { onRename(conversation) } },
                         ),
                         AppMenuEntry(
                             text = stringResource(R.string.chat_page_move_to_assistant),
@@ -451,19 +452,19 @@ private fun ConversationItem(
                                 text = stringResource(R.string.chat_page_detach_sub_agent),
                                 icon = HugeIcons.ArrowRight01,
                                 enabled = !loading,
-                                onClick = { onDetachSubAgent(conversation) },
+                                onClick = { afterMenuClose = { onDetachSubAgent(conversation) } },
                             )
                         } else null,
                         AppMenuEntry(
                             text = stringResource(R.string.chat_page_multi_select),
                             icon = HugeIcons.Tick02,
-                            onClick = { onEnterSelection(conversation) },
+                            onClick = { afterMenuClose = { onEnterSelection(conversation) } },
                         ),
                         AppMenuEntry(
                             text = stringResource(R.string.chat_page_delete),
                             icon = HugeIcons.Delete01,
                             destructive = true,
-                            onClick = { onDelete(conversation) },
+                            onClick = { afterMenuClose = { onDelete(conversation) } },
                         ),
                     ),
                 )
