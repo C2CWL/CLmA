@@ -515,8 +515,6 @@ internal fun ChatPageContent(
         ),
         assistant.useGradientBackground,
     )
-    val hasGlassArtwork = assistant.useGradientBackground ||
-        (photoShown && assistant.backgroundOpacity > 0f)
     val liquidGlass = setting.displaySetting.usesLiquidGlassChrome
 
     // MiuixTheme 注入的 overscroll graphicsLayer 会破坏 haze 的背景捕获。只在聊天页关掉它，
@@ -578,7 +576,6 @@ internal fun ChatPageContent(
                         onStopVoiceMode = vm.voiceSession::stop,
                         onToggleVoiceProgress = vm.voiceSession::toggleProgress,
                         state = inputState,
-                        hasGlassArtwork = hasGlassArtwork,
                         messageQueue = messageQueue,
                         onRemoveQueuedMessage = vm::removeQueuedMessage,
                         onBeginEditQueuedMessage = vm::beginEditQueuedMessage,
@@ -905,7 +902,6 @@ internal fun ChatPageContent(
                             CleanTopBarPanel(
                                 settings = setting,
                                 hazeState = hazeState,
-                                hasGlassArtwork = hasGlassArtwork,
                             ) {
                                 CleanTopBar(
                                     settings = setting,

@@ -99,32 +99,24 @@ internal fun glassAppearance(darkTheme: Boolean): GlassAppearance = if (darkThem
     GlassAppearance(ambientResponse = 0.15f, contrast = 0f, whitePoint = 0.55f, chromaMultiplier = 1.5f)
 }
 
-private val ChatArtworkOnlySelection = HazeSourceSelection.All.where {
-    chatChromeUsesSource(it.key, hasArtwork = true)
-}
 private val ChatContentSelection = HazeSourceSelection.All.where {
-    chatChromeUsesSource(it.key, hasArtwork = false)
+    chatChromeUsesSource(it.key)
 }
 
-/**
- * Chat chrome samples its artwork rather than a changing LazyColumn when a wallpaper or
- * gradient is set. On a plain screen, capture the message list instead of an empty source.
- * Haze provides its own translucent fallback if RuntimeShader is unavailable.
- */
+/** Refract the scrolling messages over the wallpaper, not either layer in isolation. */
 @Composable
 internal fun Modifier.chatChromeGlass(
     hazeState: HazeState,
     shape: RoundedCornerShape,
     opacity: Float,
-    hasArtwork: Boolean,
 ): Modifier {
     if (cleanPanelAlpha(opacity) == 0f) return this
     return hazeGlass(
         input = HazeInput.Sources(
             hazeState,
-            selection = if (hasArtwork) ChatArtworkOnlySelection else ChatContentSelection,
+            selection = ChatContentSelection,
         ),
-        performanceMode = if (hasArtwork) HazePerformanceMode.Balanced else HazePerformanceMode.Performance,
+        performanceMode = HazePerformanceMode.Balanced,
         style = rikkaGlassStyle(
             shape,
             blurRadius = 12.dp,
