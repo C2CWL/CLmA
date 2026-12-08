@@ -8,6 +8,19 @@ import org.junit.Test
 
 class SettingsHubCatalogTest {
     @Test
+    fun `chat settings link to the shared translator`() {
+        val chat = settingsHubSections.single { it.id == SettingsHubSectionId.CHAT }
+        assertTrue(SettingsHubItemId.TRANSLATION in chat.items)
+        assertEquals(
+            Screen.Translator,
+            settingsHubItems.getValue(SettingsHubItemId.TRANSLATION).route,
+        )
+        assertTrue(
+            settingsSearchIndex(developerMode = false).any { it.route == Screen.Translator },
+        )
+    }
+
+    @Test
     fun `retired mode has no entry on the hub or in search`() {
         assertTrue(settingsHubHomeItems.isEmpty())
         assertTrue(settingsHubSearchRows().none { it.first.route?.javaClass?.simpleName == "SettingBotMode" })

@@ -20,7 +20,6 @@ class SettingsSearchCoverageTest {
         "ShareHandler" to "share-sheet entry point",
         "History" to "conversation history",
         "Favorite" to "favourite messages",
-        "Translator" to "translator tool",
         "Setting" to "the settings hub itself",
         "ImageGen" to "image generation tool",
         "VideoGen" to "video generation tool",
