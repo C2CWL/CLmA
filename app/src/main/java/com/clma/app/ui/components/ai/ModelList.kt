@@ -3,6 +3,7 @@ package com.clma.app.ui.components.ai
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -50,6 +51,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -61,6 +64,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastAny
@@ -828,13 +832,31 @@ private fun ModelItem(
     val detailStyle = MaterialTheme.typography.labelSmall.copy(
         fontSize = 11.sp, lineHeight = 15.sp, letterSpacing = 0.sp,
     )
+    val rowShape = RoundedCornerShape(10.dp)
+    val divider = colors.outlineVariant.copy(alpha = 0.28f)
     // Keep the name on the full row. Actions used to reserve up to 120dp next to it,
     // forcing gateway model names to wrap even on ordinary phone widths.
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(if (select) colors.primary.copy(alpha = 0.09f) else Color.Transparent)
+            .clip(rowShape)
+            .then(
+                if (select) Modifier
+                    .background(colors.primary.copy(alpha = 0.07f))
+                    .border(1.dp, colors.primary.copy(alpha = 0.30f), rowShape)
+                else Modifier.drawBehind {
+                    val inset = 52.dp.toPx().coerceAtMost(size.width / 2)
+                    val y = size.height - 0.5.dp.toPx()
+                    val endInset = 7.dp.toPx().coerceAtMost(size.width / 2)
+                    val rtl = layoutDirection == LayoutDirection.Rtl
+                    drawLine(
+                        divider,
+                        Offset(if (rtl) endInset else inset, y),
+                        Offset(size.width - if (rtl) inset else endInset, y),
+                        1.dp.toPx(),
+                    )
+                },
+            )
             .semantics { selected = select }
             .combinedClickable(
                 onLongClickLabel = stringResource(R.string.model_picker_open_provider_settings),
