@@ -142,6 +142,7 @@ internal fun CleanTopBar(
         navigationIcon = {
             if (!bigScreen && modern) {
                 ModernTopBarButton(
+                    glass = settings.displaySetting.usesLiquidGlassChrome,
                     icon = HugeIcons.LeftToRightListBullet,
                     contentDescription = stringResource(R.string.menu),
                     modifier = Modifier.padding(start = 6.dp),
@@ -281,6 +282,7 @@ internal fun CleanTopBar(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ModernTopBarButton(
+                        glass = settings.displaySetting.usesLiquidGlassChrome,
                         icon = if (previewMode) HugeIcons.Cancel01 else Lucide.SlidersHorizontal,
                         contentDescription = stringResource(
                             if (previewMode) R.string.chat_conversation_settings_exit_preview
@@ -292,6 +294,7 @@ internal fun CleanTopBar(
                     )
                     Box {
                         ModernTopBarButton(
+                            glass = settings.displaySetting.usesLiquidGlassChrome,
                             icon = HugeIcons.PlusSign,
                             contentDescription = stringResource(R.string.chat_page_new_message),
                             onClick = { showNewChatMenu = true },
@@ -379,6 +382,8 @@ private fun CleanNewChatMenu(
 /** 现代顶栏按钮：36dp 浅色圆角小方块（不是圆），图标 18dp。 */
 @Composable
 private fun ModernTopBarButton(
+    glass: Boolean,
+     glass = settings.displaySetting.usesLiquidGlassChrome,
     icon: ImageVector,
     contentDescription: String,
     onClick: () -> Unit,
@@ -388,7 +393,7 @@ private fun ModernTopBarButton(
         onClick = onClick,
         modifier = modifier.size(36.dp),
         shape = RoundedCornerShape(ModernTopButtonCorner),
-        color = modernTonal(),
+        color = modernTonal().let { if (glass) it.copy(alpha = 0.24f) else it },
         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         tonalElevation = 0.dp,
     ) {
@@ -413,12 +418,11 @@ private fun ModernTopBarButton(
 internal fun CleanTopBarPanel(
     settings: Settings,
     hazeState: HazeState,
-    hasGlassArtwork: Boolean,
     content: @Composable () -> Unit,
 ) {
     val darkTheme = LocalDarkMode.current
     if (settings.displaySetting.effectiveChatLayout == ChatLayout.MODERN) {
-        ModernTopBarPanel(settings, hazeState, hasGlassArtwork, content)
+        ModernTopBarPanel(settings, hazeState, content)
         return
     }
     // Glass here is CLEAN-only (MODERN draws its own floating panel above).
@@ -435,7 +439,7 @@ internal fun CleanTopBarPanel(
             .clip(shape)
             .then(
                 if (glass) {
-                    Modifier.chatChromeGlass(hazeState, roundedShape, opacity, hasGlassArtwork)
+                    Modifier.chatChromeGlass(hazeState, roundedShape, opacity)
                 } else {
                     Modifier
                 }
@@ -462,7 +466,6 @@ internal fun CleanTopBarPanel(
 private fun ModernTopBarPanel(
     settings: Settings,
     hazeState: HazeState,
-    hasGlassArtwork: Boolean,
     content: @Composable () -> Unit,
 ) {
     val glass = settings.displaySetting.usesLiquidGlassChrome
@@ -497,7 +500,7 @@ private fun ModernTopBarPanel(
                 .clip(shape)
                 .then(
                     if (glass) {
-                        Modifier.chatChromeGlass(hazeState, shape, opacity, hasGlassArtwork)
+                        Modifier.chatChromeGlass(hazeState, shape, opacity)
                     } else {
                         Modifier
                     }

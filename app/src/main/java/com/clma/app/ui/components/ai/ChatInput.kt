@@ -175,7 +175,6 @@ fun ChatInput(
     loading: Boolean,
     settings: Settings,
     hazeState: HazeState,
-    hasGlassArtwork: Boolean,
     onUpdateAssistant: (Assistant) -> Unit,
     conversationChatModelId: Uuid? = null,
     onUpdateChatModel: (Model) -> Unit,
@@ -408,7 +407,7 @@ fun ChatInput(
                     .then(
                         if (useGlass) {
                             Modifier.chatChromeGlass(
-                                hazeState, containerShape, cleanOpacity, hasGlassArtwork,
+                                hazeState, containerShape, cleanOpacity,
                             )
                         } else {
                             Modifier
