@@ -255,6 +255,7 @@ class SettingsStore(
         val ENABLE_TOMC_COMPACTION_LEDGER = booleanPreferencesKey("enable_tomc_compaction_ledger")
         val ENABLE_PRECISION_COMPACTION = booleanPreferencesKey("enable_precision_compaction")
         val ENABLE_CONVERSATION_PROGRESS = booleanPreferencesKey("enable_conversation_progress")
+        val MODEL_COMPACTION_OVERRIDES = stringPreferencesKey("model_compaction_overrides")
         val AUTO_COMPACTION_THRESHOLD_MODE = stringPreferencesKey("auto_compaction_threshold_mode")
         val AUTO_COMPACTION_THRESHOLD_PERCENT = intPreferencesKey("auto_compaction_threshold_percent")
         val AUTO_COMPACTION_THRESHOLD_TOKENS_K = intPreferencesKey("auto_compaction_threshold_tokens_k")
@@ -411,6 +412,11 @@ class SettingsStore(
                 preferences[ENABLE_TOMC_COMPACTION_LEDGER] = settings.enableTomcCompactionLedger
                 preferences[ENABLE_PRECISION_COMPACTION] = settings.enablePrecisionCompaction
                 preferences[ENABLE_CONVERSATION_PROGRESS] = settings.enableConversationProgress
+                if (settings.modelCompactionOverrides.isEmpty()) {
+                    preferences.remove(MODEL_COMPACTION_OVERRIDES)
+                } else {
+                    preferences[MODEL_COMPACTION_OVERRIDES] = JsonInstant.encodeToString(settings.modelCompactionOverrides)
+                }
                 preferences[AUTO_COMPACTION_THRESHOLD_MODE] = settings.autoCompactionThresholdMode.name
                 preferences[AUTO_COMPACTION_THRESHOLD_PERCENT] =
                     settings.autoCompactionThresholdPercent.coerceIn(5, 95)
@@ -558,6 +564,10 @@ class SettingsStore(
                 enableTomcCompactionLedger = preferences[ENABLE_TOMC_COMPACTION_LEDGER] ?: true,
                 enablePrecisionCompaction = preferences[ENABLE_PRECISION_COMPACTION] == true,
                 enableConversationProgress = preferences[ENABLE_CONVERSATION_PROGRESS] == true,
+                modelCompactionOverrides = preferences[MODEL_COMPACTION_OVERRIDES]?.let { raw ->
+                    runCatching { JsonInstant.decodeFromString<Map<String, ModelCompactionOverride>>(raw) }
+                        .getOrDefault(emptyMap())
+                }.orEmpty(),
                 autoCompactionThresholdMode = preferences[AUTO_COMPACTION_THRESHOLD_MODE]
                     ?.let { value -> runCatching { AutoCompactionThresholdMode.valueOf(value) }.getOrNull() }
                     ?: AutoCompactionThresholdMode.PERCENT,
@@ -1192,6 +1202,7 @@ data class Settings(
     val enablePrecisionCompaction: Boolean = false,
     /** Per-conversation progress card tools and volatile prompt injection. Off by default. */
     val enableConversationProgress: Boolean = false,
+    val modelCompactionOverrides: Map<String, ModelCompactionOverride> = emptyMap(),
     val autoCompactionThresholdMode: AutoCompactionThresholdMode = AutoCompactionThresholdMode.PERCENT,
     val autoCompactionThresholdPercent: Int = 80,
     val autoCompactionThresholdTokensK: Int = 32,

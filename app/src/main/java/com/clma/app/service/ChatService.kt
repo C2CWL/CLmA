@@ -61,7 +61,6 @@ import com.clma.app.data.ai.compaction.PrecisionObservationMaskTransformer
 import com.clma.app.data.ai.compaction.tomc.TomcAgentCompiler
 import com.clma.app.data.ai.compaction.tomc.TomcSummaryLedger
 import com.clma.app.data.ai.compaction.tomc.TomcTurn
-import com.clma.app.data.ai.document.DocumentInlineBudget
 import com.clma.app.data.ai.document.DocumentInlineNotices
 import com.clma.app.data.ai.document.DocumentSizeEstimator
 import com.clma.app.data.ai.mcp.McpManager
@@ -115,6 +114,7 @@ import com.clma.app.data.botmode.BotConfirmedChatTools
 import com.clma.app.data.botmode.isInActiveLibrary
 import com.clma.app.data.botmode.libraryScopeOf
 import com.clma.app.data.botmode.withAssistantInLibrary
+import com.clma.app.data.ai.automaticCompactionPolicy
 import com.clma.app.data.datastore.AutoCompactionThresholdMode
 import com.clma.app.data.datastore.CompactionEngine
 import com.clma.app.data.datastore.DEFAULT_AUTO_MODEL_ID
@@ -2708,7 +2708,8 @@ class ChatService(
                         } else {
                             CompactionEntry.PRE_SEND
                         }
-                        val trigger = automaticCompactionTriggerTokens(settings, model, assistant)
+                        val policy = settings.automaticCompactionPolicy(model, assistant.maxTokens)
+                        val trigger = policy.triggerTokens
                         val overTokens = trigger != null && estimate.inputTokens >= trigger
                         val bytes = withContext(Dispatchers.IO) {
                             runCatching {
@@ -2728,7 +2729,7 @@ class ChatService(
                         val shouldCompact = (overTokens || overBytes) && hasOlder &&
                             !compactedAutomaticallyThisTurn && !circuitOpen
                         GenerationDiagnostics.compactionDecision(
-                            entry, settings, trigger, estimate.inputTokens, estimate.providerUsage,
+                            entry, policy, estimate.inputTokens, estimate.providerUsage,
                             shouldCompact,
                             reason = when {
                                 circuitOpen -> CompactionReason.CIRCUIT_OPEN
@@ -3514,7 +3515,7 @@ class ChatService(
             val oversizedMedia = PreSendContextGuard.oversizedMedia(view.messages, ::localFileSize)
             if (oversizedMedia != null) {
                 GenerationDiagnostics.compactionDecision(
-                    CompactionEntry.PRE_SEND, settings, automaticCompactionTriggerTokens(settings, model, assistant),
+                    CompactionEntry.PRE_SEND, settings.automaticCompactionPolicy(model, assistant.maxTokens),
                     null, null, false, CompactionReason.MEDIA_LIMIT,
                 )
                 throwIfRequestTooLarge(oversizedMedia)
@@ -3539,9 +3540,10 @@ class ChatService(
                     val newMessages = latestConversation.currentMessages.count { it.createdAt > compactedAt }
                     if (!CompactionQuality.hasEnoughGrowth(newMessages)) return@withLock previous
                 }
-                val targetTokens = settings.getContextCompactionTargetTokens(compactionContextLength(settings, model))
+                val policy = settings.automaticCompactionPolicy(model, assistant.maxTokens)
+                val targetTokens = policy.targetTokens
                 val maxTailTokens = ContextCompactionPlanner.maxTailTokens(
-                    triggerTokens = automaticCompactionTriggerTokens(settings, model, assistant),
+                    triggerTokens = policy.triggerTokens,
                     targetTokens = targetTokens,
                     enablePrecisionCompaction = settings.enablePrecisionCompaction,
                 )
@@ -3737,26 +3739,6 @@ class ChatService(
             triggerReason = triggerReason,
             projectedMessages = projectedMessages,
         )
-    }
-
-    /** Keep the configured early trigger within the window available to input. */
-    private fun automaticCompactionTriggerTokens(settings: Settings, model: Model, assistant: Assistant): Int? {
-        val window = settings.getEffectiveContextLength(model)
-        val trigger = when (settings.autoCompactionThresholdMode) {
-            AutoCompactionThresholdMode.PERCENT -> window?.let {
-                (it.toLong() * settings.autoCompactionThresholdPercent.coerceIn(5, 95) / 100L)
-                    .coerceAtLeast(1L).toInt()
-            }
-            AutoCompactionThresholdMode.TOKENS ->
-                (settings.autoCompactionThresholdTokensK.coerceAtLeast(1).toLong() * 1_000L)
-                    .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-        } ?: return null
-        val inputLimit = PreSendContextGuard.hardContextLimit(model)?.let {
-            val reserved = assistant.maxTokens?.takeIf { tokens -> tokens > 0 }
-                ?: DocumentInlineBudget.DEFAULT_RESERVED_OUTPUT_TOKENS.coerceAtMost(it / 2)
-            ContextBudgetPlanner.inputCapacity(it, reserved)
-        }
-        return minOf(trigger, inputLimit ?: trigger)
     }
 
     /**
