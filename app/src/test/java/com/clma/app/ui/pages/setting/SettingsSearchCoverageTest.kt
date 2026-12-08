@@ -158,6 +158,7 @@ class SettingsSearchCoverageTest {
         "SettingSearch" to listOf("ui/pages/setting/SettingSearchPage.kt"),
         "SettingSpeech" to listOf("ui/pages/setting/SettingSpeechPage.kt"),
         "SettingPreferencesNetwork" to listOf("ui/pages/setting/SettingPreferencesNetworkPage.kt"),
+        "Translator" to listOf("ui/pages/translator/TranslatorPage.kt"),
         "Assistant" to listOf("ui/pages/assistant/AssistantPage.kt"),
         "QuickMessages" to listOf("ui/pages/extensions/QuickMessagesPage.kt"),
         "Prompts" to listOf("ui/pages/extensions/PromptPage.kt"),
