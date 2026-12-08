@@ -73,6 +73,11 @@
 -keep class com.google.ai.edge.litertlm.** { *; }
 -keep class com.google.ai.edge.litert.** { *; }
 
+# TranslateKit creates result objects from JNI. Their constructors have no managed
+# call sites; R8 can remove them even with -dontobfuscate. ART then aborts in
+# TranslationModel.nativeTranslate -> NewObjectV with a null method ID.
+-keep class com.duckduckgo.translatekit.** { *; }
+
 # requery sqlite-android (forked as com.github.rikkahub:sqlite-android, used for the
 # FTS-enabled SQLite that backs message search). Same shape as JSch + LiteRT-LM:
 # the native SQLite shim does GetMethodID lookups by name on
