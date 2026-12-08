@@ -38,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -62,6 +63,7 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import coil3.BitmapImage
 import coil3.ImageLoader
 import coil3.compose.setSingletonImageLoaderFactory
 import coil3.gif.AnimatedImageDecoder
@@ -116,6 +118,8 @@ import com.clma.app.ui.pages.assistant.detail.AssistantPromptPage
 import com.clma.app.ui.pages.assistant.detail.AssistantRequestPage
 import com.clma.app.ui.pages.backup.BackupPage
 import com.clma.app.ui.pages.chat.ChatPage
+import com.clma.app.ui.pages.chat.ChatWallpaperFrameCache
+import com.clma.app.ui.pages.chat.LocalChatWallpaperFrameCache
 import com.clma.app.ui.pages.debug.DebugPage
 import com.clma.app.ui.pages.developer.DeveloperPage
 import com.clma.app.ui.pages.extensions.PromptPage
@@ -194,6 +198,8 @@ import com.clma.app.utils.resolveInitialChatLaunch
 import com.clma.app.data.botmode.isInLibrary
 import com.clma.app.data.botmode.isInActiveLibrary
 import com.clma.app.data.botmode.activeLibraryScope
+import com.clma.app.data.botmode.withAssistantInLibrary
+import com.clma.app.data.datastore.getCurrentAssistant
 import com.clma.app.ui.pages.bot.initialRootStack
 import com.clma.app.ui.pages.bot.libraryGuardedStack
 import com.clma.app.ui.pages.bot.routeConversationId
@@ -206,6 +212,12 @@ import org.koin.compose.koinInject
 import kotlin.uuid.Uuid
 
 private const val TAG = "RouteActivity"
+private const val CHAT_ROUTE_METADATA = "clma.classic.chat"
+
+private data class ChatEntryCheck(
+    val access: ChatEntryAccess,
+    val wallpaperAssistantId: Uuid? = null,
+)
 private const val ACTION_TRANSLATE = "me.rerere.rikkahub.action.TRANSLATE"
 
 class RouteActivity : FragmentActivity() {
@@ -472,6 +484,13 @@ class RouteActivity : FragmentActivity() {
         }
 
         val topRoute = backStack.lastOrNull()
+        // The splash belongs to the initial destination, not to every subsequent chat
+        // created in this Activity. Scope the wallpaper frame to the active library.
+        var startupChat by remember(startup) { mutableStateOf(if (startup != null) topRoute as? Screen.Chat else null) }
+        val wallpaperFrames = remember(settings.activeLibraryScope()) { ChatWallpaperFrameCache<BitmapImage>() }
+        LaunchedEffect(topRoute) {
+            if (topRoute != startupChat) startupChat = null
+        }
         LaunchedEffect(startup, topRoute, settings.init) {
             if (startup == null || settings.init || topRoute is Screen.Chat) return@LaunchedEffect
             withFrameNanos { }
@@ -500,6 +519,7 @@ class RouteActivity : FragmentActivity() {
                 LocalNavController provides Navigator(backStack),
                 LocalSharedTransitionScope provides this,
                 LocalSettings provides settings,
+                LocalChatWallpaperFrameCache provides wallpaperFrames,
                 LocalToaster provides toastState,
                 LocalTTSState provides tts,
                 LocalASRState provides asr,
@@ -549,8 +569,14 @@ class RouteActivity : FragmentActivity() {
                         },
                         entryProvider = entryProvider {
                             entry<Screen.Chat>(
-                                metadata = NavDisplay.transitionSpec {
-                                    fadeIn(Motion.enter(Motion.PAGE)) togetherWith fadeOut(Motion.exit(Motion.FAST))
+                                metadata = mapOf(CHAT_ROUTE_METADATA to true) + NavDisplay.transitionSpec {
+                                    val fromChat = initialState.entries.lastOrNull()
+                                        ?.metadata?.containsKey(CHAT_ROUTE_METADATA) == true
+                                    // Do not fade both opaque pages toward the window color. Keep
+                                    // the old chat behind the incoming fade for a true crossfade.
+                                    fadeIn(Motion.enter(Motion.PAGE)) togetherWith
+                                        if (fromChat) ExitTransition.KeepUntilTransitionsFinished
+                                        else fadeOut(Motion.exit(Motion.FAST))
                                 } + NavDisplay.popTransitionSpec {
                                     fadeIn(Motion.enter(Motion.PAGE)) togetherWith fadeOut(Motion.exit(Motion.FAST))
                                 }
@@ -561,31 +587,42 @@ class RouteActivity : FragmentActivity() {
                                         key == Screen.Chat(key.id) && freshChatCredit.claim(key.id)
                                 }
                                 var retry by remember(key) { mutableIntStateOf(0) }
-                                val access by androidx.compose.runtime.key(key, libraryScope) {
+                                val entryCheck by androidx.compose.runtime.key(key, libraryScope) {
                                     produceState(
-                                        if (freshLaunch) ChatEntryAccess.Allowed else ChatEntryAccess.Checking, retry
+                                        ChatEntryCheck(if (freshLaunch) ChatEntryAccess.Allowed else ChatEntryAccess.Checking),
+                                        retry,
                                     ) {
                                         // Only the initial fresh, currently visible route claims this path.
                                         // Returning to that same ID later goes through normal ownership checks.
                                         if (freshLaunch) return@produceState
-                                        value = ChatEntryAccess.Checking
-                                        value = checkChatEntryAccess(
+                                        value = ChatEntryCheck(ChatEntryAccess.Checking)
+                                        var wallpaperAssistantId: Uuid? = null
+                                        val access = checkChatEntryAccess(
                                             onError = { Log.w(TAG, "Chat entry access check failed: ${it.javaClass.simpleName}") },
                                         ) {
                                             val ready = settingsStore.settingsFlow.first { !it.init }
                                             val owner = conversationRepo.getAssistantIdOfConversation(Uuid.parse(key.id))
-                                            owner == null || ready.isInLibrary(owner, bot = false)
+                                            val allowed = owner == null || ready.isInLibrary(owner, bot = false)
+                                            if (allowed) {
+                                                wallpaperAssistantId = owner
+                                                    ?: ready.withAssistantInLibrary(botMode = false).getCurrentAssistant().id
+                                            }
+                                            allowed
                                         }
+                                        value = ChatEntryCheck(access, wallpaperAssistantId.takeIf { access == ChatEntryAccess.Allowed })
                                     }
                                 }
-                                val onStartupReady: (() -> Unit)? = remember(startup, backStack, key) {
-                                    startup?.let { gate ->
+                                val onStartupReady: (() -> Unit)? = remember(startup, startupChat, backStack, key) {
+                                    startup?.takeIf { key == startupChat }?.let { gate ->
                                         {
-                                            if (backStack.lastOrNull() == key) gate.markReady()
+                                            if (backStack.lastOrNull() == key) {
+                                                gate.markReady()
+                                                startupChat = null
+                                            }
                                         }
                                     }
                                 }
-                                if (access == ChatEntryAccess.Allowed) ChatPage(
+                                if (entryCheck.access == ChatEntryAccess.Allowed) ChatPage(
                                     id = Uuid.parse(key.id),
                                     text = key.text,
                                     files = key.files.map { it.toUri() },
@@ -594,11 +631,12 @@ class RouteActivity : FragmentActivity() {
                                     isTemporary = key.isTemporary,
                                     onStartupReady = onStartupReady,
                                     freshLaunch = freshLaunch,
+                                    entryWallpaperAssistantId = entryCheck.wallpaperAssistantId,
                                 ) else {
                                     // If the splash hits its bounded deadline, the entry must
                                     // still paint something instead of showing the bare window.
                                     ChatEntryPlaceholder(
-                                        access = access,
+                                        access = entryCheck.access,
                                         onRetry = { retry++ },
                                         onHome = {
                                             if (backStack.lastOrNull() == key) resetStackTo(backStack, Screen.Home)

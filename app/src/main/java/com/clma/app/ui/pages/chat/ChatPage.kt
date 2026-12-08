@@ -160,6 +160,7 @@ fun ChatPage(
     messageId: Uuid? = null,
     onStartupReady: (() -> Unit)? = null,
     freshLaunch: Boolean = false,
+    entryWallpaperAssistantId: Uuid? = null,
 ) {
     val vm: ChatVM = koinViewModel(
         parameters = {
@@ -298,6 +299,7 @@ fun ChatPage(
                     onInputFocusChanged = { isTextInputFocused = it },
                     onStartupReady = onStartupReady,
                     freshLaunch = freshLaunch,
+                    entryWallpaperAssistantId = entryWallpaperAssistantId,
                 )
             }
         }
@@ -338,6 +340,7 @@ fun ChatPage(
                     onInputFocusChanged = { isTextInputFocused = it },
                     onStartupReady = onStartupReady,
                     freshLaunch = freshLaunch,
+                    entryWallpaperAssistantId = entryWallpaperAssistantId,
                 )
             }
             DrawerBackHandlers(
@@ -435,6 +438,7 @@ internal fun ChatPageContent(
     onOpenDrawer: () -> Unit = {},
     onStartupReady: (() -> Unit)? = null,
     freshLaunch: Boolean = false,
+    entryWallpaperAssistantId: Uuid? = null,
 ) {
     val scope = rememberCoroutineScope()
     // 换会话「先藏 → 落到底 → 再露」（学 Kelivo）：旧会话随页面淡出，新会话的消息列表
@@ -517,9 +521,13 @@ internal fun ChatPageContent(
         ) {
             // A fresh chat uses the selected classic assistant, exactly as initialization
             // will bind it. Restored chats wait for their real binding to avoid a wrong photo.
-            val wallpaperAssistant = if (freshLaunch && !boundConversationReady) {
-                setting.withAssistantInLibrary(botMode = false).getCurrentAssistant()
-            } else assistant
+            val wallpaperAssistant = when {
+                boundConversationReady -> assistant
+                freshLaunch -> setting.withAssistantInLibrary(botMode = false).getCurrentAssistant()
+                // The route already checked this binding. Start the right wallpaper without
+                // waiting for the chat's message history to be hydrated and measured.
+                else -> AssistantResolver.byId(setting.assistants, entryWallpaperAssistantId) ?: assistant
+            }
             AssistantBackground(
                 setting = setting,
                 assistant = wallpaperAssistant,
