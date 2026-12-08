@@ -1,0 +1,8 @@
+## CLmA 7.4
+
+- 调整思考强度选挡条与长按发送选挡动效，采用更克制的样式（#571）
+- 修复思考链与问答正文的选字复制，并保留稍后处理的回答草稿（#572）
+
+## Changes
+- Refine the reasoning-strength slider and hold-to-send selection motion.
+- Restore text selection and copy, and keep deferred reply drafts intact.
