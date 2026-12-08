@@ -81,9 +81,13 @@ fun TranslatorPage(vm: TranslatorVM = koinViewModel()) {
     val targetLanguage by vm.targetLanguage.collectAsStateWithLifecycle()
     val translating by vm.translating.collectAsStateWithLifecycle()
     val downloading by vm.downloading.collectAsStateWithLifecycle()
-    val packState by vm.packState.collectAsStateWithLifecycle()
+    val packInfo by vm.packInfo.collectAsStateWithLifecycle()
     val engine = settings.translationEngine
     val sourceTag = settings.translationOfflineSourceTag
+    val currentPack = packInfo?.takeIf {
+        it.choice == engine && it.source == sourceTag && it.target == targetLanguage
+    }
+    val packState = currentPack?.state
     LaunchedEffect(engine, sourceTag, targetLanguage, downloading) {
         if (!downloading) vm.refreshPackState(engine, sourceTag, targetLanguage)
     }
@@ -129,6 +133,7 @@ fun TranslatorPage(vm: TranslatorVM = koinViewModel()) {
         bottomBar = {
             BottomBar(
                 translating = translating,
+                languageOptions = if (engine == TranslationEngineChoice.OPEN_SOURCE) OfflineLocales else Locales,
                 canTranslate = engine == TranslationEngineChoice.MODEL || (packState == OfflinePackState.READY && !downloading),
                 onTranslate = {
                     vm.translate()
@@ -154,7 +159,9 @@ fun TranslatorPage(vm: TranslatorVM = koinViewModel()) {
             EngineSelector(
                 engine = engine,
                 sourceLanguage = Locale.forLanguageTag(sourceTag),
+                targetLanguage = targetLanguage,
                 packState = packState,
+                downloadBytes = currentPack?.downloadBytes,
                 downloading = downloading,
                 onEngine = vm::setTranslationEngine,
                 onSource = vm::setSourceLanguage,
@@ -246,7 +253,9 @@ private fun TranslationCard(content: @Composable () -> Unit) {
 private fun EngineSelector(
     engine: TranslationEngineChoice,
     sourceLanguage: Locale,
+    targetLanguage: Locale,
     packState: OfflinePackState?,
+    downloadBytes: Long?,
     downloading: Boolean,
     onEngine: (TranslationEngineChoice) -> Unit,
     onSource: (Locale) -> Unit,
@@ -254,7 +263,8 @@ private fun EngineSelector(
     onCancelDownload: () -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    var chooseNetwork by remember { mutableStateOf(false) }
+    var chooseNetwork by remember(engine, sourceLanguage, targetLanguage) { mutableStateOf(false) }
+    val context = LocalContext.current
     TranslationCard {
         Column(
             modifier = Modifier.padding(SettingsDesign.RowInset),
@@ -283,7 +293,11 @@ private fun EngineSelector(
             }
             if (engine != TranslationEngineChoice.MODEL) {
                 Text(stringResource(R.string.translator_source_language), style = MaterialTheme.typography.labelLarge)
-                LanguageSelector(targetLanguage = sourceLanguage, onLanguageSelected = onSource)
+                LanguageSelector(
+                    targetLanguage = sourceLanguage,
+                    onLanguageSelected = onSource,
+                    options = OfflineLocales,
+                )
                 Text(
                     text = stringResource(
                         when {
@@ -309,12 +323,23 @@ private fun EngineSelector(
             }
         }
     }
-    if (chooseNetwork) {
+    if (chooseNetwork && packState == OfflinePackState.NOT_DOWNLOADED && !downloading) {
         AppAlertDialog(
             onDismissRequest = { chooseNetwork = false },
             title = { Text(stringResource(R.string.translator_offline_download)) },
             text = {
-                Text(stringResource(R.string.translator_offline_oss_download))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.translator_offline_oss_download))
+                    if (downloadBytes != null && downloadBytes > 0L) {
+                        Text(
+                            stringResource(
+                                R.string.translator_offline_download_size,
+                                android.text.format.Formatter.formatShortFileSize(context, downloadBytes),
+                            ),
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+                }
             },
             confirmButton = {
                 TextButton(onClick = { chooseNetwork = false; onDownload(true) }) {
@@ -336,6 +361,10 @@ private fun engineName(engine: TranslationEngineChoice): String = stringResource
         TranslationEngineChoice.MODEL -> R.string.translator_engine_model
         TranslationEngineChoice.OPEN_SOURCE -> R.string.translator_engine_oss
     }
+)
+
+private val OfflineLocales = listOf(
+    Locale.SIMPLIFIED_CHINESE, Locale.ENGLISH, Locale.JAPANESE, Locale.KOREAN, Locale.GERMAN,
 )
 
 private val Locales by lazy {
@@ -360,6 +389,7 @@ private fun LanguageSelector(
     targetLanguage: Locale,
     onLanguageSelected: (Locale) -> Unit,
     modifier: Modifier = Modifier,
+    options: List<Locale> = Locales,
 ) {
     var expanded by remember { mutableStateOf(false) }
 
@@ -412,7 +442,7 @@ private fun LanguageSelector(
                 expanded = expanded,
                 onDismissRequest = { expanded = false }
             ) {
-                Locales.forEach { language ->
+                options.forEach { language ->
                     AppDropdownMenuItem(
                         text = { Text(getLanguageDisplayName(language)) },
                         selected = language == targetLanguage,
@@ -432,6 +462,7 @@ private fun BottomBar(
     targetLanguage: Locale,
     onLanguageSelected: (Locale) -> Unit,
     translating: Boolean,
+    languageOptions: List<Locale>,
     canTranslate: Boolean,
     onTranslate: () -> Unit,
     onCancelTranslation: () -> Unit
@@ -449,6 +480,7 @@ private fun BottomBar(
                 targetLanguage = targetLanguage,
                 onLanguageSelected = onLanguageSelected,
                 modifier = Modifier.weight(1f),
+                options = languageOptions,
             )
             Button(
                 onClick = if (translating) onCancelTranslation else onTranslate,

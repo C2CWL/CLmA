@@ -3669,6 +3669,7 @@ HARDLINE 保护仍然生效：rm -rf /、mkfs、shutdown / reboot、向块设备
   <string name="translator_offline_download">下载语言包</string>
   <string name="translator_offline_downloading">正在下载本地模型…</string>
   <string name="translator_offline_oss_download">Firefox 翻译模型按语言组合下载，不占用 APK 包体。</string>
+  <string name="translator_offline_download_size">预计下载：%1$s</string>
   <string name="translator_offline_wifi">仅 Wi-Fi</string>
   <string name="translator_offline_any_network">允许移动数据</string>
   <string name="translator_engine_unavailable">此离线引擎暂不可用，没有把原文发送到网上。</string>
