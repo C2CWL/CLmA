@@ -55,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -186,6 +187,7 @@ internal fun FeatureActionMenu(
     items: List<AppMenuEntry>,
     modifier: Modifier = Modifier,
     softMotion: Boolean = false,
+    compactConversation: Boolean = false,
     onClosed: (() -> Unit)? = null,
 ) {
     // Scope the theme only while the popup is present, not for every closed list item.
@@ -219,8 +221,55 @@ internal fun FeatureActionMenu(
         if (onClosed == null) {
             AppGroupedDropdownMenu(expanded, onDismissRequest, groups, modifier, softMotion)
         } else {
-            QuickAnchoredMenu(expanded, onDismissRequest, onClosed, modifier) {
-                GroupedMenuRows(groups, onDismissRequest, acceptsInput = expanded)
+            QuickAnchoredMenu(expanded, onDismissRequest, onClosed, modifier, compactConversation) {
+                if (compactConversation) {
+                    CompactConversationMenuRows(groups, expanded, onDismissRequest)
+                } else {
+                    GroupedMenuRows(groups, onDismissRequest, acceptsInput = expanded)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactConversationMenuRows(
+    groups: List<List<AppMenuEntry>>,
+    acceptsInput: Boolean,
+    onDismissRequest: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    groups.forEachIndexed { section, entries ->
+        if (section > 0) {
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
+                color = colors.outlineVariant.copy(alpha = 0.60f),
+            )
+        }
+        entries.forEachIndexed { index, entry ->
+            val foreground = if (entry.destructive) colors.error else colors.onSurface
+            val tint = if (entry.destructive) foreground else SettingsDesign.badgeTint(index)
+            val opacity = if (entry.enabled) 1f else 0.45f
+            Row(
+                Modifier.widthIn(min = 152.dp, max = 193.dp).fillMaxWidth()
+                    .heightIn(min = 46.dp)
+                    .clickable(enabled = acceptsInput && entry.enabled, role = Role.Button) {
+                        entry.onClick()
+                        onDismissRequest()
+                    }
+                    .padding(horizontal = 11.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                entry.icon?.let { icon ->
+                    Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp), tint = tint.copy(alpha = opacity))
+                }
+                Text(
+                    entry.text,
+                    color = foreground.copy(alpha = opacity),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
             }
         }
     }
@@ -269,20 +318,26 @@ fun AppDropdownMenu(
 @Composable
 private fun AppScrollableMenuSurface(
     modifier: Modifier = Modifier,
+    compactConversation: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(
         modifier = modifier,
-        shape = AppMenuDefaults.surfaceShape,
+        shape = if (compactConversation) RectangleShape else AppMenuDefaults.surfaceShape,
         color = AppMenuDefaults.containerColor,
         tonalElevation = 0.dp,
-        shadowElevation = AppMenuDefaults.ShadowElevation,
-        border = AppMenuDefaults.border,
+        shadowElevation = if (compactConversation) 8.dp else AppMenuDefaults.ShadowElevation,
+        border = if (compactConversation) BorderStroke(
+            1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .45f),
+        ) else AppMenuDefaults.border,
     ) {
         Column(
             modifier = Modifier
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = AppMenuDefaults.HorizontalPadding, vertical = 10.dp),
+                .padding(
+                    horizontal = if (compactConversation) 2.dp else AppMenuDefaults.HorizontalPadding,
+                    vertical = if (compactConversation) 3.dp else 10.dp,
+                ),
             content = content,
         )
     }
@@ -291,7 +346,11 @@ private fun AppScrollableMenuSurface(
 private val OverlayArrivalEasing = CubicBezierEasing(0.2f, 0.78f, 0.22f, 1f)
 private val OverlayDepartureEasing = CubicBezierEasing(0.4f, 0f, 0.75f, 0.3f)
 
-internal class TopActionsPopupPosition(private val gap: Int, private val margin: Int) : PopupPositionProvider {
+internal class TopActionsPopupPosition(
+    private val gap: Int,
+    private val margin: Int,
+    private val centerOnAnchor: Boolean = false,
+) : PopupPositionProvider {
     override fun calculatePosition(
         anchorBounds: IntRect,
         windowSize: IntSize,
@@ -304,7 +363,11 @@ internal class TopActionsPopupPosition(private val gap: Int, private val margin:
         val verticalInset = minOf(margin, ((windowSize.height - height) / 2).coerceAtLeast(0))
         val maxX = (windowSize.width - width - horizontalInset).coerceAtLeast(horizontalInset)
         val maxY = (windowSize.height - height - verticalInset).coerceAtLeast(verticalInset)
-        val trailingX = if (layoutDirection == LayoutDirection.Ltr) anchorBounds.right - width else anchorBounds.left
+        val trailingX = when {
+            centerOnAnchor -> anchorBounds.left + (anchorBounds.width - width) / 2
+            layoutDirection == LayoutDirection.Ltr -> anchorBounds.right - width
+            else -> anchorBounds.left
+        }
         val below = anchorBounds.bottom + gap
         val above = anchorBounds.top - height - gap
         val y = when {
@@ -371,6 +434,7 @@ private fun QuickAnchoredMenu(
     onDismissRequest: () -> Unit,
     onClosed: () -> Unit,
     modifier: Modifier,
+    compactConversation: Boolean,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val state = remember { MutableTransitionState(false) }
@@ -396,7 +460,11 @@ private fun QuickAnchoredMenu(
     }
     if (shown) {
         val position = with(LocalDensity.current) {
-            TopActionsPopupPosition(gap = 6.dp.roundToPx(), margin = 8.dp.roundToPx())
+            TopActionsPopupPosition(
+                gap = (if (compactConversation) 4.dp else 6.dp).roundToPx(),
+                margin = 8.dp.roundToPx(),
+                centerOnAnchor = compactConversation,
+            )
         }
         Popup(
             popupPositionProvider = position,
@@ -404,10 +472,11 @@ private fun QuickAnchoredMenu(
             properties = PopupProperties(focusable = true),
         ) {
             AppScrollableMenuSurface(
-                modifier = modifier.widthIn(max = 280.dp).graphicsLayer {
+                modifier = modifier.widthIn(max = if (compactConversation) 198.dp else 280.dp).graphicsLayer {
                     alpha = fraction
-                    translationY = -6.dp.toPx() * (1f - fraction)
+                    translationY = -(if (compactConversation) 3.dp else 6.dp).toPx() * (1f - fraction)
                 },
+                compactConversation = compactConversation,
                 content = content,
             )
         }
