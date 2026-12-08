@@ -1,5 +1,6 @@
 package com.clma.app.data.ai
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -15,6 +16,9 @@ import com.clma.ai.provider.TextGenerationParams
 import com.clma.ai.registry.ModelRegistry
 import com.clma.ai.ui.StreamChunkHandler
 import com.clma.ai.ui.UIMessage
+import com.clma.app.data.ai.prompts.DEFAULT_TRANSLATION_PROMPT
+import com.clma.app.data.ai.prompts.QUOTE_TRANSLATION_REPAIR_PROMPT
+import com.clma.app.data.ai.prompts.isBuiltInTranslationPrompt
 import com.clma.app.data.datastore.DEFAULT_AUTO_MODEL_ID
 import com.clma.app.data.datastore.Settings
 import com.clma.app.data.datastore.getCurrentChatModel
@@ -42,9 +46,38 @@ class TranslationHandler(
 
         val providerHandler = providerManager.getProviderByType(provider)
 
-        if (!ModelRegistry.QWEN_MT.match(model.modelId)) {
-            // Use regular translation with prompt
-            val prompt = settings.translatePrompt.applyPlaceholders(
+        val isQwenMt = ModelRegistry.QWEN_MT.match(model.modelId)
+        val builtInPrompt = isBuiltInTranslationPrompt(settings.translatePrompt)
+        var translation = ""
+
+        suspend fun generateQwenTranslation(text: String): String =
+            withContext(UsageCallContext(purpose = UsagePurpose.TRANSLATION)) {
+                providerHandler.generateText(
+                    providerSetting = provider,
+                    messages = listOf(UIMessage.user(text)),
+                    params = TextGenerationParams(
+                        model = model,
+                        temperature = 0.3f,
+                        topP = 0.95f,
+                        customBody = listOf(
+                            CustomBody(
+                                key = "translation_options",
+                                value = buildJsonObject {
+                                    put("source_lang", JsonPrimitive("auto"))
+                                    put(
+                                        "target_lang",
+                                        JsonPrimitive(targetLanguage.getDisplayLanguage(Locale.ENGLISH)),
+                                    )
+                                },
+                            )
+                        ),
+                    ),
+                ).message.toText()
+            }
+
+        if (!isQwenMt) {
+            val template = if (builtInPrompt) DEFAULT_TRANSLATION_PROMPT else settings.translatePrompt
+            val prompt = template.applyPlaceholders(
                 "source_text" to sourceText,
                 "target_lang" to targetLanguage.toString(),
             )
@@ -62,41 +95,53 @@ class TranslationHandler(
             ).collect { chunk ->
                 messages = streamChunkHandler.handle(messages, chunk)
                 val translatedText = messages.lastOrNull()?.toText() ?: ""
-
                 if (translatedText.isNotBlank()) {
-                    onStreamUpdate?.invoke(translatedText)
-                    emit(translatedText)
+                    translation = translatedText
+                    onStreamUpdate?.invoke(translation)
+                    emit(translation)
                 }
             }
         } else {
-            // Use Qwen MT model with special translation options
-            val messages = listOf(UIMessage.user(sourceText))
-            val result = withContext(UsageCallContext(purpose = UsagePurpose.TRANSLATION)) { providerHandler.generateText(
-                providerSetting = provider,
-                messages = messages,
-                params = TextGenerationParams(
-                    model = model,
-                    temperature = 0.3f,
-                    topP = 0.95f,
-                    customBody = listOf(
-                        CustomBody(
-                            key = "translation_options",
-                            value = buildJsonObject {
-                                put("source_lang", JsonPrimitive("auto"))
-                                put(
-                                    "target_lang",
-                                    JsonPrimitive(targetLanguage.getDisplayLanguage(Locale.ENGLISH)),
-                                )
-                            },
-                        )
-                    ),
-                ),
-            ) }
-            val translatedText = result.message.toText()
+            translation = generateQwenTranslation(sourceText)
+        }
 
-            if (translatedText.isNotBlank()) {
-                onStreamUpdate?.invoke(translatedText)
-                emit(translatedText)
+        if (translation.isNotBlank()) {
+            // An explicit custom prompt may have deliberately requested verbatim quotes.
+            val repaired = if (isQwenMt || builtInPrompt) {
+                repairUntranslatedQuotes(sourceText, translation, targetLanguage) { quote ->
+                    try {
+                        if (isQwenMt) {
+                            generateQwenTranslation(quote)
+                        } else {
+                            withContext(UsageCallContext(purpose = UsagePurpose.TRANSLATION)) {
+                                providerHandler.generateText(
+                                    providerSetting = provider,
+                                    messages = listOf(UIMessage.user(
+                                        QUOTE_TRANSLATION_REPAIR_PROMPT.applyPlaceholders(
+                                            "source_text" to quote,
+                                            "target_lang" to targetLanguage.toString(),
+                                        )
+                                    )),
+                                    params = TextGenerationParams(
+                                        model = model,
+                                        reasoningLevel = ReasoningLevel.fromBudgetTokens(settings.translateThinkingBudget),
+                                    ),
+                                ).message.toText()
+                            }
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        // A repair is best-effort. Keep the primary result on provider errors.
+                        null
+                    }
+                }
+            } else {
+                translation
+            }
+            if (isQwenMt || repaired != translation) {
+                onStreamUpdate?.invoke(repaired)
+                emit(repaired)
             }
         }
     }.flowOn(Dispatchers.IO)
