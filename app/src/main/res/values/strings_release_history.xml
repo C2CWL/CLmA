@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release_history_title">Update history</string>
+    <string name="release_history_description">Read release notes from the official CLmA repository</string>
+    <string name="release_history_installed">Installed version</string>
+    <string name="release_history_latest">Latest stable version</string>
+    <string name="release_history_unknown">Not checked</string>
+    <string name="release_history_loading">Loading release notes…</string>
+    <string name="release_history_refresh">Refresh release notes</string>
+    <string name="release_history_updated">Last refreshed: %1$s</string>
+    <string name="release_history_retry">Retry</string>
+    <string name="release_history_error">Could not fetch release notes. Check your connection and try again.</string>
+    <string name="release_history_cached_error">Could not refresh. Previously available notes are still shown.</string>
+    <string name="release_history_prerelease">Prerelease</string>
+    <string name="release_history_empty">No releases published yet.</string>
+    <string name="release_history_more">Load older versions</string>
+    <string name="release_history_expand">Expand</string>
+    <string name="release_history_collapse">Collapse</string>
+    <string name="release_history_no_notes">No release notes for this version.</string>
+    <string name="release_history_auto_prompt">Automatically show update notes</string>
+    <string name="release_history_auto_prompt_description">Show the new version notes automatically after updating. You can still open and refresh this page when this is off.</string>
+</resources>

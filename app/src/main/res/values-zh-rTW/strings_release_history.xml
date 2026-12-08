@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release_history_title">更新記錄</string>
+    <string name="release_history_description">查看 CLmA 官方發佈的版本說明</string>
+    <string name="release_history_installed">目前版本</string>
+    <string name="release_history_latest">最新穩定版</string>
+    <string name="release_history_unknown">尚未取得</string>
+    <string name="release_history_loading">正在取得更新記錄…</string>
+    <string name="release_history_refresh">手動重新整理</string>
+    <string name="release_history_updated">上次重新整理：%1$s</string>
+    <string name="release_history_retry">重試</string>
+    <string name="release_history_error">無法取得更新記錄，請檢查網路後重試。</string>
+    <string name="release_history_cached_error">重新整理失敗，仍會顯示先前可用的更新記錄。</string>
+    <string name="release_history_prerelease">預先發佈</string>
+    <string name="release_history_empty">目前沒有已發佈版本。</string>
+    <string name="release_history_more">載入更早的版本</string>
+    <string name="release_history_expand">展開</string>
+    <string name="release_history_collapse">收合</string>
+    <string name="release_history_no_notes">這個版本沒有更新說明。</string>
+    <string name="release_history_auto_prompt">自動顯示更新提示</string>
+    <string name="release_history_auto_prompt_description">更新應用程式後自動顯示新版說明。關閉後仍可在此查看和手動重新整理。</string>
+</resources>
