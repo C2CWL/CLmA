@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="model_compaction_settings">Per-model compaction</string>
+    <string name="model_compaction_settings_desc">Choose a model to set its automatic trigger or summary target. Unset values use the global settings. The automatic compaction switch still applies.</string>
+    <string name="model_compaction_trigger">Trigger threshold</string>
+    <string name="model_compaction_inherit">Global</string>
+    <string name="model_compaction_percent">Percent</string>
+    <string name="model_compaction_fixed">Tokens</string>
+    <string name="model_compaction_trigger_percent">Trigger percentage</string>
+    <string name="model_compaction_percent_hint">5–95% of the model context. Requires a known context size.</string>
+    <string name="model_compaction_use_preset">Use suggested trigger: %1$d k tokens</string>
+    <string name="model_compaction_target">Summary output target</string>
+    <string name="model_compaction_inherit_if_blank">Leave blank to use the global target. k = 1,000 tokens.</string>
+    <string name="model_compaction_target_invalid">Enter a positive target below the fixed trigger.</string>
+    <string name="model_compaction_doctor_global_fallback">%1$s globally; some models override it</string>
+</resources>

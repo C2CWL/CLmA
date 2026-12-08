@@ -1389,10 +1389,12 @@ class DoctorChecks(
         runCatching {
             val settings = settingsStore.settingsFlow.first()
             val count = database.conversationCompactionDao().countAll()
-            val thresholdDesc = when (settings.autoCompactionThresholdMode) {
+            val globalThreshold = when (settings.autoCompactionThresholdMode) {
                 AutoCompactionThresholdMode.PERCENT -> "${settings.autoCompactionThresholdPercent}% of context"
                 AutoCompactionThresholdMode.TOKENS -> "${settings.autoCompactionThresholdTokensK}k tokens"
             }
+            val thresholdDesc = if (settings.modelCompactionOverrides.isEmpty()) globalThreshold else
+                context.getString(R.string.model_compaction_doctor_global_fallback, globalThreshold)
             add(
                 DoctorCheck(
                     id = "diag.compaction",

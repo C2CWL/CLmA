@@ -25,7 +25,12 @@ import me.rerere.hugeicons.HugeIcons
 import com.clma.app.ui.components.ai.rememberModelListState
 import com.clma.app.ui.components.ai.ModelListSheet
 import com.clma.app.data.ai.prompts.DEFAULT_COMPRESS_PROMPT
+import com.clma.ai.provider.Model
 import com.clma.ai.provider.ModelType
+import com.clma.app.data.datastore.ModelCompactionOverride
+import com.clma.app.data.datastore.findProvider
+import com.clma.app.data.datastore.modelCompactionKey
+import com.clma.app.data.datastore.withModelCompactionOverride
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material3.TextButton
@@ -166,6 +171,28 @@ private fun AutoCompactionSettingItem(
     vm: SettingVM,
 ) {
     var showCompressPromptEditor by remember { mutableStateOf(false) }
+    var activeModelRule by remember { mutableStateOf<Model?>(null) }
+    val modelRulePicker = rememberModelListState(
+        modelId = null,
+        providers = settings.providers,
+        type = ModelType.CHAT,
+    )
+    ModelListSheet(state = modelRulePicker, onSelect = { activeModelRule = it })
+    activeModelRule?.let { selected ->
+        selected.findProvider(settings.providers, checkOverwrite = false)?.let { provider ->
+            ModelCompactionEditor(
+                model = selected,
+                providerName = provider.name,
+                current = settings.modelCompactionOverrides[modelCompactionKey(provider, selected)]
+                    ?: ModelCompactionOverride(),
+                onDismiss = { activeModelRule = null },
+                onSave = { rule ->
+                    vm.updateSettings { it.withModelCompactionOverride(provider, selected, rule) }
+                    activeModelRule = null
+                },
+            )
+        }
+    }
     val compressModelState = rememberModelListState(
         modelId = settings.compressModelId,
         providers = settings.providers,
@@ -341,6 +368,12 @@ private fun AutoCompactionSettingItem(
                     },
                 )
             },
+        )
+        item(
+            onClick = { modelRulePicker.open() },
+            headlineContent = { Text(stringResource(R.string.model_compaction_settings)) },
+            supportingContent = { Text(stringResource(R.string.model_compaction_settings_desc)) },
+            trailingContent = { Icon(HugeIcons.ArrowRight01, contentDescription = null, modifier = Modifier.size(16.dp)) },
         )
         if (settings.enableAutoCompaction) {
             item(

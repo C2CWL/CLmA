@@ -2,9 +2,7 @@ package com.clma.app.data.ai
 
 import com.clma.ai.core.TokenUsage
 import com.clma.ai.ui.UIMessagePart
-import com.clma.app.data.datastore.AutoCompactionThresholdMode
 import com.clma.app.data.datastore.CompactionEngine
-import com.clma.app.data.datastore.Settings
 import com.clma.common.android.LogLevel
 import com.clma.common.android.Logging
 import java.security.MessageDigest
@@ -52,8 +50,7 @@ internal object GenerationDiagnostics {
 
     fun compactionDecision(
         entry: CompactionEntry,
-        settings: Settings,
-        triggerTokens: Int?,
+        policy: AutomaticCompactionPolicy,
         estimatedTokens: Int?,
         usage: TokenUsage?,
         shouldCompact: Boolean,
@@ -62,15 +59,12 @@ internal object GenerationDiagnostics {
         hasOlderRawMessages: Boolean? = null,
         isEstimated: Boolean? = null,
     ) {
-        val mode = settings.autoCompactionThresholdMode
-        val configured = when (mode) {
-            AutoCompactionThresholdMode.TOKENS -> settings.autoCompactionThresholdTokensK
-            AutoCompactionThresholdMode.PERCENT -> settings.autoCompactionThresholdPercent
-        }
         Logging.log(
             "GenerationDiag",
             "compaction_decision entry=$entry run=${link?.run ?: 0} step=${link?.step ?: -1} " +
-                "mode=$mode configured=$configured trigger_tokens=$triggerTokens estimated_tokens=$estimatedTokens " +
+                "mode=${policy.mode} configured=${policy.configured} trigger_tokens=${policy.triggerTokens} " +
+                "model_threshold=${policy.modelThreshold} target_tokens=${policy.targetTokens} " +
+                "model_target=${policy.modelTarget} estimated_tokens=$estimatedTokens " +
                 "usage_prompt=${usage?.promptTokens} usage_completion=${usage?.completionTokens} " +
                 "usage_total=${usage?.totalTokens} should_compact=$shouldCompact reason=$reason " +
                 "has_older_raw=$hasOlderRawMessages input_is_estimated=$isEstimated",

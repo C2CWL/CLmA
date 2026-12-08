@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="model_compaction_settings">依模型設定壓縮</string>
+    <string name="model_compaction_settings_desc">選擇模型，單獨設定自動壓縮的觸發門檻或摘要目標。未設定的值沿用全域設定，仍受自動壓縮總開關控制。</string>
+    <string name="model_compaction_trigger">觸發門檻</string>
+    <string name="model_compaction_inherit">跟隨全域</string>
+    <string name="model_compaction_percent">按比例</string>
+    <string name="model_compaction_fixed">固定用量</string>
+    <string name="model_compaction_trigger_percent">觸發比例</string>
+    <string name="model_compaction_percent_hint">模型上下文的 5–95%，需要已知的上下文長度。</string>
+    <string name="model_compaction_use_preset">使用建議門檻：%1$d k tokens</string>
+    <string name="model_compaction_target">摘要輸出目標</string>
+    <string name="model_compaction_inherit_if_blank">留空則跟隨全域目標。1 k 等於 1,000 tokens。</string>
+    <string name="model_compaction_target_invalid">請輸入大於 0 且低於固定門檻的目標。</string>
+    <string name="model_compaction_doctor_global_fallback">全域 %1$s；部分模型單獨設定</string>
+</resources>
