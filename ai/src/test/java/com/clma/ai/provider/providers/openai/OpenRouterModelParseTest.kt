@@ -35,7 +35,7 @@ class OpenRouterModelParseTest {
         assertTrue(Modality.IMAGE in m.inputModalities)
         assertTrue(ModelAbility.TOOL in m.abilities)
         assertTrue(ModelAbility.REASONING in m.abilities)
-        assertEquals(1048576, m.contextLength)
+        assertEquals(1048576, m.advertisedContextLength)
         assertEquals(0.0000003, m.pricePromptPerToken!!, 1e-12)
     }
 

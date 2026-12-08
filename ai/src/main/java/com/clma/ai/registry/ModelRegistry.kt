@@ -768,7 +768,7 @@ object ModelRegistry {
     fun hasEntryFor(modelId: String): Boolean = resolveModels(modelId).isNotEmpty()
 
     val MODEL_CONTEXT_LENGTH = ModelData { modelId ->
-        resolveModels(modelId).firstNotNullOfOrNull { it.contextLength }
+        ContextWindowCatalog.lookup(modelId)
     }
 
     private fun resolveModels(modelId: String): List<ModelDefinition> {

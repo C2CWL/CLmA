@@ -1,6 +1,7 @@
 package com.clma.app.data.ai
 
 import com.clma.ai.provider.Model
+import com.clma.ai.provider.ProviderSetting
 import com.clma.app.data.datastore.AutoCompactionThresholdMode
 import com.clma.app.data.datastore.Settings
 import com.clma.app.data.datastore.getEffectiveContextLength
@@ -44,6 +45,34 @@ class ContextWindowWiringTest {
         val model = Model(modelId = "some-gateway-model-x", contextLength = 200_000)
 
         assertEquals(200_000, settings.getEffectiveContextLength(model))
+    }
+
+    @Test
+    fun `percent threshold gains a window for namespaced Sol without an explicit supplier`() {
+        val settings = Settings(autoCompactionThresholdMode = AutoCompactionThresholdMode.PERCENT)
+        val model = Model(modelId = "relay/openai/GPT-6.2-SOL")
+        val window = settings.getEffectiveContextLength(model)!!
+        assertEquals(1_050_000, window)
+        assertEquals(840_000L, window.toLong() * 80L / 100L)
+        assertEquals(500_000, settings.getEffectiveContextLength(model.copy(advertisedContextLength = 500_000)))
+        assertEquals(32_000, settings.getEffectiveContextLength(model.copy(
+            contextLength = 32_000, advertisedContextLength = 500_000,
+        )))
+    }
+
+    @Test
+    fun `actual native Codex adapter selects the separate product window`() {
+        val sol = Model(modelId = "gpt-6.2-sol")
+        val settings = Settings(
+            providers = listOf(ProviderSetting.Codex(models = listOf(sol))),
+            autoCompactionThresholdMode = AutoCompactionThresholdMode.PERCENT,
+        )
+        assertEquals(500_000, settings.getEffectiveContextLength(sol))
+        assertEquals(380_000, settings.getEffectiveContextLength(sol.copy(advertisedContextLength = 380_000)))
+        assertEquals(1_050_000, settings.getEffectiveContextLength(sol.copy(
+            providerOverwrite = ProviderSetting.OpenAI(),
+            advertisedContextLength = 380_000,
+        )))
     }
 
     /** A window nobody knows stays unknown: percent-based features must switch off, not guess. */

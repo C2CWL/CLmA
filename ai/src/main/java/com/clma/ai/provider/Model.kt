@@ -35,7 +35,7 @@ data class Model(
      */
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     val supportsSpeedTiers: Boolean = false,
-    // Optional capability/pricing metadata, populated from OpenRouter's /models endpoint.
+    // User-entered window, including a previously stored legacy window.
     val contextLength: Int? = null,
     val supportedParameters: List<String> = emptyList(),
     val pricePromptPerToken: Double? = null,
@@ -48,6 +48,9 @@ data class Model(
     /** Exact reasoning stops advertised by a provider, when its model list includes them. */
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     val advertisedReasoningLevels: List<ReasoningLevel>? = null,
+    /** Window returned by model discovery, distinct from the manually set window. */
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val advertisedContextLength: Int? = null,
 )
 
 @Serializable

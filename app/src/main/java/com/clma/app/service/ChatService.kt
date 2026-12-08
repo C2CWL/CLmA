@@ -128,6 +128,7 @@ import com.clma.app.data.datastore.findProvider
 import com.clma.app.data.datastore.getContextCompactionTargetTokens
 import com.clma.app.data.datastore.getCurrentAssistant
 import com.clma.app.data.datastore.getCurrentChatModel
+import com.clma.app.data.datastore.getCatalogContextLength
 import com.clma.app.data.datastore.getEffectiveContextLength
 import com.clma.app.data.datastore.resolveChatModel
 import com.clma.app.data.event.AppEventBus
@@ -3624,7 +3625,7 @@ class ChatService(
                 messages = view.messages,
                 autoCompactionEnabled = settings.enableAutoCompaction,
                 triggerTokens = null,
-                hardLimitTokens = PreSendContextGuard.hardContextLimit(model),
+                hardLimitTokens = PreSendContextGuard.hardContextLimit(model, settings.getCatalogContextLength(model)),
                 compactedAt = view.compaction?.let { ContextCompactionView.summaryMessage(it).createdAt },
                 fileSize = ::localFileSize,
                 // Same image retention the generation loop applies to this assistant's request,

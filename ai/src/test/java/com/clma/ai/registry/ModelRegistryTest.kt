@@ -68,7 +68,7 @@ class ModelRegistryTest {
         )
         assertEquals(1_000_000, ModelRegistry.MODEL_CONTEXT_LENGTH.getData("claude-sonnet-5"))
         assertEquals(1_000_000, ModelRegistry.MODEL_CONTEXT_LENGTH.getData("claude-opus-5"))
-        assertEquals(1_000_000, ModelRegistry.MODEL_CONTEXT_LENGTH.getData("claude-sonnet-5-20260305"))
+        assertEquals(200_000, ModelRegistry.MODEL_CONTEXT_LENGTH.getData("claude-sonnet-4-5-20250929"))
         assertEquals(null, ModelRegistry.MODEL_CONTEXT_LENGTH.getData("claude-sonnet-4.5"))
     }
 
@@ -187,7 +187,7 @@ class ModelRegistryTest {
     @Test
     fun testContextLengthDefault() {
         assertEquals(null, ModelRegistry.MODEL_CONTEXT_LENGTH.getData("unknown-model-xyz"))
-        assertEquals(null, ModelRegistry.MODEL_CONTEXT_LENGTH.getData("gpt-4o"))
+        assertEquals(128_000, ModelRegistry.MODEL_CONTEXT_LENGTH.getData("gpt-4o"))
         assertEquals(null, ModelRegistry.MODEL_CONTEXT_LENGTH.getData("claude-4-sonnet"))
     }
 

@@ -203,7 +203,7 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
                         // `inputTokenLimit` is the window the API advertises for this model; without
                         // it the percent-based context features (reminder, auto compaction) have
                         // nothing to measure against.
-                        contextLength = modelObject["inputTokenLimit"]
+                        advertisedContextLength = modelObject["inputTokenLimit"]
                             ?.jsonPrimitive
                             ?.intOrNull
                             ?.takeIf { it > 0 },

@@ -3,7 +3,8 @@ package com.clma.app.data.ai
 import com.clma.ai.core.MessageRole
 import com.clma.ai.core.TokenUsage
 import com.clma.ai.provider.Model
-import com.clma.ai.registry.ModelRegistry
+import com.clma.ai.registry.ContextWindowCatalog
+import com.clma.ai.provider.reportedContextLength
 import com.clma.ai.ui.UIMessage
 import com.clma.ai.ui.UIMessagePart
 import com.clma.ai.util.MediaLimits
@@ -194,10 +195,13 @@ object PreSendContextGuard {
      * Deliberately ignores the TOKENS-mode threshold, which is a compaction trigger the user
      * picked (8K by default), not a model limit.
      */
-    fun hardContextLimit(model: Model): Int? = ContextWindowResolver.resolve(
+    fun hardContextLimit(
+        model: Model,
+        catalogWindow: Int? = ContextWindowCatalog.lookup(model.modelId),
+    ): Int? = ContextWindowResolver.resolve(
         declaredCeiling = null,
-        providerWindow = model.contextLength,
-        registryWindow = ModelRegistry.MODEL_CONTEXT_LENGTH.getData(model.modelId),
+        providerWindow = model.contextLength?.takeIf { it > 0 } ?: model.reportedContextLength(),
+        registryWindow = catalogWindow,
     )
 
     /**
