@@ -48,6 +48,7 @@ object UsageRecordMapper {
         priceVersionId: String? = null,
         streaming: Boolean = false,
         latencyMs: Long? = null,
+        firstOutput: FirstOutputTiming? = null,
     ): UsageRecordEntity = UsageRecordEntity(
         id = id,
         createdAtMs = createdAtMs,
@@ -71,6 +72,8 @@ object UsageRecordMapper {
         priceVersionId = priceVersionId,
         streaming = streaming,
         latencyMs = latencyMs,
+        firstOutputMs = firstOutput?.elapsedMs,
+        firstOutputStartMs = firstOutput?.startedAtMs,
     )
 }
 
@@ -124,6 +127,7 @@ class UsageLedger(
         priceVersionId: String? = null,
         streaming: Boolean = false,
         latencyMs: Long? = null,
+        firstOutput: FirstOutputTiming? = null,
     ): UsageRecordEntity {
         val at = nowMs()
         val row = UsageRecordMapper.from(
@@ -141,6 +145,7 @@ class UsageLedger(
             priceVersionId = priceVersionId,
             streaming = streaming,
             latencyMs = latencyMs,
+            firstOutput = firstOutput,
         )
         initializeLifetimeUsage()
         dao.insertAndAccumulate(row)

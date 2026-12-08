@@ -150,9 +150,17 @@ internal class UsageRecordingProvider<T : ProviderSetting>(
                 diagnostics.finish(usage, outputChars, firstTokenMs, start, failure)
             }
         }.flowOn(diagnostics.context)
-        return logged.recordUsageOnce(
+        return logged.recordMeasuredUsageOnce(
             select = { chunk -> (chunk as? StreamChunk.Usage)?.usage },
-            record = { usage ->
+            isTextOutput = { chunk ->
+                when (chunk) {
+                    is StreamChunk.TextDelta -> chunk.text.isNotBlank()
+                    is StreamChunk.ReasoningDelta -> chunk.text.isNotBlank()
+                    else -> false
+                }
+            },
+            firstStart = StreamAttemptStart(startedAt, diagnostics.startedAt),
+            record = { usage, firstOutput ->
                 recordCall(
                     usage = usage,
                     context = context,
@@ -160,6 +168,7 @@ internal class UsageRecordingProvider<T : ProviderSetting>(
                     params = params,
                     startedAt = startedAt,
                     streaming = true,
+                    firstOutput = firstOutput,
                 )
             },
         )
@@ -197,6 +206,7 @@ internal class UsageRecordingProvider<T : ProviderSetting>(
         params: TextGenerationParams,
         startedAt: Long,
         streaming: Boolean,
+        firstOutput: FirstOutputTiming? = null,
     ) {
         val price = UsagePriceResolver.ratesAt(
             pricing = params.model.pricing,
@@ -214,6 +224,7 @@ internal class UsageRecordingProvider<T : ProviderSetting>(
             priceVersionId = UsagePriceResolver.priceVersionId(price),
             streaming = streaming,
             latencyMs = System.currentTimeMillis() - startedAt,
+            firstOutput = firstOutput,
         )
         if (outcome is UsageCallRecorder.Outcome.Failed) {
             Log.w(TAG, "usage ledger write failed for model ${params.model.modelId}", outcome.error)

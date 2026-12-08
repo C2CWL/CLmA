@@ -56,6 +56,7 @@ data class UsageCallView(
     val reasoningTokens: Int? = null,
     val totalTokens: Int? = null,
     val modelKey: String? = null,
+    val firstOutput: FirstOutputTiming? = null,
 )
 
 /**
@@ -125,7 +126,15 @@ data class TurnFooter(
     val startedAtMs: Long,
     val finishedAtMs: Long?,
     val running: Boolean,
-)
+) {
+    /** End-to-end time to the earliest measured reply text or reasoning, excluding auxiliary calls. */
+    val firstOutputMs: Long?
+        get() = usage?.calls.orEmpty().asSequence()
+            .filter { it.purpose == UsagePurpose.MAIN.name || it.purpose == UsagePurpose.TOOL_LOOP.name }
+            .mapNotNull { it.firstOutput }
+            .filter { it.startedAtMs >= startedAtMs && it.elapsedMs >= 0 }
+            .minOfOrNull { it.startedAtMs - startedAtMs + it.elapsedMs }
+}
 
 object UsageTurnViewFactory {
     /**
@@ -186,6 +195,9 @@ object UsageTurnViewFactory {
                 reasoningTokens = row.reasoningTokens,
                 totalTokens = row.totalTokens,
                 modelKey = row.modelId,
+                firstOutput = row.firstOutputStartMs?.let { start ->
+                    row.firstOutputMs?.let { duration -> FirstOutputTiming(start, duration) }
+                },
             )
         }
 

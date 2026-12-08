@@ -11,7 +11,7 @@ import com.clma.app.data.db.SQLiteConfiguration
 /** Kept separate from chat data so pruning call details can never touch messages. */
 @Database(
     entities = [UsageRecordEntity::class, LifetimeUsage::class],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class UsageLedgerDatabase : RoomDatabase() {
@@ -43,10 +43,17 @@ internal object UsageLedgerDatabaseFactory {
         }
     }
 
+    private val migration2To3 = object : Migration(2, 3) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE usage_records ADD COLUMN first_output_ms INTEGER")
+            db.execSQL("ALTER TABLE usage_records ADD COLUMN first_output_start_ms INTEGER")
+        }
+    }
+
     fun create(context: Context, name: String = DATABASE_NAME): UsageLedgerDatabase =
         Room.databaseBuilder(context, UsageLedgerDatabase::class.java, name)
             .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
             .openHelperFactory(SQLiteConfiguration.openHelperFactory(context))
-            .addMigrations(migration1To2)
+            .addMigrations(migration1To2, migration2To3)
             .build()
 }
