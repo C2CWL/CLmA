@@ -6,6 +6,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import com.clma.ai.ui.UIMessage
 import com.clma.ai.ui.UIMessagePart
+import com.clma.app.data.datastore.CompactionEngine
 import com.clma.app.data.model.Conversation
 import com.clma.app.data.model.ConversationCompaction
 import kotlin.uuid.Uuid
@@ -20,18 +21,27 @@ import kotlin.uuid.Uuid
  */
 internal object ContextCompactionPresentation {
     const val TOOL_NAME = "context_compaction"
+    private const val SKIPPED_ID_PREFIX = "context_compaction_skipped_"
     private const val DISPLAY_ONLY_METADATA_KEY = "rikkahub_display_only_context_compaction"
 
     fun createTool(
         compaction: ConversationCompaction,
         tokensBefore: Int? = null,
         tokensAfter: Int? = null,
+        triggerReason: GenerationDiagnostics.CompactionReason? = null,
+        configuredEngine: CompactionEngine? = null,
+        usedEngine: CompactionEngine? = null,
+        outcomeReason: CompactionOutcomeReason? = null,
     ): UIMessagePart.Tool = UIMessagePart.Tool(
         toolCallId = "context_compaction_${compaction.createdAt.toEpochMilli()}_${compaction.sourceEndNodeId}",
         toolName = TOOL_NAME,
         input = buildJsonObject {
             put("mode", JsonPrimitive(if (compaction.isAuto) "automatic" else "manual"))
             put("status", JsonPrimitive("success"))
+            triggerReason?.let { put("triggerReason", JsonPrimitive(it.name)) }
+            configuredEngine?.let { put("configuredEngine", JsonPrimitive(it.name)) }
+            usedEngine?.let { put("usedEngine", JsonPrimitive(it.name)) }
+            outcomeReason?.let { put("outcomeReason", JsonPrimitive(it.name)) }
             tokensBefore?.let { put("tokensBefore", JsonPrimitive(it)) }
             tokensAfter?.let { put("tokensAfter", JsonPrimitive(it)) }
             put("source_token_estimate", JsonPrimitive(compaction.sourceTokenEstimate))
@@ -47,18 +57,51 @@ internal object ContextCompactionPresentation {
         },
     )
 
-    fun createFailureTool(automatic: Boolean, tokensBefore: Int, cancelled: Boolean): UIMessagePart.Tool =
-        UIMessagePart.Tool(
-            toolCallId = "context_compaction_failure_${Uuid.random()}",
-            toolName = TOOL_NAME,
-            input = buildJsonObject {
-                put("mode", JsonPrimitive(if (automatic) "automatic" else "manual"))
-                put("status", JsonPrimitive(if (cancelled) "cancelled" else "failure"))
-                put("tokensBefore", JsonPrimitive(tokensBefore))
-            }.toString(),
-            output = listOf(UIMessagePart.Text("Context compaction did not complete.")),
-            metadata = buildJsonObject { put(DISPLAY_ONLY_METADATA_KEY, JsonPrimitive(true)) },
-        )
+    fun createFailureTool(
+        automatic: Boolean,
+        tokensBefore: Int,
+        cancelled: Boolean,
+        triggerReason: GenerationDiagnostics.CompactionReason? = null,
+        configuredEngine: CompactionEngine? = null,
+    ): UIMessagePart.Tool = createStatusTool(
+        automatic, if (cancelled) "cancelled" else "failure", tokensBefore,
+        triggerReason, configuredEngine, null,
+    )
+
+    fun createSkippedTool(
+        automatic: Boolean,
+        tokensBefore: Int,
+        triggerReason: GenerationDiagnostics.CompactionReason,
+        configuredEngine: CompactionEngine,
+        outcomeReason: CompactionOutcomeReason,
+        sourceMessageId: Uuid,
+    ): UIMessagePart.Tool = createStatusTool(
+        automatic, "skipped", tokensBefore, triggerReason, configuredEngine, outcomeReason,
+        toolCallId = "$SKIPPED_ID_PREFIX${sourceMessageId}_${triggerReason}_${outcomeReason}",
+    )
+
+    private fun createStatusTool(
+        automatic: Boolean,
+        status: String,
+        tokensBefore: Int,
+        triggerReason: GenerationDiagnostics.CompactionReason?,
+        configuredEngine: CompactionEngine?,
+        outcomeReason: CompactionOutcomeReason?,
+        toolCallId: String = "context_compaction_${status}_${Uuid.random()}",
+    ): UIMessagePart.Tool = UIMessagePart.Tool(
+        toolCallId = toolCallId,
+        toolName = TOOL_NAME,
+        input = buildJsonObject {
+            put("mode", JsonPrimitive(if (automatic) "automatic" else "manual"))
+            put("status", JsonPrimitive(status))
+            put("tokensBefore", JsonPrimitive(tokensBefore))
+            triggerReason?.let { put("triggerReason", JsonPrimitive(it.name)) }
+            configuredEngine?.let { put("configuredEngine", JsonPrimitive(it.name)) }
+            outcomeReason?.let { put("outcomeReason", JsonPrimitive(it.name)) }
+        }.toString(),
+        output = listOf(UIMessagePart.Text("Context compaction did not complete.")),
+        metadata = buildJsonObject { put(DISPLAY_ONLY_METADATA_KEY, JsonPrimitive(true)) },
+    )
 
     fun isDisplayTool(part: UIMessagePart): Boolean =
         part is UIMessagePart.Tool &&
@@ -66,6 +109,11 @@ internal object ContextCompactionPresentation {
             part.metadata?.get(DISPLAY_ONLY_METADATA_KEY)?.jsonPrimitive?.booleanOrNull == true
 
     fun hasDisplayTool(message: UIMessage): Boolean = message.parts.any(::isDisplayTool)
+
+    // A skipped attempt adds a diagnostic line, not a turn boundary or a context change.
+    fun hasBoundaryTool(message: UIMessage): Boolean = message.parts.any { part ->
+        part is UIMessagePart.Tool && isDisplayTool(part) && !part.toolCallId.startsWith(SKIPPED_ID_PREFIX)
+    }
 
     /** Removes UI-only compaction cards before messages become model input. */
     fun stripDisplayTools(messages: List<UIMessage>): List<UIMessage> = messages.map { message ->

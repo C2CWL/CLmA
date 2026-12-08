@@ -69,7 +69,7 @@ internal fun List<MessageNode>.groupAutomaticCompactionMessages(): List<AutoComp
             when {
                 // 自动压缩续写：assistant(压缩工具) + assistant
                 last.role == MessageRole.ASSISTANT &&
-                    ContextCompactionPresentation.hasDisplayTool(last) &&
+                    ContextCompactionPresentation.hasBoundaryTool(last) &&
                     next?.role == MessageRole.ASSISTANT -> {
                     index++
                     groupedNodes += this[index]

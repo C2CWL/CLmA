@@ -18,6 +18,7 @@ data class CompactedMessageView(
     val rawTailStartIndex: Int,
     /** Present only for the request that created a new automatic compaction. */
     val newlyCreatedAutoCompaction: ConversationCompaction? = null,
+    val newlyCreatedAutoCompactionTool: UIMessagePart.Tool? = null,
 )
 
 object ContextCompactionView {
