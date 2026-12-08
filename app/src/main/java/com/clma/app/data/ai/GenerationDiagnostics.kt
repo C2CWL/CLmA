@@ -3,8 +3,8 @@ package com.clma.app.data.ai
 import com.clma.ai.core.TokenUsage
 import com.clma.ai.ui.UIMessagePart
 import com.clma.app.data.datastore.AutoCompactionThresholdMode
+import com.clma.app.data.datastore.CompactionEngine
 import com.clma.app.data.datastore.Settings
-import com.clma.common.android.DiagnosticRedactor
 import com.clma.common.android.LogLevel
 import com.clma.common.android.Logging
 import java.security.MessageDigest
@@ -81,17 +81,21 @@ internal object GenerationDiagnostics {
         link: GenerationDiagnosticStep?,
         automatic: Boolean,
         triggerReason: CompactionReason,
-        before: Int,
+        before: Int?,
         after: Int?,
         durationMs: Long,
         outcome: String,
         error: Throwable? = null,
+        configuredEngine: CompactionEngine,
+        usedEngine: CompactionEngine? = null,
+        outcomeReason: CompactionOutcomeReason? = null,
     ) = Logging.log(
         "GenerationDiag",
         "compaction run=${link?.run ?: 0} step=${link?.step ?: -1} automatic=$automatic " +
             "trigger_reason=$triggerReason before_estimated_tokens=$before after_estimated_tokens=$after " +
-            "duration_ms=$durationMs outcome=$outcome" +
-            (error?.let { " error=${DiagnosticRedactor.text(it.message ?: it.javaClass.simpleName).take(2048)}" } ?: ""),
+            "configured_engine=$configuredEngine used_engine=$usedEngine " +
+            "duration_ms=$durationMs outcome=$outcome outcome_reason=$outcomeReason" +
+            (error?.let { " error=${it.javaClass.simpleName}" } ?: ""),
         level = if (error == null) LogLevel.INFO else LogLevel.ERROR,
     )
 }

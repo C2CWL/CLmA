@@ -33,6 +33,8 @@ import dev.chrisbanes.haze.blur.hazeBlur
 import com.clma.ai.ui.UIMessage
 import com.clma.app.R
 import com.clma.app.ui.pages.bot.BotTraceDialog
+import com.clma.ai.ui.UIMessagePart
+import com.clma.app.data.ai.ContextCompactionPresentation
 import com.clma.app.data.usage.TurnFooter
 import com.clma.app.ui.context.LocalSettings
 import com.clma.app.ui.pages.chat.CHAT_WALLPAPER_HAZE_KEY
@@ -78,6 +80,8 @@ fun ChatMessageNerdLine(
                 modifier = modifier,
                 onShowTrace = if (showTrace) ({ traceOpen = true }) else null,
                 messageModelId = message.modelId,
+                compactionTools = message.parts.filterIsInstance<UIMessagePart.Tool>()
+                    .filter(ContextCompactionPresentation::isDisplayTool),
             )
         } else if (finishTime != null) {
             Text(

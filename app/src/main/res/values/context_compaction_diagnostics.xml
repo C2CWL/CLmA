@@ -1,0 +1,21 @@
+<resources>
+    <string name="context_compaction_usage_header">Context compaction (not billing usage)</string>
+    <string name="context_compaction_skipped">Context compaction skipped</string>
+    <string name="context_compaction_engine_used">Engine used: %1$s</string>
+    <string name="context_compaction_no_engine">No engine ran</string>
+    <string name="context_compaction_trigger_manual">Manual</string>
+    <string name="context_compaction_trigger_tool">Tool requested</string>
+    <string name="context_compaction_trigger_threshold">Input reached threshold</string>
+    <string name="context_compaction_trigger_after_tool">After tool use</string>
+    <string name="context_compaction_trigger_idle">Idle threshold</string>
+    <string name="context_compaction_trigger_context_limit">Context limit</string>
+    <string name="context_compaction_trigger_byte_limit">Request size limit</string>
+    <string name="context_compaction_skip_older">No older messages could be compacted.</string>
+    <string name="context_compaction_skip_growth">Not enough new messages since the last compaction.</string>
+    <string name="context_compaction_skip_not_in_input">The eligible messages were outside this request.</string>
+    <string name="context_compaction_skip_circuit">Temporarily paused after repeated failures.</string>
+    <string name="context_compaction_skip_idle">The conversation changed before idle compaction.</string>
+    <string name="context_compaction_fallback_model">Hybrid: no source record fit; only the model ran.</string>
+    <string name="context_compaction_estimates">Estimated input: %1$d → %2$d tokens</string>
+    <string name="context_compaction_skipped_unchanged">Skipped; estimated input unchanged (~%1$d tokens)</string>
+</resources>

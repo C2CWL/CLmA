@@ -1,0 +1,21 @@
+<resources>
+    <string name="context_compaction_usage_header">上下文压缩（估算值，不是计费用量）</string>
+    <string name="context_compaction_skipped">已跳过上下文压缩</string>
+    <string name="context_compaction_engine_used">实际引擎：%1$s</string>
+    <string name="context_compaction_no_engine">未运行引擎</string>
+    <string name="context_compaction_trigger_manual">手动压缩</string>
+    <string name="context_compaction_trigger_tool">工具请求</string>
+    <string name="context_compaction_trigger_threshold">达到输入阈值</string>
+    <string name="context_compaction_trigger_after_tool">工具返回后达到阈值</string>
+    <string name="context_compaction_trigger_idle">空闲时达到阈值</string>
+    <string name="context_compaction_trigger_context_limit">达到上下文上限</string>
+    <string name="context_compaction_trigger_byte_limit">达到请求大小上限</string>
+    <string name="context_compaction_skip_older">没有可压缩的旧消息。</string>
+    <string name="context_compaction_skip_growth">上次压缩后新增消息不足。</string>
+    <string name="context_compaction_skip_not_in_input">可压缩消息不在本次请求里。</string>
+    <string name="context_compaction_skip_circuit">连续失败后暂时暂停。</string>
+    <string name="context_compaction_skip_idle">空闲压缩前会话已变化。</string>
+    <string name="context_compaction_fallback_model">混合模式没有可放下的引用，仅使用了模型。</string>
+    <string name="context_compaction_estimates">预估输入：%1$d → %2$d Token</string>
+    <string name="context_compaction_skipped_unchanged">已跳过，预估输入未变（约 %1$d Token）</string>
+</resources>
