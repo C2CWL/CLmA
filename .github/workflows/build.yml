@@ -216,6 +216,12 @@ jobs:
           # --continue: one failing module must not hide the results of the others.
           ./gradlew :app:assembleClma :app:testClmaUnitTest $LIB_TESTS --continue $FLAGS --stacktrace
 
+      - name: Verify TranslateKit JNI after R8
+        run: |
+          DEXDUMP="$(find "$ANDROID_HOME/build-tools" -name dexdump -type f | sort -V | tail -n 1)"
+          test -x "$DEXDUMP"
+          python3 scripts/release/check_translatekit_jni.py --dexdump "$DEXDUMP" app/build/outputs/apk/clma/*.apk
+
       - name: Report APK composition and enforce release size budgets
         run: |
           python3 -m unittest discover -s scripts/release -p test_apk_size_guard.py
