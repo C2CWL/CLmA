@@ -9,7 +9,7 @@ class ModernGlassFillTest {
     @Test
     fun `glass fill scales with the slider and has no floor`() {
         assertEquals(0f, modernGlassFillAlpha(0f), 0f)
-        assertEquals(0.34f, modernGlassFillAlpha(0.4f), 1e-6f)
+        assertEquals(0.136f, modernGlassFillAlpha(0.4f), 1e-6f)
         assertEquals(0.85f, modernGlassFillAlpha(1f), 0f)
         assertEquals(0f, modernGlassFillAlpha(-1f), 0f)
         assertEquals(0.85f, modernGlassFillAlpha(3f), 0f)

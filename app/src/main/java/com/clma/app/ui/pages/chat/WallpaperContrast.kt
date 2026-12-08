@@ -60,8 +60,15 @@ internal fun titleBarFade(darkTheme: Boolean, photoShown: Boolean): TitleBarFade
 
 internal data class BottomBarFade(val topAlpha: Float, val midAlpha: Float, val bottomAlpha: Float)
 
-internal fun bottomBarFade(darkTheme: Boolean, photoShown: Boolean): BottomBarFade =
-    if (!darkTheme && photoShown) {
+internal fun bottomBarFade(
+    darkTheme: Boolean,
+    photoShown: Boolean,
+    liquidGlass: Boolean = false,
+): BottomBarFade =
+    if (liquidGlass) {
+        // Do not cover translucent glass with a nearly opaque screen-edge veil.
+        BottomBarFade(topAlpha = 0f, midAlpha = 0f, bottomAlpha = 0f)
+    } else if (!darkTheme && photoShown) {
         // Gentle dissolve over a custom photo so the light theme does not whitewash the wallpaper.
         BottomBarFade(topAlpha = 0f, midAlpha = 0.30f, bottomAlpha = 0.72f)
     } else {
@@ -87,3 +94,9 @@ internal fun assistantTextNeedsPhotoPlate(
 
 /** Haze source key of the chat wallpaper, so the usage line blurs only the photo, not messages. */
 internal const val CHAT_WALLPAPER_HAZE_KEY = "chat_wallpaper"
+
+/** Explicit glass sources; overlays such as the chat drawer must not become inputs. */
+internal const val CHAT_MESSAGES_HAZE_KEY = "chat_messages"
+
+internal fun chatChromeUsesSource(key: Any?, hasArtwork: Boolean): Boolean =
+    key == CHAT_WALLPAPER_HAZE_KEY || (!hasArtwork && key == CHAT_MESSAGES_HAZE_KEY)

@@ -58,7 +58,7 @@ class CleanLayoutTopBarTest {
     fun `glass fill scales with strength and stays below solid`() {
         assertEquals(0.85f, CleanGlassFillFactor, 0f)
         assertEquals(0f, cleanGlassFillAlpha(0f), 0f)
-        assertEquals(0.34f, cleanGlassFillAlpha(0.4f), 1e-6f)
+        assertEquals(0.136f, cleanGlassFillAlpha(0.4f), 1e-6f)
         assertEquals(0.85f, cleanGlassFillAlpha(1f), 0f)
         // Out-of-range stored values clamp before scaling.
         assertEquals(0f, cleanGlassFillAlpha(-1f), 0f)
