@@ -14,6 +14,8 @@ import com.clma.app.data.ai.GenerationLoop
 import com.clma.app.data.ai.OrphanedReasoningRecovery
 import com.clma.app.data.ai.RequestLoggingInterceptor
 import com.clma.app.data.ai.TranslationHandler
+import com.clma.app.data.ai.local.TranslationRouter
+import com.clma.app.data.ai.local.opensource.BergamotOfflineTranslationEngine
 import com.clma.app.data.ai.mcp.McpManager
 import com.clma.app.data.ai.privacy.ChatContactAliases
 import com.clma.app.data.ai.privacy.CloudTextMaskingKey
@@ -191,6 +193,14 @@ val dataSourceModule = module {
 
     single {
         TranslationHandler(providerManager = get())
+    }
+
+    single {
+        TranslationRouter(
+            context = get(),
+            modelTranslator = get(),
+            openSource = BergamotOfflineTranslationEngine(context = get()),
+        )
     }
 
     single<OkHttpClient> {
