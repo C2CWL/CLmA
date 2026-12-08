@@ -1,9 +1,11 @@
 package com.clma.app.service
 
 import com.clma.app.data.datastore.EdgeBarColor
+import com.clma.app.data.datastore.EdgeBarStyle
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -60,36 +62,29 @@ class EdgeBarLookTest {
         EdgeBarColor.entries.forEach { assertEquals(it, EdgeBarColor.fromId(it.id)) }
         assertEquals((1..6).toList(), EdgeBarColor.entries.map { it.id })
 
-        assertEquals(0xCC2F80ED.toInt(), EdgeBarColor.BLUE.argb(dark = false)) // 0.8 * 255 = 204 = 0xCC
-        assertEquals(0xFFC8C8CD.toInt(), EdgeBarColor.WHITE.outlineArgb(dark = false))
-        assertNull(EdgeBarColor.BLACK.outlineArgb(dark = false))
     }
 
     @Test
-    fun `follow-theme swatch is cream in light mode and warm dark grey in dark mode`() {
-        val c = EdgeBarColor.FOLLOW_THEME
-        assertTrue(c.followsTheme)
-        assertEquals(0xEBF6F1E7.toInt(), c.argb(dark = false))
-        assertEquals(0xFFCDC3B5.toInt(), c.outlineArgb(dark = false))
-        assertEquals(0xC73E3934.toInt(), c.argb(dark = true))
-        assertEquals(0x1AFFF4E4, c.outlineArgb(dark = true))
-    }
-
-    @Test
-    fun `fixed swatches ignore dark mode and keep their old values`() {
-        val expected = mapOf(
-            EdgeBarColor.LIGHT_GRAY to 0xD9AAACB2.toInt(), // 0.85 -> 0xD9
-            EdgeBarColor.BLACK to 0xD9141416.toInt(),
-            EdgeBarColor.WHITE to 0xF2FAFAFC.toInt(), // 0.95 -> 0xF2
-            EdgeBarColor.BLUE to 0xCC2F80ED.toInt(),
-            EdgeBarColor.TEAL to 0xCC14A38B.toInt(),
-        )
-        expected.forEach { (color, argb) ->
-            assertFalse(color.followsTheme)
-            assertEquals(argb, color.argb(dark = false))
-            assertEquals(argb, color.argb(dark = true))
-            assertEquals(color.outlineArgb(dark = false), color.outlineArgb(dark = true))
+    fun `each swatch has paired distinct faces and a visible rim`() {
+        val light = EdgeBarColor.entries.map { it.colors(dark = false) }
+        val dark = EdgeBarColor.entries.map { it.colors(dark = true) }
+        assertEquals(6, light.map { it.face }.toSet().size)
+        assertEquals(6, dark.map { it.face }.toSet().size)
+        for ((day, night) in light.zip(dark)) {
+            assertNotEquals(day.face, night.face)
+            for (variant in listOf(day, night)) {
+                assertNotEquals(variant.face, variant.lip)
+                assertTrue((variant.rim ushr 24) >= 0xA0)
+            }
         }
+    }
+
+    @Test
+    fun `shape choice has stable IDs and silhouettes`() {
+        val expected = listOf("capsule", "line", "glass", "rectangle")
+        assertEquals(expected, EdgeBarStyle.entries.map { Json.encodeToString(EdgeBarStyle.serializer(), it).trim('"') })
+        assertEquals(4, EdgeBarStyle.entries.map { it.width to it.corner }.toSet().size)
+        assertEquals("\"DARK_GRAY\"", Json.encodeToString(EdgeBarColor.serializer(), EdgeBarColor.FOLLOW_THEME))
     }
 
     @Test
@@ -104,13 +99,13 @@ class EdgeBarLookTest {
 
     @Test
     fun `light fills are told apart from dark ones`() {
-        assertTrue(EdgeBarLook.isLightFill(EdgeBarColor.FOLLOW_THEME.argb(dark = false)))
-        assertFalse(EdgeBarLook.isLightFill(EdgeBarColor.FOLLOW_THEME.argb(dark = true)))
-        assertTrue(EdgeBarLook.isLightFill(EdgeBarColor.LIGHT_GRAY.argb(dark = false)))
-        assertTrue(EdgeBarLook.isLightFill(EdgeBarColor.WHITE.argb(dark = false)))
-        assertFalse(EdgeBarLook.isLightFill(EdgeBarColor.BLACK.argb(dark = false)))
-        assertFalse(EdgeBarLook.isLightFill(EdgeBarColor.BLUE.argb(dark = false)))
-        assertFalse(EdgeBarLook.isLightFill(EdgeBarColor.TEAL.argb(dark = false)))
+        assertTrue(EdgeBarLook.isLightFill(EdgeBarColor.FOLLOW_THEME.colors(dark = false).face))
+        assertFalse(EdgeBarLook.isLightFill(EdgeBarColor.FOLLOW_THEME.colors(dark = true).face))
+        assertTrue(EdgeBarLook.isLightFill(EdgeBarColor.LIGHT_GRAY.colors(dark = false).face))
+        assertTrue(EdgeBarLook.isLightFill(EdgeBarColor.WHITE.colors(dark = false).face))
+        assertFalse(EdgeBarLook.isLightFill(EdgeBarColor.BLACK.colors(dark = false).face))
+        assertFalse(EdgeBarLook.isLightFill(EdgeBarColor.BLUE.colors(dark = false).face))
+        assertFalse(EdgeBarLook.isLightFill(EdgeBarColor.TEAL.colors(dark = false).face))
     }
 
     @Test

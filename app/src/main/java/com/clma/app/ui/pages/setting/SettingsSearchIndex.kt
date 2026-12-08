@@ -422,7 +422,9 @@ val settingsSearchPages: List<SettingsSearchPageSpec> = listOf(
     ),
     SettingsSearchPageSpec(
         route = Screen.SettingFloatingBall,
+        altTitles = listOf(R.string.floating_bar_legacy_alias),
         items = listOf(
+            row(R.string.floating_bar_style_title, null, R.string.floating_bar_style_capsule, R.string.floating_bar_style_line, R.string.floating_bar_style_glass, R.string.floating_bar_style_rectangle),
             row(R.string.setting_floating_ball_enable_title),
             row(R.string.setting_floating_ball_overlay_title),
             row(R.string.setting_floating_ball_color_title, R.string.setting_floating_ball_preview_desc, R.string.setting_floating_ball_preview_title),
