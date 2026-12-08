@@ -64,6 +64,22 @@ class TurnUsageCardTest {
     }
 
     @Test
+    fun motionPivotTracksTheFooterInBothLayoutDirectionsAndAfterClamping() {
+        val window = IntSize(400, 700)
+        val size = IntSize(260, 200)
+        var pivot = -1f
+        val position = UsageCardPosition(gap = 8, inset = 8) { pivot = it }
+
+        val ltr = position.calculatePosition(IntRect(330, 500, 380, 528), window, LayoutDirection.Ltr, size)
+        assertEquals(355f, ltr.x + pivot * size.width, .001f)
+        val rtl = position.calculatePosition(IntRect(20, 500, 70, 528), window, LayoutDirection.Rtl, size)
+        assertEquals(45f, rtl.x + pivot * size.width, .001f)
+        val clamped = position.calculatePosition(IntRect(0, 40, 8, 48), window, LayoutDirection.Ltr, size)
+        assertEquals(8, clamped.x)
+        assertEquals(0f, pivot, .001f)
+    }
+
+    @Test
     fun cardKeepsItsSideWhenDetailsExpand() {
         val window = IntSize(400, 700)
         val anchor = IntRect(330, 240, 380, 272)
