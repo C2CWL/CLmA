@@ -46,9 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.dokar.sonner.ToastType
-import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.glass.hazeGlass
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Cancel01
 import com.composables.icons.lucide.Lucide
@@ -67,8 +65,7 @@ import com.clma.app.ui.components.ui.cleanGlassFill
 import com.clma.app.ui.components.ui.cleanHeaderShape
 import com.clma.app.ui.components.ui.cleanPanelFill
 import com.clma.app.ui.components.ui.cleanPanelOutline
-import com.clma.app.ui.components.ui.rikkaGlassStyle
-import com.clma.app.ui.components.message.WallpaperOnlySelection
+import com.clma.app.ui.components.ui.chatChromeGlass
 import com.clma.app.ui.context.LocalToaster
 import com.clma.app.ui.theme.LocalDarkMode
 import androidx.compose.foundation.background
@@ -416,11 +413,12 @@ private fun ModernTopBarButton(
 internal fun CleanTopBarPanel(
     settings: Settings,
     hazeState: HazeState,
+    hasGlassArtwork: Boolean,
     content: @Composable () -> Unit,
 ) {
     val darkTheme = LocalDarkMode.current
     if (settings.displaySetting.effectiveChatLayout == ChatLayout.MODERN) {
-        ModernTopBarPanel(settings = settings, hazeState = hazeState, content = content)
+        ModernTopBarPanel(settings, hazeState, hasGlassArtwork, content)
         return
     }
     // Glass here is CLEAN-only (MODERN draws its own floating panel above).
@@ -437,15 +435,7 @@ internal fun CleanTopBarPanel(
             .clip(shape)
             .then(
                 if (glass) {
-                    Modifier.hazeGlass(
-                        input = HazeInput.Sources(hazeState, selection = WallpaperOnlySelection),
-                        style = rikkaGlassStyle(
-                            roundedShape,
-                            blurRadius = 12.dp,
-                            depth = 0.4f,
-                            tintStrength = opacity,
-                        ),
-                    )
+                    Modifier.chatChromeGlass(hazeState, roundedShape, opacity, hasGlassArtwork)
                 } else {
                     Modifier
                 }
@@ -472,6 +462,7 @@ internal fun CleanTopBarPanel(
 private fun ModernTopBarPanel(
     settings: Settings,
     hazeState: HazeState,
+    hasGlassArtwork: Boolean,
     content: @Composable () -> Unit,
 ) {
     val glass = settings.displaySetting.usesLiquidGlassChrome
@@ -506,15 +497,7 @@ private fun ModernTopBarPanel(
                 .clip(shape)
                 .then(
                     if (glass) {
-                        Modifier.hazeGlass(
-                            input = HazeInput.Sources(hazeState, selection = WallpaperOnlySelection),
-                            style = rikkaGlassStyle(
-                                shape,
-                                blurRadius = 12.dp,
-                                depth = 0.4f,
-                                tintStrength = opacity,
-                            ),
-                        )
+                        Modifier.chatChromeGlass(hazeState, shape, opacity, hasGlassArtwork)
                     } else {
                         Modifier
                     }

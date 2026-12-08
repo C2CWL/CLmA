@@ -96,9 +96,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.dokar.sonner.ToastType
-import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.glass.hazeGlass
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
@@ -139,7 +137,6 @@ import com.clma.app.ui.components.ai.completion.ChatCompletionContext
 import com.clma.app.ui.components.ai.completion.ChatCompletionItem
 import com.clma.app.ui.components.ai.completion.ChatCompletionList
 import com.clma.app.ui.components.ai.completion.ChatCompletionProvider
-import com.clma.app.ui.components.message.WallpaperOnlySelection
 import com.clma.app.ui.components.ui.AutoAIIconFill
 import com.clma.app.ui.components.ui.CleanInputPaddingMaxDp
 import com.clma.app.ui.components.ui.CleanInputPaddingMinDp
@@ -149,7 +146,7 @@ import com.clma.app.ui.components.ui.cleanPanelOutline
 import com.clma.app.ui.components.ui.permission.PermissionManager
 import com.clma.app.ui.components.ui.permission.PermissionRecordAudio
 import com.clma.app.ui.components.ui.permission.rememberPermissionState
-import com.clma.app.ui.components.ui.rikkaGlassStyle
+import com.clma.app.ui.components.ui.chatChromeGlass
 import com.clma.app.ui.components.ui.LocalModernChatLayout
 import com.clma.app.ui.components.ui.ModernCardCorner
 import com.clma.app.ui.components.ui.ModernSmallCorner
@@ -178,6 +175,7 @@ fun ChatInput(
     loading: Boolean,
     settings: Settings,
     hazeState: HazeState,
+    hasGlassArtwork: Boolean,
     onUpdateAssistant: (Assistant) -> Unit,
     conversationChatModelId: Uuid? = null,
     onUpdateChatModel: (Model) -> Unit,
@@ -409,21 +407,8 @@ fun ChatInput(
                     .clip(containerShape)
                     .then(
                         if (useGlass) {
-                            Modifier.hazeGlass(
-                                // 只模糊壁纸这一层源：列表内容每帧都在变（流式文字、加载动画），
-                                // 把整条 LazyColumn 也当背景会让这条全宽玻璃每帧重新抓取 + 重做模糊，
-                                // RenderThread 直接被吃满（发热/掉帧的主因）。壁纸是静态的，
-                                // 选中它就不会随动画重算。用量行早就这么做了（WallpaperOnlySelection）。
-                                input = HazeInput.Sources(
-                                    hazeState,
-                                    selection = WallpaperOnlySelection,
-                                ),
-                                style = rikkaGlassStyle(
-                                    containerShape,
-                                    blurRadius = 12.dp,
-                                    depth = 0.4f,
-                                    tintStrength = cleanOpacity,
-                                ),
+                            Modifier.chatChromeGlass(
+                                hazeState, containerShape, cleanOpacity, hasGlassArtwork,
                             )
                         } else {
                             Modifier

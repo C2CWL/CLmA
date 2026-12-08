@@ -90,6 +90,7 @@ import com.clma.app.ui.components.ui.frostedPlate
 import com.clma.app.ui.components.ui.frostedPlateSpec
 import com.clma.app.ui.components.message.WallpaperOnlySelection
 import com.clma.app.ui.theme.shouldPrepareStartupWallpaper
+import com.clma.app.data.datastore.usesLiquidGlassChrome
 import com.clma.app.ui.theme.LocalDarkMode
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -503,6 +504,21 @@ internal fun ChatPageContent(
         KeepScreenOn()
     }
 
+    val darkTheme = LocalDarkMode.current
+    val photoShown = chatPhotoShown(
+        effectiveBackground(
+            darkTheme = darkTheme,
+            background = assistant.background,
+            darkBackground = assistant.darkBackground,
+            lightBackground = assistant.lightBackground,
+            mode = assistant.backgroundMode,
+        ),
+        assistant.useGradientBackground,
+    )
+    val hasGlassArtwork = assistant.useGradientBackground ||
+        (photoShown && assistant.backgroundOpacity > 0f)
+    val liquidGlass = setting.displaySetting.usesLiquidGlassChrome
+
     // MiuixTheme 注入的 overscroll graphicsLayer 会破坏 haze 的背景捕获。只在聊天页关掉它，
     // 避免把整个 App 的 Miuix 回弹都禁掉；Bot 聊天也走 ChatPageContent，同样覆盖到。
     CompositionLocalProvider(LocalOverscrollFactory provides null) {
@@ -562,6 +578,7 @@ internal fun ChatPageContent(
                         onStopVoiceMode = vm.voiceSession::stop,
                         onToggleVoiceProgress = vm.voiceSession::toggleProgress,
                         state = inputState,
+                        hasGlassArtwork = hasGlassArtwork,
                         messageQueue = messageQueue,
                         onRemoveQueuedMessage = vm::removeQueuedMessage,
                         onBeginEditQueuedMessage = vm::beginEditQueuedMessage,
@@ -767,25 +784,14 @@ internal fun ChatPageContent(
                             vm.saveConversationAsync()
                         },
                     )
-                    val darkTheme = LocalDarkMode.current
                     // Fade scrims over the list: content dissolves as it slides under the top bar
                     // (top dissolve) and down into the floating input bar (bottom dissolve), while
                     // the liquid glass controls refract whatever passes behind them.
-                    val photoShown = chatPhotoShown(
-                        effectiveBackground(
-                            darkTheme = darkTheme,
-                            background = assistant.background,
-                            darkBackground = assistant.darkBackground,
-                            lightBackground = assistant.lightBackground,
-                            mode = assistant.backgroundMode,
-                        ),
-                        assistant.useGradientBackground,
-                    )
                     val topFade = titleBarFade(
                         darkTheme = darkTheme,
                         photoShown = photoShown,
                     )
-                    val bottomFade = bottomBarFade(darkTheme = darkTheme, photoShown = photoShown)
+                    val bottomFade = bottomBarFade(darkTheme = darkTheme, photoShown = photoShown, liquidGlass = liquidGlass)
                     val fadeColor = MaterialTheme.colorScheme.background
                     // CLEAN 与 MODERN 都走顶栏面板，不需要顶部溶解。
                     val chatLayout = setting.displaySetting.effectiveChatLayout
@@ -842,7 +848,7 @@ internal fun ChatPageContent(
                     val bottomBarHeight = innerPadding.calculateBottomPadding()
                     val bottomFadeExtension = 48.dp
                     val bottomFadeHeight = bottomBarHeight + bottomFadeExtension
-                    Box(
+                    if (bottomFade.bottomAlpha > 0f) Box(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
@@ -896,7 +902,11 @@ internal fun ChatPageContent(
                                 }
                             }
                         } else if (chatLayout != ChatLayout.ORIGINAL) {
-                            CleanTopBarPanel(settings = setting, hazeState = hazeState) {
+                            CleanTopBarPanel(
+                                settings = setting,
+                                hazeState = hazeState,
+                                hasGlassArtwork = hasGlassArtwork,
+                            ) {
                                 CleanTopBar(
                                     settings = setting,
                                     conversation = conversation,

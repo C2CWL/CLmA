@@ -417,7 +417,7 @@ private fun ChatListNormal(
                         // 只在绘制层改透明度，不触发重组；换会话落底前为 0。
                         .graphicsLayer { alpha = revealAlpha() }
                         .bounceOverscroll(state, enabled = bounceEnabled)
-                        .hazeSource(state = hazeState),
+                        .hazeSource(state = hazeState, zIndex = 1f, key = CHAT_MESSAGES_HAZE_KEY),
                 ) {
             items(
                 items = displayGroups,
@@ -798,7 +798,7 @@ private fun ChatListPreview(
         modifier = Modifier
             .padding(top = innerPadding.calculateTopPadding())
             .fillMaxSize()
-            .hazeSource(state = hazeState),
+            .hazeSource(state = hazeState, zIndex = 1f, key = CHAT_MESSAGES_HAZE_KEY),
     ) {
         // 搜索框
         OutlinedTextField(

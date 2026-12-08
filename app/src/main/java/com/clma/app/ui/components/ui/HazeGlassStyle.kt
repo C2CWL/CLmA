@@ -3,15 +3,22 @@ package com.clma.app.ui.components.ui
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazePerformanceMode
+import dev.chrisbanes.haze.HazeSourceSelection
+import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.glass.GlassDefaults
 import dev.chrisbanes.haze.glass.GlassStyle
 import dev.chrisbanes.haze.glass.OpticalSizeValue
 import dev.chrisbanes.haze.glass.RefractionProfile
 import dev.chrisbanes.haze.glass.SurfaceProfile
 import dev.chrisbanes.haze.glass.material3.Material3
+import dev.chrisbanes.haze.glass.hazeGlass
+import com.clma.app.ui.pages.chat.chatChromeUsesSource
 import com.clma.app.ui.theme.LocalDarkMode
 
 /**
@@ -90,4 +97,39 @@ internal fun glassAppearance(darkTheme: Boolean): GlassAppearance = if (darkThem
     GlassAppearance(ambientResponse = 0.08f, contrast = 0.08f, whitePoint = -0.22f, chromaMultiplier = 1.1f)
 } else {
     GlassAppearance(ambientResponse = 0.15f, contrast = 0f, whitePoint = 0.55f, chromaMultiplier = 1.5f)
+}
+
+private val ChatArtworkOnlySelection = HazeSourceSelection.All.where {
+    chatChromeUsesSource(it.key, hasArtwork = true)
+}
+private val ChatContentSelection = HazeSourceSelection.All.where {
+    chatChromeUsesSource(it.key, hasArtwork = false)
+}
+
+/**
+ * Chat chrome samples its artwork rather than a changing LazyColumn when a wallpaper or
+ * gradient is set. On a plain screen, capture the message list instead of an empty source.
+ * Haze provides its own translucent fallback if RuntimeShader is unavailable.
+ */
+@Composable
+internal fun Modifier.chatChromeGlass(
+    hazeState: HazeState,
+    shape: RoundedCornerShape,
+    opacity: Float,
+    hasArtwork: Boolean,
+): Modifier {
+    if (cleanPanelAlpha(opacity) == 0f) return this
+    return hazeGlass(
+        input = HazeInput.Sources(
+            hazeState,
+            selection = if (hasArtwork) ChatArtworkOnlySelection else ChatContentSelection,
+        ),
+        performanceMode = if (hasArtwork) HazePerformanceMode.Balanced else HazePerformanceMode.Performance,
+        style = rikkaGlassStyle(
+            shape,
+            blurRadius = 12.dp,
+            depth = 0.4f,
+            tintStrength = opacity,
+        ),
+    )
 }

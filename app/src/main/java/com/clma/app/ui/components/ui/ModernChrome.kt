@@ -106,4 +106,4 @@ fun modernPanelAlpha(opacity: Float): Float = 0.55f + 0.45f * opacity.coerceIn(0
  * at the default 40% slider it produced a 66% opaque slab that hid the glass material.
  */
 fun modernGlassFillAlpha(opacity: Float): Float =
-    opacity.coerceIn(0f, 1f) * CleanGlassFillFactor
+    cleanGlassFillAlpha(opacity)
