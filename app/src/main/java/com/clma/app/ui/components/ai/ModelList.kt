@@ -50,10 +50,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -65,7 +61,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastAny
@@ -86,7 +81,6 @@ import me.rerere.hugeicons.stroke.Cpu
 import me.rerere.hugeicons.stroke.Cancel01
 import me.rerere.hugeicons.stroke.DragDropHorizontal
 import me.rerere.hugeicons.stroke.Favourite
-import me.rerere.hugeicons.stroke.MoreVertical
 import me.rerere.hugeicons.stroke.Image03
 import me.rerere.hugeicons.stroke.MusicNote03
 import me.rerere.hugeicons.stroke.Search01
@@ -316,7 +310,7 @@ fun ModelListSheet(
         },
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         tonalElevation = 0.dp,
         dragHandle = {
             Box(
@@ -378,6 +372,7 @@ private fun ColumnScope.ModelList(
     }
 
     var searchKeywords by remember { mutableStateOf("") }
+    var sortFavorites by remember { mutableStateOf(false) }
 
     val typeFilteredModelsByProvider = remember(providers, modelType) {
         providers.associate { provider ->
@@ -493,8 +488,8 @@ private fun ColumnScope.ModelList(
 
     LazyColumn(
         state = lazyListState,
-        verticalArrangement = Arrangement.spacedBy(3.dp),
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(1.dp),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 6.dp),
         modifier = Modifier
             .weight(1f)
             .fillMaxWidth()
@@ -513,7 +508,20 @@ private fun ColumnScope.ModelList(
 
         if (favoriteModels.isNotEmpty()) {
             stickyHeader {
-                ModelPickerSectionHeader(stringResource(R.string.model_list_favorite))
+                ModelPickerSectionHeader(stringResource(R.string.model_list_favorite)) {
+                    if (favoriteModels.size > 1) {
+                        TextButton(
+                            onClick = { sortFavorites = !sortFavorites },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                            modifier = Modifier.heightIn(min = 44.dp),
+                        ) {
+                            Text(stringResource(
+                                if (sortFavorites) R.string.model_picker_finish_sorting
+                                else R.string.model_picker_sort_favorites,
+                            ))
+                        }
+                    }
+                }
             }
 
             items(
@@ -553,11 +561,11 @@ private fun ColumnScope.ModelList(
                                     HeartIcon,
                                     contentDescription = stringResource(R.string.chat_message_remove_favorite),
                                     modifier = Modifier.size(17.dp),
-                                    tint = MaterialTheme.colorScheme.primary,
+                                    tint = MaterialTheme.colorScheme.tertiary,
                                 )
                             }
                         },
-                        dragHandle = {
+                        dragHandle = if (sortFavorites && favoriteModels.size > 1) ({
                             Box(
                                 modifier = Modifier.size(width = 32.dp, height = 44.dp).longPressDraggableHandle(
                                     onDragStarted = {
@@ -576,7 +584,7 @@ private fun ColumnScope.ModelList(
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                        }
+                        }) else null,
                     )
                 }
             }
@@ -635,7 +643,7 @@ private fun ColumnScope.ModelList(
                                     HeartIcon,
                                     contentDescription = stringResource(R.string.chat_message_remove_favorite),
                                     modifier = Modifier.size(17.dp),
-                                    tint = MaterialTheme.colorScheme.primary,
+                                    tint = MaterialTheme.colorScheme.tertiary,
                                 )
                             } else {
                                 Icon(
@@ -692,11 +700,11 @@ private fun ColumnScope.ModelList(
                             lazyListState.animateScrollToItem(position)
                         }
                     },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(50),
                     color = if (selected) {
                         MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
                     } else {
-                        MaterialTheme.colorScheme.surfaceContainer
+                        MaterialTheme.colorScheme.surfaceContainerHigh
                     },
                     contentColor = if (selected) {
                         MaterialTheme.colorScheme.primary
@@ -731,9 +739,9 @@ private fun ModelPickerSectionHeader(
     tail: @Composable RowScope.() -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
-    Surface(color = colors.surface, modifier = Modifier.fillMaxWidth()) {
+    Surface(color = colors.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier.padding(start = 7.dp, end = 8.dp, top = 11.dp, bottom = 6.dp),
+            modifier = Modifier.padding(start = 7.dp, end = 4.dp, top = 4.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
@@ -770,7 +778,7 @@ private fun ModelPickerSearch(
         decorationBox = { input ->
             Row(
                 modifier = Modifier.fillMaxWidth()
-                    .background(colors.surfaceContainer, RoundedCornerShape(13.dp))
+                    .background(colors.surfaceContainerHigh, RoundedCornerShape(14.dp))
                     .heightIn(min = 44.dp)
                     .padding(start = 12.dp, end = if (value.isEmpty()) 12.dp else 3.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -814,108 +822,99 @@ private fun ModelItem(
         onDismiss()
         navController.navigate(Screen.SettingProviderDetail(providerSetting.id.toString()))
     }
+    val titleStyle = MaterialTheme.typography.bodyMedium.copy(
+        fontSize = 14.sp, lineHeight = 19.sp, letterSpacing = 0.sp,
+    )
+    val detailStyle = MaterialTheme.typography.labelSmall.copy(
+        fontSize = 11.sp, lineHeight = 15.sp, letterSpacing = 0.sp,
+    )
+    // Keep the name on the full row. Actions used to reserve up to 120dp next to it,
+    // forcing gateway model names to wrap even on ordinary phone widths.
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (select) colors.primary.copy(alpha = 0.16f) else colors.surfaceContainerLow)
-            .drawBehind {
-                if (select) {
-                    val markerWidth = 3.dp.toPx()
-                    val markerHeight = (size.height * 0.56f).coerceAtMost(30.dp.toPx())
-                    val start = if (layoutDirection == LayoutDirection.Ltr) 0f else size.width - markerWidth
-                    drawRoundRect(
-                        color = colors.primary,
-                        topLeft = Offset(start, (size.height - markerHeight) / 2f),
-                        size = Size(markerWidth, markerHeight),
-                        cornerRadius = CornerRadius(markerWidth / 2f),
-                    )
-                }
-            }
-            .padding(end = if (dragHandle == null) 4.dp else 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (select) colors.primary.copy(alpha = 0.09f) else Color.Transparent)
+            .semantics { selected = select }
+            .combinedClickable(
+                onLongClickLabel = stringResource(R.string.model_picker_open_provider_settings),
+                onLongClick = openProvider,
+                onClick = { onSelect(model) },
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+            )
+            .padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 0.dp),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .semantics { selected = select }
-                .combinedClickable(
-                    onLongClick = openProvider,
-                    onClick = { onSelect(model) },
-                    interactionSource = interactionSource,
-                    indication = LocalIndication.current,
-                )
-                .heightIn(min = 58.dp)
-                .padding(start = 11.dp, end = 2.dp, top = 7.dp, bottom = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Box(
+            modifier = Modifier.padding(top = 2.dp).size(32.dp)
+                .background(colors.surfaceContainerHighest.copy(alpha = 0.55f), RoundedCornerShape(10.dp)),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(
-                modifier = Modifier.size(30.dp)
-                    .background(colors.surfaceContainerHighest, RoundedCornerShape(10.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                ModelAIIcon(
-                    modelId = model.modelId,
-                    displayName = model.displayName,
-                    providerName = providerSetting.name,
-                    modifier = Modifier.size(24.dp),
-                )
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = model.displayName,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 20.sp, letterSpacing = 0.sp),
-                    color = colors.onSurface,
-                    fontWeight = if (select) FontWeight.SemiBold else FontWeight.Medium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    if (providerSetting.name.isNotBlank()) {
-                        Text(
-                            text = providerSetting.name,
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, lineHeight = 16.sp, letterSpacing = 0.sp),
-                            color = colors.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.align(Alignment.CenterVertically),
-                        )
-                    }
-                    if (model.type != pickerType) {
-                        Text(
-                            text = stringResource(modelTypeLabel(model.type)),
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, lineHeight = 16.sp, letterSpacing = 0.sp),
-                            color = colors.onSurfaceVariant,
-                            modifier = Modifier.align(Alignment.CenterVertically),
-                        )
-                    }
-                    ModelPickerCapabilities(model, Modifier.align(Alignment.CenterVertically))
-                }
-            }
-            if (select) {
-                Box(
-                    modifier = Modifier.size(22.dp)
-                        .background(colors.primary, RoundedCornerShape(7.dp)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(HugeIcons.Tick02, null, Modifier.size(14.dp), tint = colors.onPrimary)
-                }
-            }
-        }
-        tail()
-        IconButton(onClick = openProvider, modifier = Modifier.size(44.dp)) {
-            Icon(
-                imageVector = HugeIcons.MoreVertical,
-                contentDescription = stringResource(R.string.setting_provider_page_title),
-                modifier = Modifier.size(17.dp),
-                tint = colors.onSurfaceVariant,
+            ModelAIIcon(
+                modelId = model.modelId,
+                displayName = model.displayName,
+                providerName = providerSetting.name,
+                modifier = Modifier.size(24.dp),
             )
         }
-        dragHandle?.invoke(this)
+
+        Column(Modifier.weight(1f)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = model.displayName.ifBlank { model.modelId },
+                    style = titleStyle,
+                    color = colors.onSurface,
+                    fontWeight = if (select) FontWeight.SemiBold else FontWeight.Medium,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (select) {
+                    Icon(HugeIcons.Tick02, null, Modifier.size(17.dp), tint = colors.primary)
+                }
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Column(
+                    Modifier.weight(1f).padding(vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        if (providerSetting.name.isNotBlank()) {
+                            Text(
+                                text = providerSetting.name,
+                                style = detailStyle,
+                                color = colors.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (model.type != pickerType) {
+                            Text(
+                                text = stringResource(modelTypeLabel(model.type)),
+                                style = detailStyle,
+                                color = colors.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    ModelPickerCapabilities(model)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    tail()
+                    dragHandle?.invoke(this)
+                }
+            }
+        }
     }
 }
 
@@ -927,21 +926,14 @@ private fun ModelPickerCapabilities(model: Model, modifier: Modifier = Modifier)
     if (!showModalities && model.abilities.isEmpty()) return
 
     FlowRow(
-        modifier = modifier
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.60f), RoundedCornerShape(5.dp))
-            .padding(horizontal = 4.dp, vertical = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         if (showModalities) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                model.inputModalities.fastForEach { ModelPickerModalityIcon(it, tint) }
-                Icon(HugeIcons.ArrowRight01, null, Modifier.size(11.dp), tint = tint)
-                model.outputModalities.fastForEach { ModelPickerModalityIcon(it, tint) }
-            }
+            model.inputModalities.fastForEach { ModelPickerModalityIcon(it, tint) }
+            Icon(HugeIcons.ArrowRight01, null, Modifier.size(11.dp), tint = tint)
+            model.outputModalities.fastForEach { ModelPickerModalityIcon(it, tint) }
         }
         model.abilities.fastForEach { ability ->
             when (ability) {
