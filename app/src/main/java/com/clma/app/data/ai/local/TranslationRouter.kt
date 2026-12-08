@@ -31,6 +31,9 @@ class TranslationRouter internal constructor(
         return if (engine.isReady(source, targetTag)) OfflinePackState.READY else OfflinePackState.NOT_DOWNLOADED
     }
 
+    internal suspend fun downloadBytes(choice: TranslationEngineChoice, source: String, target: Locale): Long? =
+        engineFor(choice)?.downloadBytes(source, target.toLanguageTag())
+
     internal suspend fun download(
         choice: TranslationEngineChoice,
         source: String,

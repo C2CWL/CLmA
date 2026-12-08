@@ -3,6 +3,7 @@ package com.clma.app.data.ai.local
 internal interface OfflineTranslationEngine {
     fun supports(source: String, target: String): Boolean
     suspend fun isReady(source: String, target: String): Boolean
+    suspend fun downloadBytes(source: String, target: String): Long? = null
     suspend fun download(source: String, target: String, wifiOnly: Boolean)
     suspend fun translate(source: String, target: String, text: String): String
 

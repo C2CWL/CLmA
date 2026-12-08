@@ -17,7 +17,13 @@ import com.clma.app.data.datastore.Settings
 import com.clma.app.data.datastore.SettingsStore
 import java.util.Locale
 
-private const val TAG = "TranslatorVM"
+internal data class OfflinePackInfo(
+    val choice: TranslationEngineChoice,
+    val source: String,
+    val target: Locale,
+    val state: OfflinePackState,
+    val downloadBytes: Long? = null,
+)
 
 class TranslatorVM(
     private val settingsStore: SettingsStore,
@@ -45,8 +51,8 @@ class TranslatorVM(
     // 错误流
     val errorFlow = MutableSharedFlow<Throwable>()
 
-    private val _packState = MutableStateFlow<OfflinePackState?>(null)
-    internal val packState = _packState
+    private val _packInfo = MutableStateFlow<OfflinePackInfo?>(null)
+    internal val packInfo: StateFlow<OfflinePackInfo?> = _packInfo
     private val _downloading = MutableStateFlow(false)
     val downloading: StateFlow<Boolean> = _downloading
     private var downloadJob: Job? = null
@@ -64,16 +70,20 @@ class TranslatorVM(
     }
 
     internal suspend fun refreshPackState(choice: TranslationEngineChoice, source: String, target: Locale) {
-        _packState.value = null
-        if (choice != TranslationEngineChoice.MODEL) {
-            _packState.value = try {
-                translationHandler.packState(choice, source, target)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                OfflinePackState.NOT_DOWNLOADED
-            }
+        _packInfo.value = null
+        if (choice == TranslationEngineChoice.MODEL) return
+        val info = try {
+            val state = translationHandler.packState(choice, source, target)
+            val size = if (state == OfflinePackState.NOT_DOWNLOADED) {
+                translationHandler.downloadBytes(choice, source, target)
+            } else null
+            OfflinePackInfo(choice, source, target, state, size)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            OfflinePackInfo(choice, source, target, OfflinePackState.NOT_DOWNLOADED)
         }
+        _packInfo.value = info
     }
 
     fun downloadTranslationPack(wifiOnly: Boolean) {

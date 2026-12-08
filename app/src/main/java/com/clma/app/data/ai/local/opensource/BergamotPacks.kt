@@ -63,16 +63,30 @@ internal object BergamotPacks {
         ),
     )
 
-    fun forPair(source: String, target: String): BergamotPack? = when (normalize(source) to normalize(target)) {
-        "en" to "zh" -> englishToChinese
-        "zh" to "en" -> chineseToEnglish
-        else -> null
+    private val direct = (listOf(englishToChinese, chineseToEnglish) + bergamotAdditionalPacks)
+        .associateBy { it.source to it.target }
+
+    fun forPair(source: String, target: String): BergamotPack? {
+        val from = normalize(source) ?: return null
+        val to = normalize(target) ?: return null
+        return direct[from to to]
+    }
+
+    /** Prefer a direct model. Otherwise both verified, on-device legs run via English. */
+    fun route(source: String, target: String): List<BergamotPack>? {
+        val from = normalize(source) ?: return null
+        val to = normalize(target) ?: return null
+        if (from == to) return null
+        direct[from to to]?.let { return listOf(it) }
+        val first = direct[from to "en"] ?: return null
+        val second = direct["en" to to] ?: return null
+        return listOf(first, second)
     }
 
     private fun normalize(languageTag: String): String? {
         val locale = Locale.forLanguageTag(languageTag.trim().replace('_', '-'))
         return when (locale.language) {
-            "en" -> "en"
+            "en", "ja", "ko", "de" -> locale.language
             "zh" -> when {
                 locale.script.equals("Hans", ignoreCase = true) -> "zh"
                 locale.script.isNotEmpty() -> null

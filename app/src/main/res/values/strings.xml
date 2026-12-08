@@ -3682,6 +3682,7 @@ HARDLINE protections still apply: rm -rf /, mkfs, shutdown / reboot, dd to block
   <string name="translator_offline_download">Download language pack</string>
   <string name="translator_offline_downloading">Downloading local model…</string>
   <string name="translator_offline_oss_download">Firefox translation models are downloaded on demand for supported language pairs. They are not included in the APK.</string>
+  <string name="translator_offline_download_size">Approximate download: %1$s</string>
   <string name="translator_offline_wifi">Wi-Fi only</string>
   <string name="translator_offline_any_network">Allow mobile data</string>
   <string name="translator_engine_unavailable">This offline engine is not available yet. No text was sent online.</string>

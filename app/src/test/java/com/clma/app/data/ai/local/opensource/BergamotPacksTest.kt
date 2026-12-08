@@ -23,10 +23,50 @@ class BergamotPacksTest {
     }
 
     @Test fun doesNotTreatTraditionalOrUnreleasedPairsAsSupported() {
-        for (tag in listOf("zh-Hant", "zh-TW", "zh-HK", "zh-MO", "und", "ja")) {
+        for (tag in listOf("zh-Hant", "zh-TW", "zh-HK", "zh-MO", "und", "fr")) {
             assertNull(BergamotPacks.forPair("en", tag))
         }
         assertNull(BergamotPacks.forPair("fr", "zh"))
+    }
+
+    @Test fun checksPublishedAndroidPackMetadata() {
+        val expected = mapOf(
+            "en-ja" to (36_229_257L to 49_601_566L),
+            "ja-en" to (38_143_661L to 54_769_181L),
+            "en-ko" to (38_024_406L to 51_906_032L),
+            "ko-en" to (37_241_532L to 54_005_366L),
+            "en-de" to (25_720_702L to 36_719_532L),
+            "de-en" to (25_444_292L to 37_317_656L),
+        )
+        assertEquals(expected.keys, bergamotAdditionalPacks.map { "${it.source}-${it.target}" }.toSet())
+        bergamotAdditionalPacks.forEach { pack ->
+            assertEquals(expected["${pack.source}-${pack.target}"], pack.packedBytes to pack.unpackedBytes)
+            check(pack.artifacts.all { it.sha256.matches(Regex("[a-f0-9]{64}")) })
+            assertEquals(listOf(pack), BergamotPacks.route(pack.source, pack.target))
+        }
+    }
+
+    @Test fun suppliesOnlyDirectOrEnglishPivotRoutesAcrossTheFiveLanguages() {
+        val languages = listOf("en-US", "zh-Hans", "ja-JP", "ko-KR", "de-DE")
+        val normalized = listOf("en", "zh", "ja", "ko", "de")
+        for (i in languages.indices) for (j in languages.indices) {
+            val route = BergamotPacks.route(languages[i], languages[j])
+            when {
+                i == j -> assertNull(route)
+                i == 0 || j == 0 -> assertEquals(
+                    listOf(normalized[i] to normalized[j]),
+                    requireNotNull(route).map { it.source to it.target },
+                )
+                else -> assertEquals(
+                    listOf(normalized[i] to "en", "en" to normalized[j]),
+                    requireNotNull(route).map { it.source to it.target },
+                )
+            }
+        }
+        val chineseToJapanese = requireNotNull(BergamotPacks.route("zh-CN", "ja"))
+        assertEquals(74_517_083L, chineseToJapanese.sumOf { it.packedBytes })
+        assertNull(BergamotPacks.route("zh-TW", "ja"))
+        assertNull(BergamotPacks.route("de", "fr"))
     }
 
     @Test fun rejectsCorruptAndOverlongContent() = runBlocking {
