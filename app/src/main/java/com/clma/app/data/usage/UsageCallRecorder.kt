@@ -36,6 +36,7 @@ internal object UsageCallRecorder {
         priceVersionId: String? = null,
         streaming: Boolean = false,
         latencyMs: Long? = null,
+        firstOutput: FirstOutputTiming? = null,
     ): Outcome {
         if (usage == null) return Outcome.NoUsage
         return try {
@@ -53,6 +54,7 @@ internal object UsageCallRecorder {
                     parentRunId = context.parentRunId,
                     streaming = streaming,
                     latencyMs = latencyMs,
+                    firstOutput = firstOutput,
                 )
             )
         } catch (e: CancellationException) {

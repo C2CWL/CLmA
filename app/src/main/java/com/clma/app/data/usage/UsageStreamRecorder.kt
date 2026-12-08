@@ -6,6 +6,10 @@ import com.clma.ai.core.TokenUsage
 import com.clma.ai.core.merge
 import kotlin.coroutines.cancellation.CancellationException
 
+data class FirstOutputTiming(val startedAtMs: Long, val elapsedMs: Long)
+
+internal data class StreamAttemptStart(val wallMs: Long, val monotonicNs: Long)
+
 /**
  * P2-12a — the streaming half of the collection point.
  *
@@ -32,22 +36,37 @@ import kotlin.coroutines.cancellation.CancellationException
 internal fun <T> Flow<T>.recordUsageOnce(
     select: (T) -> TokenUsage?,
     record: suspend (TokenUsage) -> Unit,
+): Flow<T> = recordMeasuredUsageOnce(select = select, record = { usage, _ -> record(usage) })
+
+internal fun <T> Flow<T>.recordMeasuredUsageOnce(
+    select: (T) -> TokenUsage?,
+    isTextOutput: (T) -> Boolean = { false },
+    firstStart: StreamAttemptStart? = null,
+    wallMs: () -> Long = System::currentTimeMillis,
+    monotonicNs: () -> Long = System::nanoTime,
+    record: suspend (TokenUsage, FirstOutputTiming?) -> Unit,
 ): Flow<T> {
     val upstream = this
     // Shared by every collection of the returned flow, so a retry that re-subscribes cannot
     // double-count one logical call.
-    var recorded = false
+    val recorded = java.util.concurrent.atomic.AtomicBoolean(false)
+    val firstCollection = java.util.concurrent.atomic.AtomicBoolean(true)
     return flow {
+        val start = firstStart?.takeIf { firstCollection.getAndSet(false) }
+            ?: StreamAttemptStart(wallMs(), monotonicNs())
+        var firstOutput: FirstOutputTiming? = null
         var accumulated: TokenUsage? = null
         upstream.collect { element ->
+            if (firstOutput == null && isTextOutput(element)) {
+                firstOutput = FirstOutputTiming(start.wallMs, (monotonicNs() - start.monotonicNs) / 1_000_000L)
+            }
             select(element)?.let { accumulated = accumulated?.merge(it) ?: it }
             emit(element)
         }
         val total = accumulated
-        if (total != null && !recorded) {
-            recorded = true
+        if (total != null && recorded.compareAndSet(false, true)) {
             try {
-                record(total)
+                record(total, firstOutput)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Throwable) {

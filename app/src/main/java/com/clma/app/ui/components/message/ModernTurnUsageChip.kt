@@ -340,6 +340,9 @@ private fun TurnUsagePopoverContent(
         item { UsageDivider() }
         item {
             UsageMetric(stringResource(R.string.chat_usage_reported_calls), number.format(usage.callCount))
+            footer.firstOutputMs?.let {
+                UsageMetric(stringResource(R.string.chat_usage_first_output_turn), formatElapsedMs(it))
+            }
             UsageMetric(stringResource(R.string.chat_message_turn_grid_elapsed), elapsed)
             UsageMetric(stringResource(R.string.chat_message_turn_grid_speed), speed)
             if (cost != null) UsageMetric(stringResource(R.string.chat_message_turn_grid_cost), cost, prominent = true)
@@ -479,6 +482,13 @@ private fun UsageCallSummaryRow(call: UsageCallView, titleOverride: String? = nu
                 color = colors.onSurfaceVariant,
                 textAlign = TextAlign.End,
             )
+            call.firstOutput?.elapsedMs?.let {
+                Text(
+                    stringResource(R.string.chat_usage_first_output_call, formatElapsedMs(it)),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.onSurfaceVariant,
+                )
+            }
             call.latencyMs?.let {
                 Text(formatElapsedMs(it), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
             }

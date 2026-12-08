@@ -22,6 +22,7 @@ import com.clma.app.utils.JsonInstant
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -257,6 +258,29 @@ class BackupManagerTest {
             ledger.record(UsagePurpose.MAIN, TokenUsage(promptTokens = 40, completionTokens = 5, totalTokens = 45))
             original.openHelper.writableDatabase.apply {
                 execSQL("DROP TABLE lifetime_usage")
+                // Build a true pre-timing table even on Android SQLite versions without DROP COLUMN.
+                val tableSql = query("SELECT sql FROM sqlite_master WHERE name = 'usage_records'").use { cursor ->
+                    check(cursor.moveToFirst())
+                    cursor.getString(0)
+                }
+                val indexes = query("SELECT sql FROM sqlite_master WHERE tbl_name = 'usage_records' AND type = 'index' AND sql IS NOT NULL").use { cursor ->
+                    buildList { while (cursor.moveToNext()) add(cursor.getString(0)) }
+                }
+                val timings = Regex(", *`first_output(?:_start)?_ms` INTEGER")
+                check(timings.findAll(tableSql).count() == 2)
+                val oldColumns = query("PRAGMA table_info(usage_records)").use { cursor ->
+                    buildList {
+                        while (cursor.moveToNext()) {
+                            val name = cursor.getString(1)
+                            if (name != "first_output_ms" && name != "first_output_start_ms") add(name)
+                        }
+                    }.joinToString(",") { "`$it`" }
+                }
+                execSQL("ALTER TABLE usage_records RENAME TO usage_records_v3")
+                execSQL(tableSql.replace(timings, ""))
+                execSQL("INSERT INTO usage_records ($oldColumns) SELECT $oldColumns FROM usage_records_v3")
+                execSQL("DROP TABLE usage_records_v3")
+                indexes.forEach { execSQL(it) }
                 version = 1
             }
         } finally {
@@ -267,6 +291,8 @@ class BackupManagerTest {
         try {
             val dao = migrated.usageRecordDao()
             assertEquals(1, dao.count())
+            assertNull(dao.latest(1).single().firstOutputMs)
+            assertNull(dao.latest(1).single().firstOutputStartMs)
             val ledger = UsageLedger(dao, legacyUsage = { LifetimeUsage(inputTokens = 60, outputTokens = 3) })
             assertEquals(LifetimeUsage(inputTokens = 60, outputTokens = 5, legacyBaselined = true), ledger.lifetimeUsage())
             assertEquals(ledger.lifetimeUsage(), UsageLedger(dao, legacyUsage = { error("Already baselined") }).lifetimeUsage())

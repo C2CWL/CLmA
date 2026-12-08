@@ -47,6 +47,30 @@ class UsageTurnViewTest {
         assertNull(view.tokensPerSecond)
     }
 
+    @Test
+    fun `turn first output survives subsequent tool calls and ignores unrelated output`() {
+        val nodes = listOf(
+            TurnNode("user", MessageRole.USER, 1_000, null),
+            TurnNode("reply", MessageRole.ASSISTANT, 1_400, null),
+        )
+        val opening = row("opening", 2_000, streaming = true).copy(
+            firstOutputStartMs = 1_100, firstOutputMs = 350,
+        )
+        val toolNext = row("tool", 5_000, UsagePurpose.TOOL_LOOP, streaming = true).copy(
+            firstOutputStartMs = 4_500, firstOutputMs = 50,
+        )
+        val auxiliary = row("aux", 1_500, UsagePurpose.COMPACTION, streaming = true).copy(
+            firstOutputStartMs = 1_000, firstOutputMs = 20,
+        )
+        fun footer(vararg rows: UsageRecordEntity) =
+            UsageTurnViewFactory.footersFor(nodes, rows.toList(), liveMessageId = "reply").getValue("reply")
+        assertEquals(450L, footer(opening, auxiliary).firstOutputMs)
+        assertEquals(450L, footer(auxiliary, toolNext, opening).firstOutputMs)
+        assertEquals(3_550L, footer(toolNext, auxiliary).firstOutputMs)
+        assertNull(footer(auxiliary, row("legacy", 2_500, latencyMs = 600)).firstOutputMs)
+        assertNull(footer(opening.copy(firstOutputStartMs = 900)).firstOutputMs)
+    }
+
     private fun call(output: Int, latencyMs: Long?): UsageCallView = UsageCallView(
         purpose = UsagePurpose.MAIN.name,
         inputTokens = 0,

@@ -46,6 +46,46 @@ class UsageStreamRecorderTest {
     }
 
     @Test
+    fun `records only the first textual output from the successful attempt`() = runBlocking {
+        var fakeNs = 0L
+        var attempt = 0
+        val recorded = mutableListOf<FirstOutputTiming?>()
+        val measured = flow {
+            val fail = attempt++ == 0
+            fakeNs += 100_000_000
+            emit("Usage" to usage(1, 2))
+            fakeNs += 200_000_000
+            emit(textChunk)
+            if (fail) error("retry this attempt")
+            fakeNs += 400_000_000
+            emit("More text" to null)
+        }.recordMeasuredUsageOnce(
+            select = { it.second },
+            isTextOutput = { it.first != "Usage" },
+            firstStart = StreamAttemptStart(5_000, 0),
+            wallMs = { 7_000L },
+            monotonicNs = { fakeNs },
+            record = { _, timing -> recorded += timing },
+        )
+
+        runCatching { measured.toList() }
+        measured.toList()
+        measured.toList()
+        assertEquals(listOf(FirstOutputTiming(7_000L, 300L)), recorded)
+    }
+
+    @Test
+    fun `usage and tool metadata alone never imply textual output`() = runBlocking {
+        val recorded = mutableListOf<FirstOutputTiming?>()
+        flowOf(usageChunk, "Tool" to null).recordMeasuredUsageOnce(
+            select = { it.second },
+            isTextOutput = { it == textChunk },
+            record = { _, timing -> recorded += timing },
+        ).toList()
+        assertEquals(listOf<FirstOutputTiming?>(null), recorded)
+    }
+
+    @Test
     fun `a failed stream records nothing and propagates the failure`() = runBlocking {
         val recorded = mutableListOf<TokenUsage>()
         val boom = IllegalStateException("socket closed")

@@ -107,4 +107,12 @@ data class UsageRecordEntity(
 
     @ColumnInfo(name = "latency_ms")
     val latencyMs: Long? = null,
+
+    /** Measured stream delay; null for legacy, non-streaming or text-free calls. */
+    @ColumnInfo(name = "first_output_ms")
+    val firstOutputMs: Long? = null,
+
+    /** Stream start wall time paired with the monotonic first-output measurement. */
+    @ColumnInfo(name = "first_output_start_ms")
+    val firstOutputStartMs: Long? = null,
 )
