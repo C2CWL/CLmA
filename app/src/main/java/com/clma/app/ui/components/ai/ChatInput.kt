@@ -62,6 +62,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.runtime.CompositionLocalProvider
@@ -355,6 +357,7 @@ fun ChatInput(
     }
     val modernShadow = modernShadowColor()
     val cleanCardOutline = cleanPanelOutline(darkTheme)
+    val powerFocus = LocalReasoningPowerFocus.current
 
     Surface(
         color = Color.Transparent,
@@ -388,6 +391,10 @@ fun ChatInput(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .onGloballyPositioned { coordinates ->
+                        val top = coordinates.positionInWindow().y
+                        if (top.isFinite()) powerFocus?.composerTop = top.toInt()
+                    }
                     .then(
                         // 现代：卡片悬浮在内容之上，靠一层很淡的阴影而不是描边与背景分开。
                         // 半透明/玻璃时阴影会透出卡片内部变成灰雾，所以只给不透明卡片加。
