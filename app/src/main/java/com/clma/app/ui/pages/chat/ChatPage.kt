@@ -6,6 +6,9 @@ import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import com.clma.app.diagnostics.FunctionalDiagnostics
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.Row
@@ -63,7 +66,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
@@ -133,6 +138,8 @@ import com.clma.app.ui.components.ui.KeepScreenOn
 import com.clma.app.ui.components.ai.FilesPicker
 import com.clma.app.ui.components.ai.completion.WorkspaceCompletionProvider
 import com.clma.app.ui.components.ai.rememberChatAttachmentPickerActions
+import com.clma.app.ui.components.ai.LocalReasoningPowerFocus
+import com.clma.app.ui.components.ai.ReasoningPowerFocus
 import com.clma.app.ui.context.LocalNavController
 import com.clma.app.ui.context.LocalToaster
 import com.clma.app.ui.context.Navigator
@@ -521,10 +528,29 @@ internal fun ChatPageContent(
 
     // MiuixTheme 注入的 overscroll graphicsLayer 会破坏 haze 的背景捕获。只在聊天页关掉它，
     // 避免把整个 App 的 Miuix 回弹都禁掉；Bot 聊天也走 ChatPageContent，同样覆盖到。
-    CompositionLocalProvider(LocalOverscrollFactory provides null) {
+    val powerFocus = remember { ReasoningPowerFocus() }
+    val focusBlur by animateDpAsState(
+        if (powerFocus.visible) 12.dp else 0.dp,
+        animationSpec = tween(if (powerFocus.visible) 185 else 140),
+        label = "reasoning-focus-blur",
+    )
+    val focusDim = animateFloatAsState(
+        if (powerFocus.visible) 0.24f else 0f,
+        animationSpec = tween(if (powerFocus.visible) 185 else 140),
+        label = "reasoning-focus-dim",
+    )
+    CompositionLocalProvider(
+        LocalOverscrollFactory provides null,
+        LocalReasoningPowerFocus provides powerFocus,
+    ) {
     Surface(
         color = MaterialTheme.colorScheme.background,
         modifier = Modifier.fillMaxSize()
+            .then(if (focusBlur > 0.dp) Modifier.blur(focusBlur) else Modifier)
+            .drawWithContent {
+                drawContent()
+                if (focusDim.value > 0f) drawRect(Color.Black.copy(alpha = focusDim.value))
+            },
     ) {
         val boundConversationReady = vm.initialConversationLoaded &&
             conversation.assistantId == vm.conversation.value.assistantId
