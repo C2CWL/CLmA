@@ -2,13 +2,9 @@ package com.clma.app.ui.pages.chat
 
 import com.clma.app.data.botmode.classicAssistants
 import com.clma.app.ui.motion.Motion
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.fadeIn
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.AnimatedContent
 import com.clma.app.diagnostics.FunctionalDiagnostics
 import android.os.Build
@@ -17,6 +13,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -189,7 +186,11 @@ fun ChatDrawerContent(
     // 移动对话状态
     var showMoveToAssistantSheet by remember { mutableStateOf(false) }
     var conversationToMove by remember { mutableStateOf<Conversation?>(null) }
-    val bottomSheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden)
+    val bottomSheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+    )
+    var movingToAssistant by remember { mutableStateOf(false) }
 
     // 文件夹相关状态
     var showMoveToFolderSheet by remember { mutableStateOf(false) }
@@ -198,6 +199,7 @@ fun ChatDrawerContent(
         initialValue = SheetValue.Hidden,
         enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
     )
+    var movingToFolder by remember { mutableStateOf(false) }
     var showCreateFolderDialog by remember { mutableStateOf(false) }
     // 多选：长按菜单进入；底部栏批量移动到已有文件夹，或新建文件夹后直接移入。
     var selectionMode by remember { mutableStateOf(false) }
@@ -585,22 +587,16 @@ fun ChatDrawerContent(
                 }
 
                 // Flat action grid stays above the gesture navigation area.
-                val bottomBarCorner by animateDpAsState(
-                    targetValue = if (selectionMode) 14.dp else 20.dp,
-                    animationSpec = Motion.enter(Motion.PAGE),
-                    label = "drawerBottomCorner",
-                )
-                val bottomBarShape = RoundedCornerShape(bottomBarCorner)
+                val bottomBarShape = RoundedCornerShape(20.dp)
                 // 多选栏 / 助手行 + 五个动作：两条路径共用同一份内容，只是外壳不同。
                 val drawerBottomContent: @Composable () -> Unit = {
-                    // 多选栏 ⇄ 普通底栏：短促交叉淡入，极小位移只给边界感。
                     AnimatedContent(
                         targetState = selectionMode,
                         transitionSpec = {
-                            // 交叉淡入为主；极小上移只给「换一层」的边界感，不拖尾。
-                            (fadeIn(Motion.enter(Motion.PAGE)) + slideInVertically(Motion.enter(Motion.PAGE)) { it / 12 }) togetherWith
-                                (fadeOut(Motion.exit(Motion.FAST)) + slideOutVertically(Motion.exit(Motion.FAST)) { it / 12 }) using
-                                SizeTransform(clip = false) { _, _ -> Motion.sizeSpec }
+                            // The measured bar height pads the lazy list. Do not animate that
+                            // height (and force a list remeasure on every frame) during selection.
+                            (fadeIn(Motion.enter(Motion.FAST)) togetherWith fadeOut(Motion.exit(Motion.FAST)))
+                                .using(null)
                         },
                         label = "DrawerBottomBar",
                         modifier = Modifier.fillMaxWidth(),
@@ -611,7 +607,6 @@ fun ChatDrawerContent(
                         ) {
                             if (inSelection) {
                                 SelectionActionBar(
-                                    capsule = drawerCapsules,
                                     count = selectedIds.size,
                                     isAllSelected = isAllSelected,
                                     onToggleSelectAll = { toggleSelectAll() },
@@ -641,33 +636,64 @@ fun ChatDrawerContent(
                                     },
                                 )
                             } else {
-                                when (drawerStyle) {
-                                    DrawerStyle.CARD -> {
-                                        DrawerQuickChips(
-                                            onFavorite = openFavorite,
-                                            toolsMenu = toolsMenu,
-                                            moreMenu = moreMenu,
-                                        )
-                                        DrawerMeCard(
-                                            nickname = userNickname,
-                                            avatar = settings.displaySetting.userAvatar,
-                                            onAvatarUpdate = updateUserAvatar,
-                                            onEditNickname = openNicknameEdit,
-                                            onSettings = openSettings,
-                                        )
-                                    }
+                                val normalContent: @Composable () -> Unit = {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        when (drawerStyle) {
+                                            DrawerStyle.CARD -> {
+                                                DrawerQuickChips(
+                                                    onFavorite = openFavorite,
+                                                    toolsMenu = toolsMenu,
+                                                    moreMenu = moreMenu,
+                                                )
+                                                DrawerMeCard(
+                                                    nickname = userNickname,
+                                                    avatar = settings.displaySetting.userAvatar,
+                                                    onAvatarUpdate = updateUserAvatar,
+                                                    onEditNickname = openNicknameEdit,
+                                                    onSettings = openSettings,
+                                                )
+                                            }
 
-                                    DrawerStyle.RAIL -> {
-                                        DrawerProfileRow(
-                                            nickname = userNickname,
-                                            avatar = settings.displaySetting.userAvatar,
-                                            onAvatarUpdate = updateUserAvatar,
-                                            onEditNickname = openNicknameEdit,
-                                        )
+                                            DrawerStyle.RAIL -> {
+                                                DrawerProfileRow(
+                                                    nickname = userNickname,
+                                                    avatar = settings.displaySetting.userAvatar,
+                                                    onAvatarUpdate = updateUserAvatar,
+                                                    onEditNickname = openNicknameEdit,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                if (drawerCapsules) {
+                                    normalContent()
+                                } else {
+                                    Surface(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .then(
+                                                if (drawerFrost != null) {
+                                                    Modifier.frostedPlate(
+                                                        hazeState, bottomBarShape, drawerFrost,
+                                                        tint = MaterialTheme.colorScheme.surface,
+                                                        selection = WallpaperOnlySelection,
+                                                    )
+                                                } else {
+                                                    Modifier.shadow(4.dp, bottomBarShape, clip = false)
+                                                },
+                                            ),
+                                        shape = bottomBarShape,
+                                        color = if (drawerFrost != null) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        border = drawerFrostBorder,
+                                        tonalElevation = 0.dp,
+                                    ) {
+                                        Box(Modifier.padding(8.dp)) { normalContent() }
                                     }
                                 }
                             }
-
                         }
                     }
                 }
@@ -675,42 +701,14 @@ fun ChatDrawerContent(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .padding(horizontal = if (drawerCapsules) 12.dp else 8.dp, vertical = 8.dp)
+                        .padding(
+                            horizontal = if (selectionMode) 0.dp else if (drawerCapsules) 12.dp else 8.dp,
+                            vertical = if (selectionMode) 0.dp else 8.dp,
+                        )
                         .navigationBarsPadding()
                         .onSizeChanged { bottomBarHeightPx = it.height },
                 ) {
-                    if (drawerCapsules) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            drawerBottomContent()
-                        }
-                    } else {
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .then(
-                                    if (drawerFrost != null) {
-                                        Modifier.frostedPlate(
-                                            hazeState, bottomBarShape, drawerFrost,
-                                            tint = MaterialTheme.colorScheme.surface,
-                                            selection = WallpaperOnlySelection,
-                                        )
-                                    } else {
-                                        Modifier.shadow(4.dp, bottomBarShape, clip = false)
-                                    }
-                                ),
-                            shape = bottomBarShape,
-                            color = if (drawerFrost != null) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
-                            border = drawerFrostBorder,
-                            tonalElevation = 0.dp,
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                drawerBottomContent()
-                            }
-                        }
-                    }
+                    drawerBottomContent()
                 }
             }
         }
@@ -771,30 +769,39 @@ fun ChatDrawerContent(
     // 移动到文件夹 Bottom Sheet（单条或批量）
     if (showMoveToFolderSheet) {
         val doMove: (Uuid?) -> Unit = { folderId ->
-            val ids = if (batchMove) selectedIds.toList() else listOfNotNull(conversationToMoveFolder?.id)
-            if (ids.isNotEmpty()) {
-                if (batchMove) {
-                    drawerVm.moveConversationsToFolder(ids, folderId)
-                } else {
-                    drawerVm.moveConversationToFolder(ids.first(), folderId)
-                }
+            val wasBatch = batchMove
+            val ids = if (wasBatch) selectedIds.toList() else listOfNotNull(conversationToMoveFolder?.id)
+            if (!movingToFolder && ids.isNotEmpty()) {
+                movingToFolder = true
                 scope.launch {
-                    folderSheetState.hide()
-                    showMoveToFolderSheet = false
-                    conversationToMoveFolder = null
-                    if (batchMove) exitSelection()
-                    conversations.refresh()
+                    try {
+                        folderSheetState.hide()
+                        showMoveToFolderSheet = false
+                        conversationToMoveFolder = null
+                        if (wasBatch) {
+                            drawerVm.moveConversationsToFolder(ids, folderId)
+                            exitSelection()
+                        } else {
+                            drawerVm.moveConversationToFolder(ids.first(), folderId)
+                        }
+                        conversations.refresh()
+                    } finally {
+                        movingToFolder = false
+                    }
                 }
             }
         }
         SettingsChrome {
             ModalBottomSheet(
                 onDismissRequest = {
-                    showMoveToFolderSheet = false
-                    conversationToMoveFolder = null
-                    batchMove = false
+                    if (!movingToFolder) {
+                        showMoveToFolderSheet = false
+                        conversationToMoveFolder = null
+                        batchMove = false
+                    }
                 },
                 sheetState = folderSheetState,
+                sheetGesturesEnabled = !movingToFolder,
                 shape = SettingsDesign.CardShape,
                 containerColor = MaterialTheme.colorScheme.background,
             ) {
@@ -1143,11 +1150,14 @@ fun ChatDrawerContent(
         }
         ModalBottomSheet(
             onDismissRequest = {
-                showMoveToAssistantSheet = false
-                conversationToMove = null
-                batchMove = false
+                if (!movingToAssistant) {
+                    showMoveToAssistantSheet = false
+                    conversationToMove = null
+                    batchMove = false
+                }
             },
-            sheetState = bottomSheetState
+            sheetState = bottomSheetState,
+            sheetGesturesEnabled = !movingToAssistant,
         ) {
             Column(
                 modifier = Modifier
@@ -1176,28 +1186,29 @@ fun ChatDrawerContent(
                             assistant = assistant,
                             isCurrentAssistant = assistant.id == currentAssistantId,
                             onClick = {
-                                if (batchMove) {
-                                    val ids = selectedIds.toList()
-                                    if (ids.isNotEmpty()) {
-                                        val movedCurrent = current.id in ids
-                                        scope.launch {
-                                            drawerVm.moveConversationsToAssistant(ids, assistant.id).join()
-                                            // 当前会话被移走时切到目标助手，和单条移动一致
-                                            if (movedCurrent) drawerVm.switchAssistant(assistant.id)
+                                val wasBatch = batchMove
+                                val conversation = conversationToMove
+                                val ids = if (wasBatch) selectedIds.toList() else listOfNotNull(conversation?.id)
+                                if (!movingToAssistant && ids.isNotEmpty()) {
+                                    movingToAssistant = true
+                                    val movedCurrent = current.id in ids
+                                    scope.launch {
+                                        try {
+                                            // Finish the visible transition before changing the paging
+                                            // source or current assistant behind the sheet.
                                             bottomSheetState.hide()
                                             showMoveToAssistantSheet = false
                                             conversationToMove = null
-                                            exitSelection()
-                                            conversations.refresh()
-                                        }
-                                    }
-                                } else {
-                                    conversationToMove?.let { conversation ->
-                                        vm.moveConversationToAssistant(conversation, assistant.id)
-                                        scope.launch {
-                                            bottomSheetState.hide()
-                                            showMoveToAssistantSheet = false
-                                            conversationToMove = null
+                                            if (wasBatch) {
+                                                drawerVm.moveConversationsToAssistant(ids, assistant.id).join()
+                                                if (movedCurrent) drawerVm.switchAssistant(assistant.id)
+                                                exitSelection()
+                                                conversations.refresh()
+                                            } else if (conversation != null) {
+                                                vm.moveConversationToAssistant(conversation, assistant.id)
+                                            }
+                                        } finally {
+                                            movingToAssistant = false
                                         }
                                     }
                                 }
@@ -1239,44 +1250,22 @@ private fun SelectionActionBar(
     onMove: () -> Unit,
     onCreateAndMove: () -> Unit,
     onMoveToAssistant: () -> Unit,
-    capsule: Boolean = false,
 ) = SettingsChrome {
     val canAct = count > 0
-    val colors = MaterialTheme.colorScheme
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(
-                if (capsule) {
-                    Modifier.shadow(5.dp, SettingsDesign.CardShape)
-                } else {
-                    Modifier
-                }
-            )
-            .clip(SettingsDesign.CardShape)
-            .background(SettingsDesign.card())
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth().background(SettingsDesign.card()),
     ) {
-        // 顶行：全选 / 已选择 / 取消（方块胶囊，避免挤在一行文字链里）
+        HorizontalDivider(color = SettingsDesign.divider())
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Surface(
-                onClick = onToggleSelectAll,
-                shape = SettingsDesign.BadgeShape,
-                color = colors.primary.copy(alpha = 0.10f),
-                contentColor = colors.primary,
-            ) {
+            TextButton(onClick = onToggleSelectAll) {
                 Text(
-                    text = stringResource(
-                        if (isAllSelected) R.string.chat_page_unselect_all
-                        else R.string.chat_page_select_all
+                    stringResource(
+                        if (isAllSelected) R.string.chat_page_unselect_all else R.string.chat_page_select_all,
                     ),
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                    maxLines = 2,
                 )
             }
             Text(
@@ -1288,70 +1277,51 @@ private fun SelectionActionBar(
                 modifier = Modifier.weight(1f),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
-            Surface(
-                onClick = onCancel,
-                shape = SettingsDesign.BadgeShape,
-                color = Color.Transparent,
-                contentColor = colors.primary,
-            ) {
-                Text(
-                    text = stringResource(R.string.chat_page_exit_multi_select),
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
-                )
+            TextButton(onClick = onCancel) {
+                Text(stringResource(R.string.chat_page_exit_multi_select), maxLines = 2)
             }
         }
-
         HorizontalDivider(color = SettingsDesign.divider())
-
-        // 2×2 满字标签动作格：图标 + 完整文案，不再水平截断
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                SelectionActionButton(
-                    icon = HugeIcons.Folder01,
-                    label = stringResource(R.string.chat_page_move_to_folder),
-                    onClick = onMove,
-                    enabled = canAct,
-                    modifier = Modifier.weight(1f),
-                )
-                SelectionActionButton(
-                    icon = HugeIcons.FolderAdd,
-                    label = stringResource(R.string.chat_page_create_folder),
-                    onClick = onCreateAndMove,
-                    enabled = canAct,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                SelectionActionButton(
-                    icon = HugeIcons.LookTop,
-                    label = stringResource(R.string.chat_page_move_to_assistant),
-                    onClick = onMoveToAssistant,
-                    enabled = canAct,
-                    modifier = Modifier.weight(1f),
-                )
-                SelectionActionButton(
-                    icon = HugeIcons.Delete01,
-                    label = stringResource(R.string.chat_page_delete),
-                    onClick = onDelete,
-                    enabled = canAct,
-                    isDestructive = true,
-                    modifier = Modifier.weight(1f),
-                )
-            }
+        Row(Modifier.fillMaxWidth()) {
+            SelectionActionButton(
+                icon = HugeIcons.Folder01,
+                label = stringResource(R.string.chat_page_move_to_folder),
+                onClick = onMove,
+                enabled = canAct,
+                modifier = Modifier.weight(1f),
+            )
+            SelectionActionButton(
+                icon = HugeIcons.FolderAdd,
+                label = stringResource(R.string.chat_page_create_folder),
+                onClick = onCreateAndMove,
+                enabled = canAct,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        HorizontalDivider(color = SettingsDesign.divider())
+        Row(Modifier.fillMaxWidth()) {
+            SelectionActionButton(
+                icon = HugeIcons.LookTop,
+                label = stringResource(R.string.chat_page_move_to_assistant),
+                onClick = onMoveToAssistant,
+                enabled = canAct,
+                modifier = Modifier.weight(1f),
+            )
+            SelectionActionButton(
+                icon = HugeIcons.Delete01,
+                label = stringResource(R.string.chat_page_delete),
+                onClick = onDelete,
+                enabled = canAct,
+                isDestructive = true,
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }
 
 @Composable
 private fun SelectionActionButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     label: String,
     onClick: () -> Unit,
     enabled: Boolean,
@@ -1364,37 +1334,27 @@ private fun SelectionActionButton(
         isDestructive -> colors.error
         else -> colors.onSurface
     }
-    val container = when {
-        !enabled -> colors.surfaceContainerHighest.copy(alpha = 0.45f)
-        isDestructive -> colors.error.copy(alpha = 0.10f)
-        else -> colors.surfaceVariant
-    }
-
-    Surface(
-        onClick = onClick,
-        enabled = enabled,
-        shape = SettingsDesign.SearchShape,
-        color = container,
-        contentColor = contentColor,
-        modifier = modifier,
+    Row(
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .clickable(enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 8.dp),
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-                tint = if (enabled && !isDestructive) colors.primary else contentColor,
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            )
-        }
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+            tint = if (enabled && !isDestructive) colors.primary else contentColor,
+        )
+        Text(
+            text = label,
+            color = contentColor,
+            style = MaterialTheme.typography.labelMedium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
