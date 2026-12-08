@@ -196,12 +196,13 @@ class SettingsSearchCoverageTest {
         "SettingDoctor" to listOf("ui/pages/setting/doctor/DoctorScreen.kt"),
         "Log" to listOf("ui/pages/log/LogPage.kt"),
         "ContextOperationLog" to listOf("ui/pages/log/ContextOperationLogPage.kt"),
-        "SettingAbout" to listOf("ui/pages/setting/SettingAboutPage.kt"),
+        "SettingAbout" to listOf("ui/pages/setting/SettingAboutPage.kt", "ui/pages/setting/OfficialUpdateSettings.kt"),
         "Developer" to listOf("ui/pages/developer/DeveloperPage.kt"),
     )
 
     /** Headline strings that are runtime state or per-item actions, not settings. */
     private val headlineNotSettings = setOf(
+        "app_update_confirm_text", // status shown only while Android waits for consent
         "assistant_page_clone",
         "assistant_page_delete",
         "setting_page_notifications_recent_empty",

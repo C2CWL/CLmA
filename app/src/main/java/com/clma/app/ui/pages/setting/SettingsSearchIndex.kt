@@ -637,6 +637,11 @@ val settingsSearchPages: List<SettingsSearchPageSpec> = listOf(
     SettingsSearchPageSpec(
         route = Screen.SettingAbout,
         items = listOf(
+            row(R.string.app_update_title),
+            row(R.string.app_update_check, R.string.app_update_check_hint),
+            row(R.string.app_update_network, R.string.app_update_network_wifi, R.string.app_update_network_cellular),
+            row(R.string.app_update_download, R.string.app_update_download_hint),
+            row(R.string.app_update_install, R.string.app_update_install_hint),
             row(R.string.about_page_build_number, null, R.string.about_page_version),
             row(R.string.about_page_system),
             row(R.string.about_page_github),

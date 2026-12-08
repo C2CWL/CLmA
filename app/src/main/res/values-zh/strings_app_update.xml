@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_update_title">自动更新</string>
+    <string name="app_update_available">发现官方稳定版 %1$s</string>
+    <string name="app_update_on">已开启自动检查</string>
+    <string name="app_update_off">已关闭</string>
+    <string name="app_update_check">自动检查更新</string>
+    <string name="app_update_check_hint">约每天在后台检查一次官方稳定版。手动检查和离线更新记录不受影响。</string>
+    <string name="app_update_download">自动下载</string>
+    <string name="app_update_download_hint">按上方网络设置下载，校验安装包的 SHA-256、包名、版本和签名。</string>
+    <string name="app_update_install">自动安装</string>
+    <string name="app_update_install_hint">只在息屏且 CLmA 空闲时向安卓申请安装。如果系统要求确认，点通知继续。失败后不会反复尝试同一版本。</string>
+    <string name="app_update_grant_notifications">允许更新确认通知</string>
+    <string name="app_update_grant_install">允许 CLmA 安装官方更新</string>
+    <string name="app_update_confirm_title">CLmA 更新需要确认</string>
+    <string name="app_update_confirm_text">点开更新通知，在安卓系统安装器中确认。</string>
+    <string name="app_update_staged">已下载并验证 %1$s</string>
+    <string name="app_update_network">更新可使用移动数据</string>
+    <string name="app_update_network_cellular">自动检查和下载可使用 Wi-Fi 或移动数据。</string>
+    <string name="app_update_network_wifi">自动检查和下载仅使用 Wi-Fi。</string>
+</resources>
