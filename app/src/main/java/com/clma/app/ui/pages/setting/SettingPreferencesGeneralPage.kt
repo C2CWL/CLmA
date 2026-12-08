@@ -21,6 +21,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.clma.app.R
+import com.clma.app.Screen
 import com.clma.app.data.datastore.DisplaySetting
 import com.clma.app.data.datastore.KeepScreenOnMode
 import com.clma.app.ui.hooks.rememberSyncedTextField
