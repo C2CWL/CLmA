@@ -24,7 +24,21 @@ internal fun List<UIMessage>.withInterjectionContinuationGuidance(
     if (anchors.isEmpty()) return this
     return map { message ->
         if (message.id in anchors && message.role == MessageRole.USER && !message.isSynthetic) {
-            message.copy(parts = message.parts + UIMessagePart.Text(INTERJECTION_CONTINUATION_GUIDANCE))
+            // Keep existing text-only provider payloads as text (rather than changing a
+            // single-part Chat Completions string into a multipart content array).
+            val lastText = message.parts.indexOfLast { it is UIMessagePart.Text }
+            val parts = if (lastText < 0) {
+                message.parts + UIMessagePart.Text(INTERJECTION_CONTINUATION_GUIDANCE)
+            } else {
+                message.parts.mapIndexed { index, part ->
+                    if (index == lastText && part is UIMessagePart.Text) {
+                        part.copy(text = part.text + "\n\n" + INTERJECTION_CONTINUATION_GUIDANCE)
+                    } else {
+                        part
+                    }
+                }
+            }
+            message.copy(parts = parts)
         } else {
             message
         }
