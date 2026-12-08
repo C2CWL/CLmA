@@ -58,6 +58,7 @@ enum class SettingsHubItemId {
     MESSAGE_DISPLAY,
     INPUT,
     QUICK_MESSAGES,
+    TRANSLATION,
     NOTIF_PREFS,
 
     // 数据与关于
@@ -167,6 +168,7 @@ val settingsHubItems: Map<SettingsHubItemId, SettingsHubItemDef> = listOf(
 
     hubItem(SettingsHubItemId.MESSAGE_DISPLAY, Screen.SettingPreferencesUI, R.string.setting_hub_message_display, R.string.setting_hub_message_display_desc),
     hubItem(SettingsHubItemId.INPUT, Screen.SettingPreferencesGeneral, R.string.setting_hub_input, R.string.setting_hub_input_desc),
+    hubItem(SettingsHubItemId.TRANSLATION, Screen.Translator, R.string.translator_page_title),
     hubItem(SettingsHubItemId.QUICK_MESSAGES, Screen.QuickMessages, R.string.assistant_page_quick_messages, R.string.extensions_page_quick_messages_desc),
     hubItem(SettingsHubItemId.NOTIF_PREFS, Screen.SettingPreferencesNotification, R.string.setting_hub_message_notification, R.string.setting_page_preferences_notification_desc),
 
@@ -206,6 +208,7 @@ val settingsHubSections: List<SettingsHubSectionDef> = listOf(
             SettingsHubItemId.ASSISTANT,
             SettingsHubItemId.PROMPTS,
             SettingsHubItemId.RUNTIME,
+            SettingsHubItemId.TRANSLATION,
             SettingsHubItemId.QUICK_MESSAGES,
         ),
     ),

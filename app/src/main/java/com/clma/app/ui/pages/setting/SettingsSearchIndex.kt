@@ -369,6 +369,16 @@ val settingsSearchPages: List<SettingsSearchPageSpec> = listOf(
     ),
 
     // ── Assistant & extensions ──
+    SettingsSearchPageSpec(
+        route = Screen.Translator,
+        altTitles = listOf(
+            R.string.translator_engine_label,
+            R.string.translator_engine_model,
+            R.string.translator_engine_oss,
+            R.string.translator_offline_download,
+        ),
+        items = listOf(row(R.string.translator_source_language)),
+    ),
     SettingsSearchPageSpec(route = Screen.Assistant, altTitles = listOf(R.string.setting_page_assistant)),
     SettingsSearchPageSpec(
         route = Screen.QuickMessages,
