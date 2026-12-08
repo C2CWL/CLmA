@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="release_history_title">Update history</string>
-    <string name="release_history_description">Read release notes from the official CLmA repository</string>
+    <string name="release_history_description">Read bundled notes offline, or manually fetch releases from GitHub</string>
     <string name="release_history_installed">Installed version</string>
     <string name="release_history_latest">Latest stable version</string>
     <string name="release_history_unknown">Not checked</string>
     <string name="release_history_loading">Loading release notes…</string>
-    <string name="release_history_refresh">Refresh release notes</string>
+    <string name="release_history_refresh">Fetch notes from GitHub</string>
     <string name="release_history_updated">Last refreshed: %1$s</string>
     <string name="release_history_retry">Retry</string>
     <string name="release_history_error">Could not fetch release notes. Check your connection and try again.</string>

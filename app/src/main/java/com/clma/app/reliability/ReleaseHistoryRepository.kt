@@ -2,6 +2,7 @@ package com.clma.app.reliability
 
 import android.util.AtomicFile
 import com.clma.common.http.await
+import com.clma.app.utils.Version
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
@@ -44,6 +45,21 @@ internal data class ReleaseNotePage(val notes: List<ReleaseNote>, val hasMore: B
 
 internal fun isInstalledRelease(tag: String, installed: String): Boolean =
     tag.trim().removePrefix("v") == installed.trim().removePrefix("v")
+
+/** Bundled text is authoritative for matching versions; the server only adds missing entries and metadata. */
+internal fun displayReleaseHistory(bundled: List<ReleaseNote>, remote: List<ReleaseNote>): List<ReleaseNote> {
+    val byVersion = linkedMapOf<String, ReleaseNote>()
+    remote.forEach { byVersion[it.tag_name.removePrefix("v")] = it }
+    bundled.forEach { note ->
+        val version = note.tag_name.removePrefix("v")
+        val published = byVersion[version]
+        byVersion[version] = published?.copy(body = note.body) ?: note
+    }
+    return byVersion.values.sortedWith(
+        compareByDescending<ReleaseNote> { Version(it.tag_name.removePrefix("v")) }
+            .thenByDescending { it.published_at.orEmpty() },
+    )
+}
 
 internal class ReleaseHistoryRepository(cacheDirectory: File) {
     private val cache = AtomicFile(File(cacheDirectory, "clma_release_notes_v1.json"))

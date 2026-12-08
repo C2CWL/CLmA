@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="release_history_title">更新記錄</string>
-    <string name="release_history_description">查看 CLmA 官方發佈的版本說明</string>
+    <string name="release_history_description">離線查看內建版本說明，也可手動從 GitHub 取得</string>
     <string name="release_history_installed">目前版本</string>
     <string name="release_history_latest">最新穩定版</string>
     <string name="release_history_unknown">尚未取得</string>
     <string name="release_history_loading">正在取得更新記錄…</string>
-    <string name="release_history_refresh">手動重新整理</string>
+    <string name="release_history_refresh">連線補查</string>
     <string name="release_history_updated">上次重新整理：%1$s</string>
     <string name="release_history_retry">重試</string>
     <string name="release_history_error">無法取得更新記錄，請檢查網路後重試。</string>

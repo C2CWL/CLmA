@@ -25,6 +25,8 @@ import com.clma.app.BuildConfig
 import com.clma.app.R
 import com.clma.app.reliability.ReleaseHistory
 import com.clma.app.reliability.ReleaseHistoryRepository
+import com.clma.app.reliability.ReleaseNote
+import com.clma.app.reliability.displayReleaseHistory
 import com.clma.app.reliability.isInstalledRelease
 import com.clma.app.ui.components.ui.CardGroup
 import com.clma.app.ui.components.update.CHANGELOG_AUTO_PROMPT
@@ -48,10 +50,11 @@ internal fun SettingReleaseHistoryPage() {
     var busyPage by remember { mutableStateOf<Int?>(null) }
     var failedPage by remember { mutableStateOf<Int?>(null) }
     var ready by remember { mutableStateOf(false) }
-    var bundledNotes by remember { mutableStateOf("") }
+    var bundledNotes by remember { mutableStateOf<List<ReleaseNote>>(emptyList()) }
     var autoPrompt by rememberSharedPreferenceBoolean(CHANGELOG_AUTO_PROMPT, defaultValue = true)
     val current = BuildConfig.VERSION_NAME
     val latestStable = history.latestStable
+    val displayNotes = remember(bundledNotes, history.notes) { displayReleaseHistory(bundledNotes, history.notes) }
 
     suspend fun loadPage(page: Int) {
         if (busyPage != null) return
@@ -71,14 +74,20 @@ internal fun SettingReleaseHistoryPage() {
     }
 
     LaunchedEffect(repo) {
-        history = repo.readCache()
+        // Entering this route is entirely offline; this is the same asset catalog that ships
+        // the automatic post-update dialog's notes. GitHub is only contacted on explicit taps.
         bundledNotes = withContext(Dispatchers.IO) {
-            runCatching {
-                context.assets.open("changelog/${current}.txt").bufferedReader().use { it.readText() }
-            }.getOrDefault("")
+            context.assets.list("changelog").orEmpty().mapNotNull { entry ->
+                if (!entry.endsWith(".txt")) return@mapNotNull null
+                val version = entry.removeSuffix(".txt")
+                runCatching {
+                    val body = context.assets.open("changelog/$entry").bufferedReader().use { it.readText() }
+                    ReleaseNote(tag_name = "v$version", name = "CLmA $version", body = body)
+                }.getOrNull()
+            }
         }
+        history = repo.readCache()
         ready = true
-        if (history.lastRefresh == null) loadPage(1)
     }
 
     SettingSubPageScaffold(title = stringResource(R.string.release_history_title)) {
@@ -122,24 +131,13 @@ internal fun SettingReleaseHistoryPage() {
             item("load-error") {
                 HistoryAction(
                     title = stringResource(R.string.release_history_retry),
-                    detail = stringResource(if (history.notes.isEmpty() && bundledNotes.isBlank())
+                    detail = stringResource(if (displayNotes.isEmpty())
                         R.string.release_history_error else R.string.release_history_cached_error),
                     onClick = if (busyPage == null) ({ scope.launch { loadPage(failed) }; Unit }) else null,
                 )
             }
         }
-        if (bundledNotes.isNotBlank() && history.notes.none { isInstalledRelease(it.tag_name, current) }) {
-            item("bundled-$current") {
-                ReleaseHistoryCard(
-                    title = "CLmA $current",
-                    status = stringResource(R.string.release_history_installed),
-                    rawNotes = bundledNotes,
-                    version = current,
-                    initiallyExpanded = history.notes.isEmpty(),
-                )
-            }
-        }
-        itemsIndexed(history.notes, key = { _, note -> "release-${note.tag_name}" }) { index, note ->
+        itemsIndexed(displayNotes, key = { _, note -> "release-${note.tag_name.removePrefix("v")}" }) { index, note ->
             val date = note.published_at?.take(10)?.takeIf { it.isNotBlank() }
             val status = listOfNotNull(
                 stringResource(R.string.release_history_installed).takeIf { isInstalledRelease(note.tag_name, current) },
@@ -150,14 +148,13 @@ internal fun SettingReleaseHistoryPage() {
             ReleaseHistoryCard(
                 title = note.name?.takeIf { it.isNotBlank() } ?: note.tag_name,
                 status = status,
-                rawNotes = note.body?.takeIf { it.isNotBlank() }
-                    ?: bundledNotes.takeIf { isInstalledRelease(note.tag_name, current) }.orEmpty(),
+                rawNotes = note.body.orEmpty(),
                 version = note.tag_name.removePrefix("v"),
                 initiallyExpanded = index == 0,
             )
         }
-        if (history.notes.isEmpty() && bundledNotes.isBlank() && ready && busyPage == null &&
-            failedPage == null && history.lastRefresh != null
+        if (displayNotes.isEmpty() && ready && busyPage == null &&
+            failedPage == null
         ) {
             item("empty") { HistoryAction(stringResource(R.string.release_history_empty)) }
         }

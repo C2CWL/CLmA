@@ -29,6 +29,18 @@ class ReleaseHistoryTest {
         assertEquals(2, refreshed.nextPage)
     }
 
+    @Test fun bundledVersionsAreAvailableWithoutInternetAndRemainAfterRemoteRefresh() {
+        val bundled = listOf(
+            ReleaseNote(tag_name = "v7.4", body = "bundled"),
+            ReleaseNote(tag_name = "v7.10", body = "current"),
+        )
+        assertEquals(listOf("v7.10", "v7.4"), displayReleaseHistory(bundled, emptyList()).map { it.tag_name })
+        val merged = displayReleaseHistory(bundled, listOf(older.copy(body = "remote"), stable))
+        assertEquals(listOf("v7.10", "v7.5", "v7.4"), merged.map { it.tag_name })
+        assertEquals("bundled", merged.last().body)
+        assertEquals(older.published_at, merged.last().published_at)
+    }
+
     @Test fun onlyMatchingTagHighlightsInstalledRelease() {
         assertTrue(isInstalledRelease("v7.5", "7.5"))
         assertFalse(isInstalledRelease("v7.5-rc.1", "7.5"))
