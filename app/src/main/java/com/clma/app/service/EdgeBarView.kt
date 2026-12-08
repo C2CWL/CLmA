@@ -3,26 +3,18 @@ package com.clma.app.service
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Shader
 import android.graphics.RectF
 import android.view.View
 import com.clma.app.data.datastore.EdgeBarColor
+import com.clma.app.data.datastore.EdgeBarColors
+import com.clma.app.data.datastore.EdgeBarStyle
 import com.clma.app.service.EdgeBarLook.Signal
 
-/**
- * The edge bar: a [EdgeBarLook.BAR_WIDTH_DP] x [EdgeBarLook.BAR_HEIGHT_DP] pill drawn flush with
- * the screen edge it sits on ([onRight]), vertically centred in a slightly larger touch area (the
- * view's own bounds). Everything is drawn inside the pill, never outside it:
- *
- *  - [Signal.IDLE]: the plain pill in the chosen [barColor] (light / dark per [darkMode] for the
- *    "follow theme" swatch);
- *  - [Signal.WORKING]: the pill fills with one steady colour — generating, nothing moves;
- *  - [Signal.APPROVAL] / [Signal.INPUT]: the amber "needs review" colour, with a mark;
- *  - [Signal.DONE]: the pill turns green with a white check mark.
- *
- * No signal animates. Nothing here schedules frames, so the bar never redraws on its own.
- */
+/** The floating bar and its settings preview share this static renderer. */
 internal class EdgeBarView(context: Context) : View(context) {
 
     private val density = context.resources.displayMetrics.density
@@ -42,6 +34,19 @@ internal class EdgeBarView(context: Context) : View(context) {
     }
     private val pill = RectF()
     private val check = Path()
+    private var gradientKey: GradientKey? = null
+
+    private data class GradientKey(
+        val x0: Float, val y0: Float, val x1: Float, val y1: Float,
+        val lip: Int, val face: Int,
+    )
+
+    var barStyle: EdgeBarStyle = EdgeBarStyle.CAPSULE
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
 
     var barColor: EdgeBarColor = EdgeBarColor.DEFAULT
         set(value) {
@@ -50,7 +55,7 @@ internal class EdgeBarView(context: Context) : View(context) {
             invalidate()
         }
 
-    /** Light / dark look for the "follow theme" swatch ([EdgeBarColor.FOLLOW_THEME]). */
+    /** Light / dark variant of the selected colour. */
     var darkMode: Boolean = false
         set(value) {
             if (field == value) return
@@ -93,11 +98,12 @@ internal class EdgeBarView(context: Context) : View(context) {
         val w = width.toFloat()
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
-        val thin = dp(EdgeBarLook.BAR_WIDTH_DP)
+        val needsMarkWidth = signal == Signal.DONE || signal == Signal.INPUT || signal == Signal.APPROVAL
+        val thin = dp(if (needsMarkWidth) maxOf(13f, barStyle.width) else barStyle.width)
         val long = dp(EdgeBarLook.BAR_HEIGHT_DP)
         val barW = (if (horizontal) long else thin).coerceAtMost(w)
         val barH = (if (horizontal) thin else long).coerceAtMost(h)
-        val radius = dp(EdgeBarLook.BAR_CORNER_DP).coerceAtMost(minOf(barW, barH) / 2f)
+        val radius = dp(barStyle.corner).coerceAtMost(minOf(barW, barH) / 2f)
         val left = when {
             horizontal -> (w - barW) / 2f
             onRight -> w - barW
@@ -107,25 +113,48 @@ internal class EdgeBarView(context: Context) : View(context) {
         pill.set(left, top, left + barW, top + barH)
 
         val signal = signal
-        fillPaint.color = when (signal) {
-            Signal.WORKING -> EdgeBarLook.WORKING_BLUE
-            Signal.DONE -> EdgeBarLook.DONE_GREEN
-            Signal.APPROVAL, Signal.INPUT -> EdgeBarLook.WAITING_AMBER
-            else -> barColor.argb(darkMode)
+        val colors = when (signal) {
+            Signal.IDLE -> barColor.colors(darkMode)
+            Signal.WORKING -> EdgeBarColors(0xFF285FBD.toInt(), 0xFF598CE3.toInt(), 0xCC9CC6FF.toInt())
+            Signal.DONE -> EdgeBarColors(0xFF207748.toInt(), 0xFF349B62.toInt(), 0xCC8BE0AD.toInt())
+            Signal.APPROVAL, Signal.INPUT ->
+                EdgeBarColors(0xFFF3AD4C.toInt(), 0xFFFCCB78.toInt(), 0xCCD49D5C.toInt())
+        }
+        val glass = barStyle == EdgeBarStyle.GLASS && signal == Signal.IDLE
+        val face = if (glass) (colors.face and 0x00FFFFFF) or 0x9C000000.toInt() else colors.face
+        val lip = if (glass) (colors.lip and 0x00FFFFFF) or 0xCF000000.toInt() else colors.lip
+        // Orientation mirrors the highlight toward the usable screen. Reuse the shader until
+        // size, orientation, theme, preset or signal actually change; no frame loop.
+        val x0 = if (horizontal || onRight) pill.left else pill.right
+        val x1 = if (horizontal) x0 else if (onRight) pill.right else pill.left
+        val y0 = if (horizontal) pill.bottom else pill.top
+        val y1 = pill.top
+        val key = gradientKey
+        if (
+            key == null || key.x0 != x0 || key.y0 != y0 || key.x1 != x1 || key.y1 != y1 ||
+                key.lip != lip || key.face != face
+        ) {
+            fillPaint.shader = LinearGradient(x0, y0, x1, y1, lip, face, Shader.TileMode.CLAMP)
+            gradientKey = GradientKey(x0, y0, x1, y1, lip, face)
         }
         canvas.drawRoundRect(pill, radius, radius, fillPaint)
-        if (signal != Signal.DONE) {
-            barColor.outlineArgb(darkMode)?.let { outline ->
-                outlinePaint.color = outline
-                val inset = outlinePaint.strokeWidth / 2f
-                pill.inset(inset, inset)
-                canvas.drawRoundRect(pill, radius - inset, radius - inset, outlinePaint)
-                pill.inset(-inset, -inset)
-            }
+        outlinePaint.color = colors.rim
+        val inset = outlinePaint.strokeWidth / 2f
+        if (barW > inset * 2 && barH > inset * 2) {
+            pill.inset(inset, inset)
+            canvas.drawRoundRect(pill, (radius - inset).coerceAtLeast(0f), (radius - inset).coerceAtLeast(0f), outlinePaint)
+            pill.inset(-inset, -inset)
         }
+        checkPaint.color = if (signal == Signal.APPROVAL || signal == Signal.INPUT) Color.rgb(61, 34, 8) else Color.WHITE
 
         when (signal) {
-            Signal.IDLE, Signal.WORKING -> Unit
+            Signal.IDLE -> Unit
+            Signal.WORKING -> {
+                val x = pill.centerX()
+                val y = pill.centerY()
+                if (horizontal) canvas.drawLine(x - dp(6f), y, x + dp(6f), y, checkPaint)
+                else canvas.drawLine(x, y - dp(6f), x, y + dp(6f), checkPaint)
+            }
             Signal.DONE -> drawCheck(canvas)
             Signal.APPROVAL, Signal.INPUT -> {
                 val x = pill.centerX()

@@ -37,11 +37,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -55,7 +53,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.clma.app.R
 import com.clma.app.data.datastore.EdgeBarColor
+import com.clma.app.data.datastore.EdgeBarStyle
 import com.clma.app.service.EdgeBarLook
+import com.clma.app.service.EdgeBarView
 import com.clma.app.service.FloatingBallService
 import com.clma.app.ui.components.nav.BackButton
 import com.clma.app.ui.components.ui.CardGroup
@@ -223,6 +223,22 @@ fun SettingFloatingBallPage(vm: SettingVM = koinViewModel()) {
             item {
                 CardGroup(modifier = Modifier.padding(horizontal = 8.dp)) {
                     item(
+                        headlineContent = { Text(stringResource(R.string.floating_bar_style_title)) },
+                        trailingContent = {
+                            Select(
+                                options = EdgeBarStyle.entries,
+                                selectedOption = settings.displaySetting.edgeBarStyle,
+                                onOptionSelected = { style ->
+                                    vm.updateSettings { it.copy(displaySetting = it.displaySetting.copy(edgeBarStyle = style)) }
+                                },
+                                optionToString = { style -> stringResource(style.labelRes()) },
+                                containerColor = CustomColors.listItemColors.containerColor,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier.width(118.dp),
+                            )
+                        },
+                    )
+                    item(
                         headlineContent = {
                             Text(stringResource(R.string.setting_floating_ball_color_title))
                         },
@@ -243,7 +259,7 @@ fun SettingFloatingBallPage(vm: SettingVM = koinViewModel()) {
                         supportingContent = {
                             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Text(stringResource(R.string.setting_floating_ball_preview_desc))
-                                EdgeBarPreview(color = settings.floatingBallBarColor)
+                                EdgeBarPreview(color = settings.floatingBallBarColor, style = settings.displaySetting.edgeBarStyle)
                             }
                         },
                     )
@@ -262,10 +278,7 @@ fun SettingFloatingBallPage(vm: SettingVM = koinViewModel()) {
     }
 }
 
-/**
- * The six colour swatches; the selected one gets a ring in the theme's primary colour. The first
- * one follows the theme and is drawn half cream / half warm dark grey.
- */
+/** Every swatch shows the two theme variants side by side. */
 @Composable
 private fun EdgeBarSwatches(
     selected: EdgeBarColor,
@@ -296,101 +309,60 @@ private fun EdgeBarSwatches(
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                if (color.followsTheme) {
-                    FollowThemeSwatch()
-                } else {
-                    // A light checker-ish backing so the translucent swatches read as translucent.
-                    Box(
-                        modifier = Modifier
-                            .size(30.dp)
-                            .clip(CircleShape)
-                            .background(SWATCH_BACKING)
-                            .background(Color(color.argb(dark = false)))
-                            .then(
-                                color.outlineArgb(dark = false)?.let {
-                                    Modifier.border(1.dp, Color(it), CircleShape)
-                                } ?: Modifier
-                            ),
-                    )
-                }
+                EdgeBarToneSwatch(color)
             }
         }
     }
 }
 
-private val SWATCH_BACKING = Color(0xFFE6E6EA)
-
-/**
- * The "follow theme" swatch: left half the light-mode cream, right half the dark-mode warm grey,
- * so it reads as "changes with the theme".
- */
 @Composable
-private fun FollowThemeSwatch() {
+private fun EdgeBarToneSwatch(color: EdgeBarColor) {
     Canvas(modifier = Modifier.size(30.dp)) {
-        drawCircle(color = SWATCH_BACKING)
-        drawArc(
-            color = Color(EdgeBarColor.THEME_LIGHT_FILL),
-            startAngle = 90f,
-            sweepAngle = 180f,
-            useCenter = true,
-        )
-        drawArc(
-            color = Color(EdgeBarColor.THEME_DARK_FILL),
-            startAngle = 270f,
-            sweepAngle = 180f,
-            useCenter = true,
-        )
+        drawArc(Color(0xFFF1F1F4), 90f, 180f, useCenter = true)
+        drawArc(Color(0xFF1E1E22), 270f, 180f, useCenter = true)
+        drawArc(Color(color.colors(false).face), 90f, 180f, useCenter = true)
+        drawArc(Color(color.colors(true).face), 270f, 180f, useCenter = true)
         val stroke = 1.dp.toPx()
         drawCircle(
-            color = Color(EdgeBarColor.THEME_LIGHT_OUTLINE),
+            color = Color(color.colors(false).rim),
             radius = size.minDimension / 2f - stroke / 2f,
             style = Stroke(width = stroke),
         )
     }
 }
 
-/**
- * The bar at its real size against a light and a dark backdrop, flush with the right edge the way
- * it sits on screen by default. The "follow theme" swatch shows its light-mode look on the light
- * backdrop and its dark-mode look on the dark one.
- */
+/** Use the actual overlay renderer so orientation, thickness, highlights and rim cannot drift. */
 @Composable
-private fun EdgeBarPreview(color: EdgeBarColor) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        listOf(Color(0xFFF1F1F4) to false, Color(0xFF1E1E22) to true).forEach { (backdrop, dark) ->
-            Canvas(
-                modifier = Modifier
-                    .weight(1f)
-                    .height((EdgeBarLook.TOUCH_HEIGHT_DP + 24f).dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(backdrop),
-            ) {
-                val barW = EdgeBarLook.BAR_WIDTH_DP.dp.toPx()
-                val barH = EdgeBarLook.BAR_HEIGHT_DP.dp.toPx()
-                val radius = EdgeBarLook.BAR_CORNER_DP.dp.toPx()
-                val topLeft = Offset(size.width - barW, (size.height - barH) / 2f)
-                drawRoundRect(
-                    color = Color(color.argb(dark)),
-                    topLeft = topLeft,
-                    size = Size(barW, barH),
-                    cornerRadius = CornerRadius(radius, radius),
+private fun EdgeBarPreview(color: EdgeBarColor, style: EdgeBarStyle) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        listOf(false, true).forEach { dark ->
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                val backdrop = if (dark) Color(0xFF1E1E22) else Color(0xFFF1F1F4)
+                AndroidView(
+                    factory = { context -> EdgeBarView(context) },
+                    modifier = Modifier.fillMaxWidth().height((EdgeBarLook.TOUCH_HEIGHT_DP + 12f).dp)
+                        .clip(RoundedCornerShape(12.dp)).background(backdrop),
+                    update = { view ->
+                        view.barColor = color
+                        view.barStyle = style
+                        view.darkMode = dark
+                    },
                 )
-                color.outlineArgb(dark)?.let { outline ->
-                    val stroke = EdgeBarLook.OUTLINE_DP.dp.toPx()
-                    drawRoundRect(
-                        color = Color(outline),
-                        topLeft = topLeft + Offset(stroke / 2f, stroke / 2f),
-                        size = Size(barW - stroke, barH - stroke),
-                        cornerRadius = CornerRadius(radius - stroke / 2f, radius - stroke / 2f),
-                        style = Stroke(width = stroke),
-                    )
-                }
+                Text(
+                    text = stringResource(if (dark) R.string.setting_page_color_mode_dark else R.string.setting_page_color_mode_light),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }
+}
+
+private fun EdgeBarStyle.labelRes(): Int = when (this) {
+    EdgeBarStyle.CAPSULE -> R.string.floating_bar_style_capsule
+    EdgeBarStyle.LINE -> R.string.floating_bar_style_line
+    EdgeBarStyle.GLASS -> R.string.floating_bar_style_glass
+    EdgeBarStyle.RECTANGLE -> R.string.floating_bar_style_rectangle
 }
 
 private fun EdgeBarColor.labelRes(): Int = when (this) {
