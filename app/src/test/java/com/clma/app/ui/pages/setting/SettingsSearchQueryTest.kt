@@ -32,10 +32,10 @@ class SettingsSearchQueryTest {
 
     @Test
     fun `launch animation style and speed are searchable in both languages`() {
-        assertTop("开屏动画", Screen.SettingPreferencesTheme)
-        assertTop("开屏动画速度", Screen.SettingPreferencesTheme)
-        assertTop("Launch animation", Screen.SettingPreferencesTheme, search("Launch animation", text = english, fallback = null))
-        assertTop("Launch animation speed", Screen.SettingPreferencesTheme, search("Launch animation speed", text = english, fallback = null))
+        assertTop("开屏动画", SettingsDetailSection.STARTUP_IDENTITY.route)
+        assertTop("开屏动画速度", SettingsDetailSection.STARTUP_IDENTITY.route)
+        assertTop("Launch animation", SettingsDetailSection.STARTUP_IDENTITY.route, search("Launch animation", text = english, fallback = null))
+        assertTop("Launch animation speed", SettingsDetailSection.STARTUP_IDENTITY.route, search("Launch animation speed", text = english, fallback = null))
     }
 
     @Test
@@ -82,10 +82,10 @@ class SettingsSearchQueryTest {
 
     @Test
     fun `moved rows are found on their new pages`() {
-        assertTop("总时间预算", Screen.SettingRuntime)
-        assertTop("错误提示自动消失", Screen.SettingPreferencesGeneral)
+        assertTop("总时间预算", SettingsDetailSection.RUNTIME_LIMITS.route)
+        assertTop("错误提示自动消失", SettingsDetailSection.FEEDBACK.route)
         assertTop("AMOLED", Screen.SettingColorMode)
-        assertTop("弹出菜单样式", Screen.SettingPreferencesTheme)
+        assertTop("弹出菜单样式", SettingsDetailSection.INTERFACE_EFFECTS.route)
     }
 
     @Test

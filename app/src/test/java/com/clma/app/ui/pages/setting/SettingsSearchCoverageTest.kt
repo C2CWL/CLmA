@@ -149,6 +149,7 @@ class SettingsSearchCoverageTest {
         "SettingColorMode" to listOf("ui/pages/setting/SettingColorModePage.kt"),
         "SettingFonts" to listOf("ui/pages/setting/SettingFontsPage.kt"),
         "SettingChatLayout" to listOf("ui/pages/setting/SettingChatLayoutPage.kt"),
+        "SettingsDetail" to listOf("ui/pages/setting/SettingsDetailSections.kt"),
         "SettingPreferencesUI" to listOf("ui/pages/setting/SettingPreferencesUIPage.kt"),
         "SettingPreferencesGeneral" to listOf("ui/pages/setting/SettingPreferencesGeneralPage.kt"),
         "SettingPreferencesNotification" to listOf("ui/pages/setting/SettingPreferencesNotificationPage.kt"),
@@ -246,7 +247,12 @@ class SettingsSearchCoverageTest {
         val entries = allStaticEntries()
         val problems = mutableListOf<String>()
         for ((page, files) in pageSources) {
-            val childPages = settingsSearchPages.filter { it.parent?.name == page }.map { it.route.name }.toSet()
+            val specsByRoute = settingsSearchPages.associateBy { it.route }
+            val childPages = settingsSearchPages.filter { spec ->
+                generateSequence(spec.parent) { route -> specsByRoute[route]?.parent }
+                    .take(settingsSearchPages.size)
+                    .any { it.name == page }
+            }.map { it.route.name }.toSet()
             val covered = entries
                 .filter { it.route.name == page || it.route.name in childPages }
                 .flatMap { listOf(it.titleRes) + it.altTitles + listOfNotNull(it.descriptionRes) }

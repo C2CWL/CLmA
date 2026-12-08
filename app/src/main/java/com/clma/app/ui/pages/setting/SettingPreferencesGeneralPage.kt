@@ -39,7 +39,10 @@ import org.koin.androidx.compose.koinViewModel
  * 「解析正文中的工具调用」 to 运行与上下文.
  */
 @Composable
-fun SettingPreferencesGeneralPage(vm: SettingVM = koinViewModel()) {
+fun SettingPreferencesGeneralPage(
+    vm: SettingVM = koinViewModel(),
+    section: SettingsDetailSection? = null,
+) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     var displaySetting by remember(settings) { mutableStateOf(settings.displaySetting) }
 
@@ -48,8 +51,9 @@ fun SettingPreferencesGeneralPage(vm: SettingVM = koinViewModel()) {
         vm.updateSettings(settings.copy(displaySetting = setting))
     }
 
-    SettingSubPageScaffold(title = stringResource(R.string.setting_hub_input)) {
-        item {
+    SettingSubPageScaffold(title = stringResource(section?.titleRes ?: R.string.setting_hub_input)) {
+        if (section == null) settingsDetailLinks(Screen.SettingPreferencesGeneral)
+        if (section == SettingsDetailSection.CONVERSATION_INPUT) item {
             var createNewConversationOnStart by rememberSharedPreferenceBoolean(
                 "create_new_conversation_on_start",
                 true
@@ -106,7 +110,7 @@ fun SettingPreferencesGeneralPage(vm: SettingVM = koinViewModel()) {
             }
         }
 
-        item {
+        if (section == SettingsDetailSection.SCROLL_NAVIGATION) item {
             CardGroup(
                 modifier = Modifier.padding(horizontal = 8.dp),
                 title = { Text(stringResource(R.string.setting_page_general_group_navigation)) },
@@ -195,7 +199,7 @@ fun SettingPreferencesGeneralPage(vm: SettingVM = koinViewModel()) {
             }
         }
 
-        item {
+        if (section == SettingsDetailSection.FEEDBACK) item {
             CardGroup(
                 modifier = Modifier.padding(horizontal = 8.dp),
                 title = { Text(stringResource(R.string.setting_page_general_group_feedback)) },
@@ -250,7 +254,7 @@ fun SettingPreferencesGeneralPage(vm: SettingVM = koinViewModel()) {
             }
         }
 
-        item {
+        if (section == SettingsDetailSection.MEDIA_INPUT) item {
             CardGroup(
                 modifier = Modifier.padding(horizontal = 8.dp),
                 title = { Text(stringResource(R.string.setting_page_general_group_input_media)) },

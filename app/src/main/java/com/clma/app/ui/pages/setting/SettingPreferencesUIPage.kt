@@ -48,7 +48,10 @@ private enum class ProcessNarrationMode {
  * this page now live on 聊天布局 / 字体与排版 / 视觉风格.
  */
 @Composable
-fun SettingPreferencesUIPage(vm: SettingVM = koinViewModel()) {
+fun SettingPreferencesUIPage(
+    vm: SettingVM = koinViewModel(),
+    section: SettingsDetailSection? = null,
+) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     var displaySetting by remember(settings) { mutableStateOf(settings.displaySetting) }
 
@@ -57,8 +60,9 @@ fun SettingPreferencesUIPage(vm: SettingVM = koinViewModel()) {
         vm.updateSettings(settings.copy(displaySetting = setting))
     }
 
-    SettingSubPageScaffold(title = stringResource(R.string.setting_hub_message_display)) {
-        item {
+    SettingSubPageScaffold(title = stringResource(section?.titleRes ?: R.string.setting_hub_message_display)) {
+        if (section == null) settingsDetailLinks(Screen.SettingPreferencesUI)
+        if (section == SettingsDetailSection.MESSAGE_CONTENT) item {
             CardGroup(
                 modifier = Modifier.padding(horizontal = 8.dp),
                 title = { Text(stringResource(R.string.setting_page_message_display_settings)) },
@@ -192,7 +196,7 @@ fun SettingPreferencesUIPage(vm: SettingVM = koinViewModel()) {
             }
         }
 
-        item {
+        if (section == SettingsDetailSection.THINKING_TOOLS) item {
             CardGroup(
                 modifier = Modifier.padding(horizontal = 8.dp),
                 title = { Text(stringResource(R.string.setting_page_thinking_tools_settings)) },
@@ -321,7 +325,7 @@ fun SettingPreferencesUIPage(vm: SettingVM = koinViewModel()) {
             }
         }
 
-        item {
+        if (section == SettingsDetailSection.CODE_DISPLAY) item {
             CardGroup(
                 modifier = Modifier.padding(horizontal = 8.dp),
                 title = { Text(stringResource(R.string.setting_page_code_display_settings)) },

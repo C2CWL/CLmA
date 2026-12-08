@@ -72,20 +72,24 @@ import org.koin.androidx.compose.koinViewModel
  * [SettingTermuxViewModel]), the rest in [Settings].
  */
 @Composable
-fun SettingRuntimePage(vm: SettingVM = koinViewModel()) {
+fun SettingRuntimePage(
+    vm: SettingVM = koinViewModel(),
+    section: SettingsDetailSection? = null,
+) {
     val settings by vm.settings.collectAsStateWithLifecycle()
 
-    SettingSubPageScaffold(title = stringResource(R.string.setting_hub_runtime)) {
-        item {
+    SettingSubPageScaffold(title = stringResource(section?.titleRes ?: R.string.setting_hub_runtime)) {
+        if (section == null) settingsDetailLinks(Screen.SettingRuntime)
+        if (section == SettingsDetailSection.RUNTIME_LIMITS) item {
             TimezoneSettingItem(settings = settings, vm = vm)
         }
-        item {
+        if (section == SettingsDetailSection.RUNTIME_LIMITS) item {
             GenerationLimitsSettingItem(settings = settings, vm = vm)
         }
-        item {
+        if (section == SettingsDetailSection.COMPACTION) item {
             AutoCompactionSettingItem(settings = settings, vm = vm)
         }
-        item {
+        if (section == SettingsDetailSection.REQUEST_DATA) item {
             CardGroup(modifier = Modifier.padding(horizontal = 8.dp)) {
                 item(
                     headlineContent = { Text(stringResource(R.string.attachment_inline_limit_kib)) },
@@ -101,7 +105,7 @@ fun SettingRuntimePage(vm: SettingVM = koinViewModel()) {
                 )
             }
         }
-        item {
+        if (section == SettingsDetailSection.REQUEST_DATA) item {
             CloudTextMaskingSetting(settings = settings, vm = vm)
         }
     }
