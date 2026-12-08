@@ -131,6 +131,8 @@ fun SettingAboutPage() {
                             onBurst = { onBurst(Offset.Zero) },
                         )
 
+                        OfficialUpdateSettings()
+
                         CardGroup(
                             modifier = Modifier.padding(horizontal = 8.dp),
                         ) {
