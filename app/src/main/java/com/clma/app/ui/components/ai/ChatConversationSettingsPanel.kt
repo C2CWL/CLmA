@@ -8,8 +8,11 @@ import androidx.compose.animation.core.rememberTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -46,11 +49,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.clma.ai.provider.Model
@@ -132,21 +139,28 @@ fun ChatConversationSettingsPanel(
 
     if (visible) BackHandler(onBack = onDismiss)
 
-    // One transition clocks both layers. Small fixed travel avoids the old tall-panel jump.
+    // The panel keeps its measured bounds and scales from the settings icon's edge,
+    // rather than sliding a large, clipped block across the conversation.
     val panelVisibility = remember { MutableTransitionState(false) }
     panelVisibility.targetState = visible
     val transition = rememberTransition(panelVisibility, label = "Conversation settings")
-    val movement = with(LocalDensity.current) { 14.dp.roundToPx() }
+    val movement = with(LocalDensity.current) { 6.dp.roundToPx() }
+    val pivot = TransformOrigin(
+        pivotFractionX = if (LocalLayoutDirection.current == LayoutDirection.Rtl) 0.13f else 0.87f,
+        pivotFractionY = 0f,
+    )
+    val panelShape = RoundedCornerShape(24.dp)
+    val panelColor = lerp(MaterialTheme.colorScheme.background, SettingsDesign.card(), 0.48f)
 
     Box(modifier = modifier.fillMaxSize()) {
         transition.AnimatedVisibility(
             visible = { it },
-            enter = fadeIn(animationSpec = tween(170, easing = PanelArrivalEasing)),
-            exit = fadeOut(animationSpec = tween(145, easing = PanelDepartureEasing)),
+            enter = fadeIn(animationSpec = tween(145, easing = PanelArrivalEasing)),
+            exit = fadeOut(animationSpec = tween(110, easing = PanelDepartureEasing)),
         ) {
             Box(
                 modifier = Modifier.fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.32f))
+                    .background(Color.Black.copy(alpha = 0.22f))
                     .clickable(enabled = visible, onClick = onDismiss),
             )
         }
@@ -155,12 +169,20 @@ fun ChatConversationSettingsPanel(
             visible = { it },
             enter = slideInVertically(
                 initialOffsetY = { -movement },
-                animationSpec = tween(220, easing = PanelArrivalEasing),
-            ) + fadeIn(animationSpec = tween(180, easing = PanelArrivalEasing)),
+                animationSpec = tween(170, easing = PanelArrivalEasing),
+            ) + scaleIn(
+                initialScale = 0.97f,
+                transformOrigin = pivot,
+                animationSpec = tween(170, easing = PanelArrivalEasing),
+            ) + fadeIn(animationSpec = tween(130, easing = PanelArrivalEasing)),
             exit = slideOutVertically(
                 targetOffsetY = { -movement / 2 },
-                animationSpec = tween(155, easing = PanelDepartureEasing),
-            ) + fadeOut(animationSpec = tween(155, easing = PanelDepartureEasing)),
+                animationSpec = tween(115, easing = PanelDepartureEasing),
+            ) + scaleOut(
+                targetScale = 0.985f,
+                transformOrigin = pivot,
+                animationSpec = tween(115, easing = PanelDepartureEasing),
+            ) + fadeOut(animationSpec = tween(115, easing = PanelDepartureEasing)),
             modifier = Modifier.align(Alignment.TopCenter),
         ) {
             Surface(
@@ -168,10 +190,12 @@ fun ChatConversationSettingsPanel(
                     .fillMaxWidth()
                     .padding(horizontal = SettingsDesign.PageInset, vertical = 4.dp)
                     .heightIn(max = 520.dp),
-                shape = SettingsDesign.CardShape,
-                color = MaterialTheme.colorScheme.background,
+                shape = panelShape,
+                color = panelColor,
+                contentColor = MaterialTheme.colorScheme.onBackground,
+                border = BorderStroke(1.dp, SettingsDesign.primary().copy(alpha = 0.10f)),
                 tonalElevation = 0.dp,
-                shadowElevation = 8.dp,
+                shadowElevation = 10.dp,
             ) {
                 Column(
                     modifier = Modifier
