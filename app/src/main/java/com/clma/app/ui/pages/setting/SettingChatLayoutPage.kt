@@ -16,6 +16,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.clma.app.R
+import com.clma.app.Screen
 import com.clma.app.data.datastore.ChatLayout
 import com.clma.app.data.datastore.DisplaySetting
 import com.clma.app.data.datastore.DrawerStyle
@@ -38,7 +39,10 @@ import androidx.compose.material3.MaterialTheme
 
 /** 聊天布局: chat layout (Gemini / 简洁 / 现代), its panel knobs and the drawer capsules. */
 @Composable
-fun SettingChatLayoutPage(vm: SettingVM = koinViewModel()) {
+fun SettingChatLayoutPage(
+    vm: SettingVM = koinViewModel(),
+    section: SettingsDetailSection? = null,
+) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     var displaySetting by remember(settings) { mutableStateOf(settings.displaySetting) }
 
@@ -47,8 +51,8 @@ fun SettingChatLayoutPage(vm: SettingVM = koinViewModel()) {
         vm.updateSettings(settings.copy(displaySetting = setting))
     }
 
-    SettingSubPageScaffold(title = stringResource(R.string.setting_display_page_chat_layout_title)) {
-        item {
+    SettingSubPageScaffold(title = stringResource(section?.titleRes ?: R.string.setting_display_page_chat_layout_title)) {
+        if (section == null) item {
             CardGroup(
                 modifier = Modifier.padding(horizontal = 8.dp),
                 title = { Text(stringResource(R.string.setting_page_layout_display_settings)) },
@@ -91,6 +95,10 @@ fun SettingChatLayoutPage(vm: SettingVM = koinViewModel()) {
                         )
                     },
                 )
+            }
+        }
+        if (section == SettingsDetailSection.CHAT_PANELS) item {
+            CardGroup(modifier = Modifier.padding(horizontal = 8.dp)) {
                 // CLEAN / MODERN share the header panel + two-row composer; their panel knobs
                 // still apply. ORIGINAL hides them so the old chrome stays untouched; GEMINI keeps
                 // the header height / composer inset (both still used) but drops the material
@@ -192,6 +200,10 @@ fun SettingChatLayoutPage(vm: SettingVM = koinViewModel()) {
                         },
                     )
                 }
+            }
+        }
+        if (section == SettingsDetailSection.CHAT_DRAWER) item {
+            CardGroup(modifier = Modifier.padding(horizontal = 8.dp)) {
                 item(
                     headlineContent = { Text(stringResource(R.string.setting_display_page_drawer_style_title)) },
                     supportingContent = { Text(stringResource(R.string.setting_display_page_drawer_style_desc)) },
@@ -230,5 +242,6 @@ fun SettingChatLayoutPage(vm: SettingVM = koinViewModel()) {
                 )
             }
         }
+        if (section == null) settingsDetailLinks(Screen.SettingChatLayout)
     }
 }

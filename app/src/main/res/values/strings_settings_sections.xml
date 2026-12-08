@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setting_detail_interface_effects">Interface effects</string>
+    <string name="setting_detail_startup_icon">Launch animation and icon</string>
+    <string name="setting_detail_chat_panels">Header and input bar</string>
+    <string name="setting_detail_request_data">Request data and privacy</string>
+    <string name="setting_detail_sidebar">Sidebar</string>
+    <string name="setting_detail_runtime_limits">Time zone and generation limits</string>
+</resources>
