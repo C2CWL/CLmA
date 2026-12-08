@@ -383,7 +383,6 @@ private fun CleanNewChatMenu(
 @Composable
 private fun ModernTopBarButton(
     glass: Boolean,
-     glass = settings.displaySetting.usesLiquidGlassChrome,
     icon: ImageVector,
     contentDescription: String,
     onClick: () -> Unit,
