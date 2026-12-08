@@ -1110,6 +1110,8 @@ class GenerationLoop(
         // makes the guard blind right after a compaction, and the model re-runs the same
         // step until maxSteps. This ledger lives outside `messages` so it survives.
         val executedThisTurn = mutableListOf<PriorToolCall>()
+        // Only IDs actually drained here are known to be interjections.
+        val interjectionAnchors = mutableSetOf<Uuid>()
 
         for (stepIndex in 0 until maxSteps) {
             // Wall-clock cap: any single user turn that has been running longer than the
@@ -1202,6 +1204,8 @@ class GenerationLoop(
                     // 会被 pendingTools 判定跳过。
                     val steers = if (previewRequest == null) drainSteerMessages() else emptyList()
                     if (steers.isNotEmpty()) {
+                        // One instruction per batch of adjacent user interjections.
+                        interjectionAnchors.add(steers.last().id)
                         messages = messages + steers
                         send(
                             GenerationChunk.Messages(
@@ -1258,6 +1262,7 @@ class GenerationLoop(
                         coldMemoryIndex = coldMemoryIndex,
                         finalStepInstruction = SubAgentFinalStepPolicy.INSTRUCTION.takeIf { finalSummaryStep },
                         messages = messages,
+                        interjectionAnchors = interjectionAnchors,
                         injectedNotices = injections + listOfNotNull(repeatReminder?.let {
                             "<system-reminder>${it.reminder}</system-reminder>"
                         }),
@@ -2347,6 +2352,7 @@ class GenerationLoop(
         workspaceCwd: String? = null,
         stepIndex: Int = 0,
         continuationFromPartial: Boolean = false,
+        interjectionAnchors: Set<Uuid> = emptySet(),
         /**
          * System notices to append after the conversation messages for THIS request only
          * (e.g. a background sub-agent's completion). They join `internalMessages` — the
@@ -2507,7 +2513,7 @@ class GenerationLoop(
             conversationLorebookIds = conversationLorebookIds,
             processingStatus = processingStatus,
             workspaceCwd = workspaceCwd,
-        )
+        ).withInterjectionContinuationGuidance(interjectionAnchors)
 
         fun projectRequest(request: List<UIMessage>): List<UIMessage> {
             val canReadSavedOutputs = ModelAbility.TOOL in model.abilities && tools.any { it.name == "tool_output_read" }

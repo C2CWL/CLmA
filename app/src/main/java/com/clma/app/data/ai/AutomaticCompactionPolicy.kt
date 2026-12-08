@@ -6,6 +6,7 @@ import com.clma.app.data.datastore.AutoCompactionThresholdMode
 import com.clma.app.data.datastore.ModelCompactionOverride
 import com.clma.app.data.datastore.Settings
 import com.clma.app.data.datastore.findProvider
+import com.clma.app.data.datastore.getCatalogContextLength
 import com.clma.app.data.datastore.getContextCompactionTargetTokens
 import com.clma.app.data.datastore.getEffectiveContextLength
 import com.clma.app.data.datastore.modelCompactionKey
@@ -26,7 +27,7 @@ internal fun Settings.automaticCompactionPolicy(
 ): AutomaticCompactionPolicy {
     val provider = model.findProvider(providers, checkOverwrite = false)
     val override = provider?.let { modelCompactionOverrides[modelCompactionKey(it, model)] }
-    val hardWindow = PreSendContextGuard.hardContextLimit(model)
+    val hardWindow = PreSendContextGuard.hardContextLimit(model, getCatalogContextLength(model))
     val inputLimit = hardWindow?.let {
         val reserved = reservedOutputTokens?.takeIf { tokens -> tokens > 0 }
             ?: DocumentInlineBudget.DEFAULT_RESERVED_OUTPUT_TOKENS.coerceAtMost(it / 2)

@@ -34,7 +34,7 @@ import dev.chrisbanes.haze.HazeState
  */
 
 /*
- * Wallpaper plate behind the new rows (原子三点 / 呼吸光球 / 双星绕轨): still lighter than the usage
+ * Wallpaper plate behind the new rows （非应用图标样式）: still lighter than the usage
  * line's (0.70 / 20dp frosted, 0.86 flat), but opaque enough to keep the model-routing and
  * retry-failure status readable on a busy photo. The flat fallback for devices without real blur
  * (API < 31) is scaled down in proportion.
@@ -46,11 +46,18 @@ private const val THINKING_PLATE_FLAT_ALPHA = 0.74f
 /** Icon-sized indicator for square slots (e.g. the compress dialog), in the chosen style. */
 @Composable
 fun AppLoadingIndicator(modifier: Modifier = Modifier) {
-    when (LocalSettings.current.displaySetting.effectiveLoadingIndicatorStyle) {
+    LoadingStyleIndicator(LocalSettings.current.displaySetting.effectiveLoadingIndicatorStyle, modifier)
+}
+
+@Composable
+internal fun LoadingStyleIndicator(style: LoadingIndicatorStyle, modifier: Modifier = Modifier) {
+    when (style) {
         LoadingIndicatorStyle.APP_ICON -> AppIconLoadingIndicator(modifier = modifier)
         LoadingIndicatorStyle.ATOM_DOTS -> AtomDotsLoadingIndicator(modifier = modifier)
-        LoadingIndicatorStyle.BREATHING_ORB -> BreathingOrbLoadingIndicator(modifier = modifier)
         LoadingIndicatorStyle.TWIN_ORBIT -> TwinOrbitLoadingIndicator(modifier = modifier)
+        LoadingIndicatorStyle.INK_FLOW,
+        LoadingIndicatorStyle.PAPER_FOLD,
+        LoadingIndicatorStyle.STATIC -> MinimalWorkMark(style, modifier)
     }
 }
 
@@ -70,8 +77,8 @@ fun ChatLoadingIndicator(
     photoShown: Boolean = false,
     hazeState: HazeState? = null,
 ) {
-    // All mounted work styles use their original display-frame animation, without a 66ms cap.
-    when (LocalSettings.current.displaySetting.effectiveLoadingIndicatorStyle) {
+    val style = LocalSettings.current.displaySetting.effectiveLoadingIndicatorStyle
+    when (style) {
         LoadingIndicatorStyle.APP_ICON -> Row(
             modifier = Modifier.padding(8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -108,16 +115,16 @@ fun ChatLoadingIndicator(
             )
         }
 
-        LoadingIndicatorStyle.BREATHING_ORB -> ThinkingRowSlot(photoShown, hazeState) { rowModifier ->
-            BreathingOrbThinkingRow(
-                phase = phase, processingStatus = processingStatus, modifier = rowModifier,
-            )
-        }
-
         LoadingIndicatorStyle.TWIN_ORBIT -> ThinkingRowSlot(photoShown, hazeState) { rowModifier ->
             TwinOrbitThinkingRow(
                 phase = phase, processingStatus = processingStatus, modifier = rowModifier,
             )
+        }
+
+        LoadingIndicatorStyle.INK_FLOW,
+        LoadingIndicatorStyle.PAPER_FOLD,
+        LoadingIndicatorStyle.STATIC -> ThinkingRowSlot(photoShown, hazeState) { rowModifier ->
+            MinimalThinkingRow(style, phase, processingStatus, rowModifier)
         }
     }
 }

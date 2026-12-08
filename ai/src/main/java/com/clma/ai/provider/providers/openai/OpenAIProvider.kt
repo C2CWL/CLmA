@@ -1,5 +1,6 @@
 package com.clma.ai.provider.providers.openai
 
+import com.clma.ai.provider.compatibleAdvertisedContextWindow
 import android.content.Context
 import com.clma.ai.provider.ImageEditParams
 import com.clma.ai.provider.ImageGenerationParams
@@ -139,6 +140,7 @@ class OpenAIProvider(
                     Model(
                         modelId = id,
                         displayName = id,
+                        advertisedContextLength = modelObj.compatibleAdvertisedContextWindow(),
                         inputModalities = if (isDashScopeBaseUrl(providerSetting.baseUrl)) {
                             ModelRegistry.MODEL_INPUT_MODALITIES.getData(id)
                         } else listOf(Modality.TEXT),

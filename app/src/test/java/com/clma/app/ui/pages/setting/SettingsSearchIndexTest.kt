@@ -13,6 +13,15 @@ import org.junit.Test
 class SettingsSearchIndexTest {
 
     @Test
+    fun `per-model compaction is searchable in Chinese and English`() {
+        val entries = settingsSearchIndex(developerMode = false)
+        val entry = entries.single { it.titleRes == R.string.model_compaction_settings }
+        assertEquals(Screen.SettingRuntime, entry.route)
+        assertTrue(entry in rankSettingsSearch("按模型设置压缩", entries, SettingsSearchTestStrings.chinese))
+        assertTrue(entry in rankSettingsSearch("summary output target", entries, SettingsSearchTestStrings.english))
+    }
+
+    @Test
     fun `each provider category is searchable under its parent page`() {
         val entries = settingsSearchIndex(developerMode = false)
         val providers = entries.single { it.route == Screen.SettingProvider && it.breadcrumbRes.isEmpty() }

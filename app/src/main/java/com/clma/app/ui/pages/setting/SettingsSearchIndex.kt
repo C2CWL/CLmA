@@ -251,6 +251,8 @@ val settingsSearchPages: List<SettingsSearchPageSpec> = listOf(
             row(R.string.setting_runtime_section_compaction),
             row(R.string.attachment_inline_limit_kib),
             row(R.string.setting_model_page_enable_auto_compaction, R.string.setting_model_page_enable_auto_compaction_desc),
+            row(R.string.model_compaction_settings, R.string.model_compaction_settings_desc,
+                R.string.model_compaction_trigger, R.string.model_compaction_target),
             row(R.string.setting_model_page_compress_model, R.string.setting_model_page_compress_model_desc),
             row(R.string.setting_compaction_engine, R.string.setting_compaction_engine_desc,
                 R.string.setting_compaction_engine_model, R.string.setting_compaction_engine_hybrid),

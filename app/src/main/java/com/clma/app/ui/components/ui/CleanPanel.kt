@@ -58,7 +58,12 @@ internal fun cleanPanelFill(opacity: Float): Color =
 internal const val CleanGlassFillFactor = 0.85f
 
 /** Alpha of the glass-mode fill for a stored panel strength; see [CleanGlassFillFactor]. */
-internal fun cleanGlassFillAlpha(opacity: Float): Float = cleanPanelAlpha(opacity) * CleanGlassFillFactor
+internal fun cleanGlassFillAlpha(opacity: Float): Float {
+    val strength = cleanPanelAlpha(opacity)
+    // Default 40% should look like glass, not a translucent card painted over the optics.
+    // Preserve the clear and strong ends while leaving more of the background at mid-range.
+    return strength * strength * CleanGlassFillFactor
+}
 
 /**
  * Fill laid over the glass backdrop (DisplaySetting.cleanLayoutGlass on). Same base colour as the

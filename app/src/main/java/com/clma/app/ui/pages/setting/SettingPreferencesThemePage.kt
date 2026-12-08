@@ -46,6 +46,7 @@ import com.clma.app.data.datastore.PopupMenuStyle
 import com.clma.app.data.datastore.effectiveLoadingIndicatorStyle
 import com.clma.app.data.datastore.withLoadingIndicatorStyle
 import com.clma.app.ui.components.ui.CardGroup
+import com.clma.app.ui.components.ui.LoadingStyleIndicator
 import com.clma.app.ui.components.ui.Select
 import com.clma.app.ui.components.ui.SettingSlider
 import com.clma.app.ui.components.ui.parseIntInRange
@@ -193,7 +194,18 @@ fun SettingPreferencesThemePage(vm: SettingVM = koinViewModel()) {
                 )
                 item(
                     headlineContent = { Text(stringResource(R.string.setting_display_page_loading_indicator_style_title)) },
-                    supportingContent = { Text(stringResource(R.string.setting_display_page_loading_indicator_style_desc)) },
+                    supportingContent = {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            LoadingStyleIndicator(
+                                style = displaySetting.effectiveLoadingIndicatorStyle,
+                                modifier = Modifier.size(19.dp),
+                            )
+                            Text(stringResource(R.string.setting_display_page_loading_indicator_style_desc))
+                        }
+                    },
                     trailingContent = {
                         Select(
                             options = LoadingIndicatorStyle.entries,
@@ -206,8 +218,10 @@ fun SettingPreferencesThemePage(vm: SettingVM = koinViewModel()) {
                                     when (it) {
                                         LoadingIndicatorStyle.APP_ICON -> R.string.setting_display_page_loading_indicator_style_app_icon
                                         LoadingIndicatorStyle.ATOM_DOTS -> R.string.setting_display_page_loading_indicator_style_atom_dots
-                                        LoadingIndicatorStyle.BREATHING_ORB -> R.string.setting_display_page_loading_indicator_style_breathing_orb
                                         LoadingIndicatorStyle.TWIN_ORBIT -> R.string.setting_display_page_loading_indicator_style_twin_orbit
+                                        LoadingIndicatorStyle.INK_FLOW -> R.string.setting_display_page_loading_indicator_style_ink_flow
+                                        LoadingIndicatorStyle.PAPER_FOLD -> R.string.setting_display_page_loading_indicator_style_paper_fold
+                                        LoadingIndicatorStyle.STATIC -> R.string.setting_display_page_loading_indicator_style_static
                                     }
                                 )
                             },

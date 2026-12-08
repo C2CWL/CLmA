@@ -1,5 +1,6 @@
 package com.clma.ai.provider.providers.claude
 
+import com.clma.ai.provider.compatibleAdvertisedContextWindow
 import android.content.Context
 import android.util.Log
 import com.clma.ai.core.MessageRole
@@ -336,6 +337,7 @@ class ClaudeProvider(private val client: OkHttpClient, context: Context? = null)
                 Model(
                     modelId = id,
                     displayName = displayName,
+                    advertisedContextLength = modelObj.compatibleAdvertisedContextWindow(),
                 )
             }
         }

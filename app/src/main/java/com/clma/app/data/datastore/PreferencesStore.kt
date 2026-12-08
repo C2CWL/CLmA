@@ -39,7 +39,8 @@ import com.clma.ai.core.MessageRole
 import com.clma.ai.core.ReasoningLevel
 import com.clma.ai.provider.Model
 import com.clma.ai.provider.ProviderSetting
-import com.clma.ai.registry.ModelRegistry
+import com.clma.ai.provider.reportedContextLength
+import com.clma.ai.registry.ContextWindowCatalog
 import com.clma.app.data.botmode.queue.ChannelResponder
 import com.clma.app.data.botmode.queue.DEFAULT_CHANNEL_TIMEOUT_MINUTES
 import com.clma.app.AppScope
@@ -1680,22 +1681,21 @@ private fun Settings.declaredContextCeiling(): Int? =
  * compaction trigger and the compression input budget must agree on one number, or they fire in an
  * order nobody can explain.
  *
- * Sources, in order: the declared ceiling (TOKENS mode) → what the provider's model list published
- * (OpenRouter `context_length`, Gemini `inputTokenLimit`) → the static [ModelRegistry] entry for
- * the model id → null. `Model.contextLength` is empty for every provider that does not publish
- * one, which is why the registry lookup is not optional here: without it, percent-based features
- * were dead on DeepSeek / Gemini / Qwen / GLM and every OpenAI-compatible gateway.
- *
- * Null means the window is genuinely unknown; percent-based features must then stay off rather
- * than divide by an invented number (see [ContextWindowResolver]).
+ * Sources: existing declared ceiling (TOKENS mode), model override, advertised provider
+ * window, offline catalog, then null. The catalog never supersedes the gateway's explicit window.
  */
 fun Settings.getEffectiveContextLength(model: Model?): Int? =
     ContextWindowResolver.resolve(
         declaredCeiling = declaredContextCeiling(),
-        providerWindow = model?.contextLength,
-        registryWindow = model?.modelId?.let { modelId ->
-            ModelRegistry.MODEL_CONTEXT_LENGTH.getData(modelId)
-        },
+        providerWindow = model?.let { it.contextLength?.takeIf { value -> value > 0 } ?: it.reportedContextLength() },
+        registryWindow = model?.let { getCatalogContextLength(it) },
+    )
+
+/** Nominal catalog value for the model's actual adapter, not the global TOKENS ceiling. */
+fun Settings.getCatalogContextLength(model: Model): Int? =
+    ContextWindowCatalog.lookup(
+        modelId = model.modelId,
+        nativeCodex = (model.providerOverwrite ?: model.findProvider(providers)) is ProviderSetting.Codex,
     )
 
 /**

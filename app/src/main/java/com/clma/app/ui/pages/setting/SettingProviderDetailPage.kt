@@ -87,6 +87,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -115,7 +116,10 @@ import com.clma.ai.provider.ModelAbility
 import com.clma.ai.provider.ModelType
 import com.clma.ai.provider.ProviderManager
 import com.clma.ai.provider.ProviderSetting
+import com.clma.ai.registry.ContextWindowCatalog
 import com.clma.ai.registry.ModelRegistry
+import com.clma.ai.provider.reportedContextLength
+import com.clma.ai.provider.withRefreshedContextWindows
 import com.clma.app.R
 import com.clma.app.ui.components.ai.ModelAbilityTag
 import com.clma.app.ui.components.ai.ModelModalityTag
@@ -140,6 +144,7 @@ import com.clma.app.ui.pages.setting.components.ProviderConnectionTester
 import com.clma.app.ui.pages.setting.components.SettingProviderBalanceOption
 import com.clma.app.ui.pages.setting.components.isUsingDefaultBaseUrl
 import com.clma.app.ui.pages.setting.components.ProviderCatalogSnapshot
+import com.clma.app.ui.pages.setting.components.sameCatalogInputs
 import com.clma.app.ui.pages.setting.components.resetBaseUrlToDefault
 import com.clma.app.ui.pages.setting.components.ProviderFormCard
 import com.clma.app.ui.pages.setting.components.ProviderFormAction
@@ -701,6 +706,8 @@ private fun ModelList(
     val scope = rememberCoroutineScope()
     val modelList = catalog.snapshot.modelsFor(providerSetting)
     val failed = catalog.snapshot.failedFor(providerSetting)
+    val latestProvider by rememberUpdatedState(providerSetting)
+    val updateProvider by rememberUpdatedState(onUpdateProvider)
     fun refreshModels() {
         if (catalog.loading) return
         catalog.loading = true
@@ -709,6 +716,11 @@ private fun ModelList(
             try {
                 val fetched = providerManager.getProviderByType(providerSetting).listModels(providerSetting)
                 catalog.snapshot = catalog.snapshot.success(providerSetting, fetched)
+                val current = latestProvider
+                if (current.id == providerSetting.id && sameCatalogInputs(providerSetting, current)) {
+                    val updatedModels = current.models.withRefreshedContextWindows(fetched)
+                    if (updatedModels != current.models) updateProvider(current.copyProvider(models = updatedModels))
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -936,10 +948,6 @@ private fun ModelSettingsForm(
                 inputModalities = inputModality,
                 outputModalities = outputModality,
                 abilities = abilities,
-                // Same source order the request-time resolver uses: keep a window the user has
-                // already set for this model, otherwise take the registry entry for the id.
-                contextLength = model.contextLength
-                    ?: ModelRegistry.MODEL_CONTEXT_LENGTH.getData(id)?.takeIf { it > 0 },
             )
         )
     }
@@ -1038,9 +1046,11 @@ private fun ModelSettingsForm(
 
                         ContextLengthInput(
                             contextLength = model.contextLength,
-                            registryWindow = ModelRegistry.MODEL_CONTEXT_LENGTH
-                                .getData(model.modelId)
-                                ?.takeIf { it > 0 },
+                            advertisedWindow = model.reportedContextLength(),
+                            registryWindow = ContextWindowCatalog.lookup(
+                                modelId = model.modelId,
+                                nativeCodex = (model.providerOverwrite ?: parentProvider) is ProviderSetting.Codex,
+                            ),
                             onUpdate = { onModelChange(model.copy(contextLength = it)) },
                         )
 
@@ -2343,25 +2353,14 @@ private fun ProviderOverrideSettings(
  * the static ModelRegistry lookup for providers that return bare model ids. Without this,
  * the registry lookup clobbered OpenRouter's detected image/tool/reasoning capabilities.
  *
- * `contextLength` is filled from the registry either way: no provider other than OpenRouter
- * and Gemini publishes a window, so leaving it null here meant every percent-based context
- * feature (the `<context_reminder>` threshold, automatic compaction in percent mode) was
- * silently dead on DeepSeek / Qwen / GLM / every OpenAI-compatible gateway. An already-known
- * window is never overwritten.
+ * Never store an offline context estimate as if the user explicitly set it.
  */
-private fun Model.enrichCapabilities(): Model {
-    val registryWindow = ModelRegistry.MODEL_CONTEXT_LENGTH.getData(modelId)?.takeIf { it > 0 }
-    val withWindow = if (contextLength != null) this else copy(contextLength = registryWindow)
-    return if (supportedParameters.isNotEmpty()) {
-        withWindow
-    } else {
-        withWindow.copy(
-            inputModalities = ModelRegistry.MODEL_INPUT_MODALITIES.getData(modelId),
-            outputModalities = ModelRegistry.MODEL_OUTPUT_MODALITIES.getData(modelId),
-            abilities = ModelRegistry.MODEL_ABILITIES.getData(modelId),
-        )
-    }
-}
+private fun Model.enrichCapabilities(): Model =
+    if (supportedParameters.isNotEmpty()) this else copy(
+        inputModalities = ModelRegistry.MODEL_INPUT_MODALITIES.getData(modelId),
+        outputModalities = ModelRegistry.MODEL_OUTPUT_MODALITIES.getData(modelId),
+        abilities = ModelRegistry.MODEL_ABILITIES.getData(modelId),
+    )
 
 /**
  * The model's context window, optionally spelled out by hand.
@@ -2378,6 +2377,7 @@ private fun Model.enrichCapabilities(): Model {
 @Composable
 private fun ContextLengthInput(
     contextLength: Int?,
+    advertisedWindow: Int?,
     registryWindow: Int?,
     onUpdate: (Int?) -> Unit,
 ) {
@@ -2396,6 +2396,10 @@ private fun ContextLengthInput(
                     contextLength != null -> stringResource(
                         R.string.setting_provider_page_context_window_set,
                         contextLength.toString(),
+                    )
+                    advertisedWindow != null -> stringResource(
+                        R.string.setting_provider_page_context_window_advertised,
+                        advertisedWindow.toString(),
                     )
                     registryWindow != null -> stringResource(
                         R.string.setting_provider_page_context_window_registry,

@@ -23,6 +23,7 @@ import com.clma.ai.provider.CustomHeader
 import com.clma.ai.provider.ImageGenerationParams
 import com.clma.ai.provider.Modality
 import com.clma.ai.provider.Model
+import com.clma.ai.provider.advertisedContextWindow
 import com.clma.ai.provider.ModelAbility
 import com.clma.ai.provider.nearestSupportedReasoningLevel
 import com.clma.ai.provider.Provider
@@ -85,6 +86,7 @@ class CodexProvider(
                     displayName = item["display_name"]?.jsonPrimitive?.contentOrNull ?: slug,
                     inputModalities = modalities,
                     advertisedReasoningLevels = advertised,
+                    advertisedContextLength = item.advertisedContextWindow("context_window"),
                     abilities = buildList {
                         add(ModelAbility.TOOL)
                         if (

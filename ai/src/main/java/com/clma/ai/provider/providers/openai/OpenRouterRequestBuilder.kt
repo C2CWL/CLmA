@@ -1,5 +1,6 @@
 package com.clma.ai.provider.providers.openai
 
+import com.clma.ai.provider.compatibleAdvertisedContextWindow
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -7,7 +8,6 @@ import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -141,7 +141,7 @@ fun openRouterModelFromJson(modelObj: JsonObject): Model? {
         inputModalities = inputModalities,
         outputModalities = outputModalities,
         abilities = abilities,
-        contextLength = modelObj["context_length"]?.jsonPrimitive?.intOrNull,
+        advertisedContextLength = modelObj.compatibleAdvertisedContextWindow(),
         supportedParameters = supported,
         // OpenRouter pricing values are strings of USD-per-token.
         pricePromptPerToken = pricing?.get("prompt")?.jsonPrimitive?.contentOrNull?.toDoubleOrNull(),

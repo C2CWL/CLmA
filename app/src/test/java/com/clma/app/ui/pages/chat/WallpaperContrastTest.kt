@@ -64,6 +64,23 @@ class WallpaperContrastTest {
         assertTrue(lightPhoto.bottomAlpha < 0.8f)
     }
 
+    @Test fun `glass bottom bar does not put an opaque scrim over the backdrop`() {
+        for (darkTheme in listOf(false, true)) {
+            for (photoShown in listOf(false, true)) {
+                val fade = bottomBarFade(darkTheme, photoShown, liquidGlass = true)
+                assertEquals(BottomBarFade(0f, 0f, 0f), fade)
+            }
+        }
+    }
+
+    @Test fun `plain chat glass samples messages and artwork glass avoids the live list`() {
+        assertTrue(chatChromeUsesSource(CHAT_MESSAGES_HAZE_KEY, hasArtwork = false))
+        assertFalse(chatChromeUsesSource(CHAT_MESSAGES_HAZE_KEY, hasArtwork = true))
+        assertTrue(chatChromeUsesSource(CHAT_WALLPAPER_HAZE_KEY, hasArtwork = false))
+        assertTrue(chatChromeUsesSource(CHAT_WALLPAPER_HAZE_KEY, hasArtwork = true))
+        assertFalse(chatChromeUsesSource(null, hasArtwork = false))
+    }
+
     @Test fun `bare assistant text gets a plate only on a light-theme photo`() {
         assertTrue(assistantTextNeedsPhotoPlate(darkTheme = false, photoShown = true, showAssistantBubble = false))
         assertFalse(assistantTextNeedsPhotoPlate(darkTheme = true, photoShown = true, showAssistantBubble = false))

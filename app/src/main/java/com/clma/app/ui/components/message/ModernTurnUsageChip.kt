@@ -44,6 +44,8 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.clma.ai.ui.UIMessagePart
+import com.clma.app.ui.components.message.tools.ContextCompactionUsageDetail
 import com.clma.app.R
 import com.clma.app.data.datastore.findModelById
 import com.clma.app.data.datastore.getEffectiveContextLength
@@ -85,6 +87,7 @@ internal fun ModernTurnUsageChip(
     modifier: Modifier = Modifier,
     onShowTrace: (() -> Unit)? = null,
     messageModelId: Uuid? = null,
+    compactionTools: List<UIMessagePart.Tool> = emptyList(),
 ) {
     val usage = footer.usage
     if (usage == null) {
@@ -176,6 +179,7 @@ internal fun ModernTurnUsageChip(
                 usage = usage,
                 footer = footer,
                 messageModelId = messageModelId,
+                compactionTools = compactionTools,
                 modifier = Modifier.weight(1f, fill = false),
             )
             if (onShowTrace != null) {
@@ -239,6 +243,7 @@ private fun TurnUsagePopoverContent(
     usage: TurnUsageView,
     footer: TurnFooter,
     messageModelId: Uuid?,
+    compactionTools: List<UIMessagePart.Tool>,
     modifier: Modifier = Modifier,
 ) {
     val locale = LocalConfiguration.current.locales[0]
@@ -347,6 +352,17 @@ private fun TurnUsagePopoverContent(
             UsageMetric(stringResource(R.string.chat_message_turn_grid_speed), speed)
             if (cost != null) UsageMetric(stringResource(R.string.chat_message_turn_grid_cost), cost, prominent = true)
             UsageCoverageHint(footer.running)
+        }
+        if (compactionTools.isNotEmpty()) {
+            item { UsageDivider() }
+            item {
+                Text(
+                    stringResource(R.string.context_compaction_usage_header),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.onSurfaceVariant,
+                )
+                compactionTools.forEach { ContextCompactionUsageDetail(it) }
+            }
         }
         if (details.opening != null || details.toolContinuations.isNotEmpty() || details.other.isNotEmpty()) {
             item { UsageDivider() }

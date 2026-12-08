@@ -61,6 +61,69 @@ class TomcCurrentStateTest {
     }
 
     @Test
+    fun `Chinese numbered updates replay all keys and keep quoted separators literal`() {
+        val sources = listOf(
+            TomcAgentCompiler.Source("old", "assistant", "版本：1.2; DB = MariaDB"),
+            TomcAgentCompiler.Source("new", "user", "更新如下\n1. 更正：版本 ＝ 1.3；db = PostgreSQL; 标签 = “甲；乙”; path = \"a;b\""),
+        )
+        val rows = TomcAgentCompiler.compile(sources, "当前版本和 db", 2_000).text
+        assertTrue(rows.contains("[STATE source=new:L2] 版本 = 1.3"))
+        assertTrue(rows.contains("[STATE source=new:L2] db = PostgreSQL"))
+        assertTrue(rows.contains("[STATE source=new:L2] 标签 = “甲；乙”"))
+        assertTrue(rows.contains("[STATE source=new:L2] path = \"a;b\""))
+        assertFalse(rows.contains("MariaDB"))
+    }
+
+    @Test
+    fun `plain speaker dialogue comparisons and examples do not establish facts`() {
+        val text = """
+            + Alex: db = Postgres; region: CN
+            Alex: looks good
+            假如：
+            - db = SQLite
+            cache == disabled
+            retries >= 9
+            retries = = 10
+            ---
+            db: MySQL
+            title: incident report
+            ---
+            ~~~text
+            db = Redis
+            ```
+            db = MariaDB
+            ~~~
+            db = Test // example
+        """.trimIndent()
+        val rows = TomcAgentCompiler.compile(listOf(TomcAgentCompiler.Source("note", "user", text)), "current db", 2_000)
+            .text.lineSequence().filter { it.startsWith("[STATE") }.toList()
+        assertEquals(listOf("[STATE source=note:L1] db = Postgres", "[STATE source=note:L1] region = CN"), rows)
+    }
+
+    @Test
+    fun `a mixed update flags only uncertain keys and an unnamed undo refers to the final same-line assignment`() {
+        val initial = TomcAgentCompiler.Source("initial", "user", "db = PostgreSQL; region = CN")
+        val update = TomcAgentCompiler.Source("update", "assistant", "Update: db = maybe SQLite; region = US; port = 443")
+        val undo = TomcAgentCompiler.Source("undo", "user", "Scratch that.")
+        val rows = TomcAgentCompiler.compile(listOf(initial, update, undo), "current db region port", 2_000).text
+        assertTrue(rows.contains("[STATE? source=initial:L1] db = PostgreSQL [possible change source=update:L1]"))
+        assertTrue(rows.contains("[STATE source=update:L1] region = US"))
+        assertTrue(rows.contains("[STATE? source=update:L1] port = 443 [possible change source=undo:L1]"))
+    }
+
+    @Test
+    fun `a multi-key source line is superseded only after all its keys are replaced`() {
+        val state = TomcCurrentState()
+        val initial = TomcAgentCompiler.Source("initial", "user", "a=1; b=2")
+        val update = TomcAgentCompiler.Source("update", "user", "A=3\nB=4")
+        state.append(initial, 1, initial.text, 0)
+        state.append(update, 1, "A=3", 1)
+        assertFalse(state.isSuperseded(0))
+        state.append(update, 2, "B=4", 2)
+        assertTrue(state.isSuperseded(0))
+    }
+
+    @Test
     fun `append compiles a full card and edits rebuild the local index`() {
         val index = TomcConversationIndex()
         val first = UIMessage.user("version = 1.2\nregion = CN")
