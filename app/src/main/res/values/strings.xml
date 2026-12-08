@@ -3669,4 +3669,20 @@ HARDLINE protections still apply: rm -rf /, mkfs, shutdown / reboot, dd to block
   <string name="chat_message_turn_cache_unreported">Cache not reported</string>
   <string name="chat_message_turn_reasoning">Reasoning</string>
   <string name="chat_message_turn_call_cache">%1$s cached</string>
+  <string name="translator_engine_label">Translation engine</string>
+  <string name="translator_engine_model">Configured AI model</string>
+  <string name="translator_engine_oss">Open source · Mozilla Bergamot</string>
+  <string name="translator_source_language">Source language</string>
+  <string name="translator_offline_checking">Checking the local language pack…</string>
+  <string name="translator_offline_ready">Downloaded. Translation runs on this device.</string>
+  <string name="translator_offline_missing">Download this language pack on the Translator page before translating. No cloud fallback.</string>
+  <string name="translator_offline_unsupported">This engine does not support the selected language pair.</string>
+  <string name="translator_offline_translate_failed">On-device translation failed. No text was sent to the configured AI provider.</string>
+  <string name="translator_offline_download_failed">The local model could not be downloaded. Check your network and storage.</string>
+  <string name="translator_offline_download">Download language pack</string>
+  <string name="translator_offline_downloading">Downloading local model…</string>
+  <string name="translator_offline_oss_download">Firefox translation models are downloaded on demand for supported language pairs. They are not included in the APK.</string>
+  <string name="translator_offline_wifi">Wi-Fi only</string>
+  <string name="translator_offline_any_network">Allow mobile data</string>
+  <string name="translator_engine_unavailable">This offline engine is not available yet. No text was sent online.</string>
 </resources>

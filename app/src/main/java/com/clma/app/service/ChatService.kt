@@ -56,7 +56,7 @@ import com.clma.app.data.ai.PreSendContextDecision
 import com.clma.app.data.ai.PreSendContextGuard
 import com.clma.app.data.ai.RequestTokenEstimate
 import com.clma.app.data.ai.ToolSurfaceResolver
-import com.clma.app.data.ai.TranslationHandler
+import com.clma.app.data.ai.local.TranslationRouter
 import com.clma.app.data.ai.compaction.PrecisionObservationMaskTransformer
 import com.clma.app.data.ai.compaction.tomc.TomcAgentCompiler
 import com.clma.app.data.ai.compaction.tomc.TomcSummaryLedger
@@ -583,7 +583,7 @@ class ChatService(
     private val conversationRepo: ConversationRepository,
     private val memoryRepository: MemoryRepository,
     private val generationLoop: GenerationLoop,
-    private val translationHandler: TranslationHandler,
+    private val translationHandler: TranslationRouter,
     private val templateTransformer: TemplateTransformer,
     private val providerManager: ProviderManager,
     private val localTools: LocalTools,

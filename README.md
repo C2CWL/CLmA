@@ -19,6 +19,8 @@ You can also configure a search provider and text-to-speech / speech recognition
 
 You can keep several assistants, each with its own model and prompt. Attach images, video, or files. If a model cannot take video, the app sends key frames instead. Text from other apps can be shared or selected into CLmA. There is a translation page.
 
+In Translator, choose your configured model or on-device [Mozilla Bergamot](https://github.com/mozilla/bergamot-translator), integrated through [TranslateKit](https://github.com/duckduckgo/translate-kit). On supported 64‑bit devices running Android 9+, it translates English ↔ Simplified Chinese directly. Model packs download separately by direction (about 37–38 MB each), then translation runs on-device with no online fallback. This also applies to chat message translations.
+
 Memory is off unless you turn it on. Long chats can be summarized automatically so they stay within the model's context.
 
 There is a separate image page, and the assistant can generate or edit pictures in a chat. You pick an aspect ratio. Results show in the conversation and can be saved to the gallery. Video generation works the same way. It currently talks to DashScope Wanxiang, Volcengine Seedance, MiniMax Hailuo, Zhipu CogVideoX, and SiliconFlow. It usually takes a minute or two. You can pass a still as the first frame.

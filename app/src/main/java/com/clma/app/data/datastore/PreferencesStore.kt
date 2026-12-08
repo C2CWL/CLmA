@@ -16,6 +16,7 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.clma.app.data.ai.local.TranslationEngineChoice
 import androidx.datastore.preferences.preferencesDataStoreFile
 import io.pebbletemplates.pebble.PebbleEngine
 import kotlinx.coroutines.delay
@@ -231,6 +232,8 @@ class SettingsStore(
         val FAST_MODEL = stringPreferencesKey("fast_model")
         val FAST_MODEL_REASONING_LEVEL = stringPreferencesKey("fast_model_reasoning_level")
         val TRANSLATE_MODEL = stringPreferencesKey("translate_model")
+        val TRANSLATION_ENGINE = stringPreferencesKey("translation_engine")
+        val TRANSLATION_OFFLINE_SOURCE = stringPreferencesKey("translation_offline_source")
         val ENABLE_SUGGESTION = booleanPreferencesKey("enable_suggestion")
         val ERROR_CARD_AUTO_DISMISS = booleanPreferencesKey("error_card_auto_dismiss")
         val RECORD_REQUESTS = booleanPreferencesKey("record_requests")
@@ -385,6 +388,8 @@ class SettingsStore(
                 preferences[FAST_MODEL] = settings.fastModelId.toString()
                 preferences[FAST_MODEL_REASONING_LEVEL] = settings.fastModelReasoningLevel.name
                 preferences[TRANSLATE_MODEL] = settings.translateModeId.toString()
+                preferences[TRANSLATION_ENGINE] = settings.translationEngine.name
+                preferences[TRANSLATION_OFFLINE_SOURCE] = settings.translationOfflineSourceTag
                 preferences[ENABLE_SUGGESTION] = settings.enableSuggestion
                 preferences[ERROR_CARD_AUTO_DISMISS] = settings.errorCardAutoDismiss
                 preferences[RECORD_REQUESTS] = settings.recordRequests
@@ -529,6 +534,10 @@ class SettingsStore(
                 imageGenerationModelId = preferences[IMAGE_GENERATION_MODEL]?.let { runCatching { Uuid.parse(it) }.getOrNull() } ?: Uuid.random(),
                 videoGenerationModelId = preferences[VIDEO_GENERATION_MODEL]?.let { runCatching { Uuid.parse(it) }.getOrNull() } ?: Uuid.random(),
                 titlePrompt = preferences[TITLE_PROMPT] ?: DEFAULT_TITLE_PROMPT,
+                translationEngine = TranslationEngineChoice.entries.firstOrNull {
+                    it.name == preferences[TRANSLATION_ENGINE]
+                } ?: TranslationEngineChoice.MODEL,
+                translationOfflineSourceTag = preferences[TRANSLATION_OFFLINE_SOURCE] ?: "en",
                 translatePrompt = preferences[TRANSLATION_PROMPT] ?: DEFAULT_TRANSLATION_PROMPT,
                 translateThinkingBudget = preferences[TRANSLATE_THINKING_BUDGET] ?: 0,
                 suggestionPrompt = preferences[SUGGESTION_PROMPT] ?: DEFAULT_SUGGESTION_PROMPT,
@@ -1165,6 +1174,8 @@ data class Settings(
     val titlePrompt: String = DEFAULT_TITLE_PROMPT,
     val translateModeId: Uuid = Uuid.random(),
     val translatePrompt: String = DEFAULT_TRANSLATION_PROMPT,
+    val translationEngine: TranslationEngineChoice = TranslationEngineChoice.MODEL,
+    val translationOfflineSourceTag: String = "en",
     val translateThinkingBudget: Int = 0,
     val enableSuggestion: Boolean = true,
     val suggestionPrompt: String = DEFAULT_SUGGESTION_PROMPT,

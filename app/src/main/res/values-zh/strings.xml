@@ -3656,4 +3656,20 @@ HARDLINE 保护仍然生效：rm -rf /、mkfs、shutdown / reboot、向块设备
   <string name="chat_message_turn_cache_unreported">未报告缓存</string>
   <string name="chat_message_turn_reasoning">推理</string>
   <string name="chat_message_turn_call_cache">命中 %1$s</string>
+  <string name="translator_engine_label">翻译引擎</string>
+  <string name="translator_engine_model">已配置的 AI 模型</string>
+  <string name="translator_engine_oss">开源 · Mozilla Bergamot</string>
+  <string name="translator_source_language">原文语言</string>
+  <string name="translator_offline_checking">正在检查本地语言包…</string>
+  <string name="translator_offline_ready">已下载，翻译在本机运行。</string>
+  <string name="translator_offline_missing">请先在翻译页面下载对应语言包，不会自动改用云端。</string>
+  <string name="translator_offline_unsupported">此引擎不支持当前语言组合。</string>
+  <string name="translator_offline_translate_failed">本机翻译失败，没有把原文发给已配置的 AI 供应商。</string>
+  <string name="translator_offline_download_failed">本地模型下载失败，请检查网络和存储空间。</string>
+  <string name="translator_offline_download">下载语言包</string>
+  <string name="translator_offline_downloading">正在下载本地模型…</string>
+  <string name="translator_offline_oss_download">Firefox 翻译模型按语言组合下载，不占用 APK 包体。</string>
+  <string name="translator_offline_wifi">仅 Wi-Fi</string>
+  <string name="translator_offline_any_network">允许移动数据</string>
+  <string name="translator_engine_unavailable">此离线引擎暂不可用，没有把原文发送到网上。</string>
 </resources>

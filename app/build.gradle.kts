@@ -310,6 +310,7 @@ dependencies {
 
     // serialization
     implementation(libs.kotlinx.serialization.json)
+    implementation("com.duckduckgo.translatekit:translate-kit-android:0.1.0")
 
     // YAML front matter
     implementation(libs.snakeyaml)

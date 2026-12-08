@@ -59,6 +59,9 @@ import kotlinx.coroutines.launch
 import com.clma.ai.provider.ModelType
 import com.clma.app.ui.hooks.rememberSyncedTextField
 import com.clma.app.R
+import com.clma.app.data.ai.local.OfflinePackState
+import com.clma.app.data.ai.local.TranslationEngineChoice
+import com.clma.app.ui.components.ui.AppAlertDialog
 import com.clma.app.ui.components.ui.AppDropdownMenuItem
 import com.clma.app.ui.components.ui.AppExposedDropdownMenu
 import com.clma.app.ui.components.ai.ModelSelector
@@ -77,6 +80,13 @@ fun TranslatorPage(vm: TranslatorVM = koinViewModel()) {
     val translatedText by vm.translatedText.collectAsStateWithLifecycle()
     val targetLanguage by vm.targetLanguage.collectAsStateWithLifecycle()
     val translating by vm.translating.collectAsStateWithLifecycle()
+    val downloading by vm.downloading.collectAsStateWithLifecycle()
+    val packState by vm.packState.collectAsStateWithLifecycle()
+    val engine = settings.translationEngine
+    val sourceTag = settings.translationOfflineSourceTag
+    LaunchedEffect(engine, sourceTag, targetLanguage, downloading) {
+        if (!downloading) vm.refreshPackState(engine, sourceTag, targetLanguage)
+    }
     val clipboard = LocalClipboard.current
     val toaster = LocalToaster.current
     val scope = rememberCoroutineScope()
@@ -103,7 +113,7 @@ fun TranslatorPage(vm: TranslatorVM = koinViewModel()) {
                     BackButton()
                 },
                 actions = {
-                    ModelSelector(
+                    if (engine == TranslationEngineChoice.MODEL) ModelSelector(
                         modelId = settings.translateModeId,
                         onSelect = {
                             vm.updateSettings(settings.copy(translateModeId = it.id))
@@ -119,6 +129,7 @@ fun TranslatorPage(vm: TranslatorVM = koinViewModel()) {
         bottomBar = {
             BottomBar(
                 translating = translating,
+                canTranslate = engine == TranslationEngineChoice.MODEL || (packState == OfflinePackState.READY && !downloading),
                 onTranslate = {
                     vm.translate()
                 },
@@ -140,6 +151,16 @@ fun TranslatorPage(vm: TranslatorVM = koinViewModel()) {
                 .padding(SettingsDesign.PageInset),
             verticalArrangement = Arrangement.spacedBy(SettingsDesign.GroupGap),
         ) {
+            EngineSelector(
+                engine = engine,
+                sourceLanguage = Locale.forLanguageTag(sourceTag),
+                packState = packState,
+                downloading = downloading,
+                onEngine = vm::setTranslationEngine,
+                onSource = vm::setSourceLanguage,
+                onDownload = vm::downloadTranslationPack,
+                onCancelDownload = vm::cancelDownload,
+            )
             // Local, IME-safe state; the collected StateFlow value lags a frame behind the IME.
             val inputField = rememberSyncedTextField(inputText, key = Unit) { vm.updateInputText(it) }
             TranslationCard {
@@ -220,6 +241,102 @@ private fun TranslationCard(content: @Composable () -> Unit) {
         Column { content() }
     }
 }
+
+@Composable
+private fun EngineSelector(
+    engine: TranslationEngineChoice,
+    sourceLanguage: Locale,
+    packState: OfflinePackState?,
+    downloading: Boolean,
+    onEngine: (TranslationEngineChoice) -> Unit,
+    onSource: (Locale) -> Unit,
+    onDownload: (Boolean) -> Unit,
+    onCancelDownload: () -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    var chooseNetwork by remember { mutableStateOf(false) }
+    TranslationCard {
+        Column(
+            modifier = Modifier.padding(SettingsDesign.RowInset),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(stringResource(R.string.translator_engine_label), style = MaterialTheme.typography.labelLarge)
+            ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
+                OutlinedTextField(
+                    value = engineName(engine),
+                    onValueChange = {},
+                    readOnly = true,
+                    modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth(),
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
+                    shape = SettingsDesign.SearchShape,
+                    singleLine = true,
+                )
+                AppExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                    TranslationEngineChoice.entries.forEach { option ->
+                        AppDropdownMenuItem(
+                            text = { Text(engineName(option)) },
+                            selected = option == engine,
+                            onClick = { onEngine(option); expanded = false },
+                        )
+                    }
+                }
+            }
+            if (engine != TranslationEngineChoice.MODEL) {
+                Text(stringResource(R.string.translator_source_language), style = MaterialTheme.typography.labelLarge)
+                LanguageSelector(targetLanguage = sourceLanguage, onLanguageSelected = onSource)
+                Text(
+                    text = stringResource(
+                        when {
+                            downloading -> R.string.translator_offline_downloading
+                            packState == OfflinePackState.READY -> R.string.translator_offline_ready
+                            packState == OfflinePackState.UNSUPPORTED -> R.string.translator_offline_unsupported
+                            packState == OfflinePackState.NOT_DOWNLOADED -> R.string.translator_offline_missing
+                            else -> R.string.translator_offline_checking
+                        }
+                    ),
+                    color = SettingsDesign.secondary(),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                if (downloading) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    TextButton(onClick = onCancelDownload) { Text(stringResource(R.string.translator_page_cancel)) }
+                } else if (packState == OfflinePackState.NOT_DOWNLOADED) {
+                    TextButton(onClick = { chooseNetwork = true }) {
+                        Text(stringResource(R.string.translator_offline_download))
+                    }
+                }
+
+            }
+        }
+    }
+    if (chooseNetwork) {
+        AppAlertDialog(
+            onDismissRequest = { chooseNetwork = false },
+            title = { Text(stringResource(R.string.translator_offline_download)) },
+            text = {
+                Text(stringResource(R.string.translator_offline_oss_download))
+            },
+            confirmButton = {
+                TextButton(onClick = { chooseNetwork = false; onDownload(true) }) {
+                    Text(stringResource(R.string.translator_offline_wifi))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { chooseNetwork = false; onDownload(false) }) {
+                    Text(stringResource(R.string.translator_offline_any_network))
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun engineName(engine: TranslationEngineChoice): String = stringResource(
+    when (engine) {
+        TranslationEngineChoice.MODEL -> R.string.translator_engine_model
+        TranslationEngineChoice.OPEN_SOURCE -> R.string.translator_engine_oss
+    }
+)
 
 private val Locales by lazy {
     listOf(
@@ -315,6 +432,7 @@ private fun BottomBar(
     targetLanguage: Locale,
     onLanguageSelected: (Locale) -> Unit,
     translating: Boolean,
+    canTranslate: Boolean,
     onTranslate: () -> Unit,
     onCancelTranslation: () -> Unit
 ) {
@@ -334,6 +452,7 @@ private fun BottomBar(
             )
             Button(
                 onClick = if (translating) onCancelTranslation else onTranslate,
+                enabled = translating || canTranslate,
                 shape = SettingsDesign.SearchShape,
                 modifier = Modifier.heightIn(min = 48.dp),
                 colors = if (translating) {
@@ -347,7 +466,12 @@ private fun BottomBar(
                     Icon(HugeIcons.LanguageCircle, null, Modifier.size(18.dp))
                 }
                 Text(
-                    stringResource(if (translating) R.string.translator_page_cancel else R.string.translator_page_translate),
+                    stringResource(
+                        when {
+                            translating -> R.string.translator_page_cancel
+                            else -> R.string.translator_page_translate
+                        }
+                    ),
                     modifier = Modifier.padding(start = if (translating) 0.dp else 6.dp),
                 )
             }

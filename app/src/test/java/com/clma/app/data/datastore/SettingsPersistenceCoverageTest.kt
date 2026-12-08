@@ -39,6 +39,7 @@ class SettingsPersistenceCoverageTest {
         "videoGenerationModelId" to "video_generation_model",
         "translateModeId" to "translate_model",
         "translatePrompt" to "translation_prompt",
+        "translationOfflineSourceTag" to "translation_offline_source",
         "ocrModelId" to "ocr_model",
         "compressModelId" to "compress_model",
         "assistantId" to "select_assistant",
