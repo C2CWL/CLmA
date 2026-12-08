@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import com.clma.app.R
 import com.clma.app.data.datastore.LoadingIndicatorStyle
 import com.clma.app.data.datastore.effectiveLoadingIndicatorStyle
+import com.clma.app.data.datastore.chatLoadingIndicatorSizeDp
 import com.clma.app.ui.components.message.WallpaperContrastPlate
 import com.clma.app.ui.context.LocalSettings
 import dev.chrisbanes.haze.HazeState
@@ -56,7 +57,8 @@ internal fun LoadingStyleIndicator(style: LoadingIndicatorStyle, modifier: Modif
         LoadingIndicatorStyle.ATOM_DOTS -> AtomDotsLoadingIndicator(modifier = modifier)
         LoadingIndicatorStyle.TWIN_ORBIT -> TwinOrbitLoadingIndicator(modifier = modifier)
         LoadingIndicatorStyle.INK_FLOW,
-        LoadingIndicatorStyle.PAPER_FOLD,
+        LoadingIndicatorStyle.ARC_MEET,
+        LoadingIndicatorStyle.GLINT_SWEEP,
         LoadingIndicatorStyle.STATIC -> MinimalWorkMark(style, modifier)
     }
 }
@@ -77,7 +79,10 @@ fun ChatLoadingIndicator(
     photoShown: Boolean = false,
     hazeState: HazeState? = null,
 ) {
-    val style = LocalSettings.current.displaySetting.effectiveLoadingIndicatorStyle
+    val display = LocalSettings.current.displaySetting
+    val style = display.effectiveLoadingIndicatorStyle
+    val indicatorSize = chatLoadingIndicatorSizeDp(style, display.loadingIndicatorSizePercent).dp
+    val compact = display.loadingIndicatorCentered
     when (style) {
         LoadingIndicatorStyle.APP_ICON -> Row(
             modifier = Modifier.padding(8.dp),
@@ -85,7 +90,7 @@ fun ChatLoadingIndicator(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             AppLoadingIndicator(
-                modifier = Modifier.size(28.dp)
+                modifier = Modifier.size(indicatorSize)
             )
             AnimatedVisibility(
                 visible = processingStatus != null,
@@ -109,22 +114,25 @@ fun ChatLoadingIndicator(
             }
         }
 
-        LoadingIndicatorStyle.ATOM_DOTS -> ThinkingRowSlot(photoShown, hazeState) { rowModifier ->
+        LoadingIndicatorStyle.ATOM_DOTS -> ThinkingRowSlot(photoShown, hazeState, compact) { rowModifier ->
             AtomDotsThinkingRow(
                 phase = phase, processingStatus = processingStatus, modifier = rowModifier,
+                indicatorSize = indicatorSize,
             )
         }
 
-        LoadingIndicatorStyle.TWIN_ORBIT -> ThinkingRowSlot(photoShown, hazeState) { rowModifier ->
+        LoadingIndicatorStyle.TWIN_ORBIT -> ThinkingRowSlot(photoShown, hazeState, compact) { rowModifier ->
             TwinOrbitThinkingRow(
                 phase = phase, processingStatus = processingStatus, modifier = rowModifier,
+                indicatorSize = indicatorSize,
             )
         }
 
         LoadingIndicatorStyle.INK_FLOW,
-        LoadingIndicatorStyle.PAPER_FOLD,
-        LoadingIndicatorStyle.STATIC -> ThinkingRowSlot(photoShown, hazeState) { rowModifier ->
-            MinimalThinkingRow(style, phase, processingStatus, rowModifier)
+        LoadingIndicatorStyle.ARC_MEET,
+        LoadingIndicatorStyle.GLINT_SWEEP,
+        LoadingIndicatorStyle.STATIC -> ThinkingRowSlot(photoShown, hazeState, compact) { rowModifier ->
+            MinimalThinkingRow(style, phase, processingStatus, rowModifier, indicatorSize)
         }
     }
 }
@@ -137,11 +145,11 @@ fun ChatLoadingIndicator(
 private fun ThinkingRowSlot(
     photoShown: Boolean,
     hazeState: HazeState?,
+    compact: Boolean,
     row: @Composable (Modifier) -> Unit,
 ) {
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
+        modifier = (if (compact) Modifier else Modifier.fillMaxWidth())
             .padding(vertical = 4.dp),
     ) {
         if (photoShown) {

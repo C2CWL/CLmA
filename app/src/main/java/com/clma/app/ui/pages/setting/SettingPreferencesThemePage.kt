@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -42,6 +43,9 @@ import com.clma.app.R
 import com.clma.app.Screen
 import com.clma.app.data.datastore.DisplaySetting
 import com.clma.app.data.datastore.LoadingIndicatorStyle
+import com.clma.app.data.datastore.MAX_CHAT_LOADING_INDICATOR_PERCENT
+import com.clma.app.data.datastore.MIN_CHAT_LOADING_INDICATOR_PERCENT
+import com.clma.app.data.datastore.chatLoadingIndicatorSizeDp
 import com.clma.app.data.datastore.PopupMenuStyle
 import com.clma.app.data.datastore.effectiveLoadingIndicatorStyle
 import com.clma.app.data.datastore.withLoadingIndicatorStyle
@@ -195,15 +199,26 @@ fun SettingPreferencesThemePage(vm: SettingVM = koinViewModel()) {
                 item(
                     headlineContent = { Text(stringResource(R.string.setting_display_page_loading_indicator_style_title)) },
                     supportingContent = {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            LoadingStyleIndicator(
-                                style = displaySetting.effectiveLoadingIndicatorStyle,
-                                modifier = Modifier.size(19.dp),
-                            )
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(stringResource(R.string.setting_display_page_loading_indicator_style_desc))
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = if (displaySetting.loadingIndicatorCentered) {
+                                    Alignment.Center
+                                } else {
+                                    Alignment.CenterStart
+                                },
+                            ) {
+                                LoadingStyleIndicator(
+                                    style = displaySetting.effectiveLoadingIndicatorStyle,
+                                    modifier = Modifier.size(
+                                        chatLoadingIndicatorSizeDp(
+                                            displaySetting.effectiveLoadingIndicatorStyle,
+                                            displaySetting.loadingIndicatorSizePercent,
+                                        ).dp,
+                                    ),
+                                )
+                            }
                         }
                     },
                     trailingContent = {
@@ -220,7 +235,8 @@ fun SettingPreferencesThemePage(vm: SettingVM = koinViewModel()) {
                                         LoadingIndicatorStyle.ATOM_DOTS -> R.string.setting_display_page_loading_indicator_style_atom_dots
                                         LoadingIndicatorStyle.TWIN_ORBIT -> R.string.setting_display_page_loading_indicator_style_twin_orbit
                                         LoadingIndicatorStyle.INK_FLOW -> R.string.setting_display_page_loading_indicator_style_ink_flow
-                                        LoadingIndicatorStyle.PAPER_FOLD -> R.string.setting_display_page_loading_indicator_style_paper_fold
+                                        LoadingIndicatorStyle.ARC_MEET -> R.string.setting_display_page_loading_indicator_style_arc_meet
+                                        LoadingIndicatorStyle.GLINT_SWEEP -> R.string.setting_display_page_loading_indicator_style_glint_sweep
                                         LoadingIndicatorStyle.STATIC -> R.string.setting_display_page_loading_indicator_style_static
                                     }
                                 )
@@ -228,6 +244,40 @@ fun SettingPreferencesThemePage(vm: SettingVM = koinViewModel()) {
                             containerColor = CustomColors.listItemColors.containerColor,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier.width(150.dp),
+                        )
+                    },
+                )
+                item(
+                    headlineContent = { Text(stringResource(R.string.setting_display_page_loading_indicator_size_title)) },
+                    supportingContent = {
+                        val range = MIN_CHAT_LOADING_INDICATOR_PERCENT.toFloat()..MAX_CHAT_LOADING_INDICATOR_PERCENT.toFloat()
+                        val title = stringResource(R.string.setting_display_page_loading_indicator_size_title)
+                        SettingSlider(
+                            value = displaySetting.loadingIndicatorSizePercent.toFloat().coerceIn(range),
+                            onValueChange = { value ->
+                                val percent = value.roundToInt()
+                                if (percent != displaySetting.loadingIndicatorSizePercent) {
+                                    updateDisplaySetting(displaySetting.copy(loadingIndicatorSizePercent = percent))
+                                }
+                            },
+                            valueRange = range,
+                            title = title,
+                            valueLabel = { "${it.roundToInt()}%" },
+                            parseInput = { parseIntInRange(it, range) },
+                            snap = { snapToInt(it, range) },
+                            rangeHint = "$MIN_CHAT_LOADING_INDICATOR_PERCENT–$MAX_CHAT_LOADING_INDICATOR_PERCENT%",
+                        )
+                    },
+                )
+                item(
+                    headlineContent = { Text(stringResource(R.string.setting_display_page_loading_indicator_center_title)) },
+                    supportingContent = {
+                        Text(stringResource(R.string.setting_display_page_loading_indicator_center_desc))
+                    },
+                    trailingContent = {
+                        Switch(
+                            checked = displaySetting.loadingIndicatorCentered,
+                            onCheckedChange = { updateDisplaySetting(displaySetting.copy(loadingIndicatorCentered = it)) },
                         )
                     },
                 )

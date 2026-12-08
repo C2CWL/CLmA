@@ -13,7 +13,7 @@ import kotlinx.serialization.encoding.Encoder
  *
  * Persisted as a plain string ([serialName]) inside the display-setting JSON. Decoding goes
  * through [LoadingIndicatorStyleSerializer], which maps names of removed styles ("default",
- * "shimmer", "sparkle", "claude", "breathing_orb") and any unknown name to [APP_ICON] instead of throwing, so an
+ * "shimmer", "sparkle", "claude", "breathing_orb", "paper_fold") and any unknown name to [APP_ICON] instead of throwing, so an
  * old saved pick can never make the whole display setting fail to load.
  */
 @Serializable(with = LoadingIndicatorStyleSerializer::class)
@@ -30,8 +30,11 @@ enum class LoadingIndicatorStyle(val serialName: String) {
     /** Three short strokes exchanging length and emphasis. */
     INK_FLOW("ink_flow"),
 
-    /** A paper-like rhombus with two faces that fold smoothly. */
-    PAPER_FOLD("paper_fold"),
+    /** Two restrained concentric arcs breathe toward one another. */
+    ARC_MEET("arc_meet"),
+
+    /** A short highlight traverses a rounded track with a gentle fade. */
+    GLINT_SWEEP("glint_sweep"),
 
     /** Use a fixed mark without running any animation. */
     STATIC("static");
@@ -75,10 +78,22 @@ fun DisplaySetting.withLoadingIndicatorStyle(style: LoadingIndicatorStyle): Disp
         LoadingIndicatorStyle.ATOM_DOTS,
         LoadingIndicatorStyle.TWIN_ORBIT,
         LoadingIndicatorStyle.INK_FLOW,
-        LoadingIndicatorStyle.PAPER_FOLD,
+        LoadingIndicatorStyle.ARC_MEET,
+        LoadingIndicatorStyle.GLINT_SWEEP,
         LoadingIndicatorStyle.STATIC -> useAppIconStyleLoadingIndicator
     },
 )
 
 val DisplaySetting.effectiveLoadingIndicatorStyle: LoadingIndicatorStyle
     get() = resolveLoadingIndicatorStyle(loadingIndicatorStyle, useAppIconStyleLoadingIndicator)
+
+internal const val MIN_CHAT_LOADING_INDICATOR_PERCENT = 70
+internal const val MAX_CHAT_LOADING_INDICATOR_PERCENT = 150
+
+internal fun chatLoadingIndicatorSizeDp(style: LoadingIndicatorStyle, sizePercent: Int): Float {
+    val base = if (style == LoadingIndicatorStyle.APP_ICON) 28f else 20f
+    return base * sizePercent.coerceIn(
+        MIN_CHAT_LOADING_INDICATOR_PERCENT,
+        MAX_CHAT_LOADING_INDICATOR_PERCENT,
+    ) / 100f
+}

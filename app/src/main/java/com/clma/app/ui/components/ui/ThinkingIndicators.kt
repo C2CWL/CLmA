@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Atom02
@@ -204,6 +205,7 @@ fun AtomDotsThinkingRow(
     processingStatus: String?,
     modifier: Modifier = Modifier,
     frameIntervalMs: Long = 0L,
+    indicatorSize: Dp = IndicatorSize,
 ) {
     val t = rememberThinkingPhase(ATOM_DOTS_STATIC_PHASE, "atom-dots", frameIntervalMs)
     // Top-aligned, not centred: the label can now run to several lines, and centring would push
@@ -213,7 +215,7 @@ fun AtomDotsThinkingRow(
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        GradientSpinningAtom(t, Modifier.size(IndicatorSize))
+        GradientSpinningAtom(t, Modifier.size(indicatorSize))
         Row(
             modifier = Modifier.weight(1f, fill = false),
             verticalAlignment = Alignment.Top,
@@ -278,6 +280,7 @@ fun TwinOrbitThinkingRow(
     processingStatus: String?,
     modifier: Modifier = Modifier,
     frameIntervalMs: Long = 0L,
+    indicatorSize: Dp = IndicatorSize,
 ) {
     val t = rememberThinkingPhase(ORBIT_STATIC_PHASE, "twin-orbit", frameIntervalMs)
     // Top-aligned so a multi-line status keeps the orbit beside the first line (see ThinkingLabel).
@@ -286,7 +289,7 @@ fun TwinOrbitThinkingRow(
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        TwinOrbit(t, Modifier.size(IndicatorSize))
+        TwinOrbit(t, Modifier.size(indicatorSize))
         ThinkingLabel(
             processingStatus = processingStatus,
             phase = phase,

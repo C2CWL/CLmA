@@ -1041,7 +1041,6 @@
   <string name="setting_display_page_loading_indicator_style_atom_dots">Atom and dots</string>
   <string name="setting_display_page_loading_indicator_style_twin_orbit">Twin orbit</string>
   <string name="setting_display_page_loading_indicator_style_ink_flow">Ink flow</string>
-  <string name="setting_display_page_loading_indicator_style_paper_fold">Paper fold</string>
   <string name="setting_display_page_loading_indicator_style_static">Static</string>
   <string name="chat_loading_phase_thinking">Thinking</string>
   <string name="chat_loading_phase_replying">Replying</string>
