@@ -1,12 +1,9 @@
 package com.clma.app.ui.components.message
 
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.heightIn
@@ -16,12 +13,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.IntOffset
@@ -38,6 +38,7 @@ internal class UsageCardPosition(
     private val gap: Int,
     private val inset: Int,
     private val fixedBelow: Boolean? = null,
+    private val onAnchorPivot: ((Float) -> Unit)? = null,
 ) : PopupPositionProvider {
     override fun calculatePosition(
         anchorBounds: IntRect,
@@ -54,16 +55,21 @@ internal class UsageCardPosition(
         val preferBelow = fixedBelow ?: (height > above && below > above)
         val targetY = if (preferBelow) anchorBounds.bottom + gap else anchorBounds.top - gap - height
         val targetX = if (layoutDirection == LayoutDirection.Ltr) anchorBounds.right - width else anchorBounds.left
-        return IntOffset(
-            targetX.coerceIn(padX, (windowSize.width - width - padX).coerceAtLeast(padX)),
-            targetY.coerceIn(padY, (windowSize.height - height - padY).coerceAtLeast(padY)),
-        )
+        val x = targetX.coerceIn(padX, (windowSize.width - width - padX).coerceAtLeast(padX))
+        val y = targetY.coerceIn(padY, (windowSize.height - height - padY).coerceAtLeast(padY))
+        // Use the anchor's actual horizontal centre relative to the placed popup: this
+        // follows both layout directions and remains on the card when the window clamps it.
+        val anchorCenter = anchorBounds.left + anchorBounds.width * .5f
+        onAnchorPivot?.invoke(if (width > 0) ((anchorCenter - x) / width).coerceIn(0f, 1f) else .5f)
+        return IntOffset(x, y)
     }
 }
 
 /** Pick a side from free space, not content height; expanding rows must not flip the card. */
 internal fun usageCardOpensBelow(above: Float, below: Float, comfortableHeight: Float): Boolean =
     above < comfortableHeight && below > above
+
+private val UsageCardArrivalEasing = CubicBezierEasing(.18f, .76f, .27f, 1f)
 
 @Composable
 internal fun UsageCardPopup(
@@ -73,11 +79,18 @@ internal fun UsageCardPopup(
     onClosed: () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val visibility = remember { MutableTransitionState(false) }
-    visibility.targetState = expanded
-    val closed = !visibility.currentState && !visibility.targetState && visibility.isIdle
+    val progress = remember { Animatable(0f) }
+    val hidden by remember { derivedStateOf { progress.value == 0f } }
+    val closed = !expanded && hidden
     val latestOnClosed by rememberUpdatedState(onClosed)
     LaunchedEffect(closed) { if (closed) latestOnClosed() }
+    LaunchedEffect(expanded) {
+        if (expanded) {
+            progress.animateTo(1f, tween(165, easing = UsageCardArrivalEasing))
+        } else if (progress.value > 0f) {
+            progress.animateTo(0f, tween(105, easing = FastOutLinearInEasing))
+        }
+    }
     if (closed) return
 
     val anchor = anchorInWindow() ?: return
@@ -99,32 +112,39 @@ internal fun UsageCardPopup(
     val cardWidth = with(density) {
         if (window.width <= 0) 268.dp else minOf(268.dp, (window.width - insetPx * 2).coerceAtLeast(1).toDp())
     }
-    val position = remember(gapPx, insetPx, opensBelow) { UsageCardPosition(gapPx, insetPx, opensBelow) }
-    val arrive = remember { CubicBezierEasing(0.16f, 0.8f, 0.25f, 1f) }
+    val pivotX = remember { mutableFloatStateOf(.5f) }
+    val position = remember(gapPx, insetPx, opensBelow) {
+        UsageCardPosition(gapPx, insetPx, opensBelow) { pivotX.floatValue = it }
+    }
+    val cardShape = remember { RoundedCornerShape(16.dp) }
 
     Popup(
         popupPositionProvider = position,
         onDismissRequest = { if (expanded) onDismiss() },
         properties = PopupProperties(focusable = true),
     ) {
-        AnimatedVisibility(
-            visibleState = visibility,
-            enter = fadeIn(tween(110, easing = arrive)) + scaleIn(
-                initialScale = .985f,
-                transformOrigin = TransformOrigin(.75f, if (opensBelow) 0f else 1f),
-                animationSpec = tween(125, easing = arrive),
-            ),
-            exit = fadeOut(tween(85)),
+        Surface(
+            modifier = Modifier
+                .width(cardWidth)
+                .heightIn(max = maxHeight)
+                .graphicsLayer {
+                    // Only the drawing changes per frame. Popup bounds, its anchor and
+                    // LazyColumn measurements stay the same throughout the transition.
+                    val fraction = progress.value
+                    alpha = fraction
+                    scaleX = .96f + .04f * fraction
+                    scaleY = scaleX
+                    transformOrigin = TransformOrigin(pivotX.floatValue, if (opensBelow) 0f else 1f)
+                    // Put elevation on this same layer: a nested Surface shadow can be
+                    // clipped by the alpha layer until its last opaque frame.
+                    shape = cardShape
+                    shadowElevation = 4.dp.toPx()
+                },
+            shape = cardShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = 0.dp,
         ) {
-            Surface(
-                modifier = Modifier.width(cardWidth).heightIn(max = maxHeight),
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                tonalElevation = 0.dp,
-                shadowElevation = 4.dp,
-            ) {
-                Column(content = content)
-            }
+            Column(content = content)
         }
     }
 }
