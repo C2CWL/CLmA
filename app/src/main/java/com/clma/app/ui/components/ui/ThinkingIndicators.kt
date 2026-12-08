@@ -34,9 +34,8 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /*
- * The three "assistant is working" styles picked from the 2026-10-22 mockups:
+ * The "assistant is working" row styles:
  *  - 原子三点  (ATOM_DOTS):     Atom02 spinning in a primary→tertiary gradient + label + three rising dots
- *  - 呼吸光球  (BREATHING_ORB): soft gradient orb with a glow, breathing, colour drifting primary↔tertiary
  *  - 双星绕轨  (TWIN_ORBIT):    faint ring, a primary and a tertiary dot with fading tails chasing round
  *
  * Colours come only from MaterialTheme.colorScheme (primary / tertiary / secondary), so they follow
@@ -45,14 +44,13 @@ import kotlin.math.sin
  * Every motion completes a whole number of cycles per loop, so the wrap is seamless.
  */
 
-/** Whole loop for all three styles. */
+/** Whole loop for the original styles. */
 internal const val THINKING_LOOP_MS = 3200
 
 private const val TWO_PI = (2.0 * PI).toFloat()
 
 /** Still frames used when animations are off. */
 internal const val ATOM_DOTS_STATIC_PHASE = 0f
-internal const val ORB_STATIC_PHASE = 0.25f
 internal const val ORBIT_STATIC_PHASE = 0.1f
 
 private val IndicatorSize = 20.dp
@@ -88,7 +86,7 @@ internal fun risingDotLift(phase: Float, index: Int): Float {
  * want the indicator aligned with the first line use [Alignment.Top] rather than centring.
  */
 @Composable
-private fun ThinkingLabel(
+internal fun ThinkingLabel(
     processingStatus: String?,
     phase: GenerationPhase,
     ellipsis: Boolean,
@@ -238,83 +236,6 @@ fun AtomDotsThinkingRow(
 fun AtomDotsLoadingIndicator(modifier: Modifier = Modifier) {
     val t = rememberThinkingPhase(ATOM_DOTS_STATIC_PHASE, "atom-dots-icon")
     GradientSpinningAtom(t, modifier)
-}
-
-// ── 呼吸光球 ─────────────────────────────────────────────────────────────────────────────────────
-
-private fun DrawScope.drawBreathingOrb(t: Float, primary: Color, tertiary: Color) {
-    val unit = min(size.width, size.height) / 24f
-    val breath = 0.5f - 0.5f * cos(TWO_PI * t * 2f)
-    val hue = 0.5f + 0.5f * sin(TWO_PI * t)
-    val r = (4.6f + 1.4f * breath) * unit
-    val light = lerp(lerp(primary, tertiary, hue), Color.White, 0.3f)
-    val deep = lerp(primary, tertiary, 1f - hue)
-    val c = center
-    // Glow.
-    drawCircle(
-        brush = Brush.radialGradient(
-            colorStops = arrayOf(
-                0.4f to light.copy(alpha = 0.35f + 0.25f * breath),
-                1f to light.copy(alpha = 0f),
-            ),
-            center = c,
-            radius = r * 1.9f,
-        ),
-        radius = r * 1.9f,
-        center = c,
-    )
-    // Orb, lit from the upper left.
-    drawCircle(
-        brush = Brush.radialGradient(
-            colorStops = arrayOf(
-                0f to Color.White.copy(alpha = 0.85f),
-                0.35f to light,
-                1f to deep,
-            ),
-            center = Offset(c.x - 0.24f * r, c.y - 0.3f * r),
-            radius = r * 1.5f,
-        ),
-        radius = r,
-        center = c,
-    )
-}
-
-@Composable
-private fun BreathingOrb(phase: () -> Float, modifier: Modifier = Modifier) {
-    val primary = MaterialTheme.colorScheme.primary
-    val tertiary = MaterialTheme.colorScheme.tertiary
-    Spacer(modifier = modifier.drawBehind { drawBreathingOrb(phase(), primary, tertiary) })
-}
-
-@Composable
-fun BreathingOrbThinkingRow(
-    phase: GenerationPhase,
-    processingStatus: String?,
-    modifier: Modifier = Modifier,
-    frameIntervalMs: Long = 0L,
-) {
-    val t = rememberThinkingPhase(ORB_STATIC_PHASE, "breathing-orb", frameIntervalMs)
-    // Top-aligned so a multi-line status keeps the orb beside the first line (see ThinkingLabel).
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        BreathingOrb(t, Modifier.size(IndicatorSize))
-        ThinkingLabel(
-            processingStatus = processingStatus,
-            phase = phase,
-            ellipsis = true,
-            shimmerPhase = t,
-            modifier = Modifier.weight(1f, fill = false),
-        )
-    }
-}
-
-@Composable
-fun BreathingOrbLoadingIndicator(modifier: Modifier = Modifier) {
-    val t = rememberThinkingPhase(ORB_STATIC_PHASE, "breathing-orb-icon")
-    BreathingOrb(t, modifier)
 }
 
 // ── 双星绕轨 ─────────────────────────────────────────────────────────────────────────────────────

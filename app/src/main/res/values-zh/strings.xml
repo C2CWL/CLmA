@@ -996,8 +996,10 @@
   <string name="setting_display_page_loading_indicator_style_desc">助手思考或生成时，在你的消息下方显示的动画</string>
   <string name="setting_display_page_loading_indicator_style_app_icon">应用图标</string>
   <string name="setting_display_page_loading_indicator_style_atom_dots">原子三点</string>
-  <string name="setting_display_page_loading_indicator_style_breathing_orb">呼吸光球</string>
   <string name="setting_display_page_loading_indicator_style_twin_orbit">双星绕轨</string>
+  <string name="setting_display_page_loading_indicator_style_ink_flow">流墨</string>
+  <string name="setting_display_page_loading_indicator_style_paper_fold">折纸</string>
+  <string name="setting_display_page_loading_indicator_style_static">静态</string>
   <string name="chat_loading_phase_thinking">思考中</string>
   <string name="chat_loading_phase_replying">回复中</string>
   <string name="chat_loading_phase_working">工作中</string>
