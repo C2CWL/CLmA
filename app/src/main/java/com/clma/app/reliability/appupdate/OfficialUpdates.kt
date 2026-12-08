@@ -50,6 +50,10 @@ internal object OfficialUpdates {
             url.host in setOf("release-assets.githubusercontent.com", "objects.githubusercontent.com") &&
             url.path.startsWith("/github-production-release-asset")
 
+    fun mayDownload(candidate: String, lastAttempted: String?, attempts: Int, staged: String?): Boolean =
+        candidate != staged && (lastAttempted == null ||
+            (candidate == lastAttempted && attempts < 2) || isNewer(candidate, lastAttempted))
+
     fun mayReplace(installedPackage: String, installedCode: Long, installedSigners: Set<String>,
         candidatePackage: String, candidateCode: Long, candidateSigners: Set<String>): Boolean =
         candidatePackage == installedPackage && candidateCode > installedCode &&

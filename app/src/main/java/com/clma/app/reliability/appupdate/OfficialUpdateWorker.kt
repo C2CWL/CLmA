@@ -50,6 +50,7 @@ internal object AppUpdatePrefs {
     const val INSTALL = "install"
     const val AVAILABLE = "available"
     const val ATTEMPTED_DOWNLOAD = "download_attempt"
+    const val DOWNLOAD_ATTEMPTS = "download_attempts"
     const val STAGED = "staged"
     const val STAGED_HASH = "staged_hash"
     const val ATTEMPTED_INSTALL = "install_attempt"
@@ -116,10 +117,14 @@ class OfficialUpdateWorker(context: Context, parameters: WorkerParameters) : Cor
                 return@withContext Result.success()
             }
             val previousDownload = p.getString(AppUpdatePrefs.ATTEMPTED_DOWNLOAD, null)
-            if (previousDownload == null || OfficialUpdates.isNewer(asset.tag, previousDownload)) {
+            val attempts = p.getInt(AppUpdatePrefs.DOWNLOAD_ATTEMPTS, 0)
+            if (OfficialUpdates.mayDownload(asset.tag, previousDownload, attempts, staged)) {
                 if (allowedNetwork(context) != network) return@withContext Result.success()
-                // Save before beginning network/file effects; cancelled/failed downloads do not loop.
-                if (!p.edit().putString(AppUpdatePrefs.ATTEMPTED_DOWNLOAD, asset.tag).commit()) {
+                // Bound repeat traffic even if download fails or the process dies mid-write.
+                val attempt = if (previousDownload == asset.tag) attempts + 1 else 1
+                if (!p.edit().putString(AppUpdatePrefs.ATTEMPTED_DOWNLOAD, asset.tag)
+                        .putInt(AppUpdatePrefs.DOWNLOAD_ATTEMPTS, attempt).commit()
+                ) {
                     return@withContext Result.failure()
                 }
                 download(context, asset, network, partial)

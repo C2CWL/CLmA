@@ -43,6 +43,15 @@ class OfficialUpdatesTest {
         assertFalse(OfficialUpdates.safeAssetRedirect(URL("http://release-assets.githubusercontent.com/github-production-release-asset/123")))
     }
 
+    @Test fun downloadAllowsATransientRetryButNeverFetchesStagedVersionAgain() {
+        assertTrue(OfficialUpdates.mayDownload("v7.5", null, 0, null))
+        assertTrue(OfficialUpdates.mayDownload("v7.5", "v7.5", 1, null))
+        assertFalse(OfficialUpdates.mayDownload("v7.5", "v7.5", 2, null))
+        assertFalse(OfficialUpdates.mayDownload("v7.5", "v7.5", 1, "v7.5"))
+        assertFalse(OfficialUpdates.mayDownload("v7.5", "v7.6", 1, null))
+        assertTrue(OfficialUpdates.mayDownload("v7.6", "v7.5", 2, null))
+    }
+
     @Test fun requiresSamePackageNewerCodeAndExactSigners() {
         val packageName = "com.clma.app"
         val installed = setOf("key1", "key2")
