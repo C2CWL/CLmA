@@ -600,7 +600,10 @@ val settingsSearchPages: List<SettingsSearchPageSpec> = listOf(
         parent = Screen.SettingAbout,
         titleRes = R.string.release_history_title,
         descriptionRes = R.string.release_history_description,
-        items = listOf(row(R.string.release_history_auto_prompt, R.string.release_history_auto_prompt_description)),
+        items = listOf(
+            row(R.string.release_history_auto_prompt, R.string.release_history_auto_prompt_description),
+            row(R.string.release_history_check, R.string.release_history_check_description),
+        ),
     ),
 )
 

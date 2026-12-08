@@ -23,19 +23,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.clma.app.BuildConfig
 import com.clma.app.R
-import com.clma.app.reliability.ReleaseHistory
-import com.clma.app.reliability.ReleaseHistoryRepository
-import com.clma.app.reliability.ReleaseNote
-import com.clma.app.reliability.displayReleaseHistory
+import com.clma.app.reliability.BundledReleaseNote
+import com.clma.app.reliability.OfficialReleaseVersionChecker
+import com.clma.app.reliability.isOfficialVersionNewer
 import com.clma.app.reliability.isInstalledRelease
+import com.clma.app.reliability.sortedBundledReleaseNotes
 import com.clma.app.ui.components.ui.CardGroup
 import com.clma.app.ui.components.update.CHANGELOG_AUTO_PROMPT
 import com.clma.app.ui.components.update.ChangelogBlock
 import com.clma.app.ui.hooks.rememberSharedPreferenceBoolean
 import com.clma.app.ui.theme.SettingsSwitch
 import com.clma.app.ui.components.update.parseChangelog
-import java.text.DateFormat
-import java.util.Date
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -44,49 +42,43 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun SettingReleaseHistoryPage() {
     val context = LocalContext.current
-    val repo = remember(context.cacheDir) { ReleaseHistoryRepository(context.cacheDir) }
     val scope = rememberCoroutineScope()
-    var history by remember { mutableStateOf(ReleaseHistory()) }
-    var busyPage by remember { mutableStateOf<Int?>(null) }
-    var failedPage by remember { mutableStateOf<Int?>(null) }
+    var latestStable by rememberSaveable { mutableStateOf<String?>(null) }
+    var checking by remember { mutableStateOf(false) }
+    var checkFailed by rememberSaveable { mutableStateOf(false) }
     var ready by remember { mutableStateOf(false) }
-    var bundledNotes by remember { mutableStateOf<List<ReleaseNote>>(emptyList()) }
+    var bundledNotes by remember { mutableStateOf<List<BundledReleaseNote>>(emptyList()) }
     var autoPrompt by rememberSharedPreferenceBoolean(CHANGELOG_AUTO_PROMPT, defaultValue = true)
     val current = BuildConfig.VERSION_NAME
-    val latestStable = history.latestStable
-    val displayNotes = remember(bundledNotes, history.notes) { displayReleaseHistory(bundledNotes, history.notes) }
 
-    suspend fun loadPage(page: Int) {
-        if (busyPage != null) return
-        busyPage = page
-        failedPage = null
+    suspend fun checkLatestVersion() {
+        if (checking) return
+        checking = true
+        checkFailed = false
         try {
-            val result = repo.fetchPage(page)
-            history = history.withPage(page, result, System.currentTimeMillis())
-            repo.writeCache(history)
+            latestStable = OfficialReleaseVersionChecker.checkLatestTag()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            failedPage = page
+            checkFailed = true
         } finally {
-            busyPage = null
+            checking = false
         }
     }
 
-    LaunchedEffect(repo) {
+    LaunchedEffect(context.assets) {
         // Entering this route is entirely offline; this is the same asset catalog that ships
-        // the automatic post-update dialog's notes. GitHub is only contacted on explicit taps.
+        // the automatic post-update dialog's notes. The manual check only reads the latest tag.
         bundledNotes = withContext(Dispatchers.IO) {
             context.assets.list("changelog").orEmpty().mapNotNull { entry ->
                 if (!entry.endsWith(".txt")) return@mapNotNull null
                 val version = entry.removeSuffix(".txt")
                 runCatching {
                     val body = context.assets.open("changelog/$entry").bufferedReader().use { it.readText() }
-                    ReleaseNote(tag_name = "v$version", name = "CLmA $version", body = body)
+                    BundledReleaseNote(version, body)
                 }.getOrNull()
-            }
+            }.let(::sortedBundledReleaseNotes)
         }
-        history = repo.readCache()
         ready = true
     }
 
@@ -103,81 +95,40 @@ internal fun SettingReleaseHistoryPage() {
                     supportingContent = { Text(current) },
                 )
                 item(
-                    headlineContent = { Text(stringResource(R.string.release_history_latest)) },
-                    supportingContent = {
-                        Text(latestStable?.tag_name ?: stringResource(R.string.release_history_unknown))
-                    },
-                )
-                item(
-                    onClick = if (ready && busyPage == null) ({ scope.launch { loadPage(1) }; Unit }) else null,
+                    onClick = if (!checking) ({ scope.launch { checkLatestVersion() }; Unit }) else null,
                     headlineContent = {
-                        Text(stringResource(if (!ready || busyPage == 1) R.string.release_history_loading else R.string.release_history_refresh))
+                        Text(stringResource(if (checking) R.string.release_history_checking else R.string.release_history_check))
                     },
                     supportingContent = {
-                        val timestamp = history.lastRefresh
-                        if (timestamp != null) {
+                        val latest = latestStable
+                        if (checkFailed) Text(stringResource(R.string.release_history_check_error))
+                        else if (latest != null) {
                             Text(stringResource(
-                                R.string.release_history_updated,
-                                DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(timestamp)),
+                                if (isOfficialVersionNewer(latest, current)) R.string.release_history_available
+                                else R.string.release_history_up_to_date,
+                                latest,
                             ))
-                        } else {
-                            Text(stringResource(R.string.release_history_description))
-                        }
+                        } else Text(stringResource(R.string.release_history_check_description))
                     },
                 )
             }
         }
-        failedPage?.let { failed ->
-            item("load-error") {
-                HistoryAction(
-                    title = stringResource(R.string.release_history_retry),
-                    detail = stringResource(if (displayNotes.isEmpty())
-                        R.string.release_history_error else R.string.release_history_cached_error),
-                    onClick = if (busyPage == null) ({ scope.launch { loadPage(failed) }; Unit }) else null,
-                )
-            }
-        }
-        itemsIndexed(displayNotes, key = { _, note -> "release-${note.tag_name.removePrefix("v")}" }) { index, note ->
-            val date = note.published_at?.take(10)?.takeIf { it.isNotBlank() }
-            val status = listOfNotNull(
-                stringResource(R.string.release_history_installed).takeIf { isInstalledRelease(note.tag_name, current) },
-                stringResource(R.string.release_history_prerelease).takeIf { note.prerelease },
-                note.tag_name.takeIf { !note.name.isNullOrBlank() && !note.name.contains(note.tag_name, ignoreCase = true) },
-                date,
-            ).joinToString("  ·  ")
+        itemsIndexed(bundledNotes, key = { _, note -> note.version }) { index, note ->
             ReleaseHistoryCard(
-                title = note.name?.takeIf { it.isNotBlank() } ?: note.tag_name,
-                status = status,
-                rawNotes = note.body.orEmpty(),
-                version = note.tag_name.removePrefix("v"),
+                title = "CLmA ${note.version}",
+                status = if (isInstalledRelease(note.version, current)) stringResource(R.string.release_history_installed) else "",
+                rawNotes = note.body,
+                version = note.version,
                 initiallyExpanded = index == 0,
             )
         }
-        if (displayNotes.isEmpty() && ready && busyPage == null &&
-            failedPage == null
-        ) {
-            item("empty") { HistoryAction(stringResource(R.string.release_history_empty)) }
-        }
-        val next = history.nextPage
-        if (next != null && next > 1 && failedPage != next) {
-            item("more") {
-                HistoryAction(
-                    title = stringResource(if (busyPage == next) R.string.release_history_loading else R.string.release_history_more),
-                    onClick = if (busyPage == null) ({ scope.launch { loadPage(next) }; Unit }) else null,
-                )
+        if (ready && bundledNotes.isEmpty()) {
+            item("empty") {
+                CardGroup {
+                    item(headlineContent = { Text(stringResource(R.string.release_history_empty)) })
+                }
             }
         }
-    }
-}
-
-@Composable
-private fun HistoryAction(title: String, detail: String? = null, onClick: (() -> Unit)? = null) {
-    CardGroup {
-        item(
-            onClick = onClick,
-            headlineContent = { Text(title) },
-            supportingContent = { if (detail != null) Text(detail) },
-        )
     }
 }
 
