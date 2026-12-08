@@ -13,7 +13,7 @@ import kotlinx.serialization.encoding.Encoder
  *
  * Persisted as a plain string ([serialName]) inside the display-setting JSON. Decoding goes
  * through [LoadingIndicatorStyleSerializer], which maps names of removed styles ("default",
- * "shimmer", "sparkle", "claude") and any unknown name to [APP_ICON] instead of throwing, so an
+ * "shimmer", "sparkle", "claude", "breathing_orb") and any unknown name to [APP_ICON] instead of throwing, so an
  * old saved pick can never make the whole display setting fail to load.
  */
 @Serializable(with = LoadingIndicatorStyleSerializer::class)
@@ -24,11 +24,17 @@ enum class LoadingIndicatorStyle(val serialName: String) {
     /** Atom icon spinning in a primary→tertiary gradient, phase label and three rising dots. */
     ATOM_DOTS("atom_dots"),
 
-    /** Soft gradient orb with a glow, breathing and shifting between primary and tertiary. */
-    BREATHING_ORB("breathing_orb"),
-
     /** Faint ring with a primary and a tertiary dot chasing each other, with fading tails. */
-    TWIN_ORBIT("twin_orbit");
+    TWIN_ORBIT("twin_orbit"),
+
+    /** Three short strokes exchanging length and emphasis. */
+    INK_FLOW("ink_flow"),
+
+    /** A paper-like rhombus with two faces that fold smoothly. */
+    PAPER_FOLD("paper_fold"),
+
+    /** Use a fixed mark without running any animation. */
+    STATIC("static");
 
     companion object {
         /** Saved name → style; removed or unknown names fall back to [APP_ICON]. */
@@ -67,8 +73,10 @@ fun DisplaySetting.withLoadingIndicatorStyle(style: LoadingIndicatorStyle): Disp
     useAppIconStyleLoadingIndicator = when (style) {
         LoadingIndicatorStyle.APP_ICON -> true
         LoadingIndicatorStyle.ATOM_DOTS,
-        LoadingIndicatorStyle.BREATHING_ORB,
-        LoadingIndicatorStyle.TWIN_ORBIT -> useAppIconStyleLoadingIndicator
+        LoadingIndicatorStyle.TWIN_ORBIT,
+        LoadingIndicatorStyle.INK_FLOW,
+        LoadingIndicatorStyle.PAPER_FOLD,
+        LoadingIndicatorStyle.STATIC -> useAppIconStyleLoadingIndicator
     },
 )
 

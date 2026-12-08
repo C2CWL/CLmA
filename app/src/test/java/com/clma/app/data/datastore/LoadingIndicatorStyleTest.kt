@@ -33,11 +33,7 @@ class LoadingIndicatorStyleTest {
         val off = DisplaySetting(useAppIconStyleLoadingIndicator = false)
         assertTrue(off.withLoadingIndicatorStyle(LoadingIndicatorStyle.APP_ICON).useAppIconStyleLoadingIndicator)
         // New styles have no legacy equivalent: the switch is left as it was.
-        for (style in listOf(
-            LoadingIndicatorStyle.ATOM_DOTS,
-            LoadingIndicatorStyle.BREATHING_ORB,
-            LoadingIndicatorStyle.TWIN_ORBIT,
-        )) {
+        for (style in LoadingIndicatorStyle.entries.filter { it != LoadingIndicatorStyle.APP_ICON }) {
             assertFalse(off.withLoadingIndicatorStyle(style).useAppIconStyleLoadingIndicator)
             assertTrue(DisplaySetting().withLoadingIndicatorStyle(style).useAppIconStyleLoadingIndicator)
             assertEquals(style, off.withLoadingIndicatorStyle(style).effectiveLoadingIndicatorStyle)
@@ -55,7 +51,7 @@ class LoadingIndicatorStyleTest {
 
     @Test
     fun `removed and unknown saved styles fall back to the app icon`() {
-        for (name in listOf("default", "shimmer", "sparkle", "claude", "something_new")) {
+        for (name in listOf("default", "shimmer", "sparkle", "claude", "breathing_orb", "something_new")) {
             val decoded = JsonInstant.decodeFromString<DisplaySetting>(
                 """{"loadingIndicatorStyle":"$name","useAppIconStyleLoadingIndicator":false,"userNickname":"keep me"}"""
             )
