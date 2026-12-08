@@ -318,26 +318,38 @@ fun AppDropdownMenu(
 @Composable
 private fun AppScrollableMenuSurface(
     modifier: Modifier = Modifier,
-    compactConversation: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(
         modifier = modifier,
-        shape = if (compactConversation) RectangleShape else AppMenuDefaults.surfaceShape,
+        shape = AppMenuDefaults.surfaceShape,
         color = AppMenuDefaults.containerColor,
         tonalElevation = 0.dp,
-        shadowElevation = if (compactConversation) 8.dp else AppMenuDefaults.ShadowElevation,
-        border = if (compactConversation) BorderStroke(
-            1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .45f),
-        ) else AppMenuDefaults.border,
+        shadowElevation = AppMenuDefaults.ShadowElevation,
+        border = AppMenuDefaults.border,
     ) {
         Column(
             modifier = Modifier
                 .verticalScroll(rememberScrollState())
-                .padding(
-                    horizontal = if (compactConversation) 2.dp else AppMenuDefaults.HorizontalPadding,
-                    vertical = if (compactConversation) 3.dp else 10.dp,
-                ),
+                .padding(horizontal = AppMenuDefaults.HorizontalPadding, vertical = 10.dp),
+            content = content,
+        )
+    }
+}
+
+@Composable
+private fun CompactConversationMenuSurface(modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Surface(
+        modifier = modifier,
+        shape = RectangleShape,
+        color = AppMenuDefaults.containerColor,
+        tonalElevation = 0.dp,
+        shadowElevation = 8.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .45f)),
+    ) {
+        Column(
+            modifier = Modifier.verticalScroll(rememberScrollState())
+                .padding(horizontal = 2.dp, vertical = 3.dp),
             content = content,
         )
     }
@@ -471,14 +483,13 @@ private fun QuickAnchoredMenu(
             onDismissRequest = { if (expanded) onDismissRequest() },
             properties = PopupProperties(focusable = true),
         ) {
-            AppScrollableMenuSurface(
-                modifier = modifier.widthIn(max = if (compactConversation) 198.dp else 280.dp).graphicsLayer {
+            val popupModifier = modifier.widthIn(max = if (compactConversation) 198.dp else 280.dp)
+                .graphicsLayer {
                     alpha = fraction
                     translationY = -(if (compactConversation) 3.dp else 6.dp).toPx() * (1f - fraction)
-                },
-                compactConversation = compactConversation,
-                content = content,
-            )
+                }
+            if (compactConversation) CompactConversationMenuSurface(popupModifier, content)
+            else AppScrollableMenuSurface(modifier = popupModifier, content = content)
         }
     }
 }
