@@ -32,7 +32,9 @@ def verify(apk, dexdump):
             if not re.fullmatch(r"classes(?:\d+)?\.dex", name):
                 continue
             dex_path.write_bytes(archive.read(name))
-            dump = subprocess.check_output([dexdump, str(dex_path)], text=True)
+            # dexdump can emit modified UTF-8 from unrelated DEX strings.
+            # Match the ASCII descriptors and names without decoding those bytes as UTF-8.
+            dump = subprocess.check_output([dexdump, str(dex_path)]).decode("latin-1")
             found_model |= has_method(dump, MODEL_CLASS, "nativeTranslate")
             found_result |= has_method(dump, RESULT_CLASS, "<init>")
             if found_model and found_result:
