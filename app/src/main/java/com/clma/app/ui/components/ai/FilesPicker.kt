@@ -40,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -76,6 +77,7 @@ import com.clma.app.ui.components.ui.permission.rememberPermissionState
 import com.clma.app.ui.context.LocalNavController
 import com.clma.app.ui.context.LocalSettings
 import com.clma.app.ui.hooks.ChatInputState
+import com.clma.app.ui.theme.LocalDarkMode
 import com.clma.workspace.WorkspaceShellStatus
 import org.koin.compose.koinInject
 import kotlin.uuid.Uuid
@@ -121,6 +123,7 @@ internal fun FilesPicker(
 
             onStartVoiceMode?.let { start ->
                 BigIconTextButton(
+                    tone = AttachmentTone.VOICE,
                     icon = { Icon(HugeIcons.Voice, contentDescription = null) },
                     text = { Text(stringResource(R.string.chat_page_voice_title)) },
                     onClick = start,
@@ -304,7 +307,7 @@ internal fun InjectionQuickConfigSheet(
 
 @Composable
 private fun VisualMediaPickButton(onClick: () -> Unit = {}) {
-    BigIconTextButton(icon = {
+    BigIconTextButton(tone = AttachmentTone.GALLERY, icon = {
         Icon(HugeIcons.Image02, null)
     }, text = {
         Text(stringResource(R.string.chat_pick_photos_and_videos))
@@ -315,7 +318,7 @@ private fun VisualMediaPickButton(onClick: () -> Unit = {}) {
 
 @Composable
 fun TakePicButton(onLaunchCamera: () -> Unit = {}) {
-    BigIconTextButton(icon = {
+    BigIconTextButton(tone = AttachmentTone.CAMERA, icon = {
         Icon(HugeIcons.Camera01, null)
     }, text = {
         Text(stringResource(R.string.take_picture))
@@ -326,7 +329,7 @@ fun TakePicButton(onLaunchCamera: () -> Unit = {}) {
 
 @Composable
 fun AudioPickButton(onClick: () -> Unit = {}) {
-    BigIconTextButton(icon = {
+    BigIconTextButton(tone = AttachmentTone.AUDIO, icon = {
         Icon(HugeIcons.MusicNote03, null)
     }, text = {
         Text(stringResource(R.string.audio))
@@ -337,7 +340,7 @@ fun AudioPickButton(onClick: () -> Unit = {}) {
 
 @Composable
 fun FilePickButton(onClick: () -> Unit = {}) {
-    BigIconTextButton(icon = {
+    BigIconTextButton(tone = AttachmentTone.FILE, icon = {
         Icon(HugeIcons.Files02, null)
     }, text = {
         Text(stringResource(R.string.upload_file))
@@ -346,14 +349,29 @@ fun FilePickButton(onClick: () -> Unit = {}) {
     }
 }
 
+internal enum class AttachmentTone(private val light: Color, private val dark: Color) {
+    CAMERA(Color(0xFF244EB9), Color(0xFF9DBDFF)),
+    GALLERY(Color(0xFF076E63), Color(0xFF77D8C4)),
+    AUDIO(Color(0xFF6840AA), Color(0xFFCBB0FF)),
+    FILE(Color(0xFF875410), Color(0xFFFFCB83)),
+    VOICE(Color(0xFF9A4562), Color(0xFFF3A8C4));
+
+    fun icon(darkTheme: Boolean): Color = if (darkTheme) dark else light
+
+    fun tile(base: Color, darkTheme: Boolean): Color =
+        icon(darkTheme).copy(alpha = if (darkTheme) 0.14f else 0.10f).compositeOver(base)
+}
+
 @Composable
 private fun BigIconTextButton(
+    tone: AttachmentTone,
     modifier: Modifier = Modifier,
     icon: @Composable () -> Unit,
     text: @Composable () -> Unit,
     onClick: () -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
+    val darkTheme = LocalDarkMode.current
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
@@ -367,7 +385,9 @@ private fun BigIconTextButton(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Surface(
-            color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(8.dp)
+            color = tone.tile(MaterialTheme.colorScheme.surfaceContainer, darkTheme),
+            contentColor = tone.icon(darkTheme),
+            shape = RoundedCornerShape(8.dp),
         ) {
             Box(
                 modifier = Modifier.padding(horizontal = 32.dp, vertical = 16.dp)
@@ -387,7 +407,7 @@ private fun BigIconTextButtonPreview() {
     Row(
         modifier = Modifier.padding(16.dp)
     ) {
-        BigIconTextButton(icon = {
+        BigIconTextButton(tone = AttachmentTone.GALLERY, icon = {
             Icon(HugeIcons.Image02, null)
         }, text = {
             Text(stringResource(R.string.photo))
