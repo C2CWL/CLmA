@@ -6,6 +6,8 @@
   <uses-sdk tools:overrideLibrary="com.duckduckgo.translatekit" />
 
   <uses-permission android:name="android.permission.INTERNET" />
+  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+  <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
   <uses-permission android:name="android.permission.RECEIVE_SMS" />
   <!-- Required for ConnectivityManager.registerNetworkCallback (NetworkChangeMonitor)
        which evicts the OkHttp connection pool on default-network changes. Fixes the
@@ -498,6 +500,9 @@
         android:value="androidx.startup"
         tools:node="remove" />
     </provider>
+    <receiver
+      android:name=".reliability.appupdate.UpdateInstallReceiver"
+      android:exported="false" />
   </application>
 
 </manifest>

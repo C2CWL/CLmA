@@ -3335,22 +3335,22 @@ HARDLINE protections still apply: rm -rf /, mkfs, shutdown / reboot, dd to block
   <string name="getting_started_keepalive_open">Open</string>
 
   <!-- Edge bar (formerly the floating ball) -->
-  <string name="notification_channel_floating_ball">Edge bar</string>
-  <string name="notification_floating_ball_running">Edge bar is on</string>
+  <string name="notification_channel_floating_ball">Floating bar</string>
+  <string name="notification_floating_ball_running">Floating bar is on</string>
   <string name="notification_floating_ball_hint">Tap the bar on the screen edge to open the app</string>
   <string name="notification_floating_ball_stop">Turn off</string>
-  <string name="setting_page_floating_ball">Edge bar</string>
+  <string name="setting_page_floating_ball">Floating bar</string>
   <string name="setting_page_floating_ball_desc">A slim bar on the screen edge — tap it to jump back into the app from anywhere</string>
-  <string name="setting_floating_ball_page_title">Edge bar</string>
-  <string name="setting_floating_ball_enable_title">Show edge bar</string>
+  <string name="setting_floating_ball_page_title">Floating bar</string>
+  <string name="setting_floating_ball_enable_title">Show floating bar</string>
   <string name="setting_floating_ball_enable_desc">Keeps a slim bar on the screen edge, on top of other apps. Tap it to open a small chat box. Long-press, then drag to move it anywhere; it snaps to the left, right or top edge when you let go.</string>
   <string name="setting_floating_ball_overlay_title">Display over other apps</string>
   <string name="setting_floating_ball_overlay_granted">Granted</string>
-  <string name="setting_floating_ball_overlay_required">Required — the edge bar cannot show without it</string>
+  <string name="setting_floating_ball_overlay_required">Required — the floating bar cannot show without it</string>
   <string name="setting_floating_ball_overlay_grant">Grant</string>
-  <string name="setting_floating_ball_notes">The edge bar runs as a foreground service and keeps a low-priority notification while it is on. Turn the switch off here to stop both.</string>
+  <string name="setting_floating_ball_notes">The floating bar runs as a foreground service and keeps a low-priority notification while it is on. Turn the switch off here to stop both.</string>
   <string name="setting_floating_ball_color_title">Bar colour</string>
-  <string name="setting_floating_ball_color_follow_theme">Follow system (cream white / warm dark grey)</string>
+  <string name="setting_floating_ball_color_follow_theme">Theme neutral (cream / warm graphite)</string>
   <string name="setting_floating_ball_color_light_gray">Light grey</string>
   <string name="setting_floating_ball_color_black">Black</string>
   <string name="setting_floating_ball_color_white">White with outline</string>
@@ -3363,8 +3363,8 @@ HARDLINE protections still apply: rm -rf /, mkfs, shutdown / reboot, dd to block
   <string name="setting_floating_ball_done_tap_desc">When a reply has finished and the bar is green</string>
   <string name="setting_floating_ball_done_tap_chat_box">Open the chat box</string>
   <string name="setting_floating_ball_done_tap_app">Return to the app</string>
-  <string name="setting_floating_ball_preview_desc">While the AI is replying, a colourful light runs around the edge of the bar. When a reply finishes and you have not seen it yet, the bar turns green with a check mark until you tap it.</string>
-  <string name="setting_floating_ball_bar_a11y">Open the app (edge bar)</string>
+  <string name="setting_floating_ball_preview_desc">Blue means replying. Amber means waiting for you. Green with a check means a reply is ready.</string>
+  <string name="setting_floating_ball_bar_a11y">Open the app (floating bar)</string>
 
   <string name="chat_page_continuing">Connection lost — continuing the reply (%1$d/%2$d)</string>
   <string name="chat_page_subagents_running">%1$d sub-agent(s) running · %2$s</string>

@@ -98,5 +98,5 @@ internal const val CHAT_WALLPAPER_HAZE_KEY = "chat_wallpaper"
 /** Explicit glass sources; overlays such as the chat drawer must not become inputs. */
 internal const val CHAT_MESSAGES_HAZE_KEY = "chat_messages"
 
-internal fun chatChromeUsesSource(key: Any?, hasArtwork: Boolean): Boolean =
-    key == CHAT_WALLPAPER_HAZE_KEY || (!hasArtwork && key == CHAT_MESSAGES_HAZE_KEY)
+internal fun chatChromeUsesSource(key: Any?): Boolean =
+    key == CHAT_WALLPAPER_HAZE_KEY || key == CHAT_MESSAGES_HAZE_KEY

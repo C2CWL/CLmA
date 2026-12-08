@@ -1066,6 +1066,9 @@ class ChatService(
      * page reads; exposed for surfaces (the floating chat box) that only know about jobs they
      * watched start themselves, and would otherwise treat a turn begun before they opened as idle.
      */
+    fun hasActiveUpdateBlockingWork(): Boolean =
+        foregroundWorkTracker.activeCount > 0 || sessions.values.any { it.isGenerating }
+
     fun isGenerating(conversationId: Uuid): Boolean =
         sessions[conversationId]?.isGenerating == true
 

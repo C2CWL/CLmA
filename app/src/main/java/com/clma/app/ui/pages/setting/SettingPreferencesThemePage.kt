@@ -85,7 +85,10 @@ import kotlin.math.roundToInt
  * launcher icon). Colour mode moved to its own page ([SettingColorModePage]).
  */
 @Composable
-fun SettingPreferencesThemePage(vm: SettingVM = koinViewModel()) {
+fun SettingPreferencesThemePage(
+    vm: SettingVM = koinViewModel(),
+    section: SettingsDetailSection? = null,
+) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     var displaySetting by remember(settings) { mutableStateOf(settings.displaySetting) }
     val navController = LocalNavController.current
@@ -101,8 +104,9 @@ fun SettingPreferencesThemePage(vm: SettingVM = koinViewModel()) {
         vm.updateSettings(settings.copy(displaySetting = setting))
     }
 
-    SettingSubPageScaffold(title = stringResource(R.string.setting_visual_style_title)) {
-        item {
+    SettingSubPageScaffold(title = stringResource(section?.titleRes ?: R.string.setting_visual_style_title)) {
+        if (section == null) settingsDetailLinks(Screen.SettingPreferencesTheme)
+        if (section == SettingsDetailSection.PALETTE) item {
             Column(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -135,7 +139,7 @@ fun SettingPreferencesThemePage(vm: SettingVM = koinViewModel()) {
             }
         }
 
-        item {
+        if (section == SettingsDetailSection.PALETTE) item {
             CardGroup {
                 item(
                     headlineContent = { Text(stringResource(R.string.setting_page_dynamic_color)) },
@@ -168,7 +172,7 @@ fun SettingPreferencesThemePage(vm: SettingVM = koinViewModel()) {
             }
         }
 
-        item {
+        if (section == SettingsDetailSection.INTERFACE_EFFECTS) item {
             CardGroup(
                 title = { Text(stringResource(R.string.setting_visual_style_section_details)) },
             ) {
@@ -293,6 +297,11 @@ fun SettingPreferencesThemePage(vm: SettingVM = koinViewModel()) {
                         )
                     },
                 )
+            }
+        }
+
+        if (section == SettingsDetailSection.STARTUP_IDENTITY) item {
+            CardGroup {
                 item(
                     headlineContent = { Text(stringResource(R.string.setting_startup_motion_title)) },
                     supportingContent = { Text(stringResource(R.string.setting_startup_motion_desc)) },

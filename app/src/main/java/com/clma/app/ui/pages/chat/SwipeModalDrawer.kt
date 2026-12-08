@@ -48,6 +48,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.clma.app.R
+import dev.chrisbanes.haze.HazePerformanceMode
+import dev.chrisbanes.haze.LocalHazePerformanceMode
 import kotlin.math.roundToInt
 
 @Composable
@@ -91,7 +93,13 @@ internal fun SwipeModalDrawer(
             )
             Layout(
                 content = {
-                    CompositionLocalProvider(LocalDensity provides appDensity, content = drawerContent)
+                    // Several overlapping surfaces sample the same wallpaper. Keep their styling
+                    // but use smaller blur inputs while the drawer is moving or scrolling.
+                    CompositionLocalProvider(
+                        LocalDensity provides appDensity,
+                        LocalHazePerformanceMode provides HazePerformanceMode.Performance,
+                        content = drawerContent,
+                    )
                 },
                 modifier = Modifier
                     .offset {

@@ -1452,6 +1452,7 @@ data class DisplaySetting(
     val loadingIndicatorCentered: Boolean = false,
     /** Edge bar: a tap opens the floating chat box (otherwise it returns to the app). Name kept from the task card. */
     val edgeBarTaskCard: Boolean = true,
+    val edgeBarStyle: EdgeBarStyle = EdgeBarStyle.CAPSULE,
     /** Edge bar: once green (reply finished), a tap opens the chat box (true) or returns to the app (false). */
     val edgeBarDoneTapOpensChatBox: Boolean = true,
     /**
