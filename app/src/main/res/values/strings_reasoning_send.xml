@@ -2,4 +2,5 @@
 <resources>
     <string name="reasoning_send_choose">Choose thinking level for this message</string>
     <string name="reasoning_send_only">Send without a reply</string>
+    <string name="reasoning_send_cancel">Cancel this send</string>
 </resources>

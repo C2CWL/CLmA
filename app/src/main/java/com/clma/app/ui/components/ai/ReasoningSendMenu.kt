@@ -7,7 +7,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -22,11 +21,9 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -71,6 +68,22 @@ import com.clma.ai.core.ReasoningLevel
 import com.clma.app.R
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Cancel01
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import com.clma.app.ui.theme.LocalDarkMode
+import io.github.ntvien.liquidglass.GlassColors
+import io.github.ntvien.liquidglass.GlassDefaults
+import io.github.ntvien.liquidglass.LiquidGlassScene
+import io.github.ntvien.liquidglass.LiquidGlassTheme
+import io.github.ntvien.liquidglass.component.LiquidGradientBackground
+import io.github.ntvien.liquidglass.liquidGlass
+import me.rerere.hugeicons.stroke.Tick02
 import kotlin.uuid.Uuid
 
 private data class UpBeforeHold(val change: PointerInputChange?)
@@ -193,11 +206,11 @@ internal fun ReasoningSendMenu(
             val window = LocalWindowInfo.current.containerSize
             val density = LocalDensity.current
             val marginPx = with(density) { 4.dp.roundToPx() }
-            val rowHeight = 44.dp
+            val rowHeight = 52.dp
             val rowPx = with(density) { rowHeight.roundToPx() }
             val trackWidth = 36.dp
             val trackPx = with(density) { trackWidth.roundToPx() }
-            val cancelLabel = stringResource(android.R.string.cancel)
+            val cancelLabel = stringResource(R.string.reasoning_send_cancel)
             val labelFor: @Composable (ReasoningLevel) -> String = {
                 if (it == ReasoningLevel.OFF && useMinimalLabel) stringResource(R.string.reasoning_picker_level_minimal)
                 else it.label()
@@ -226,7 +239,7 @@ internal fun ReasoningSendMenu(
                 }
             }
             val menuWidth = with(density) {
-                if (window.width > 0) minOf(164.dp, (window.width - marginPx * 2).coerceAtLeast(1).toDp()) else 164.dp
+                if (window.width > 0) minOf(212.dp, (window.width - marginPx * 2).coerceAtLeast(1).toDp()) else 212.dp
             }
             val origin = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1f else 0f
             val opacity by visibility.animateFloat(transitionSpec = {
@@ -239,80 +252,139 @@ internal fun ReasoningSendMenu(
             val currentIndex = orderedLevels.indexOf(currentLevel)
             val activeRow = if (explicitMenu) currentIndex + 1 else highlighted
             val hasHighlight = if (explicitMenu) currentIndex >= 0 else pointerInside
-            val highlightOffset by animateDpAsState(
-                rowHeight * activeRow,
-                animationSpec = tween(110, easing = FastOutSlowInEasing),
-                label = "reasoning-send-highlight-position",
-            )
             val highlightAlpha by animateFloatAsState(
                 if (hasHighlight) 1f else 0f,
                 animationSpec = tween(100),
                 label = "reasoning-send-highlight-opacity",
             )
             val scheme = MaterialTheme.colorScheme
-            val shape = RoundedCornerShape(18.dp)
+            val dark = LocalDarkMode.current
+            val shape = RoundedCornerShape(26.dp)
+            val dropletShape = RoundedCornerShape(18.dp)
+            val rowCount = orderedLevels.size + 1 + if (explicitMenu) 1 else 0
+            // The droplet springs to the row under the finger and stretches a little while it travels.
+            val dropletOffset by animateDpAsState(
+                rowHeight * activeRow,
+                animationSpec = spring(dampingRatio = .72f, stiffness = 650f),
+                label = "reasoning-send-droplet-position",
+            )
+            val dropletTarget by rememberUpdatedState(rowHeight * activeRow)
+            val dragging = !explicitMenu && pointerInside
+            val dropletSwell by animateFloatAsState(
+                if (dragging) 1f else 0f,
+                animationSpec = spring(dampingRatio = .6f, stiffness = 500f),
+                label = "reasoning-send-droplet-swell",
+            )
+            val glassColors = remember(dark, scheme.primary) {
+                (if (dark) GlassColors.dark() else GlassColors.light()).copy(
+                    accent = scheme.primary,
+                    accentSoft = scheme.primary.copy(alpha = .18f),
+                    onAccent = scheme.onPrimary,
+                )
+            }
             Popup(
                 popupPositionProvider = position,
                 onDismissRequest = { dismiss() },
                 properties = PopupProperties(focusable = canClick, dismissOnClickOutside = canClick),
             ) {
                 // Keep this hit box stationary; only its painted child animates. The original
-                // pointer can select a level even while the popup is entering.
+                // pointer can select a level even while the popup is entering. Rows have equal
+                // heights so reasoningSendVerticalTarget still maps the finger to a row.
                 Box(Modifier.width(menuWidth).onGloballyPositioned { anchor.menu = it }) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth().graphicsLayer {
-                            alpha = opacity
-                            scaleX = scale
-                            scaleY = scale
-                            transformOrigin = TransformOrigin(origin, 1f)
-                        },
-                        shape = shape,
-                        color = scheme.surfaceContainerHigh,
-                        border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = .6f)),
-                        shadowElevation = 6.dp,
+                    Box(
+                        modifier = Modifier.fillMaxWidth()
+                            .graphicsLayer {
+                                alpha = opacity
+                                scaleX = scale
+                                scaleY = scale
+                                transformOrigin = TransformOrigin(origin, 1f)
+                            }
+                            .shadow(18.dp, shape, ambientColor = Color.Black.copy(alpha = .18f), spotColor = Color.Black.copy(alpha = .22f))
+                            .clip(shape)
+                            .border(
+                                1.dp,
+                                Brush.verticalGradient(
+                                    listOf(Color.White.copy(alpha = if (dark) .22f else .85f), Color.White.copy(alpha = if (dark) .06f else .30f)),
+                                ),
+                                shape,
+                            ),
                     ) {
-                        Box {
-                            Box(
-                                Modifier.fillMaxWidth()
-                                    .offset { IntOffset(0, highlightOffset.roundToPx()) }
-                                    .padding(horizontal = 4.dp, vertical = 3.dp)
-                                    .height(rowHeight - 6.dp)
-                                    .graphicsLayer { alpha = highlightAlpha }
-                                    .background(scheme.primary.copy(alpha = .16f), RoundedCornerShape(12.dp)),
-                            )
-                            Column {
-                                if (explicitMenu) {
-                                    ReasoningSendRow(
-                                        label = sendOnlyLabel,
-                                        height = rowHeight,
-                                        markerWidth = trackWidth,
-                                        onClick = if (canClick) {
-                                            {
-                                                dismiss()
-                                                latestWithoutAnswer()
-                                            }
-                                        } else null,
+                        // Real refraction on Android 13+, lighter glass on 12, frosted fallback on older
+                        // devices, low-RAM devices and in Battery Saver (decided by the library).
+                        LiquidGlassTheme(colors = glassColors, overlaySamplesContent = false) {
+                            LiquidGlassScene(
+                                modifier = Modifier.fillMaxWidth().height(rowHeight * rowCount),
+                                background = {
+                                    LiquidGradientBackground(
+                                        dark = dark,
+                                        baseColor = scheme.surfaceContainerHigh,
+                                        blobColors = listOf(
+                                            scheme.primary.copy(alpha = if (dark) .30f else .22f),
+                                            scheme.tertiary.copy(alpha = if (dark) .22f else .16f),
+                                            scheme.secondary.copy(alpha = if (dark) .20f else .14f),
+                                        ),
                                     )
-                                }
-                                orderedLevels.forEachIndexed { index, level ->
-                                    ReasoningSendRow(
-                                        label = labelFor(level),
-                                        height = rowHeight,
-                                        markerWidth = trackWidth,
-                                        active = if (explicitMenu) level == currentLevel else pointerInside && index == highlighted,
-                                        current = level == currentLevel,
-                                        level = level,
-                                        onClick = if (canClick) ({ sendChoice(index) }) else null,
-                                    )
-                                }
-                                ReasoningSendRow(
-                                    label = cancelLabel,
-                                    height = rowHeight,
-                                    markerWidth = trackWidth,
-                                    active = !explicitMenu && pointerInside && highlighted == levels.size,
-                                    cancel = true,
-                                    onClick = if (canClick) ({ dismiss() }) else null,
+                                },
+                            ) {
+                                val control = GlassDefaults.control()
+                                Box(
+                                    Modifier.fillMaxWidth()
+                                        .offset { IntOffset(0, dropletOffset.roundToPx()) }
+                                        .padding(horizontal = 6.dp, vertical = 4.dp)
+                                        .height(rowHeight - 8.dp)
+                                        .graphicsLayer {
+                                            alpha = highlightAlpha
+                                            val travel = (kotlin.math.abs((dropletOffset - dropletTarget).toPx()) / rowHeight.toPx()).coerceIn(0f, 1f)
+                                            scaleX = 1f + .025f * dropletSwell - .04f * travel
+                                            scaleY = 1f + .06f * dropletSwell + .14f * travel
+                                        }
+                                        .liquidGlass(
+                                            style = control.copy(
+                                                surface = Color.White.copy(alpha = if (dark) .10f else .50f),
+                                                fallbackSurface = Color.White.copy(alpha = if (dark) .14f else .80f),
+                                                highlightWidth = 1.dp,
+                                                shadowRadius = 14.dp,
+                                                shadowColor = Color.Black.copy(alpha = if (dark) .35f else .14f),
+                                            ),
+                                            shape = dropletShape,
+                                        ),
                                 )
+                                Column {
+                                    if (explicitMenu) {
+                                        ReasoningSendRow(
+                                            label = sendOnlyLabel,
+                                            height = rowHeight,
+                                            markerWidth = trackWidth,
+                                            onClick = if (canClick) {
+                                                {
+                                                    dismiss()
+                                                    latestWithoutAnswer()
+                                                }
+                                            } else null,
+                                        )
+                                    }
+                                    orderedLevels.forEachIndexed { index, level ->
+                                        ReasoningSendRow(
+                                            label = labelFor(level),
+                                            sublabel = if (level == ReasoningLevel.OFF && useMinimalLabel) "Minimal" else level.tierBadge(),
+                                            height = rowHeight,
+                                            markerWidth = trackWidth,
+                                            active = if (explicitMenu) level == currentLevel else pointerInside && index == highlighted,
+                                            current = level == currentLevel,
+                                            level = level,
+                                            onClick = if (canClick) ({ sendChoice(index) }) else null,
+                                        )
+                                    }
+                                    ReasoningSendRow(
+                                        label = cancelLabel,
+                                        height = rowHeight,
+                                        markerWidth = trackWidth,
+                                        active = !explicitMenu && pointerInside && highlighted == levels.size,
+                                        cancel = true,
+                                        divider = true,
+                                        onClick = if (canClick) ({ dismiss() }) else null,
+                                    )
+                                }
                             }
                         }
                     }
@@ -327,48 +399,75 @@ private fun ReasoningSendRow(
     label: String,
     height: Dp,
     markerWidth: Dp,
+    sublabel: String? = null,
     active: Boolean = false,
     current: Boolean = false,
     cancel: Boolean = false,
+    divider: Boolean = false,
     level: ReasoningLevel? = null,
     onClick: (() -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     val textColor by animateColorAsState(
-        if (active) scheme.onSurface else scheme.onSurfaceVariant,
-        animationSpec = tween(100),
+        when {
+            active && cancel -> scheme.error
+            active || current -> scheme.onSurface
+            else -> scheme.onSurface.copy(alpha = .82f)
+        },
+        animationSpec = tween(120),
         label = "reasoning-send-label-color",
     )
-    Row(
+    val iconColor by animateColorAsState(
+        when {
+            active && cancel -> scheme.error
+            active || current -> scheme.primary
+            else -> scheme.onSurfaceVariant
+        },
+        animationSpec = tween(120),
+        label = "reasoning-send-icon-color",
+    )
+    Box(
         modifier = Modifier.fillMaxWidth().height(height).then(
             if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier,
         ),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (level != null) {
-            Box(Modifier.padding(start = 10.dp), contentAlignment = Alignment.Center) {
-                ReasoningTierMark(level, iconSize = 13.dp, tint = textColor, inline = true)
-            }
+        if (divider) {
+            Box(
+                Modifier.align(Alignment.TopCenter).padding(horizontal = 16.dp).fillMaxWidth().height(.5.dp)
+                    .background(scheme.outlineVariant.copy(alpha = .7f)),
+            )
         }
-        Text(
-            text = label,
-            modifier = Modifier.weight(1f).padding(start = if (level != null) 6.dp else 12.dp),
-            color = textColor,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Box(Modifier.width(markerWidth), contentAlignment = Alignment.Center) {
-            if (cancel) {
-                Icon(HugeIcons.Cancel01, null, Modifier.size(14.dp), tint = textColor)
-            } else {
-                Box(
-                    Modifier.size(if (current) 7.dp else 4.dp).background(
-                        if (current) scheme.primary else scheme.onSurfaceVariant.copy(alpha = .45f),
-                        CircleShape,
-                    ),
+        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.padding(start = 16.dp).size(22.dp), contentAlignment = Alignment.Center) {
+                when {
+                    level != null -> ReasoningIcon(level, Modifier.size(20.dp), iconColor)
+                    cancel -> Icon(HugeIcons.Cancel01, null, Modifier.size(17.dp), tint = iconColor)
+                }
+            }
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text(
+                    text = label,
+                    color = textColor,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = if (cancel) FontWeight.Medium else FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
+                if (sublabel != null && !sublabel.equals(label, ignoreCase = true)) {
+                    Text(
+                        text = sublabel,
+                        color = scheme.onSurfaceVariant.copy(alpha = .78f),
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.clearAndSetSemantics {},
+                    )
+                }
+            }
+            Box(Modifier.width(markerWidth), contentAlignment = Alignment.Center) {
+                if (current && !cancel) {
+                    Icon(HugeIcons.Tick02, null, Modifier.size(17.dp), tint = scheme.primary)
+                }
             }
         }
     }

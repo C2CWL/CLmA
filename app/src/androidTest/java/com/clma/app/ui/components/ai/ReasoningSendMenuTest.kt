@@ -55,6 +55,23 @@ class ReasoningSendMenuTest {
         compose.runOnIdle { assertEquals(listOf(ReasoningLevel.HIGH), overrides) }
     }
 
+    @Test fun accessibleMenuCancelRowClosesWithoutSending() {
+        var sends = 0
+        val overrides = mutableListOf<ReasoningLevel>()
+        showMenu(onSend = { sends++ }, onReasoning = { overrides += it })
+
+        compose.onNodeWithTag("send").performSemanticsAction(SemanticsActions.OnLongClick)
+        val cancel = InstrumentationRegistry.getInstrumentation().targetContext
+            .getString(R.string.reasoning_send_cancel)
+        compose.onNodeWithText(cancel).performClick()
+
+        compose.onNodeWithText(cancel).assertDoesNotExist()
+        compose.runOnIdle {
+            assertEquals(0, sends)
+            assertEquals(emptyList<ReasoningLevel>(), overrides)
+        }
+    }
+
     private fun showMenu(onSend: () -> Unit = {}, onReasoning: (ReasoningLevel) -> Unit) {
         compose.setContent {
             MaterialTheme {
