@@ -69,6 +69,10 @@ internal fun railParticleCount(energy: Float, max: Int = RAIL_MAX_PARTICLES): In
 /** Motion speed multiplier: calm at low levels, about four times faster at max. */
 internal fun railSpeedFor(energy: Float): Float = .45f + 1.55f * energy.coerceIn(0f, 1f)
 
+/** Change velocity without re-scaling time that particles already travelled. */
+internal fun advanceRailEffectPhase(phase: Float, elapsedSeconds: Float, energy: Float): Float =
+    phase + elapsedSeconds.coerceIn(0f, .05f) * railSpeedFor(energy)
+
 /** Inset from each track end to the first / last stop centre. */
 internal fun railStopX(stop: Float, count: Int, width: Float, inset: Float, rtl: Boolean): Float {
     if (count < 2) return width / 2
@@ -138,6 +142,7 @@ internal class RailFrame(
     val stops: Int,
     val stopX: (Int) -> Float,
     val position: Float,
+    val particlePhase: Float? = null,
 )
 
 /** Draws track, lit part, particles, stop dots and thumb. Reuses [scratch] for shape paths. */
@@ -220,7 +225,7 @@ private fun DrawScope.drawRailGlow(
     val e = energy
     if (e <= .01f) return@with
     val w = fillR - fillL
-    val t = time * railSpeedFor(e)
+    val t = particlePhase ?: (time * railSpeedFor(e))
     when (fx.motion) {
         ReasoningRailMotion.DREAM -> {
             repeat(3) { k ->
@@ -280,7 +285,7 @@ private fun DrawScope.drawRailParticles(
     val count = railParticleCount(energy)
     if (count == 0) return@with
     val e = energy.coerceIn(0f, 1f)
-    val t = time * railSpeedFor(e)
+    val t = particlePhase ?: (time * railSpeedFor(e))
     val dirX = if (fillEnd >= fillStart) 1f else -1f
     val len = kotlin.math.abs(fillEnd - fillStart)
     val half = trackHeight / 2

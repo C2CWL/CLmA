@@ -90,6 +90,7 @@ internal fun ReasoningStepRail(
     acceptsDrag: Boolean = true,
     intense: Boolean = false,
     fxOverride: ReasoningRailFx? = null,
+    smoothPreviewEffects: Boolean = false,
 ) {
     val count = levels.size
     if (count < 2) return
@@ -116,28 +117,35 @@ internal fun ReasoningStepRail(
     val currentIndex by rememberUpdatedState(safeIndex)
     var dragPosition by remember(count, rtl) { mutableStateOf<Float?>(null) }
     val dragging = dragPosition != null
-    val restingIndex by animateFloatAsState(
+    val visualIndex by animateFloatAsState(
         dragPosition ?: safeIndex.toFloat(),
-        animationSpec = if (dragging) androidx.compose.animation.core.snap() else spring(dampingRatio = .9f, stiffness = 900f),
+        animationSpec = if (dragging) tween(36) else spring(dampingRatio = .9f, stiffness = 900f),
         label = "reasoning-rail-position",
     )
-    // Follow the pointer directly; only the settle after release needs animation.
-    val visualIndex by remember(count, rtl) { derivedStateOf { dragPosition ?: restingIndex } }
     val activity by animateFloatAsState(
         if (dragging) 1f else 0f,
         animationSpec = tween(if (dragging) 100 else 160),
         label = "reasoning-rail-press",
     )
-    val energy by remember(levels, rtl) { derivedStateOf { railEnergyAt(levels, visualIndex) } }
+    val energy by remember(levels) { derivedStateOf { railEnergyAt(levels, visualIndex) } }
     val lit by remember { derivedStateOf { energy > .01f } }
 
     val animate = rememberWorkAnimationsEnabled() && fx.motion != ReasoningRailMotion.NONE
     var clock by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(animate, lit) {
+    LaunchedEffect(animate, lit, smoothPreviewEffects) {
         if (!animate || !lit) return@LaunchedEffect
         val base = clock
         val start = withFrameNanos { it }
-        while (true) withFrameNanos { clock = base + (it - start) / 1_000_000_000f }
+        var previous = start
+        while (true) withFrameNanos { frame ->
+            clock = if (smoothPreviewEffects) {
+                val elapsedSeconds = (frame - previous) / 1_000_000_000f
+                advanceRailEffectPhase(clock, elapsedSeconds, energy)
+            } else {
+                base + (frame - start) / 1_000_000_000f
+            }
+            previous = frame
+        }
     }
     val burst = remember { Animatable(1f) }
     val topLevel = safeIndex == count - 1 && isPowerUltra(levels, levels[safeIndex])
@@ -227,6 +235,7 @@ internal fun ReasoningStepRail(
                 stops = count,
                 stopX = { railStopX(it.toFloat(), count, size.width, inset, rtl) },
                 position = visualIndex,
+                particlePhase = if (smoothPreviewEffects) clock else null,
             )
             drawReasoningRail(frame, fx, railColors, trackBase, tickIdle, scratch, cardColor = cardColor, dark = dark)
         }
