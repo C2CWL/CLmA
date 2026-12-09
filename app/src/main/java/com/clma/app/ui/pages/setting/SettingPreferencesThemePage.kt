@@ -200,7 +200,7 @@ fun SettingPreferencesThemePage(
         }
 
         if (section == SettingsDetailSection.INTERFACE_EFFECTS) item {
-            ReasoningRailFxSettings(displaySetting.reasoningRailFx) {
+            ReasoningRailFxSettings(settings, displaySetting.reasoningRailFx) {
                 updateDisplaySetting(displaySetting.copy(reasoningRailFx = it))
             }
         }

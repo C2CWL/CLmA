@@ -215,7 +215,8 @@ fun ReasoningPicker(
 ) {
     val levels = remember(supportedLevels) { supportedLevels.ifEmpty { listOf(ReasoningLevel.AUTO) } }
     val displayLevel = nearestSupportedReasoningLevel(reasoningLevel, levels)
-    var previewLevel by remember(levels, displayLevel) { mutableStateOf(displayLevel) }
+    var previewLevel by remember(levels, if (floating) null else displayLevel) { mutableStateOf(displayLevel) }
+    var committedFloatingLevel by remember(levels) { mutableStateOf(displayLevel) }
     var closingPower by remember { mutableStateOf(false) }
     val title = stringResource(R.string.reasoning_picker_sheet_title)
     val labelFor: @Composable (ReasoningLevel) -> String = { level ->
@@ -312,9 +313,9 @@ fun ReasoningPicker(
                             labelFor = { labelFor(levels[it]) },
                             onPreview = { previewLevel = levels[it] },
                             onCommit = { index ->
-                                if (!closingPower) {
-                                    if (levels[index] != displayLevel) onUpdateReasoningLevel(levels[index])
-                                    closingPower = true
+                                if (!closingPower && levels[index] != committedFloatingLevel) {
+                                    committedFloatingLevel = levels[index]
+                                    onUpdateReasoningLevel(committedFloatingLevel)
                                 }
                             },
                             acceptsDrag = !closingPower,

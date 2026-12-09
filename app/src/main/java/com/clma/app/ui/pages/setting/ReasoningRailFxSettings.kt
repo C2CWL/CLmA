@@ -12,15 +12,28 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.clma.ai.core.ReasoningLevel
+import com.clma.ai.provider.chatReasoningLevels
+import com.clma.ai.provider.nearestSupportedReasoningLevel
+import com.clma.ai.provider.reasoningMinimumIsNotOff
 import com.clma.app.R
+import com.clma.app.data.datastore.Settings
+import com.clma.app.data.datastore.findProvider
+import com.clma.app.data.datastore.resolveChatModel
+import com.clma.app.data.db.dao.ConversationModelReference
+import com.clma.app.data.repository.ConversationRepository
+import com.clma.app.ui.hooks.readStringPreference
+import org.koin.compose.koinInject
+import kotlin.uuid.Uuid
 import com.clma.app.data.datastore.ReasoningRailFx
 import com.clma.app.data.datastore.ReasoningRailMotion
 import com.clma.app.data.datastore.ReasoningRailPalette
@@ -36,11 +49,34 @@ import com.clma.app.ui.theme.CustomColors
 import com.clma.app.ui.theme.SettingsDesign
 import com.clma.app.ui.theme.SettingsSwitch as Switch
 
-/** Settings for the thinking-depth slider look, with a live, draggable preview of all levels. */
+/** Preview the same supported stops as the last regular chat, or the default model. */
 @Composable
-internal fun ReasoningRailFxSettings(fx: ReasoningRailFx, onChange: (ReasoningRailFx) -> Unit) {
-    val levels = ReasoningLevel.entries
-    var index by remember { mutableIntStateOf(levels.indexOf(ReasoningLevel.HIGH)) }
+internal fun ReasoningRailFxSettings(
+    settings: Settings,
+    fx: ReasoningRailFx,
+    onChange: (ReasoningRailFx) -> Unit,
+) {
+    val context = LocalContext.current
+    val repository = koinInject<ConversationRepository>()
+    val recentId = remember(context) { context.readStringPreference("lastConversationId")?.toReasoningPreviewUuid() }
+    val lookup by produceState<Pair<Boolean, ConversationModelReference?>>(
+        initialValue = (recentId == null) to null,
+        key1 = recentId,
+        key2 = repository,
+    ) {
+        value = true to recentId?.let { repository.getConversationModelReference(it) }
+    }
+    val reference = lookup.second
+    val model = settings.resolveChatModel(
+        reference?.chatModelId?.toReasoningPreviewUuid(),
+        reference?.assistantId?.toReasoningPreviewUuid(),
+    )
+    val provider = model?.findProvider(settings.providers)
+    val levels = remember(provider, model) { chatReasoningLevels(provider, model) }
+    val savedLevel = nearestSupportedReasoningLevel(model?.reasoningLevel ?: ReasoningLevel.AUTO, levels)
+    var preview by remember(model?.id, levels, savedLevel) { mutableStateOf(savedLevel) }
+    val index = levels.indexOf(preview).coerceAtLeast(0)
+    val useMinimalLabel = reasoningMinimumIsNotOff(provider, model)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(
             Modifier.fillMaxWidth().clip(SettingsDesign.CardShape).background(SettingsDesign.card())
@@ -52,16 +88,29 @@ internal fun ReasoningRailFxSettings(fx: ReasoningRailFx, onChange: (ReasoningRa
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = 6.dp),
             )
-            ReasoningStepRail(
-                levels = levels,
-                index = index,
-                title = stringResource(R.string.reasoning_rail_fx_title),
-                labelFor = { levels[it].label() },
-                onPreview = { index = it },
-                onCommit = { index = it },
-                intense = isPowerUltra(levels, levels[index]),
-                fxOverride = fx,
-            )
+            if (lookup.first && levels.size > 1) {
+                ReasoningStepRail(
+                    levels = levels,
+                    index = index,
+                    title = stringResource(R.string.reasoning_rail_fx_title),
+                    labelFor = {
+                        val level = levels[it]
+                        if (useMinimalLabel && level == ReasoningLevel.OFF) {
+                            stringResource(R.string.reasoning_picker_level_minimal)
+                        } else level.label()
+                    },
+                    onPreview = { preview = levels[it] },
+                    onCommit = { preview = levels[it] },
+                    intense = isPowerUltra(levels, preview),
+                    fxOverride = fx,
+                )
+            } else if (lookup.first) {
+                Text(
+                    stringResource(R.string.reasoning_picker_no_levels),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         CardGroup(title = { Text(stringResource(R.string.reasoning_rail_fx_title)) }) {
             item(
@@ -155,3 +204,5 @@ private fun <T> RailSelect(options: List<T>, selected: T, onSelect: (T) -> Unit,
         modifier = Modifier.width(150.dp),
     )
 }
+
+private fun String.toReasoningPreviewUuid(): Uuid? = runCatching { Uuid.parse(this) }.getOrNull()

@@ -335,6 +335,10 @@ class ConversationRepository(
         } else null
     }
 
+    /** Settings previews need the model route, not conversation messages. */
+    suspend fun getConversationModelReference(uuid: Uuid) =
+        conversationDAO.getModelReference(uuid.toString())
+
     suspend fun existsConversationById(uuid: Uuid): Boolean {
         return conversationDAO.existsById(uuid.toString())
     }

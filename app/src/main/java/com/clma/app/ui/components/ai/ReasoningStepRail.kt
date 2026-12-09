@@ -116,17 +116,19 @@ internal fun ReasoningStepRail(
     val currentIndex by rememberUpdatedState(safeIndex)
     var dragPosition by remember(count, rtl) { mutableStateOf<Float?>(null) }
     val dragging = dragPosition != null
-    val visualIndex by animateFloatAsState(
+    val restingIndex by animateFloatAsState(
         dragPosition ?: safeIndex.toFloat(),
-        animationSpec = if (dragging) tween(36) else spring(dampingRatio = .9f, stiffness = 900f),
+        animationSpec = if (dragging) androidx.compose.animation.core.snap() else spring(dampingRatio = .9f, stiffness = 900f),
         label = "reasoning-rail-position",
     )
+    // Follow the pointer directly; only the settle after release needs animation.
+    val visualIndex by remember(count, rtl) { derivedStateOf { dragPosition ?: restingIndex } }
     val activity by animateFloatAsState(
         if (dragging) 1f else 0f,
         animationSpec = tween(if (dragging) 100 else 160),
         label = "reasoning-rail-press",
     )
-    val energy by remember(levels) { derivedStateOf { railEnergyAt(levels, visualIndex) } }
+    val energy by remember(levels, rtl) { derivedStateOf { railEnergyAt(levels, visualIndex) } }
     val lit by remember { derivedStateOf { energy > .01f } }
 
     val animate = rememberWorkAnimationsEnabled() && fx.motion != ReasoningRailMotion.NONE
