@@ -14,6 +14,7 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import com.clma.ai.core.MessageRole
 import com.clma.ai.core.ReasoningLevel
 import com.clma.ai.core.Tool
+import com.clma.ai.provider.CustomBody
 import com.clma.ai.provider.Model
 import com.clma.ai.provider.ModelAbility
 import com.clma.ai.provider.PromptCacheDiagnosticPurpose
@@ -54,7 +55,6 @@ import com.clma.app.data.ai.GenerationDiagnostics.CompactionEntry
 import com.clma.app.data.ai.GenerationDiagnostics.CompactionReason
 import com.clma.app.data.ai.GenerationLoop
 import com.clma.app.data.ai.ModelRouter
-import com.clma.app.data.ai.PreSendContextDecision
 import com.clma.app.data.ai.PreSendContextGuard
 import com.clma.app.data.ai.RequestTokenEstimate
 import com.clma.app.data.ai.ToolSurfaceResolver
@@ -117,7 +117,6 @@ import com.clma.app.data.botmode.isInActiveLibrary
 import com.clma.app.data.botmode.libraryScopeOf
 import com.clma.app.data.botmode.withAssistantInLibrary
 import com.clma.app.data.ai.automaticCompactionPolicy
-import com.clma.app.data.datastore.AutoCompactionThresholdMode
 import com.clma.app.data.datastore.CompactionEngine
 import com.clma.app.data.datastore.DEFAULT_AUTO_MODEL_ID
 import com.clma.app.data.datastore.Settings
@@ -129,7 +128,6 @@ import com.clma.app.data.datastore.getContextCompactionTargetTokens
 import com.clma.app.data.datastore.getCurrentAssistant
 import com.clma.app.data.datastore.getCurrentChatModel
 import com.clma.app.data.datastore.getCatalogContextLength
-import com.clma.app.data.datastore.getEffectiveContextLength
 import com.clma.app.data.datastore.resolveChatModel
 import com.clma.app.data.event.AppEventBus
 import com.clma.app.data.files.FilesManager
@@ -200,6 +198,10 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import java.io.File
 import java.time.Instant
@@ -211,11 +213,10 @@ import kotlin.uuid.Uuid
 
 private const val TAG = "ChatService"
 // Preserve the ordinary chat cache prefix across image-ageing batches.
-private const val CHAT_IMAGE_AGING_BATCH = 4
 private const val COMPACTION_REQUEST_TIMEOUT_MS = 3 * 60_000L
 private const val COMPACTION_TOTAL_TIMEOUT_MS = 8 * 60_000L
 private const val COMPACTION_MAX_REQUEST_OUTPUT_TOKENS = 16_384
-private const val COMPACTION_MAX_TRUNCATION_RETRY_REQUESTS = 12
+private const val COMPACTION_MAX_RECOVERY_REQUESTS = 12
 private const val MAX_PARALLEL_COMPACTION_REQUESTS = 4
 private const val MAX_FULL_CONTEXT_MAP_GROUPS = 8
 /**
@@ -232,6 +233,8 @@ private const val COMPACTION_SUMMARY_HEADER = "[Summary of previous conversation
  * without turning Room into the stream's bottleneck.
  */
 private const val STREAMING_PERSIST_INTERVAL_MS = 500L
+
+internal class ProjectedContextLimitException(message: String) : IllegalArgumentException(message)
 
 internal fun Throwable.isContextLimitError(): Boolean {
     val markers = listOf(
@@ -258,6 +261,7 @@ internal fun Throwable.isContextLimitError(): Boolean {
     return generateSequence(this) { it.cause }
         .take(8)
         .any { cause ->
+            if (cause is ProjectedContextLimitException) return@any true
             val text = (cause.message.orEmpty() + " " + cause.toString())
                 .lowercase()
                 .replace('_', ' ')
@@ -280,6 +284,21 @@ internal fun compactionTextGenerationParams(
     promptCacheDiagnosticPurpose = PromptCacheDiagnosticPurpose.COMPACTION,
 )
 
+/** Custom bodies are merged after provider defaults, so bound their output overrides too. */
+internal fun boundedCompactionOutputBody(bodies: List<CustomBody>, limit: Int): List<CustomBody> = bodies.map { body ->
+    fun bounded(value: JsonElement): JsonPrimitive =
+        JsonPrimitive((value as? JsonPrimitive)?.intOrNull?.coerceIn(1, limit) ?: limit)
+
+    when (body.key) {
+        "max_tokens", "max_completion_tokens", "max_output_tokens" -> body.copy(value = bounded(body.value))
+        "generationConfig" -> (body.value as? JsonObject)?.let { config ->
+            val output = config["maxOutputTokens"] ?: return@let body
+            body.copy(value = JsonObject(config + ("maxOutputTokens" to bounded(output))))
+        } ?: body
+        else -> body
+    }
+}
+
 internal class CompactionOutputTruncated(reason: String?) :
     IllegalStateException("Compression model reached its output limit ($reason)")
 
@@ -296,13 +315,9 @@ internal fun TextGenerationResult.requireCompleteCompactionText(): String {
     return message.toText().trim().ifBlank { error("Failed to generate compressed summary") }
 }
 
-/**
- * Resolve the compression model's usable context ceiling. Shares one window with the reminder and
- * the automatic compaction trigger (see [Settings.getEffectiveContextLength]) so the compression
- * input budget is sized against the same number the rest of the pipeline reasons about.
- */
+/** A chat compaction trigger must not override the summary model's declared window. */
 internal fun compactionContextLength(settings: Settings, model: Model): Int? =
-    settings.getEffectiveContextLength(model)
+    PreSendContextGuard.hardContextLimit(model, settings.getCatalogContextLength(model))
 
 /**
  * Resolve the model to compress against. `settings.compressModelId` defaults to (and is
@@ -2707,7 +2722,7 @@ class ChatService(
                 onProjectedRequest = if (previewRequest != null || messageRange != null ||
                     !settings.enableAutoCompaction
                 ) null else {
-                    { generatedMessages, projectedMessages, estimate ->
+                    { generatedMessages, projectedMessages, estimate, bytes ->
                         val latestConversation = session.state.value
                         val entry = if (generatedMessages.lastOrNull()?.getTools()?.any { it.isExecuted } == true) {
                             CompactionEntry.AFTER_TOOL
@@ -2717,17 +2732,7 @@ class ChatService(
                         val policy = settings.automaticCompactionPolicy(model, assistant.maxTokens)
                         val trigger = policy.triggerTokens
                         val overTokens = trigger != null && estimate.inputTokens >= trigger
-                        val bytes = withContext(Dispatchers.IO) {
-                            runCatching {
-                                PreSendContextGuard.rawRequestBytes(
-                                    projectedMessages,
-                                    ::localFileSize,
-                                    includeUiParts = false,
-                                    inlineLimitKiB = settings.attachmentInlineLimitKiB,
-                                )
-                            }.onFailure { if (it is CancellationException) throw it }
-                        }
-                        val overBytes = bytes.getOrDefault(0L) > PreSendContextGuard.defaultMaxRequestBytes()
+                        val overBytes = bytes > PreSendContextGuard.defaultMaxRequestBytes()
                         val circuitOpen = isAutoCompactionCircuitBroken(conversationId)
                         val hasOlder = automaticCompactionTailStart(
                             latestConversation.messageNodes.size, latestConversation.currentMessages,
@@ -2742,7 +2747,6 @@ class ChatService(
                                 compactedAutomaticallyThisTurn && (overTokens || overBytes) ->
                                     CompactionReason.ALREADY_COMPACTED_THIS_TURN
                                 overBytes -> CompactionReason.BYTE_LIMIT
-                                bytes.isFailure -> CompactionReason.ESTIMATION_FAILED
                                 trigger == null -> CompactionReason.NO_THRESHOLD
                                 !hasOlder -> CompactionReason.NO_OLDER_RAW
                                 entry == CompactionEntry.PRE_SEND &&
@@ -3496,36 +3500,18 @@ class ChatService(
         idleView: CompactedMessageView? = null,
     ): CompactedMessageView {
         var view = loadCompactedMessageView(conversation)
-        if (!settings.enableAutoCompaction) {
-            val requestView = if (view.compaction?.isAuto == true) {
-                ContextCompactionView.build(conversation, null)
-            } else {
-                view
-            }
-            // Auto compaction is off: still refuse a new turn that clearly cannot fit the
-            // model's window, instead of sending a request that can only fail (and is billed).
-            val decision = preSendContextDecision(requestView, settings, model, assistant)
-            if (decision is PreSendContextDecision.OverHardLimit) {
-                throw IllegalStateException(
-                    context.getString(
-                        R.string.chat_page_context_over_limit,
-                        decision.estimatedTokens.toString(),
-                        decision.limitTokens.toString(),
-                    )
-                )
-            }
-            throwIfRequestTooLarge(decision)
-            return requestView
+        if (!settings.enableAutoCompaction && view.compaction?.isAuto == true) {
+            view = ContextCompactionView.build(conversation, null)
         }
 
-        if (!force) {
+        if (!force || !settings.enableAutoCompaction) {
             val oversizedMedia = PreSendContextGuard.oversizedMedia(view.messages, ::localFileSize)
             if (oversizedMedia != null) {
                 GenerationDiagnostics.compactionDecision(
                     CompactionEntry.PRE_SEND, settings.automaticCompactionPolicy(model, assistant.maxTokens),
                     null, null, false, CompactionReason.MEDIA_LIMIT,
                 )
-                throwIfRequestTooLarge(oversizedMedia)
+                throw MediaTooLargeException(oversizedMedia.fileName, oversizedMedia.sizeBytes)
             }
             return view
         }
@@ -3618,55 +3604,9 @@ class ChatService(
         }
     }
 
-    /** Pre-send context check for a new user turn; off the main thread (may read file sizes). */
-    private suspend fun preSendContextDecision(
-        view: CompactedMessageView,
-        settings: Settings,
-        model: Model,
-        assistant: Assistant,
-    ): PreSendContextDecision = withContext(Dispatchers.IO) {
-        val result = runCatching {
-            PreSendContextGuard.decide(
-                messages = view.messages,
-                autoCompactionEnabled = settings.enableAutoCompaction,
-                triggerTokens = null,
-                hardLimitTokens = PreSendContextGuard.hardContextLimit(model, settings.getCatalogContextLength(model)),
-                compactedAt = view.compaction?.let { ContextCompactionView.summaryMessage(it).createdAt },
-                fileSize = ::localFileSize,
-                // Same image retention the generation loop applies to this assistant's request,
-                // so a Bot's batched ageing (up to batch-1 more images) is not underestimated.
-                imageAgingBatch = CHAT_IMAGE_AGING_BATCH,
-                inlineLimitKiB = settings.attachmentInlineLimitKiB,
-            )
-        }
-        val decision = result.getOrElse { error ->
-            if (error is CancellationException) throw error
-            // An estimation bug must never block sending.
-            Log.w(TAG, "pre-send context check failed; sending as is", error)
-            PreSendContextDecision.Send
-        }
-        decision
-    }
-
     /** Size of a local `file:` URL without reading it; null for anything else. */
     private fun localFileSize(url: String): Long? =
         DocumentSizeEstimator.fileFromUrl(url)?.takeIf { it.isFile }?.length()
-
-    /** Turns the pre-send size refusals into the errors the chat explains to the user. */
-    private fun throwIfRequestTooLarge(decision: PreSendContextDecision) {
-        when (decision) {
-            is PreSendContextDecision.MediaTooLarge ->
-                throw MediaTooLargeException(decision.fileName, decision.sizeBytes)
-            is PreSendContextDecision.OverByteLimit -> throw RequestTooLargeException(
-                context.getString(
-                    R.string.chat_request_too_large_detail,
-                    (decision.estimatedBytes / (1024 * 1024)).toString(),
-                    (decision.limitBytes / (1024 * 1024)).toString(),
-                )
-            )
-            else -> Unit
-        }
-    }
 
     private suspend fun storedCompaction(conversation: Conversation): ConversationCompaction? =
         if (conversation.isTemporary) sessions[conversation.id]?.temporaryCompaction
@@ -4325,37 +4265,24 @@ class ChatService(
         }
 
         val providerHandler = providerManager.getProviderByType(provider)
-        // In token-threshold mode the user has supplied an explicit request-size ceiling for
-        // this model family. Prefer it over missing/stale provider metadata. In percent mode we
-        // still use the model's advertised context, falling back to the planner's conservative
-        // default when a provider does not publish one.
         val compressionContextLength = compactionContextLength(settings, model)
-        val hasExplicitCompressionContext = settings.autoCompactionThresholdMode ==
-            AutoCompactionThresholdMode.TOKENS
-        val inputBudgetTokens = ContextCompactionPlanner.inputBudgetTokens(
-            contextLength = compressionContextLength,
-            targetTokens = targetTokens,
-            allowFullContext = hasExplicitCompressionContext,
-        )
-        val mapInputBudgetTokens = ContextCompactionPlanner.mapInputBudgetTokens(
-            inputBudgetTokens = inputBudgetTokens,
-            allowLargeContext = hasExplicitCompressionContext,
-        ).let { if (localCompaction) it.coerceAtMost(2_048) else it }
         val rawContextRetentionReport = ContextCompactionPlanner.rawContextRetentionReport(
             conversation.currentMessages.drop(rawTailStartIndex)
         )
         // Allocate an independent deterministic ledger budget for completed tool execution results,
         // bounded by COMPACTION_TOOL_LEDGER_MAX_TOKENS so it never squeezes out narrative context.
-        val toolLedgerBudgetTokens = minOf(targetTokens, COMPACTION_TOOL_LEDGER_MAX_TOKENS).coerceAtLeast(1)
+        val toolLedgerBudgetTokens = minOf(targetTokens / 3, COMPACTION_TOOL_LEDGER_MAX_TOKENS)
         val toolDigest = ContextCompactionPlanner.mandatoryToolExecutionDigest(
             messages = messagesToCompress,
             maxTokens = toolLedgerBudgetTokens,
             enablePrecisionCompaction = settings.enablePrecisionCompaction,
         )
         // Hybrid reserves part of the prose target for independently selected source evidence.
-        val modelSummaryTargetTokens = (targetTokens -
-            (evidence?.text?.let(TomcAgentCompiler::estimate) ?: 0)).coerceAtLeast(1)
-            .let { if (localCompaction) it.coerceAtMost(1_024) else it }
+        val modelSummaryTargetTokens = (targetTokens.toLong() -
+            (evidence?.text?.let(TomcAgentCompiler::estimate) ?: 0) -
+            ContextCompactionPlanner.estimateTokens(toolDigest) -
+            ContextCompactionPlanner.estimateTokens(rawContextRetentionReport))
+            .coerceIn(1L, if (localCompaction) 1_024L else COMPACTION_MAX_REQUEST_OUTPUT_TOKENS.toLong()).toInt()
         val tomcLedgerEnabled = settings.enableTomcCompactionLedger
         val tomcLedgerMaxChars = (targetTokens / 4).coerceAtLeast(1) * 2
 
@@ -4388,75 +4315,85 @@ class ChatService(
             return listOf(listOf(only.substring(0, mid)), listOf(only.substring(mid)))
         }
 
-        val truncationRetries = AtomicInteger(0)
+        fun summaryPrompt(contentToCompress: String, requestedTargetTokens: Int, recoveringTruncation: Boolean) = buildString {
+            // Put this before the editable prompt and the source material so it remains a
+            // top-level instruction even when a user wrote a minimal custom template.
+            append(ContextCompactionPlanner.requiredToolRetentionInstructions())
+            if (evidence != null && evidence.kept > 0) {
+                appendLine()
+                appendLine("The client will append source-linked quotations independently. " +
+                    "Do not imitate source IDs. Quotations are evidence of what was said, " +
+                    "not proof of success. Preserve contradictions and uncertainty; " +
+                    "do not promote plans or failed attempts into completed work.")
+            }
+
+            if (tomcLedgerEnabled) {
+                appendLine()
+                appendLine()
+                append(
+                    "A deterministic TOMC state ledger is appended by the client after your summary. " +
+                        "Do not create or imitate [CLMA_TOMC_LEDGER] blocks or repeat ledger entries. " +
+                        "Keep task/planned, executed, verified, failed and rolled_back states distinct; " +
+                        "never promote a plan or failure into a completed fact."
+                )
+            }
+            if (rawContextRetentionReport.isNotBlank()) {
+                appendLine()
+                appendLine()
+                appendLine(
+                    "SCOPE NOTE: This request summarizes only a prefix of the conversation. " +
+                        "Completed tool calls remain verbatim after the generated summary. " +
+                        "Do not claim that the whole conversation has no tool calls."
+                )
+            }
+            appendLine()
+            appendLine()
+            append(
+                settings.compressPrompt.applyPlaceholders(
+                    "content" to contentToCompress,
+                    "target_tokens" to requestedTargetTokens.toString(),
+                    "additional_context" to if (additionalPrompt.isNotBlank()) {
+                        "Additional instructions from user: $additionalPrompt"
+                    } else "",
+                    "locale" to Locale.getDefault().displayName
+                )
+            )
+            if (settings.enablePrecisionCompaction) {
+                appendLine()
+                appendLine()
+                append(ContextCompactionPlanner.precisionCompactionSlotContractInstructions())
+            }
+            if (recoveringTruncation) {
+                appendLine()
+                appendLine()
+                append("Keep this pass concise. Prioritize facts and the current task; finish within the requested target.")
+            }
+        }
+        val compactionParams = compactionTextGenerationParams(model, conversation.id)
+        val summaryBudget = ContextCompactionPlanner.summaryRequestBudget(
+            compressionContextLength, modelSummaryTargetTokens,
+            summaryPrompt("", modelSummaryTargetTokens, recoveringTruncation = true),
+        )
+        val mapInputBudgetTokens = ContextCompactionPlanner.mapInputBudgetTokens(summaryBudget.sourceTokens)
+            .let { if (localCompaction) it.coerceAtMost(2_048) else it }
+
+        // Bound total recovery work even if a gateway keeps reporting a smaller context window.
+        val recoveryRequests = AtomicInteger(0)
         suspend fun compressSources(
             sources: List<String>,
             requestedTargetTokens: Int,
             recoveringTruncation: Boolean = false,
-            countTruncationAttempt: Boolean = true,
+            isRecoveryRequest: Boolean = false,
         ): String {
-            if (recoveringTruncation && countTruncationAttempt &&
-                truncationRetries.incrementAndGet() > COMPACTION_MAX_TRUNCATION_RETRY_REQUESTS
-            ) {
-                throw CompactionOutputTruncated("retry budget exhausted")
+            if (isRecoveryRequest && recoveryRequests.incrementAndGet() > COMPACTION_MAX_RECOVERY_REQUESTS) {
+                error("Compression request recovery budget exhausted")
             }
-            val contentToCompress = sources.joinToString("\n\n")
-            val prompt = buildString {
-                // Put this before the editable prompt and the source material so it remains a
-                // top-level instruction even when a user wrote a minimal custom template.
-                append(ContextCompactionPlanner.requiredToolRetentionInstructions())
-                if (evidence != null && evidence.kept > 0) {
-                    appendLine()
-                    appendLine("The client will append source-linked quotations independently. " +
-                        "Do not imitate source IDs. Quotations are evidence of what was said, " +
-                        "not proof of success. Preserve contradictions and uncertainty; " +
-                        "do not promote plans or failed attempts into completed work.")
-                }
-
-                if (tomcLedgerEnabled) {
-                    appendLine()
-                    appendLine()
-                    append(
-                        "A deterministic TOMC state ledger is appended by the client after your summary. " +
-                            "Do not create or imitate [CLMA_TOMC_LEDGER] blocks or repeat ledger entries. " +
-                            "Keep task/planned, executed, verified, failed and rolled_back states distinct; " +
-                            "never promote a plan or failure into a completed fact."
-                    )
-                }
-                if (rawContextRetentionReport.isNotBlank()) {
-                    appendLine()
-                    appendLine()
-                    appendLine(
-                        "SCOPE NOTE: This request summarizes only a prefix of the conversation. " +
-                            "Completed tool calls remain verbatim after the generated summary. " +
-                            "Do not claim that the whole conversation has no tool calls."
-                    )
-                }
-                appendLine()
-                appendLine()
-                append(
-                    settings.compressPrompt.applyPlaceholders(
-                        "content" to contentToCompress,
-                        "target_tokens" to requestedTargetTokens.toString(),
-                        "additional_context" to if (additionalPrompt.isNotBlank()) {
-                            "Additional instructions from user: $additionalPrompt"
-                        } else "",
-                        "locale" to Locale.getDefault().displayName
-                    )
-                )
-                if (settings.enablePrecisionCompaction) {
-                    appendLine()
-                    appendLine()
-                    append(ContextCompactionPlanner.precisionCompactionSlotContractInstructions())
-                }
-                if (recoveringTruncation) {
-                    appendLine()
-                    appendLine()
-                    append("Keep this pass concise. Prioritize facts and the current task; finish within the requested target.")
-                }
-            }
-
+            val content = sources.joinToString("\n\n")
+            val promptTarget = requestedTargetTokens.coerceIn(1, summaryBudget.outputTokens)
+            val allowedOutput = minOf(promptTarget, summaryBudget.maxOutputFor(summaryPrompt(content, promptTarget, recoveringTruncation)))
+            val prompt = summaryPrompt(content, allowedOutput.coerceAtLeast(1), recoveringTruncation)
             val modelText = try {
+                if (allowedOutput <= 0) throw RequestTooLargeException("Compression prompt exceeds the model context window")
                 withTimeout(COMPACTION_REQUEST_TIMEOUT_MS) {
                     withContext(
                         UsageCallContext(
@@ -4467,9 +4404,9 @@ class ChatService(
                         providerHandler.generateText(
                             providerSetting = provider,
                             messages = listOf(UIMessage.user(prompt)),
-                            params = compactionTextGenerationParams(model, conversation.id).copy(
-                                maxTokens = if (localCompaction) requestedTargetTokens.coerceAtMost(1_024)
-                                    else requestedTargetTokens,
+                            params = compactionParams.copy(
+                                maxTokens = allowedOutput,
+                                customBody = boundedCompactionOutputBody(compactionParams.customBody, allowedOutput),
                                 enableThinking = if (localCompaction) false else null,
                                 releaseLocalModelAfterRequest = localCompaction,
                             ),
@@ -4503,14 +4440,14 @@ class ChatService(
                 for (half in halves) {
                     summaries += compressSources(
                         half, halfTargetTokens, recovery,
-                        countTruncationAttempt = truncated || recovery,
+                        isRecoveryRequest = true,
                     )
                 }
                 return if (summaries.size > 1) {
                     try {
                         compressSources(
                             summaries, requestedTargetTokens, recovery,
-                            countTruncationAttempt = truncated || recovery,
+                            isRecoveryRequest = true,
                         )
                     } catch (e: Exception) {
                         if (recovery || e is CancellationException || !(e.isContextLimitError() || e.isRequestTooLarge())) throw e
@@ -4590,7 +4527,7 @@ class ChatService(
         var finalSummary: String? = null
         while (finalSummary == null) {
             val passTargetTokens = if (sourceGroups.size == 1) {
-                modelSummaryTargetTokens.coerceAtMost(COMPACTION_MAX_REQUEST_OUTPUT_TOKENS)
+                summaryBudget.outputTokens
             } else {
                 ContextCompactionPlanner.mapOutputTargetTokens(
                     finalTargetTokens = ContextCompactionPlanner.intermediateTargetTokens(
@@ -4598,7 +4535,7 @@ class ChatService(
                         inputBudgetTokens = mapInputBudgetTokens,
                     ),
                     groupCount = sourceGroups.size,
-                    maxPerRequestTokens = COMPACTION_MAX_REQUEST_OUTPUT_TOKENS,
+                    maxPerRequestTokens = summaryBudget.outputTokens,
                 )
             }
             Log.i(

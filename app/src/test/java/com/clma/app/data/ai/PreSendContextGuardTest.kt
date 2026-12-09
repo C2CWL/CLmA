@@ -26,6 +26,12 @@ class PreSendContextGuardTest {
     private fun user() = UIMessage.user("x".repeat(300))
 
     @Test
+    fun `byte estimate counts CJK and emoji as UTF-8 instead of UTF-16 length`() {
+        val text = "a文🙂"
+        assertEquals(8L, PreSendContextGuard.rawRequestBytes(listOf(UIMessage.user(text)), { null }))
+    }
+
+    @Test
     fun `new user turn at the trigger is compacted before sending`() {
         // Last reported usage 10_000 + new user message 108 = 10_108.
         val decision = PreSendContextGuard.decide(

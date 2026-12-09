@@ -29,11 +29,7 @@ internal fun Settings.automaticCompactionPolicy(
     val provider = model.findProvider(providers, checkOverwrite = false)
     val override = provider?.let { modelCompactionOverrides[modelCompactionKey(it, model)] }
     val hardWindow = PreSendContextGuard.hardContextLimit(model, getCatalogContextLength(model))
-    val inputLimit = hardWindow?.let {
-        val reserved = reservedOutputTokens?.takeIf { tokens -> tokens > 0 }
-            ?: DocumentInlineBudget.DEFAULT_RESERVED_OUTPUT_TOKENS.coerceAtMost(it / 2)
-        ContextBudgetPlanner.inputCapacity(it, reserved)
-    }
+    val inputLimit = modelInputCapacity(hardWindow, reservedOutputTokens)
     val globalWindow = getEffectiveContextLength(model)
     val hasPercentOverride = override?.thresholdPercent?.let {
         it in ModelCompactionOverride.MIN_PERCENT..ModelCompactionOverride.MAX_PERCENT
@@ -49,6 +45,12 @@ internal fun Settings.automaticCompactionPolicy(
         inputLimit = inputLimit,
         globalTarget = getContextCompactionTargetTokens(globalWindow),
     )
+}
+
+internal fun modelInputCapacity(contextWindow: Int?, maxOutputTokens: Int?): Int? = contextWindow?.let {
+    val reserved = maxOutputTokens?.takeIf { tokens -> tokens > 0 }
+        ?: DocumentInlineBudget.DEFAULT_RESERVED_OUTPUT_TOKENS.coerceAtMost(it / 2)
+    ContextBudgetPlanner.inputCapacity(it, reserved)
 }
 
 internal fun resolveAutomaticCompactionPolicy(

@@ -27,43 +27,22 @@ class ContextCompactionPlannerTest {
     }
 
     @Test
-    fun `input budget reserves room for prompt and summary`() {
-        val budget = ContextCompactionPlanner.inputBudgetTokens(
-            contextLength = 8_192,
-            targetTokens = 2_000,
-        )
+    fun `input and output share the summary model window including the full prompt`() {
+        val prefix = "压".repeat(1_200)
+        val budget = ContextCompactionPlanner.summaryRequestBudget(8_192, 16_000, prefix)
+        val prompt = prefix + "文".repeat(budget.sourceTokens)
 
-        assertTrue(budget >= 512)
-        assertTrue(budget <= 6_144)
-        assertTrue(budget + 2_000 + 768 <= 8_192)
+        assertTrue(budget.sourceTokens >= 512)
+        assertTrue(budget.outputTokens < 4_096)
+        assertEquals(budget.outputTokens, budget.maxOutputFor(prompt))
+        assertTrue(ContextCompactionPlanner.estimateTokens(prompt) + budget.outputTokens + 32 <= 8_192)
+        assertEquals(0, budget.maxOutputFor("文".repeat(8_192)))
     }
 
     @Test
     fun `large compression contexts use 100k map chunks`() {
-        val modelInputBudget = ContextCompactionPlanner.inputBudgetTokens(
-            contextLength = 400_000,
-            targetTokens = 2_000,
-        )
-
-        assertEquals(100_000, ContextCompactionPlanner.mapInputBudgetTokens(modelInputBudget))
-    }
-
-    @Test
-    fun `explicit token ceiling allows one large compression group`() {
-        val modelInputBudget = ContextCompactionPlanner.inputBudgetTokens(
-            contextLength = 372_000,
-            targetTokens = 2_000,
-            allowFullContext = true,
-        )
-
-        assertTrue(modelInputBudget > 250_000)
-        assertEquals(
-            modelInputBudget,
-            ContextCompactionPlanner.mapInputBudgetTokens(
-                modelInputBudget,
-                allowLargeContext = true,
-            ),
-        )
+        val budget = ContextCompactionPlanner.summaryRequestBudget(400_000, 2_000, "Project instructions")
+        assertEquals(100_000, ContextCompactionPlanner.mapInputBudgetTokens(budget.sourceTokens))
     }
 
     @Test
@@ -292,6 +271,21 @@ class ContextCompactionPlannerTest {
         assertTrue(source.contains("Research facts that remain relevant."))
         assertFalse(source.contains("completed_tool_calls=55"))
         assertFalse(source.contains("Raw context retained verbatim"))
+    }
+
+    @Test
+    fun `ledger budget includes every delimiter and keeps useful recent outcomes`() {
+        val message = UIMessage(
+            role = MessageRole.ASSISTANT,
+            parts = (1..100).map { index -> executedTool("tool-$index", "input-$index", "result-$index") },
+        )
+        val digest = ContextCompactionPlanner.mandatoryToolExecutionDigest(listOf(message), 1_500)
+
+        assertTrue(ContextCompactionPlanner.estimateTokens(digest) <= 1_500)
+        assertTrue(digest.contains("call-tool-100"))
+        assertTrue(digest.contains("result-100"))
+        assertTrue(digest.contains("current_conversation_search"))
+        assertTrue(!digest.contains("call-tool-1\n"))
     }
 
     @Test

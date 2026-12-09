@@ -17,6 +17,14 @@ interface MessageNodeDAO {
     @Query("SELECT EXISTS(SELECT 1 FROM message_node WHERE instr(messages, :encodedFileUrl) > 0)")
     suspend fun hasFileReference(encodedFileUrl: String): Boolean
 
+    // File handles can be in old branches, retained summary evidence or a favorite snapshot.
+    @Query("""
+        SELECT EXISTS(SELECT 1 FROM message_node WHERE instr(messages, :name) > 0)
+            OR EXISTS(SELECT 1 FROM conversation_compaction WHERE instr(summary, :name) > 0)
+            OR EXISTS(SELECT 1 FROM favorites WHERE instr(snapshot_json, :name) > 0)
+    """)
+    suspend fun hasToolOutputReference(name: String): Boolean
+
     @Query("SELECT DISTINCT c.assistant_id FROM message_node mn JOIN conversationentity c ON c.id = mn.conversation_id WHERE instr(mn.messages, :encodedFileUrl) > 0")
     suspend fun getFileReferenceAssistantIds(encodedFileUrl: String): List<String>
 

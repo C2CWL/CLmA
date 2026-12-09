@@ -61,13 +61,13 @@ internal class RequestTokenBudget {
         }
     }
 
-    companion object {
-        fun projectedTokens(messages: List<UIMessage>, tools: List<Tool>, provider: ProviderSetting? = null): Int {
-            val schemaTokens = tools.sumOf { tool ->
-                ContextBudgetPlanner.estimateTextTokens(tool.name) +
-                    ContextBudgetPlanner.estimateTextTokens(tool.description) +
-                    ContextBudgetPlanner.estimateTextTokens(tool.parameters()?.toString().orEmpty())
-            }
+    /** Count tool schema text once per model step, not on each projection or continuation. */
+    class ProjectedRequest(tools: List<Tool>, private val provider: ProviderSetting?) {
+        private val toolText = tools.flatMap { listOf(it.name, it.description, it.parameters()?.toString().orEmpty()) }
+        private val schemaTokens = toolText.sumOf(ContextBudgetPlanner::estimateTextTokens)
+        val toolBytes = toolText.sumOf(PreSendContextGuard::utf8Bytes)
+
+        fun tokens(messages: List<UIMessage>): Int {
             val messageTokens = ContextBudgetPlanner.estimateProjectedTokens(messages) { reasoning ->
                 val text = replayedReasoning(reasoning, provider)
                 ContextBudgetPlanner.estimateTextTokens(text)
@@ -75,6 +75,11 @@ internal class RequestTokenBudget {
             return (messageTokens + schemaTokens)
                 .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         }
+    }
+
+    companion object {
+        fun projectedTokens(messages: List<UIMessage>, tools: List<Tool>, provider: ProviderSetting? = null): Int =
+            ProjectedRequest(tools, provider).tokens(messages)
 
         private fun replayedReasoning(part: UIMessagePart.Reasoning, provider: ProviderSetting?): String =
             when (provider) {

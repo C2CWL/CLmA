@@ -121,6 +121,28 @@ object PreSendContextGuard {
         inlineLimitKiB = inlineLimitKiB,
     )
 
+    /** UTF-8 size without allocating a second copy of potentially large text. */
+    internal fun utf8Bytes(text: String): Long {
+        var bytes = 0L
+        var index = 0
+        while (index < text.length) {
+            val char = text[index++]
+            bytes += when {
+                char.code < 0x80 -> 1
+                char.code < 0x800 -> 2
+                char.isHighSurrogate() && index < text.length && text[index].isLowSurrogate() -> {
+                    index++
+                    4
+                }
+                else -> 3
+            }
+        }
+        return bytes
+    }
+
+    internal fun projectedLimitExceeded(estimatedTokens: Int, inputCapacity: Int?): Boolean =
+        inputCapacity != null && estimatedTokens.toLong() > inputCapacity.toLong() * HARD_LIMIT_TOLERANCE_PERCENT / 100L
+
     /** Estimate wire bytes before request-only ageing, with video bounded by the native upload budget. */
     @Suppress("DEPRECATION")
     fun rawRequestBytes(
@@ -136,7 +158,7 @@ object PreSendContextGuard {
         }
         var videoBudget = MediaLimits.MAX_NATIVE_VIDEO_BYTES
         fun part(part: UIMessagePart): Long = when (part) {
-            is UIMessagePart.Text -> part.text.length.toLong()
+            is UIMessagePart.Text -> utf8Bytes(part.text)
             is UIMessagePart.Reasoning -> if (includeUiParts) part.reasoning.length.toLong() else 0L
             is UIMessagePart.Image -> media(part.url, MAX_ESTIMATED_IMAGE_BYTES)
             is UIMessagePart.Video -> {
@@ -160,10 +182,10 @@ object PreSendContextGuard {
             is UIMessagePart.Tool -> if (ContextCompactionPresentation.isDisplayTool(part)) {
                 0L
             } else {
-                part.input.length.toLong() + part.output.sumOf(::part)
+                utf8Bytes(part.input) + part.output.sumOf(::part)
             }
-            is UIMessagePart.ToolCall -> part.arguments.length.toLong()
-            is UIMessagePart.ToolResult -> part.content.toString().length.toLong()
+            is UIMessagePart.ToolCall -> utf8Bytes(part.arguments)
+            is UIMessagePart.ToolResult -> utf8Bytes(part.content.toString())
             else -> 0L
         }
         return messages.sumOf { message ->
@@ -269,8 +291,7 @@ object PreSendContextGuard {
         }
         val limit = hardLimitTokens?.takeIf { it > 0 } ?: return PreSendContextDecision.Send
         val estimated = estimateTokens(messages, compactedAt, inlineLimitKiB, onUsage = null)
-        val refuseAbove = limit.toLong() * HARD_LIMIT_TOLERANCE_PERCENT / 100L
-        return if (estimated > refuseAbove) {
+        return if (projectedLimitExceeded(estimated, limit)) {
             PreSendContextDecision.OverHardLimit(estimated, limit)
         } else {
             PreSendContextDecision.Send
