@@ -301,6 +301,7 @@ internal fun ReasoningSendMenu(
                                         markerWidth = trackWidth,
                                         active = if (explicitMenu) level == currentLevel else pointerInside && index == highlighted,
                                         current = level == currentLevel,
+                                        level = level,
                                         onClick = if (canClick) ({ sendChoice(index) }) else null,
                                     )
                                 }
@@ -329,6 +330,7 @@ private fun ReasoningSendRow(
     active: Boolean = false,
     current: Boolean = false,
     cancel: Boolean = false,
+    level: ReasoningLevel? = null,
     onClick: (() -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -343,9 +345,14 @@ private fun ReasoningSendRow(
         ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (level != null) {
+            Box(Modifier.padding(start = 10.dp), contentAlignment = Alignment.Center) {
+                ReasoningTierMark(level, iconSize = 13.dp, tint = textColor)
+            }
+        }
         Text(
             text = label,
-            modifier = Modifier.weight(1f).padding(start = 12.dp),
+            modifier = Modifier.weight(1f).padding(start = if (level != null) 6.dp else 12.dp),
             color = textColor,
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Medium,
