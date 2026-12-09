@@ -2633,11 +2633,11 @@ class GenerationLoop(
         }
         fun enforceLimits(tokens: Int, bytes: Long) {
             if (bytes > byteLimit) throw RequestTooLargeException(context.getString(
-                R.string.chat_request_too_large_detail,
+                com.clma.app.R.string.chat_request_too_large_detail,
                 (bytes / (1024 * 1024)).toString(), (byteLimit / (1024 * 1024)).toString(),
             ))
             if (PreSendContextGuard.projectedLimitExceeded(tokens, inputCapacity)) throw ProjectedContextLimitException(
-                context.getString(R.string.chat_page_context_over_limit, tokens.toString(), inputCapacity.toString()),
+                context.getString(com.clma.app.R.string.chat_page_context_over_limit, tokens.toString(), inputCapacity.toString()),
             )
         }
         val firstRequestTokens = estimateRequest(firstRequest)
