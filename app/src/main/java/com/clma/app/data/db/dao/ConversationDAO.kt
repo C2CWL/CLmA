@@ -10,8 +10,6 @@ import kotlinx.coroutines.flow.Flow
 import com.clma.app.data.db.entity.ConversationEntity
 import com.clma.app.data.repository.LightConversationEntity
 
-data class ConversationModelReference(val assistantId: String, val chatModelId: String)
-
 @Dao
 interface ConversationDAO {
     @Query("SELECT * FROM conversationentity ORDER BY is_pinned DESC, update_at DESC")
@@ -73,9 +71,6 @@ interface ConversationDAO {
 
     @Query("SELECT * FROM conversationentity WHERE id = :id")
     suspend fun getConversationById(id: String): ConversationEntity?
-
-    @Query("SELECT assistant_id AS assistantId, chat_model_id AS chatModelId FROM conversationentity WHERE id = :id")
-    suspend fun getModelReference(id: String): ConversationModelReference?
 
     @Query("SELECT assistant_id FROM conversationentity WHERE id = :id")
     suspend fun getAssistantIdOf(id: String): String?
