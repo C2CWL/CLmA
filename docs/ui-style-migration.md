@@ -48,3 +48,7 @@ The shared settings back affordance and section dividers use Foundation with exi
 ### Provider form cards and actions
 
 Provider form cards now use Miuix surfaces, label roles use Miuix typography with Foundation text, and compact actions keep a visible 48 dp interaction target even when their tint is inset. Existing switch permissions, text inputs, and action callbacks are unchanged.
+
+### Extension picker tabs
+
+The extension picker uses the shared scrolling settings tabs with Miuix text and selected color. A tap and the existing pager swipe still select the same page; assistant and conversation assignments are unchanged.

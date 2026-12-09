@@ -1,13 +1,11 @@
 package com.clma.app.ui.components.ui
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material3.SecondaryScrollableTabRow
-import androidx.compose.material3.Tab
-import androidx.compose.material3.Text
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -15,9 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -32,7 +28,11 @@ import com.clma.app.ui.components.ai.LorebooksContent
 import com.clma.app.ui.components.ai.ModeInjectionsContent
 import com.clma.app.ui.components.ai.QuickMessagesContent
 import com.clma.app.ui.components.ai.SkillsContent
+import com.clma.app.ui.theme.SettingsDesign
+import com.clma.app.ui.theme.SettingsScrollingTab
+import com.clma.app.ui.theme.SettingsScrollingTabs
 import org.koin.compose.koinInject
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 
 @Composable
@@ -75,40 +75,29 @@ fun ExtensionSelector(
     Column(
         modifier = modifier
     ) {
-        SecondaryScrollableTabRow(
-            selectedTabIndex = pagerState.currentPage,
-            containerColor = Color.Transparent,
-            modifier = Modifier.fillMaxWidth(),
-            edgePadding = 4.dp,
-        ) {
-            Tab(
-                selected = pagerState.currentPage == 0,
-                onClick = {
-                    scope.launch { pagerState.animateScrollToPage(0) }
-                },
-                text = { Text(stringResource(R.string.extension_selector_tab_quick_messages)) }
-            )
-            Tab(
-                selected = pagerState.currentPage == 1,
-                onClick = {
-                    scope.launch { pagerState.animateScrollToPage(1) }
-                },
-                text = { Text(stringResource(R.string.extension_selector_tab_mode_injections)) }
-            )
-            Tab(
-                selected = pagerState.currentPage == 2,
-                onClick = {
-                    scope.launch { pagerState.animateScrollToPage(2) }
-                },
-                text = { Text(stringResource(R.string.extension_selector_tab_lorebooks)) }
-            )
-            Tab(
-                selected = pagerState.currentPage == 3,
-                onClick = {
-                    scope.launch { pagerState.animateScrollToPage(3) }
-                },
-                text = { Text(stringResource(R.string.extension_selector_tab_skills)) }
-            )
+        SettingsScrollingTabs {
+            listOf(
+                R.string.extension_selector_tab_quick_messages,
+                R.string.extension_selector_tab_mode_injections,
+                R.string.extension_selector_tab_lorebooks,
+                R.string.extension_selector_tab_skills,
+            ).forEachIndexed { index, label ->
+                val selected = pagerState.currentPage == index
+                SettingsScrollingTab(
+                    selected = selected,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
+                    text = {
+                        val colors = MiuixTheme.colorScheme
+                        BasicText(
+                            text = stringResource(label),
+                            style = MiuixTheme.textStyles.body2.copy(
+                                color = if (selected) colors.primary else SettingsDesign.secondary(),
+                            ),
+                        )
+                    },
+                )
+            }
         }
 
         HorizontalPager(
