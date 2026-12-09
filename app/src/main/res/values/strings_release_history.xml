@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release_history_title">Update history</string>
+    <string name="release_history_description">Read the release notes bundled with the app</string>
+    <string name="release_history_installed">Installed version</string>
+    <string name="release_history_empty">No bundled release notes.</string>
+    <string name="release_history_expand">Expand</string>
+    <string name="release_history_collapse">Collapse</string>
+    <string name="release_history_no_notes">No release notes for this version.</string>
+    <string name="release_history_auto_prompt">Automatically show update notes</string>
+    <string name="release_history_auto_prompt_description">Show the new version notes automatically after updating. Turning this off does not affect manual checks or update history.</string>
+    <string name="release_history_check">Check for updates</string>
+    <string name="release_history_checking">Checking…</string>
+    <string name="release_history_check_description">Look up the latest stable version on GitHub. Nothing will be downloaded or installed.</string>
+    <string name="release_history_check_error">Could not check for updates. Check your connection and try again.</string>
+    <string name="release_history_available">Update available: %1$s</string>
+    <string name="release_history_up_to_date">No update available · Latest stable: %1$s</string>
+</resources>

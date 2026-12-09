@@ -192,6 +192,7 @@ class SettingsSearchCoverageTest {
             "ui/pages/backup/tabs/S3Tab.kt",
             "ui/pages/backup/tabs/ReminderTab.kt",
         ),
+        "SettingReleaseHistory" to listOf("ui/pages/setting/SettingReleaseHistoryPage.kt"),
         "SettingFiles" to listOf("ui/pages/setting/SettingFilesPage.kt"),
         "SettingDoctor" to listOf("ui/pages/setting/doctor/DoctorScreen.kt"),
         "Log" to listOf("ui/pages/log/LogPage.kt"),
@@ -202,6 +203,8 @@ class SettingsSearchCoverageTest {
 
     /** Headline strings that are runtime state or per-item actions, not settings. */
     private val headlineNotSettings = setOf(
+        "release_history_installed", // The installed version is informational, not a setting.
+        "release_history_empty", // Runtime empty-state label.
         "app_update_confirm_text", // status shown only while Android waits for consent
         "assistant_page_clone",
         "assistant_page_delete",

@@ -41,11 +41,17 @@ import com.clma.app.R
 import com.clma.app.ui.components.ui.DialogPrimaryButton
 import com.clma.app.ui.components.ui.DialogSecondaryButton
 import com.clma.app.ui.hooks.readStringPreference
+import com.clma.app.ui.hooks.rememberSharedPreferenceBoolean
 import com.clma.app.ui.hooks.writeStringPreference
 import com.clma.app.utils.openUrl
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+internal const val CHANGELOG_AUTO_PROMPT = "changelog.autoPrompt"
+
+internal fun shouldPromptChangelog(eligible: Boolean, enabled: Boolean, closed: Boolean, versionCode: String, dismissedVersion: String?): Boolean =
+    eligible && enabled && !closed && shouldShowChangelog(versionCode, dismissedVersion)
 
 internal const val CHANGELOG_DISMISSED_VERSION = "changelog.dismissedVersionCode"
 
@@ -88,7 +94,8 @@ fun VersionChangelogPrompt(eligible: Boolean) {
     val context = LocalContext.current
     var closed by rememberSaveable { mutableStateOf(false) }
     val suppressed = remember { context.readStringPreference(CHANGELOG_DISMISSED_VERSION) }
-    if (eligible && !closed && shouldShowChangelog(BuildConfig.VERSION_CODE.toString(), suppressed)) {
+    val autoPrompt by rememberSharedPreferenceBoolean(CHANGELOG_AUTO_PROMPT, defaultValue = true)
+    if (shouldPromptChangelog(eligible, autoPrompt, closed, BuildConfig.VERSION_CODE.toString(), suppressed)) {
         VersionChangelogDialog(showSuppression = true) { suppress ->
             if (suppress) context.writeStringPreference(CHANGELOG_DISMISSED_VERSION, BuildConfig.VERSION_CODE.toString())
             closed = true

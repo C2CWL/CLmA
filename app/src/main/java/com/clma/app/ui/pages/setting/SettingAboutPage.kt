@@ -148,6 +148,12 @@ fun SettingAboutPage() {
                                 headlineContent = { Text(stringResource(R.string.about_page_build_number)) },
                             )
                             item(
+                                onClick = { navController.navigate(Screen.SettingReleaseHistory) },
+                                leadingContent = { Icon(HugeIcons.File02, null) },
+                                headlineContent = { Text(stringResource(R.string.release_history_title)) },
+                                supportingContent = { Text(stringResource(R.string.release_history_description)) },
+                            )
+                            item(
                                 leadingContent = { Icon(HugeIcons.SmartPhone01, null) },
                                 supportingContent = {
                                     Text("${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} / Android ${android.os.Build.VERSION.RELEASE} / SDK ${android.os.Build.VERSION.SDK_INT}")

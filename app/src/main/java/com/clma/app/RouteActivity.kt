@@ -144,6 +144,7 @@ import com.clma.app.ui.pages.log.ContextOperationLogPage
 import com.clma.app.ui.pages.log.LogPage
 import com.clma.app.ui.pages.search.SearchPage
 import com.clma.app.ui.pages.setting.SettingAboutPage
+import com.clma.app.ui.pages.setting.SettingReleaseHistoryPage
 import com.clma.app.ui.pages.setting.SettingAccessibilityPage
 import com.clma.app.ui.pages.setting.SettingFloatingBallPage
 import com.clma.app.ui.pages.setting.SettingNotificationsPage
@@ -900,6 +901,8 @@ class RouteActivity : FragmentActivity() {
                                 }
                             }
 
+                            entry<Screen.SettingReleaseHistory> { SettingReleaseHistoryPage() }
+
                             entry<Screen.SettingSearch> {
                                 SettingsChrome {
                                     SettingSearchPage()
@@ -1346,6 +1349,9 @@ sealed interface Screen : NavKey {
 
     @Serializable
     data object SettingAbout : Screen
+
+    @Serializable
+    data object SettingReleaseHistory : Screen
 
     @Serializable
     data object SettingSearch : Screen
