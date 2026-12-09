@@ -44,3 +44,7 @@ The numeric and percent setting sliders use the pinned Miuix Slider. The adapter
 ### Nested settings navigation and separators
 
 The shared settings back affordance and section dividers use Foundation with existing settings tokens. Navigation still uses the same back stack, RTL mirroring, insets and 48 dp hit target. Typography providers still bridge to Material during the migration.
+
+### Provider form cards and actions
+
+Provider form cards now use Miuix surfaces, label roles use Miuix typography with Foundation text, and compact actions keep a visible 48 dp interaction target even when their tint is inset. Existing switch permissions, text inputs, and action callbacks are unchanged.
