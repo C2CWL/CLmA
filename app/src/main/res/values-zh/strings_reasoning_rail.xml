@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="reasoning_rail_faster">更快</string>
+  <string name="reasoning_rail_smarter">更聪明</string>
+  <string name="reasoning_rail_fx_title">思考深度滑条</string>
+  <string name="reasoning_rail_fx_desc">思考深度卡片里滑条的动效、粒子和配色。可以拖动下面的预览试各个档位。</string>
+  <string name="reasoning_rail_fx_motion">动效风格</string>
+  <string name="reasoning_rail_fx_particle">粒子样式</string>
+  <string name="reasoning_rail_fx_palette">配色</string>
+  <string name="reasoning_rail_fx_shuffle">每次随机</string>
+  <string name="reasoning_rail_fx_shuffle_desc">每次打开卡片换一套组合</string>
+  <string name="reasoning_rail_fx_randomize">随机一套</string>
+  <string name="reasoning_rail_motion_stardust">星尘</string>
+  <string name="reasoning_rail_motion_thrust">推进</string>
+  <string name="reasoning_rail_motion_fluid">流体</string>
+  <string name="reasoning_rail_motion_dream">幻境</string>
+  <string name="reasoning_rail_motion_tech">科技</string>
+  <string name="reasoning_rail_motion_none">静止</string>
+  <string name="reasoning_rail_particle_dot">圆点</string>
+  <string name="reasoning_rail_particle_star">星芒</string>
+  <string name="reasoning_rail_particle_diamond">菱晶</string>
+  <string name="reasoning_rail_particle_rocket">火箭尾焰</string>
+  <string name="reasoning_rail_particle_ion">离子飞箭</string>
+  <string name="reasoning_rail_particle_warp">超载折跃</string>
+  <string name="reasoning_rail_palette_nebula">星云蓝紫</string>
+  <string name="reasoning_rail_palette_aurora">极光青绿</string>
+  <string name="reasoning_rail_palette_ember">熔金赤橙</string>
+  <string name="reasoning_rail_palette_sakura">樱花粉紫</string>
+  <string name="reasoning_rail_palette_moonlight">月白银灰</string>
+  <string name="reasoning_rail_palette_theme">跟随主题色</string>
+</resources>

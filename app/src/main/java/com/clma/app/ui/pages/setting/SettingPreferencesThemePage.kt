@@ -196,6 +196,12 @@ fun SettingPreferencesThemePage(
             }
         }
 
+        if (section == SettingsDetailSection.INTERFACE_EFFECTS) item {
+            ReasoningRailFxSettings(displaySetting.reasoningRailFx) {
+                updateDisplaySetting(displaySetting.copy(reasoningRailFx = it))
+            }
+        }
+
         if (section == SettingsDetailSection.STARTUP_IDENTITY) item {
             CardGroup {
                 item(

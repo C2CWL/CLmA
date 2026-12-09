@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="reasoning_rail_faster">Faster</string>
+  <string name="reasoning_rail_smarter">Smarter</string>
+  <string name="reasoning_rail_fx_title">Thinking depth slider</string>
+  <string name="reasoning_rail_fx_desc">Motion, particles and colours of the slider in the thinking depth card. Drag the preview to try each level.</string>
+  <string name="reasoning_rail_fx_motion">Motion style</string>
+  <string name="reasoning_rail_fx_particle">Particle style</string>
+  <string name="reasoning_rail_fx_palette">Colours</string>
+  <string name="reasoning_rail_fx_shuffle">Shuffle</string>
+  <string name="reasoning_rail_fx_shuffle_desc">Pick a different combination every time the card opens</string>
+  <string name="reasoning_rail_fx_randomize">Random once</string>
+  <string name="reasoning_rail_motion_stardust">Stardust</string>
+  <string name="reasoning_rail_motion_thrust">Thrust</string>
+  <string name="reasoning_rail_motion_fluid">Fluid</string>
+  <string name="reasoning_rail_motion_dream">Dreamscape</string>
+  <string name="reasoning_rail_motion_tech">Tech</string>
+  <string name="reasoning_rail_motion_none">Still</string>
+  <string name="reasoning_rail_particle_dot">Dots</string>
+  <string name="reasoning_rail_particle_star">Stars</string>
+  <string name="reasoning_rail_particle_diamond">Diamonds</string>
+  <string name="reasoning_rail_particle_rocket">Rocket flame</string>
+  <string name="reasoning_rail_particle_ion">Ion arrows</string>
+  <string name="reasoning_rail_particle_warp">Overdrive warp</string>
+  <string name="reasoning_rail_palette_nebula">Nebula</string>
+  <string name="reasoning_rail_palette_aurora">Aurora</string>
+  <string name="reasoning_rail_palette_ember">Ember</string>
+  <string name="reasoning_rail_palette_sakura">Sakura</string>
+  <string name="reasoning_rail_palette_moonlight">Moonlight</string>
+  <string name="reasoning_rail_palette_theme">Theme colour</string>
+</resources>
