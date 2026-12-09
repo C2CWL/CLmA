@@ -42,6 +42,9 @@ import me.rerere.hugeicons.stroke.Tick01
 import com.clma.app.R
 import com.clma.app.Screen
 import com.clma.app.data.datastore.DisplaySetting
+import com.clma.app.data.datastore.MAX_INPUT_MODEL_ICON_SIZE_DP
+import com.clma.app.data.datastore.MIN_INPUT_MODEL_ICON_SIZE_DP
+import com.clma.app.data.datastore.clampInputModelIconSizeDp
 import com.clma.app.data.datastore.PopupMenuStyle
 import com.clma.app.ui.components.ui.CardGroup
 import com.clma.app.ui.components.ui.Select
@@ -199,6 +202,36 @@ fun SettingPreferencesThemePage(
         if (section == SettingsDetailSection.INTERFACE_EFFECTS) item {
             ReasoningRailFxSettings(displaySetting.reasoningRailFx) {
                 updateDisplaySetting(displaySetting.copy(reasoningRailFx = it))
+            }
+        }
+
+        if (section == SettingsDetailSection.INTERFACE_EFFECTS) item {
+            CardGroup {
+                item(
+                    headlineContent = { Text(stringResource(R.string.setting_input_model_icon_size_title)) },
+                    supportingContent = {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(stringResource(R.string.setting_input_model_icon_size_desc))
+                            val range = MIN_INPUT_MODEL_ICON_SIZE_DP.toFloat()..MAX_INPUT_MODEL_ICON_SIZE_DP.toFloat()
+                            val current = clampInputModelIconSizeDp(displaySetting.inputModelIconSizeDp)
+                            SettingSlider(
+                                value = current.toFloat(),
+                                onValueChange = { value ->
+                                    val size = clampInputModelIconSizeDp(value)
+                                    if (size != displaySetting.inputModelIconSizeDp) {
+                                        updateDisplaySetting(displaySetting.copy(inputModelIconSizeDp = size))
+                                    }
+                                },
+                                valueRange = range,
+                                title = stringResource(R.string.setting_input_model_icon_size_title),
+                                valueLabel = { "${it.roundToInt()} dp" },
+                                parseInput = { parseIntInRange(it, range) },
+                                snap = { snapToInt(it, range) },
+                                rangeHint = "$MIN_INPUT_MODEL_ICON_SIZE_DP–$MAX_INPUT_MODEL_ICON_SIZE_DP dp",
+                            )
+                        }
+                    },
+                )
             }
         }
 

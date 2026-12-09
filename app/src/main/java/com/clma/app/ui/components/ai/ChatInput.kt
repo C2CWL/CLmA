@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import com.clma.app.data.datastore.clampInputModelIconSizeDp
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -152,12 +153,10 @@ import com.clma.app.ui.components.ui.chatChromeGlass
 import com.clma.app.ui.components.ui.LocalModernChatLayout
 import com.clma.app.ui.components.ui.ModernCardCorner
 import com.clma.app.ui.components.ui.ModernSmallCorner
-import com.clma.app.ui.components.ui.modernAccentSoft
 import com.clma.app.ui.components.ui.modernDivider
 import com.clma.app.ui.components.ui.modernPanelBase
 import com.clma.app.ui.components.ui.modernPanelAlpha
 import com.clma.app.ui.components.ui.modernGlassFillAlpha
-import com.clma.app.ui.components.ui.modernPillRim
 import com.clma.app.ui.components.ui.modernShadowColor
 import com.clma.app.ui.context.LocalASRState
 import com.clma.app.ui.context.LocalSettings
@@ -709,40 +708,53 @@ private fun ModelReasoningChip(
     val label = fullName?.let(::compactModelLabel)?.takeIf { it.isNotBlank() }
         ?: stringResource(R.string.model_list_select_model)
 
-    // height() is the outer constraint, so Material's 48dp minimum touch target cannot grow the pill.
+    // 输入栏模型按钮：只显示模型 logo，没有圆形底和淡边（所有布局）。
+    // logo 大小由设置决定（12..48dp，默认 26）。按钮本身至少保持原来的 32dp（非现代 30dp）；
+    // logo 比这更大时按钮跟着变大，所以不会被裁切。左侧那一行上下居中，旁边的思考按钮不会被挤歪。
     val modern = LocalModernChatLayout.current
+    val baseSide = if (modern) InputModelButtonBaseModern else InputModelButtonBaseOther
+    val logoSize = clampInputModelIconSizeDp(settings.displaySetting.inputModelIconSizeDp).dp
+    val buttonSide = maxOf(baseSide, logoSize)
+    // 点击区：Material 的 Surface 自带 minimumInteractiveComponentSize，布局宽高至少 48dp；
+    // 外层 height() 只把高度限制回按钮高度，宽度仍至少 48dp，所以横向点击区 ≥ 48dp，
+    // 多出来的宽度透明、左右均分。竖向点击范围就是输入栏高度。
     Surface(
         onClick = { modelListState.open() },
-        modifier = Modifier.height(if (modern) 32.dp else 30.dp),
+        modifier = Modifier.height(buttonSide),
         shape = CircleShape,
-        // 现代：模型选择是一颗圆形胶囊，浅主题色底 + 一圈很淡的主题色边。
-        color = if (modern) modernAccentSoft() else Color.Transparent,
-        border = if (modern) BorderStroke(1.dp, modernPillRim()) else null,
+        color = Color.Transparent,
         tonalElevation = 0.dp,
     ) {
         Row(
-            modifier = if (modern) {
-                Modifier.padding(start = 5.dp, end = if (expanded) 10.dp else 5.dp)
-            } else {
-                Modifier.padding(horizontal = 2.dp)
-            },
+            modifier = Modifier
+                .then(
+                    if (expanded) {
+                        Modifier.padding(end = if (modern) 6.dp else 2.dp)
+                    } else {
+                        Modifier.width(buttonSide)
+                    }
+                ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Box(modifier = Modifier.size(22.dp), contentAlignment = Alignment.Center) {
+            Box(
+                modifier = if (expanded) Modifier.size(logoSize) else Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
                 if (model != null) {
                     AutoAIIconFill(
                         name = model.modelId.ifBlank { model.displayName },
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(logoSize),
                         color = Color.Transparent,
-                        iconPadding = 2.dp,
+                        iconPadding = 0.dp,
+                        fixedFill = inputModelIconFixedFill(),
                     )
                 } else {
                     Icon(
                         imageVector = HugeIcons.Cpu,
                         contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(logoSize),
+                        tint = inputModelIconFixedFill(),
                     )
                 }
             }
@@ -764,6 +776,14 @@ private fun ModelReasoningChip(
         onSelect = onUpdateChatModel,
     )
 }
+
+private val InputModelButtonBaseModern = 32.dp
+private val InputModelButtonBaseOther = 30.dp
+
+/** 输入栏模型 logo 的固定颜色：浅色近黑 #111111，深色白，不跟主题或动态取色走。 */
+@Composable
+private fun inputModelIconFixedFill(): Color =
+    if (LocalDarkMode.current) Color.White else Color(0xFF111111)
 
 /**
  * Places the bar's three slots ([left], [center], [right]) either on one line - the buttons
