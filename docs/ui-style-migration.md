@@ -52,3 +52,5 @@ Provider form cards now use Miuix surfaces, label roles use Miuix typography wit
 ### Extension picker tabs
 
 The extension picker uses the shared scrolling settings tabs with Miuix text and selected color. A tap and the existing pager swipe still select the same page; assistant and conversation assignments are unchanged.
+
+Extension contents also use one compact shared switch row and the same accent action in populated and empty views. Keys, toggle callbacks, and the quick-message preview limit are unchanged.
