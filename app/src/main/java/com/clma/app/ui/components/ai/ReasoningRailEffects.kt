@@ -96,7 +96,7 @@ internal fun railColors(palette: ReasoningRailPalette, primary: Color, dark: Boo
     ReasoningRailPalette.EMBER -> RailColors(Color(0xFFFFB648), Color(0xFFFF6A3D), Color(0xFFE0244F), Color(0xFFFFF2D9))
     ReasoningRailPalette.SAKURA -> RailColors(Color(0xFFFFA9C9), Color(0xFFF26BB2), Color(0xFFB62BD0), Color(0xFFFFF1F8))
     ReasoningRailPalette.MOONLIGHT -> if (dark) {
-        RailColors(Color(0xFF8E9BB4), Color(0xFFB9C3D6), Color(0xFFE7ECF5), Color.White)
+        RailColors(Color(0xFF6B7894), Color(0xFF95A3BF), Color(0xFFB8C4DA), Color.White)
     } else RailColors(Color(0xFF9AA6BC), Color(0xFF66738F), Color(0xFF384260), Color.White)
     ReasoningRailPalette.THEME -> RailColors(
         lerp(primary, Color.White, .35f), primary, lerp(primary, Color.Black, .28f), lerp(primary, Color.White, .85f),
