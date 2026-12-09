@@ -432,7 +432,8 @@ internal fun railAheadStops(
     clearance: Float,
     rtl: Boolean,
 ): List<Int> {
-    val order = if (rtl) (stops - 1 downTo 0).toList() else (0 until stops).toList()
+    // Stop index grows from the start end toward the far end in both directions.
+    val order = (0 until stops).toList()
     return order.filter { i ->
         val x = stopX(i)
         val pastLit = if (rtl) x < fillEnd - .5f else x > fillEnd + .5f
