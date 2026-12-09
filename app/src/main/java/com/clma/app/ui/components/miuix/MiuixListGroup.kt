@@ -3,6 +3,7 @@ package com.clma.app.ui.components.miuix
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,9 +22,10 @@ internal fun <T> LazyListScope.miuixListGroup(
     key: (T) -> Any,
     dividerStart: Dp = 16.dp,
     horizontalInset: Dp = 12.dp,
-    row: @Composable (T) -> Unit,
+    row: @Composable LazyItemScope.(T) -> Unit,
 ) {
     itemsIndexed(entries, key = { _, entry -> key(entry) }) { index, entry ->
+        val lazyItemScope = this
         val radius = CardDefaults.CornerRadius
         val top = if (index == 0) radius else 0.dp
         val last = index == entries.lastIndex
@@ -35,7 +37,7 @@ internal fun <T> LazyListScope.miuixListGroup(
             contentColor = MiuixTheme.colorScheme.onSurfaceContainer,
         ) {
             Column {
-                row(entry)
+                lazyItemScope.row(entry)
                 if (!last) {
                     MiuixHorizontalDivider(Modifier.padding(start = dividerStart, end = 16.dp))
                 }

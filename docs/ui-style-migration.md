@@ -1,0 +1,22 @@
+# CLmA UI migration: Miuix + ColorOS/iOS-inspired chrome
+
+Use the existing Miuix dependency and the app's theme bridge; do not introduce a second theme stack. ColorOS/iOS are visual references, not runtime dependencies. Favor quiet grouped rows, compact filled search, thin separators, readable secondary labels, and one accent per selected or primary action. Use Compose Foundation for controls Miuix does not supply.
+
+## Migration checklist
+
+- Provider settings: filled inline search; lazy, keyed grouped rows and restrained status text. Preserve search clear, empty state, drag reorder, import/add, detail, and long-press actions.
+- Chat drawer: reduce redundant panel backgrounds; independent search and new-chat actions. Preserve overlay/push, back and swipe gestures, assistant selection, and multi-select.
+- Remaining: settings and editor forms; menus, dialogs, and sheets; chat composer, selectors, and message surfaces; provider detail, assistants, tools, and prompt management; remaining auxiliary screens/modules.
+- Remove the Material runtime only after migrating shared theme tokens, window insets, adaptive navigation, motion, and any Haze Material adapters. Do not count a screen as migrated because it is wrapped in MiuixTheme or changed color. Do not remove an adapter before behavior parity.
+
+## Verification
+
+Test light/dark/black and enlarged app font, small and wide windows, keyboard focus and Back behavior, accessibility names and independent tap targets, and gestures with reduced motion. Run Android CI per batch and use real-device screenshots/checks for visual and motion acceptance.
+
+Inventory direct imports at any revision with:
+```sh
+git grep -l '^import androidx.compose.material3' -- '*.kt' | cut -d/ -f1 | sort | uniq -c
+git grep -h -E '^import androidx.compose.material3\.[A-Za-z0-9_]+' -- 'app/src/main/*.kt' |
+  sed -E 's/^import androidx.compose.material3\.([A-Za-z0-9_]+).*/\1/' | sort | uniq -c | sort -rn
+```
+At the initial baseline, 325 Kotlin files directly imported Material 3 across app, search, highlight and the local bridge module (including tests and non-visual infrastructure). Track remaining visual controls separately from compatibility imports; completion requires both migration and end-to-end verification.
