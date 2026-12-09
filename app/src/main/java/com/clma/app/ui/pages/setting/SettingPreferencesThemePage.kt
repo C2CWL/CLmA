@@ -407,14 +407,7 @@ fun SettingPreferencesThemePage(
                                     ).show()
                                 }
                             },
-                            optionToString = {
-                                stringResource(
-                                    when (it) {
-                                        AppIconStyle.DEFAULT -> R.string.setting_display_page_app_icon_default
-                                        AppIconStyle.RING -> R.string.setting_display_page_app_icon_ring
-                                    }
-                                )
-                            },
+                            optionToString = { stringResource(it.labelRes) },
                             containerColor = CustomColors.listItemColors.containerColor,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier.width(150.dp),

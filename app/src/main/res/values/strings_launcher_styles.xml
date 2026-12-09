@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setting_display_page_app_icon_obsidian">Obsidian</string>
+    <string name="setting_display_page_app_icon_aurora">Aurora</string>
+    <string name="setting_display_page_app_icon_prism">Prism</string>
+    <color name="ic_launcher_obsidian_background">#151822</color>
+    <color name="ic_launcher_aurora_background">#0D2E37</color>
+    <color name="ic_launcher_prism_background">#F0EAF8</color>
+</resources>

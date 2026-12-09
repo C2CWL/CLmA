@@ -4,12 +4,14 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
 import android.util.Log
+import androidx.annotation.StringRes
+import com.clma.app.R
 
 /**
- * Home-screen icon switching between the two `activity-alias` entries declared in the
+ * Home-screen icon switching between the `activity-alias` entries declared in the
  * manifest.
  *
- * Both aliases point at the same [com.clma.app.RouteActivity], so this is a real
+ * All aliases point at the same [com.clma.app.RouteActivity], so this is a real
  * icon replacement, not a shortcut: the launcher entry itself is swapped and the old one
  * disappears from the home screen / app drawer.
  *
@@ -23,15 +25,19 @@ import android.util.Log
  * name, so these strings must match the manifest exactly and must not follow the source move
  * to `com.clma.app`.
  */
-enum class AppIconStyle(val aliasName: String) {
+enum class AppIconStyle(val aliasName: String, @param:StringRes val labelRes: Int) {
     /** F1 — stone-paper background, fluid orb, white C holding the Y. */
-    DEFAULT("me.rerere.rikkahub.Launcher_Default"),
+    DEFAULT("me.rerere.rikkahub.Launcher_Default", R.string.setting_display_page_app_icon_default),
 
-    /** Ring — pale cool background, closed ring with a blue node. */
-    RING("me.rerere.rikkahub.Launcher_Ring"),
+    OBSIDIAN("me.rerere.rikkahub.Launcher_Obsidian", R.string.setting_display_page_app_icon_obsidian),
+    AURORA("me.rerere.rikkahub.Launcher_Aurora", R.string.setting_display_page_app_icon_aurora),
+    PRISM("me.rerere.rikkahub.Launcher_Prism", R.string.setting_display_page_app_icon_prism),
 }
 
 private const val TAG = "AppIconManager"
+
+/** Existing launchers keep this saved component, now displaying F1 instead of Ring. */
+internal const val LEGACY_RING_ALIAS = "me.rerere.rikkahub.Launcher_Ring"
 
 private fun aliasComponent(context: Context, style: AppIconStyle) =
     ComponentName(context.packageName, style.aliasName)
@@ -61,7 +67,8 @@ fun currentAppIcon(context: Context): AppIconStyle {
 fun applyAppIcon(context: Context, style: AppIconStyle): Boolean {
     val pm = context.packageManager
     val target = aliasComponent(context, style)
-    val others = AppIconStyle.entries.filter { it != style }.map { aliasComponent(context, it) }
+    val others = AppIconStyle.entries.filter { it != style }.map { aliasComponent(context, it) } +
+        ComponentName(context.packageName, LEGACY_RING_ALIAS)
 
     return runCatching {
         // Enable the new alias first: the package always keeps one launcher entry.
