@@ -28,6 +28,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -87,6 +89,7 @@ import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.layout.approachLayout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -220,6 +223,19 @@ fun ChatInput(
     // into the regular input box the moment it is focused or grows (attachments, multi-line text).
     var isFocused by remember { mutableStateOf(false) }
     var isFullScreen by remember { mutableStateOf(false) }
+
+    // Android can hide the IME on Back without clearing the focused text field.
+    // Ignore the initial hidden state so a fresh tap and hardware keyboard input still work.
+    val imeInsets = WindowInsets.ime
+    val density = LocalDensity.current
+    LaunchedEffect(imeInsets, density, focusManager) {
+        var wasVisible = false
+        snapshotFlow { imeInsets.getBottom(density) > 0 }.collectLatest { visible ->
+            val shouldClear = shouldClearComposerFocusAfterIme(wasVisible, visible, isFocused)
+            wasVisible = visible
+            if (shouldClear) focusManager.clearFocus(force = true)
+        }
+    }
 
     fun sendMessage() {
         focusManager.clearFocus(force = true)
@@ -671,6 +687,9 @@ fun ChatInput(
  * one-line pill. Same rule for every chat layout: open while focused, carrying attachments, or
  * holding a multi-line draft.
  */
+internal fun shouldClearComposerFocusAfterIme(wasVisible: Boolean, visible: Boolean, focused: Boolean): Boolean =
+    wasVisible && !visible && focused
+
 internal fun chatInputExpanded(focused: Boolean, hasAttachments: Boolean, multiLineDraft: Boolean): Boolean =
     focused || hasAttachments || multiLineDraft
 
