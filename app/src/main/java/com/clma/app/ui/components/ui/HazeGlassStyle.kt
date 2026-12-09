@@ -20,6 +20,7 @@ import dev.chrisbanes.haze.glass.material3.Material3
 import dev.chrisbanes.haze.glass.hazeGlass
 import com.clma.app.ui.pages.chat.chatChromeUsesSource
 import com.clma.app.ui.theme.LocalDarkMode
+import kotlin.math.sqrt
 
 /**
  * Liquid glass recipe for floating surfaces (chat input bar and top-bar glass buttons).
@@ -43,10 +44,12 @@ fun rikkaGlassStyle(
     // so the panel still read as a frosted slab. Everything that draws now scales with it.
     // Every other caller passes the default and is unchanged.
     tintStrength: Float = 1f,
+    opticalStrength: Float = tintStrength,
 ): GlassStyle {
     val base = MaterialTheme.colorScheme.surfaceContainer
     val appearance = glassAppearance(darkTheme = LocalDarkMode.current)
     val strength = tintStrength.coerceIn(0f, 1f)
+    val opticsStrength = opticalStrength.coerceIn(0f, 1f)
     return GlassStyle.Material3(
         containerColor = base.copy(alpha = 0.26f * strength),
         tint = base.copy(alpha = 0.16f * strength),
@@ -55,21 +58,21 @@ fun rikkaGlassStyle(
             GlassDefaults.optics.copy(
                 // Blur, refraction and dispersion are part of the material's opacity: leaving them
                 // at full size is what made a 0% panel still look frosted.
-                blurRadius = OpticalSizeValue.Fixed(blurRadius * strength),
+                blurRadius = OpticalSizeValue.Fixed(blurRadius * opticsStrength),
                 depth = OpticalSizeValue.Fixed(depth),
-                refractionStrength = 0.65f * strength,
+                refractionStrength = 0.65f * opticsStrength,
                 refractionHeightFraction = 0.22f,
-                refractionDisplacement = 18.dp * strength,
-                refractionDetailIntensity = 0.60f * strength,
+                refractionDisplacement = 18.dp * opticsStrength,
+                refractionDetailIntensity = 0.60f * opticsStrength,
                 refractionFoldStrength = 0f,
                 refractionProfile = RefractionProfile.Surface,
             )
         )
         surfaceProfile(SurfaceProfile.Squircle)
-        specularIntensity(0.48f * strength)
+        specularIntensity(0.48f * opticsStrength)
         specularExponent(32f)
-        chromaticAberrationStrength(0.16f * strength)
-        edgeShadow(Color.Black.copy(alpha = 0.08f * strength))
+        chromaticAberrationStrength(0.16f * opticsStrength)
+        edgeShadow(Color.Black.copy(alpha = 0.08f * opticsStrength))
         // Haze starts every glass style from its built-in light or dark response, picked from the
         // *system* night mode (LocalConfiguration.uiMode). Overwrite those values from the app theme,
         // otherwise a light app on a dark phone gets greyed-out glass (and the reverse).
@@ -99,6 +102,11 @@ internal fun glassAppearance(darkTheme: Boolean): GlassAppearance = if (darkThem
     GlassAppearance(ambientResponse = 0.15f, contrast = 0f, whitePoint = 0.55f, chromaMultiplier = 1.5f)
 }
 
+/** Keep the default translucent, but hold more blur/refraction at mid-range opacity. */
+internal fun chatGlassOpticalStrength(opacity: Float): Float = sqrt(opacity.coerceIn(0f, 1f))
+
+internal const val CHAT_GLASS_BLUR_DP = 24
+
 private val ChatContentSelection = HazeSourceSelection.All.where {
     chatChromeUsesSource(it.key)
 }
@@ -119,9 +127,10 @@ internal fun Modifier.chatChromeGlass(
         performanceMode = HazePerformanceMode.Balanced,
         style = rikkaGlassStyle(
             shape,
-            blurRadius = 12.dp,
+            blurRadius = CHAT_GLASS_BLUR_DP.dp,
             depth = 0.4f,
             tintStrength = opacity,
+            opticalStrength = chatGlassOpticalStrength(opacity),
         ),
     )
 }

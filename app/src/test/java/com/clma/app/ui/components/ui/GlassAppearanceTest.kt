@@ -26,4 +26,12 @@ class GlassAppearanceTest {
     fun `light glass is brighter than dark glass`() {
         assertTrue(glassAppearance(false).whitePoint > glassAppearance(true).whitePoint)
     }
+    @Test
+    fun `chrome gives the default translucent setting enough blur without changing the endpoints`() {
+        assertEquals(0f, chatGlassOpticalStrength(0f), 0f)
+        assertEquals(1f, chatGlassOpticalStrength(1f), 0f)
+        assertEquals(0f, chatGlassOpticalStrength(-1f), 0f)
+        assertEquals(1f, chatGlassOpticalStrength(2f), 0f)
+        assertEquals(15.18f, CHAT_GLASS_BLUR_DP * chatGlassOpticalStrength(0.40f), 0.01f)
+    }
 }
