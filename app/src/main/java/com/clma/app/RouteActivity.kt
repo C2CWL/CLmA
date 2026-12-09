@@ -261,9 +261,7 @@ class RouteActivity : FragmentActivity() {
         enableEdgeToEdge()
         disableNavigationBarContrast()
         super.onCreate(savedInstanceState)
-        if (startup != null) {
-            splash.setKeepOnScreenCondition { startup.keepOnScreen(SystemClock.uptimeMillis()) }
-        } else {
+        if (startup == null) {
             // Android may still create a starting window on a warm launch. Remove it
             // at the handoff without playing either the platform exit or our custom exit.
             splash.setOnExitAnimationListener { it.remove() }
@@ -275,7 +273,7 @@ class RouteActivity : FragmentActivity() {
             return
         }
         if (startup != null) {
-            splash.installStartupMotion(readStartupMotion(), readStartupPace(), readStartupCustomMs())
+            splash.installStartupMotion(readStartupMotion(), readStartupPace(), readStartupCustomMs(), startup)
         }
         if (savedInstanceState == null) handleIntent(intent)
         setContent {
