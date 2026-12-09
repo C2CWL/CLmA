@@ -1,6 +1,8 @@
 package com.clma.app.ui.components.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -15,11 +17,11 @@ import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -41,6 +43,7 @@ import me.rerere.hugeicons.stroke.ArrowUp01
 import com.clma.app.R
 import com.clma.app.ui.theme.LocalSettingsChrome
 import com.clma.app.ui.theme.SettingsDesign
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 fun <T> Select(
@@ -61,39 +64,38 @@ fun <T> Select(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val settingsChrome = LocalSettingsChrome.current
+    val colors = MiuixTheme.colorScheme
+    val shape = if (settingsChrome) SettingsDesign.SearchShape else RoundedCornerShape(10.dp)
 
     ExposedDropdownMenuBox(
         modifier = modifier,
         expanded = expanded,
         onExpandedChange = { expanded = it }
     ) {
-        Surface(
-            color = containerColor ?: if (settingsChrome) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface,
-            tonalElevation = if (containerColor == null && !settingsChrome) 4.dp else 0.dp,
-            border = border,
-            shape = if (settingsChrome) SettingsDesign.SearchShape else RoundedCornerShape(50),
-            modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-        ) {
-            // menuAnchor already toggles `expanded` in the Initial pass. Adding another
-            // clickable here makes an open menu collapse and immediately reopen.
+        // menuAnchor owns toggle, focus and accessibility. No second clickable on the row.
+        val outline = if (border != null) Modifier.border(border, shape) else Modifier
+        CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
             Row(
-                modifier = Modifier
+                modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(4.dp))
-                    .padding(vertical = 8.dp, horizontal = 16.dp),
+                    .heightIn(min = 48.dp)
+                    .clip(shape)
+                    .background(containerColor ?: if (settingsChrome) colors.surfaceVariant else colors.surfaceContainer)
+                    .then(outline)
+                    .padding(vertical = 8.dp, horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 leading()
                 Text(
                     text = optionToString(selectedOption),
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.weight(1f)
+                    style = MiuixTheme.textStyles.body2,
+                    modifier = Modifier.weight(1f),
                 )
                 trailing()
                 Icon(
                     imageVector = if (expanded) HugeIcons.ArrowUp01 else HugeIcons.ArrowDown01,
-                    contentDescription = stringResource(R.string.accessibility_expand_options)
+                    contentDescription = stringResource(R.string.accessibility_expand_options),
                 )
             }
         }

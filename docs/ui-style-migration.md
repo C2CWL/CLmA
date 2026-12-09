@@ -32,3 +32,7 @@ Shared dialog actions now use Foundation buttons with the bridged Miuix palette 
 ### Model selector
 
 The model picker now uses the shared sheet shell and outlined provider tabs in both the standard and bot flows. Search keeps the existing Foundation input, clear action and filtering; favorites, ordering, row gestures and provider navigation are unchanged.
+
+### Dropdown menus
+
+Shared dropdown action rows and the regular select trigger use Foundation with Miuix colors and type. The backdrop, popup focus/position, animation modes and exposed anchor remain on their existing adapters. Editable preset fields keep the existing keyboard-aware anchoring.

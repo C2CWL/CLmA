@@ -30,7 +30,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExposedDropdownMenu
@@ -39,7 +38,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -82,6 +80,7 @@ import com.clma.app.ui.theme.SettingsChrome
 import com.clma.app.ui.theme.SettingsDesign
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Tick02
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** Shared bubble treatment, including menus hosted outside the main settings provider. */
 object AppMenuDefaults {
@@ -527,49 +526,48 @@ fun AppDropdownMenuItem(
     destructive: Boolean = false,
     badgeIndex: Int = 0,
 ) {
-    val colors = MaterialTheme.colorScheme
     if (LocalSettingsChrome.current) {
         InsetMenuRow(text, onClick, modifier, leadingIcon, trailingIcon, supportingText,
             enabled, selected, destructive, badgeIndex)
         return
     }
+    val colors = MiuixTheme.colorScheme
     val foreground = when {
+        !enabled -> colors.disabledOnSurface
         destructive -> colors.error
         selected == true -> colors.primary
         else -> colors.onSurface
     }
-    DropdownMenuItem(
-        text = {
-            Column {
-                ProvideTextStyle(MaterialTheme.typography.bodyLarge, content = text)
-                if (supportingText != null) {
-                    CompositionLocalProvider(
-                        LocalContentColor provides if (enabled) colors.onSurfaceVariant else colors.onSurface.copy(alpha = 0.38f),
-                    ) {
-                        ProvideTextStyle(MaterialTheme.typography.bodySmall, content = supportingText)
-                    }
-                }
-            }
-        },
-        onClick = onClick,
-        modifier = modifier
+    val secondary = if (enabled) colors.onSurfaceContainerHigh.copy(alpha = 0.76f) else colors.disabledOnSurface
+    Row(
+        modifier = modifier.widthIn(min = 112.dp, max = 280.dp).fillMaxWidth().heightIn(min = 48.dp)
             .clip(AppMenuDefaults.ItemShape)
             .background(if (selected == true && enabled) colors.primary.copy(alpha = 0.08f) else Color.Transparent)
-            .semantics { if (selected != null) this.selected = selected },
-        leadingIcon = leadingIcon,
-        trailingIcon = trailingIcon ?: if (selected == true) {
-            { Icon(HugeIcons.Tick02, contentDescription = null, modifier = Modifier.size(18.dp)) }
-        } else {
-            null
-        },
-        enabled = enabled,
-        colors = MenuDefaults.itemColors(
-            textColor = foreground,
-            leadingIconColor = if (destructive || selected == true) foreground else colors.onSurfaceVariant,
-            trailingIconColor = foreground,
-        ),
-        contentPadding = AppMenuDefaults.ItemContentPadding,
-    )
+            .semantics { if (selected != null) this.selected = selected }
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(AppMenuDefaults.ItemContentPadding),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (leadingIcon != null) {
+            val tint = if (destructive || selected == true) foreground else secondary
+            CompositionLocalProvider(LocalContentColor provides tint, content = leadingIcon)
+        }
+        Column(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            CompositionLocalProvider(LocalContentColor provides foreground) {
+                ProvideTextStyle(MiuixTheme.textStyles.main, content = text)
+            }
+            if (supportingText != null) {
+                CompositionLocalProvider(LocalContentColor provides secondary) {
+                    ProvideTextStyle(MiuixTheme.textStyles.footnote1, content = supportingText)
+                }
+            }
+        }
+        CompositionLocalProvider(LocalContentColor provides foreground) {
+            if (trailingIcon != null) trailingIcon()
+            else if (selected == true) Icon(HugeIcons.Tick02, contentDescription = null, modifier = Modifier.size(18.dp))
+        }
+    }
 }
 
 @Composable
