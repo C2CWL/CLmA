@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_message_time_sent">傳送 %1$s</string>
+    <string name="chat_message_time_started">開始 %1$s</string>
+    <string name="chat_message_time_finished">結束 %1$s</string>
+</resources>
