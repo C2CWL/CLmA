@@ -62,3 +62,5 @@ The compression prompt uses the filled Miuix field’s selection-aware overload;
 ### Notification settings shells
 
 Notification preferences and the notification listener status/history page use the shared Miuix-backed settings scaffold. Permissions, child switch motion, displayed state and history limits stay unchanged.
+
+The permissions overview uses the same Miuix-backed frame with stable permission-group keys. Android grant requests, settings intents, and refresh-on-resume behavior are unchanged. Status text still uses the theme typography bridge.
