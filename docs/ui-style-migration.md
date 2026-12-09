@@ -71,4 +71,4 @@ Both prompt editors use the shared sheet shell, a selection-aware Miuix text fie
 
 ### Manual chat compression form
 
-The target-token and additional-context fields use filled Miuix inputs. Keep the numeric keyboard, `k` unit, default target, validation and submit/cancel behavior. The recent-message count still uses the shared Material numeric adapter until its validation styling is migrated.
+The target-token and additional-context fields use filled Miuix inputs. Keep the numeric keyboard, `k` unit, default target, validation and submit/cancel behavior. The recent-message count uses a selection-aware Miuix number input with the shared parser and error styling; other callers of the legacy numeric controls are unchanged.

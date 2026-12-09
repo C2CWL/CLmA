@@ -12,6 +12,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import com.clma.app.ui.hooks.SyncedTextFieldState
 import com.clma.app.ui.hooks.rememberSyncedTextField
+import top.yukonga.miuix.kmp.basic.TextField as MiuixTextField
+import top.yukonga.miuix.kmp.basic.TextFieldDefaults as MiuixTextFieldDefaults
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 fun <T : Number> OutlinedNumberInput(
@@ -50,6 +53,34 @@ fun <T : Number> NumberInput(
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         isError = !field.text.isValidNumberInput(),
         colors = colors
+    )
+}
+
+/** Settings-style numeric input retaining the shared parser and cursor-aware editing. */
+@Composable
+internal fun <T : Number> MiuixNumberInput(
+    value: T,
+    onValueChange: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    label: String = "",
+) {
+    val field = rememberNumberInputField(value, onValueChange)
+    val colors = MiuixTheme.colorScheme
+    val isError = !field.text.isValidNumberInput()
+    MiuixTextField(
+        value = field.value,
+        onValueChange = field::onValueChange,
+        modifier = modifier,
+        label = label,
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        colors = if (isError) {
+            MiuixTextFieldDefaults.textFieldColors(
+                backgroundColor = colors.errorContainer,
+                labelColor = colors.onErrorContainer,
+                borderColor = colors.error,
+            )
+        } else MiuixTextFieldDefaults.textFieldColors(),
     )
 }
 

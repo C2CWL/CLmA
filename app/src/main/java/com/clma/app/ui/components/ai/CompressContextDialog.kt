@@ -28,7 +28,7 @@ import com.clma.app.ui.components.ui.AppAlertDialog
 import com.clma.app.ui.components.ui.DialogPrimaryButton
 import com.clma.app.ui.components.ui.DialogSecondaryButton
 import com.clma.app.R
-import com.clma.app.ui.components.ui.OutlinedNumberInput
+import com.clma.app.ui.components.ui.MiuixNumberInput
 import com.clma.app.ui.components.ui.AppLoadingIndicator
 
 @Composable
@@ -116,7 +116,7 @@ fun CompressContextDialog(
                     )
 
                     // Keep recent messages input
-                    OutlinedNumberInput(
+                    MiuixNumberInput(
                         value = keepRecentMessages,
                         onValueChange = { keepRecentMessages = it },
                         label = stringResource(R.string.chat_page_compress_keep_recent),
