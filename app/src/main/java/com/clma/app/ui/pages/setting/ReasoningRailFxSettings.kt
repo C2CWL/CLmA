@@ -61,6 +61,7 @@ internal fun ReasoningRailFxSettings(fx: ReasoningRailFx, onChange: (ReasoningRa
                 onCommit = { index = it },
                 intense = isPowerUltra(levels, levels[index]),
                 fxOverride = fx,
+                smoothPreviewEffects = true,
             )
         }
         CardGroup(title = { Text(stringResource(R.string.reasoning_rail_fx_title)) }) {

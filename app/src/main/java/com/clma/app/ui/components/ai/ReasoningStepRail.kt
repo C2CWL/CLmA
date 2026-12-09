@@ -90,6 +90,7 @@ internal fun ReasoningStepRail(
     acceptsDrag: Boolean = true,
     intense: Boolean = false,
     fxOverride: ReasoningRailFx? = null,
+    smoothPreviewEffects: Boolean = false,
 ) {
     val count = levels.size
     if (count < 2) return
@@ -131,11 +132,20 @@ internal fun ReasoningStepRail(
 
     val animate = rememberWorkAnimationsEnabled() && fx.motion != ReasoningRailMotion.NONE
     var clock by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(animate, lit) {
+    LaunchedEffect(animate, lit, smoothPreviewEffects) {
         if (!animate || !lit) return@LaunchedEffect
         val base = clock
         val start = withFrameNanos { it }
-        while (true) withFrameNanos { clock = base + (it - start) / 1_000_000_000f }
+        var previous = start
+        while (true) withFrameNanos { frame ->
+            clock = if (smoothPreviewEffects) {
+                val elapsedSeconds = (frame - previous) / 1_000_000_000f
+                advanceRailEffectPhase(clock, elapsedSeconds, energy)
+            } else {
+                base + (frame - start) / 1_000_000_000f
+            }
+            previous = frame
+        }
     }
     val burst = remember { Animatable(1f) }
     val topLevel = safeIndex == count - 1 && isPowerUltra(levels, levels[safeIndex])
@@ -225,6 +235,7 @@ internal fun ReasoningStepRail(
                 stops = count,
                 stopX = { railStopX(it.toFloat(), count, size.width, inset, rtl) },
                 position = visualIndex,
+                particlePhase = if (smoothPreviewEffects) clock else null,
             )
             drawReasoningRail(frame, fx, railColors, trackBase, tickIdle, scratch, cardColor = cardColor, dark = dark)
         }

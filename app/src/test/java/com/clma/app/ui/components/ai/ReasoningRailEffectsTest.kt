@@ -43,6 +43,17 @@ class ReasoningRailEffectsTest {
     }
 
     @Test
+    fun previewParticlePhaseDoesNotRewindWhenTheSelectedLevelDrops() {
+        val before = 10f
+        val atHigh = advanceRailEffectPhase(before, .016f, 1f)
+        val atLow = advanceRailEffectPhase(atHigh, .016f, .25f)
+        assertTrue(atHigh > before)
+        assertTrue(atLow > atHigh)
+        assertTrue(atLow - atHigh < atHigh - before)
+        assertEquals(atLow, advanceRailEffectPhase(atLow, 0f, 1f), 0f)
+    }
+
+    @Test
     fun stopsSpanTheTrackAndMirrorInRtl() {
         assertEquals(20f, railStopX(0f, 7, 320f, 20f, false), 0f)
         assertEquals(300f, railStopX(6f, 7, 320f, 20f, false), 0f)
