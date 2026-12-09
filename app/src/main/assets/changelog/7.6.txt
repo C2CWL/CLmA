@@ -1,0 +1,22 @@
+## CLmA 7.6
+
+- 修复壁纸或渐变下聊天玻璃不折射正文（#588）
+- 修复发布版离线翻译 JNI 原生崩溃（#591）
+- 新增可搜索的翻译入口与设置子页，拆分外观和常用长设置（#589、#590）
+- 调整附件面板媒体入口配色与聊天加载动效（#592、#593）
+- 新增悬浮条形状与深浅配色，并优化本对话设置弹出动效（#594、#595）
+- 调整思考强度浮层和聊天模型选择器布局（#596、#597）
+- 优化侧栏长按菜单、切换开销与多选栏转场（#598、#599）
+- 新增更新历史与自动更新提示开关（#600）
+- 新增官方稳定版自动更新，默认关闭并支持网络策略（#601）
+
+## Changes
+- Fix chat glass not refracting message text over wallpapers or gradients.
+- Fix a native JNI crash in release-build offline translation.
+- Add searchable translation and settings subpages for appearance and longer options.
+- Adjust attachment media colors and chat loading animations.
+- Add floating bar shapes and color variants, and refine chat settings motion.
+- Adjust reasoning-strength overlay and chat model selector layout.
+- Improve sidebar long-press menu, switch cost, and multi-select transitions.
+- Add update history and a toggle for automatic update notes.
+- Add opt-in official stable app updates with network policy controls.
