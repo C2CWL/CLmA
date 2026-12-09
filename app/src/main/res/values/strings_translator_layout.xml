@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="translator_layout_ai">AI translation</string>
+    <string name="translator_layout_ai_description">Uses an AI model configured in CLmA</string>
+    <string name="translator_layout_select_ai_model">Choose AI model</string>
+    <string name="translator_layout_no_model">Automatically use an available AI model</string>
+    <string name="translator_layout_offline">Offline translation</string>
+    <string name="translator_layout_offline_description">Mozilla Bergamot · translates on this device</string>
+    <string name="translator_layout_target">Target language</string>
+    <string name="translator_layout_automatic_source">Detect automatically</string>
+    <string name="translator_layout_input">Source text</string>
+    <string name="translator_layout_output">Translation</string>
+</resources>
