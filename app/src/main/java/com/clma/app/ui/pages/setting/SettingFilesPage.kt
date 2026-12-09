@@ -39,7 +39,7 @@ import androidx.compose.material3.IconButton
 import com.clma.app.ui.theme.SettingsTopBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.RadioButton
+import com.clma.app.ui.theme.SettingsChoiceMark
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
@@ -421,7 +421,7 @@ private fun CleanFilesSheet(
                     .padding(horizontal = 12.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                RadioButton(
+                SettingsChoiceMark(
                     selected = selectedRange == range,
                     onClick = null,
                 )

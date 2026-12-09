@@ -1,7 +1,9 @@
 package com.clma.app.ui.theme
 
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -11,6 +13,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
@@ -27,7 +30,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -35,6 +40,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.clma.app.ui.pages.setting.settingsPageContainerColor
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** Compact, fixed settings header. Balance both sides without reserving space for absent actions. */
 @Composable
@@ -108,19 +114,68 @@ internal fun SettingsSwitch(
     enabled: Boolean = true,
 ) {
     val offset by animateDpAsState(if (checked) 18.dp else 0.dp, label = "settings switch thumb")
-    val track = if (checked) MaterialTheme.colorScheme.primary else SettingsDesign.divider()
+    val colors = MiuixTheme.colorScheme
+    val track = when {
+        !enabled -> colors.surfaceVariant.copy(alpha = 0.55f)
+        checked -> colors.primary
+        else -> colors.outline
+    }
+    val thumb = when {
+        !enabled -> colors.disabledOnSurface
+        checked -> colors.onPrimary
+        else -> colors.surface
+    }
     val interactive = if (onCheckedChange != null) Modifier.toggleable(
         value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange,
     ) else Modifier
     Box(modifier.then(interactive).size(width = 48.dp, height = 48.dp), contentAlignment = Alignment.Center) {
         Box(
             Modifier.size(width = 46.dp, height = 28.dp).clip(CircleShape)
-                .background(track.copy(alpha = if (enabled) 1f else 0.45f))
+                .background(track)
                 .padding(horizontal = 3.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
             Box(Modifier.offset(x = offset).size(22.dp).shadow(1.dp, CircleShape)
-                .background(Color.White.copy(alpha = if (enabled) 1f else 0.65f), CircleShape))
+                .background(thumb, CircleShape))
+        }
+    }
+}
+
+/**
+ * An inset selection mark, separate from the interaction. Use a full selectable row
+ * where possible; standalone marks keep a 48 dp target next to unrelated row actions.
+ */
+@Composable
+internal fun SettingsChoiceMark(
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    destructive: Boolean = false,
+) {
+    val colors = MiuixTheme.colorScheme
+    val accent = if (destructive) colors.error else colors.primary
+    val shape = RoundedCornerShape(5.dp)
+    val mark = if (destructive) colors.onError else colors.onPrimary
+    val target = if (onClick != null) {
+        Modifier.size(48.dp).clip(RoundedCornerShape(10.dp))
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+    } else {
+        Modifier.size(22.dp)
+    }
+    Box(modifier.then(target), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(20.dp)
+                .background(if (selected) accent else Color.Transparent, shape)
+                .border(1.dp, if (selected) accent else colors.outline, shape),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (selected) {
+                Canvas(Modifier.size(13.dp)) {
+                    val middle = Offset(size.width * 0.42f, size.height * 0.75f)
+                    drawLine(mark, Offset(size.width * 0.13f, size.height * 0.49f), middle, 1.8.dp.toPx(), StrokeCap.Round)
+                    drawLine(mark, middle, Offset(size.width * 0.89f, size.height * 0.24f), 1.8.dp.toPx(), StrokeCap.Round)
+                }
+            }
         }
     }
 }

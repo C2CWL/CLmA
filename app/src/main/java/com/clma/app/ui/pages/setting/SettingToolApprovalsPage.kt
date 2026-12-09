@@ -1,7 +1,9 @@
 package com.clma.app.ui.pages.setting
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import com.clma.app.ui.theme.SettingsChoiceMark
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -13,10 +15,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import com.clma.app.ui.theme.SettingsTopBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextField
@@ -559,20 +560,16 @@ private fun FloorWaiverDialog(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
                         .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f))
-                        .clickable { accepted = !accepted }
-                        .padding(8.dp),
-                    verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        .heightIn(min = 48.dp)
+                        .toggleable(value = accepted, role = Role.Checkbox, onValueChange = { accepted = it })
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Checkbox(
-                        checked = accepted,
-                        onCheckedChange = { accepted = it },
-                        colors = CheckboxDefaults.colors(checkedColor = MaterialTheme.colorScheme.error),
-                    )
+                    SettingsChoiceMark(selected = accepted, destructive = true)
                     Text(
                         text = stringResource(R.string.setting_page_tool_approvals_waiver_disclaimer),
                         style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(top = 12.dp),
                     )
                 }
             }

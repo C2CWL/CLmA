@@ -8,7 +8,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Switch
+import com.clma.app.ui.theme.SettingsSwitch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -76,28 +76,28 @@ internal fun OfficialUpdateSettings() {
             item(
                 headlineContent = { Text(stringResource(R.string.app_update_check)) },
                 supportingContent = { Text(stringResource(R.string.app_update_check_hint)) },
-                trailingContent = { Switch(checked = options.first, onCheckedChange = {
+                trailingContent = { SettingsSwitch(checked = options.first, onCheckedChange = {
                     AppUpdatePrefs.configure(context, AppUpdatePrefs.CHECK, it)
                 }) },
             )
             item(
                 headlineContent = { Text(stringResource(R.string.app_update_network)) },
                 supportingContent = { Text(stringResource(if (cellular) R.string.app_update_network_cellular else R.string.app_update_network_wifi)) },
-                trailingContent = { Switch(checked = cellular, enabled = options.first, onCheckedChange = {
+                trailingContent = { SettingsSwitch(checked = cellular, enabled = options.first, onCheckedChange = {
                     AppUpdatePrefs.configure(context, AppUpdatePrefs.CELLULAR, it)
                 }) },
             )
             item(
                 headlineContent = { Text(stringResource(R.string.app_update_download)) },
                 supportingContent = { Text(stringResource(R.string.app_update_download_hint)) },
-                trailingContent = { Switch(checked = options.second, enabled = options.first, onCheckedChange = {
+                trailingContent = { SettingsSwitch(checked = options.second, enabled = options.first, onCheckedChange = {
                     AppUpdatePrefs.configure(context, AppUpdatePrefs.DOWNLOAD, it)
                 }) },
             )
             item(
                 headlineContent = { Text(stringResource(R.string.app_update_install)) },
                 supportingContent = { Text(stringResource(R.string.app_update_install_hint)) },
-                trailingContent = { Switch(checked = options.third, enabled = options.second, onCheckedChange = {
+                trailingContent = { SettingsSwitch(checked = options.third, enabled = options.second, onCheckedChange = {
                     AppUpdatePrefs.configure(context, AppUpdatePrefs.INSTALL, it)
                 }) },
             )
