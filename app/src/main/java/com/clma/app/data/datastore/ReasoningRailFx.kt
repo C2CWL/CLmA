@@ -5,8 +5,9 @@ import kotlinx.serialization.Serializable
 
 /**
  * Look of the thinking-depth slider in the floating card: how the light inside the filled track
- * moves ([motion]), what each particle looks like ([particle]) and its colours ([palette]).
- * [shuffle] picks a fresh motion / particle / palette combination every time the card opens.
+ * moves ([motion]), what each particle looks like ([particle]), its colours ([palette]) and how
+ * the stops ahead are marked on the grey part ([tick]). [shuffle] picks a fresh motion / particle /
+ * palette combination every time the card opens; the tick style stays as chosen.
  *
  * Settings written before this field existed read back as the default stardust look.
  */
@@ -16,6 +17,8 @@ data class ReasoningRailFx(
     val particle: ReasoningRailParticle = ReasoningRailParticle.STAR,
     val palette: ReasoningRailPalette = ReasoningRailPalette.NEBULA,
     val shuffle: Boolean = false,
+    /** Stop marks on the uncovered (grey) part of the track. The lit part never shows marks. */
+    val tick: ReasoningRailTick = ReasoningRailTick.LINES,
 )
 
 /** How particles travel inside the lit part of the track. */
@@ -56,4 +59,19 @@ enum class ReasoningRailPalette {
     @SerialName("sakura") SAKURA,
     @SerialName("moonlight") MOONLIGHT,
     @SerialName("theme") THEME,
+}
+
+/** How stops ahead of the thumb are marked on the grey part of the track. */
+@Serializable
+enum class ReasoningRailTick {
+    /** A 细竖线 */
+    @SerialName("lines") LINES,
+    /** B 小凹槽 */
+    @SerialName("groove") GROOVE,
+    /** C 分段胶囊 */
+    @SerialName("segments") SEGMENTS,
+    /** D 极淡小菱形 */
+    @SerialName("diamond") DIAMOND,
+    /** 无 */
+    @SerialName("none") NONE,
 }

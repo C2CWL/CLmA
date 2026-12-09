@@ -25,6 +25,7 @@ import com.clma.app.data.datastore.ReasoningRailFx
 import com.clma.app.data.datastore.ReasoningRailMotion
 import com.clma.app.data.datastore.ReasoningRailPalette
 import com.clma.app.data.datastore.ReasoningRailParticle
+import com.clma.app.data.datastore.ReasoningRailTick
 import com.clma.app.ui.components.ai.ReasoningStepRail
 import com.clma.app.ui.components.ai.isPowerUltra
 import com.clma.app.ui.components.ai.label
@@ -109,6 +110,20 @@ internal fun ReasoningRailFxSettings(fx: ReasoningRailFx, onChange: (ReasoningRa
                 },
             )
             item(
+                headlineContent = { Text(stringResource(R.string.reasoning_rail_fx_tick)) },
+                trailingContent = {
+                    RailSelect(ReasoningRailTick.entries, fx.tick, { onChange(fx.copy(tick = it)) }) {
+                        when (it) {
+                            ReasoningRailTick.LINES -> R.string.reasoning_rail_tick_lines
+                            ReasoningRailTick.GROOVE -> R.string.reasoning_rail_tick_groove
+                            ReasoningRailTick.SEGMENTS -> R.string.reasoning_rail_tick_segments
+                            ReasoningRailTick.DIAMOND -> R.string.reasoning_rail_tick_diamond
+                            ReasoningRailTick.NONE -> R.string.reasoning_rail_tick_none
+                        }
+                    }
+                },
+            )
+            item(
                 headlineContent = { Text(stringResource(R.string.reasoning_rail_fx_shuffle)) },
                 supportingContent = { Text(stringResource(R.string.reasoning_rail_fx_shuffle_desc)) },
                 trailingContent = {
@@ -116,10 +131,10 @@ internal fun ReasoningRailFxSettings(fx: ReasoningRailFx, onChange: (ReasoningRa
                 },
             )
             item(
-                onClick = { onChange(railShuffled().copy(shuffle = false)) },
+                onClick = { onChange(railShuffled().copy(shuffle = false, tick = fx.tick)) },
                 headlineContent = { Text(stringResource(R.string.reasoning_rail_fx_randomize)) },
                 trailingContent = {
-                    TextButton(onClick = { onChange(railShuffled().copy(shuffle = false)) }) {
+                    TextButton(onClick = { onChange(railShuffled().copy(shuffle = false, tick = fx.tick)) }) {
                         Text(stringResource(R.string.reasoning_rail_fx_randomize))
                     }
                 },

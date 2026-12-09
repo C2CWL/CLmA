@@ -17,6 +17,10 @@ import com.clma.app.data.datastore.ReasoningRailFx
 import com.clma.app.data.datastore.ReasoningRailMotion
 import com.clma.app.data.datastore.ReasoningRailParticle
 import com.clma.app.data.datastore.ReasoningRailPalette
+import com.clma.app.data.datastore.ReasoningRailTick
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.drawscope.Stroke
+import kotlin.math.abs
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -144,6 +148,8 @@ internal fun DrawScope.drawReasoningRail(
     trackBase: Color,
     tickIdle: Color,
     scratch: Path,
+    cardColor: Color = Color.Transparent,
+    dark: Boolean = false,
 ) { with(frame) {
     val radius = trackHeight / 2
     val top = centerY - radius
@@ -178,15 +184,10 @@ internal fun DrawScope.drawReasoningRail(
         }
     }
 
-    // Stop dots: bright where lit, faint ahead.
-    val dot = trackHeight * .075f
-    for (i in 0 until stops) {
-        val x = stopX(i)
-        if (kotlin.math.abs(x - thumbX) < thumbRadius + dot) continue
-        val lit = if (rtl) x >= fillEnd else x <= fillEnd
-        drawCircle(if (lit) Color.White.copy(alpha = .62f) else tickIdle, dot, Offset(x, centerY))
-    }
-
+    // Stop marks only on the grey, not-yet-reached part; the lit part never shows marks.
+    val ahead = railAheadStops(stops, stopX, fillEnd, thumbX, thumbRadius + 4.dp.toPx(), rtl)
+    drawRailTicks(fx.tick, ahead, stopX, fillEnd, if (rtl) left else right, min(left, right), max(left, right), top, trackHeight, rtl,
+        trackBase, tickIdle, cardColor, dark)
     // One-shot sparks when landing on the top level.
     if (burst in 0f..0.999f) drawRailBurst(frame, fx, colors, scratch)
 
@@ -418,3 +419,154 @@ internal fun starPath(path: Path, c: Offset, outer: Float, inner: Float) {
     path.quadraticTo(c.x - inner * .35f, c.y - inner * .35f, c.x, c.y - outer)
     path.close()
 }
+
+/**
+ * Stops still ahead of the thumb, in track order from the thumb toward the far end. A stop counts
+ * only when it is past the lit edge ([fillEnd]) and clear of the thumb by [clearance].
+ */
+internal fun railAheadStops(
+    stops: Int,
+    stopX: (Int) -> Float,
+    fillEnd: Float,
+    thumbX: Float,
+    clearance: Float,
+    rtl: Boolean,
+): List<Int> {
+    // Stop index grows from the start end toward the far end in both directions.
+    val order = (0 until stops).toList()
+    return order.filter { i ->
+        val x = stopX(i)
+        val pastLit = if (rtl) x < fillEnd - .5f else x > fillEnd + .5f
+        pastLit && abs(x - thumbX) >= clearance
+    }
+}
+
+/** One piece of the grey track for the segmented style, in left-to-right x order. */
+internal data class RailGreySegment(val start: Float, val end: Float, val roundStart: Boolean, val roundEnd: Boolean)
+
+/**
+ * Splits the grey part between [fillEnd] and the far track end [farEnd] into capsules. There is a
+ * gap centred on every ahead stop except the last one, so N ahead stops give N capsules and the
+ * final capsule always reaches the track end intact.
+ */
+internal fun railGreySegments(
+    fillEnd: Float,
+    farEnd: Float,
+    aheadX: List<Float>,
+    gap: Float,
+    rtl: Boolean,
+): List<RailGreySegment> {
+    val dir = if (rtl) -1f else 1f
+    val cuts = aheadX.dropLast(1)
+        .filter { if (rtl) it < fillEnd && it > farEnd else it > fillEnd && it < farEnd }
+        .sortedBy { it * dir }
+    val out = ArrayList<RailGreySegment>()
+    var a = fillEnd
+    for (c in cuts) {
+        val b = c - dir * gap / 2
+        if ((b - a) * dir > .5f) out += segment(a, b, roundStart = out.isNotEmpty() || abs(a - fillEnd) > .5f, roundEnd = true)
+        a = c + dir * gap / 2
+    }
+    if ((farEnd - a) * dir > .5f) out += segment(a, farEnd, roundStart = cuts.isNotEmpty(), roundEnd = true)
+    return out
+}
+
+private fun segment(a: Float, b: Float, roundStart: Boolean, roundEnd: Boolean): RailGreySegment =
+    if (a <= b) RailGreySegment(a, b, roundStart, roundEnd) else RailGreySegment(b, a, roundEnd, roundStart)
+
+private fun DrawScope.drawRailTicks(
+    tick: ReasoningRailTick,
+    ahead: List<Int>,
+    stopX: (Int) -> Float,
+    fillEnd: Float,
+    farEnd: Float,
+    trackLeft: Float,
+    trackRight: Float,
+    top: Float,
+    trackHeight: Float,
+    rtl: Boolean,
+    trackBase: Color,
+    tickColor: Color,
+    cardColor: Color,
+    dark: Boolean,
+) {
+    if (tick == ReasoningRailTick.NONE || ahead.isEmpty()) return
+    val cy = top + trackHeight / 2
+    when (tick) {
+        ReasoningRailTick.LINES -> {
+            val w = 1.3.dp.toPx()
+            val half = trackHeight * .26f
+            for (i in ahead) {
+                val x = stopX(i)
+                drawLine(tickColor, Offset(x, cy - half), Offset(x, cy + half), w, StrokeCap.Round)
+            }
+        }
+        ReasoningRailTick.GROOVE -> {
+            val len = 11.dp.toPx()
+            val h = 3.2.dp.toPx()
+            for (i in ahead) {
+                val x = stopX(i)
+                // Light lower lip, then the darker recessed slot on top of it.
+                drawRoundRect(
+                    Color.White.copy(alpha = if (dark) .22f else .95f),
+                    Offset(x - len / 2, cy - h / 2 + .7.dp.toPx()), Size(len, h), CornerRadius(h / 2),
+                )
+                drawRoundRect(
+                    Brush.verticalGradient(
+                        listOf(Color.Black.copy(alpha = if (dark) .55f else .30f), Color.Black.copy(alpha = if (dark) .30f else .12f)),
+                        startY = cy - h / 2, endY = cy + h / 2,
+                    ),
+                    Offset(x - len / 2, cy - h / 2), Size(len, h), CornerRadius(h / 2),
+                )
+            }
+        }
+        ReasoningRailTick.DIAMOND -> {
+            val d = trackHeight * .13f
+            val path = Path()
+            for (i in ahead) {
+                val x = stopX(i)
+                path.reset()
+                path.moveTo(x, cy - d)
+                path.lineTo(x + d, cy)
+                path.lineTo(x, cy + d)
+                path.lineTo(x - d, cy)
+                path.close()
+                drawPath(path, tickColor.copy(alpha = tickColor.alpha * .9f), style = Stroke(width = 1.1.dp.toPx()))
+            }
+        }
+        ReasoningRailTick.SEGMENTS -> {
+            val radius = trackHeight / 2
+            val segments = railGreySegments(fillEnd, farEnd, ahead.map(stopX), 5.dp.toPx(), rtl)
+            if (segments.isEmpty()) return
+            // Erase the grey base only ahead of the lit edge, then lay the capsules back down.
+            // Bound the redraw to the track outline and to the grey side of the lit edge, so the
+            // lit part and both end caps keep their shape.
+            val greyL = if (rtl) farEnd else fillEnd
+            val greyR = if (rtl) fillEnd else farEnd
+            val outline = Path().apply {
+                addRoundRect(RoundRect(trackLeft, top, trackRight, top + trackHeight, CornerRadius(radius)))
+            }
+            val side = Path().apply { addRect(androidx.compose.ui.geometry.Rect(greyL, top - 1f, greyR, top + trackHeight + 1f)) }
+            val clip = Path().apply { op(outline, side, androidx.compose.ui.graphics.PathOperation.Intersect) }
+            clipPath(clip) {
+                drawRect(cardColor, Offset(greyL, top - 1f), Size(greyR - greyL, trackHeight + 2f))
+                for (seg in segments) {
+                    val w = seg.end - seg.start
+                    val r = min(radius, w / 2)
+                    val rs = if (seg.roundStart) r else 0f
+                    val re = if (seg.roundEnd) r else 0f
+                    scratchSegment.reset()
+                    scratchSegment.addRoundRect(
+                        RoundRect(seg.start, top, seg.end, top + trackHeight,
+                            topLeftCornerRadius = CornerRadius(rs), bottomLeftCornerRadius = CornerRadius(rs),
+                            topRightCornerRadius = CornerRadius(re), bottomRightCornerRadius = CornerRadius(re)),
+                    )
+                    drawPath(scratchSegment, trackBase)
+                }
+            }
+        }
+        ReasoningRailTick.NONE -> Unit
+    }
+}
+
+private val scratchSegment = Path()
