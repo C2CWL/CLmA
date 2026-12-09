@@ -57,4 +57,4 @@ Extension contents also use one compact shared switch row and the same accent ac
 
 ### Runtime settings editors
 
-The compression prompt and custom time zone use the shared filled Miuix field. Prompt edits and reset, time-zone validation, and keyboard insets are unchanged. Numeric entry with units and focus-loss normalization still uses its existing adapter.
+The compression prompt uses the filled Miuix field’s selection-aware overload; custom time zone uses the shared filled field. Prompt edits and reset, time-zone validation, and keyboard insets are unchanged. Numeric entry with units and focus-loss normalization still uses its existing adapter.

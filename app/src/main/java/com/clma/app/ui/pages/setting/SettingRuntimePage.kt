@@ -70,6 +70,7 @@ import com.clma.app.ui.components.ui.SettingSlider
 import com.clma.app.ui.components.ui.parseIntInRange
 import com.clma.app.utils.plus
 import org.koin.androidx.compose.koinViewModel
+import top.yukonga.miuix.kmp.basic.TextField as MiuixTextField
 
 /**
  * 运行与上下文: how one turn runs — wall-clock budget, tool-step ceiling, parsing tool calls out of
@@ -582,7 +583,7 @@ private fun AutoCompactionSettingItem(
                     key = Unit,
                     onValueChange = { text -> vm.updateSettings { it.copy(compressPrompt = text) } },
                 )
-                ProviderFilledTextField(
+                MiuixTextField(
                     value = promptField.value,
                     label = stringResource(R.string.setting_model_page_prompt_compress),
                     onValueChange = promptField::onValueChange,
