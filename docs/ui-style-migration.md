@@ -36,3 +36,7 @@ The model picker now uses the shared sheet shell and outlined provider tabs in b
 ### Dropdown menus
 
 Shared dropdown action rows and the regular select trigger use Foundation with Miuix colors and type. The backdrop, popup focus/position, animation modes and exposed anchor remain on their existing adapters. Editable preset fields keep the existing keyboard-aware anchoring.
+
+### Settings sliders
+
+The numeric and percent setting sliders use the pinned Miuix Slider. The adapter retains RTL, accessibility progress, hardware arrows and Home/End, and the distinction between a live preview and a commit on release. Tappable numeric values keep their entry dialogs.

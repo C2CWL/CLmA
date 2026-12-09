@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -52,7 +51,8 @@ fun PercentSlider(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Slider(
+            AppSettingsSlider(
+                label = title,
                 value = shown.coerceIn(valueRange),
                 onValueChange = { raw -> dragValue = FontScale.snap(raw, valueRange) },
                 onValueChangeFinished = {
@@ -61,6 +61,7 @@ fun PercentSlider(
                     if (released != null && released != value) onValueChange(released)
                 },
                 valueRange = valueRange,
+                snap = { FontScale.snap(it, valueRange) },
                 modifier = Modifier.weight(1f),
             )
             TextButton(onClick = { editing = true }) {
