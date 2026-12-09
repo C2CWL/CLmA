@@ -92,7 +92,7 @@ object PreSendContextGuard {
         minOf(MAX_REQUEST_BYTES_CEILING, maxHeapBytes / 6)
 
     /**
-     * Rough in-memory size of the request built from [messages]: text characters plus media file
+     * Rough in-memory size of the request built from [messages]: UTF-8 text bytes plus media file
      * sizes x 4/3 (base64). Applies the same request-only image ageing the generation loop does
      * ([ageOldToolImages], [ageOldUserImages]) so aged-out images are not counted. [fileSize]
      * returns the size of a `file:` URL, or null when unknown.

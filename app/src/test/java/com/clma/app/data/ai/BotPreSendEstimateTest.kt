@@ -89,7 +89,7 @@ class BotPreSendEstimateTest {
         assertEquals(botEstimate, PreSendContextGuard.estimateRequestBytes(turns, fileSize = fileSize))
         assertEquals(PreSendContextGuard.rawRequestBytes(sent, fileSize), botEstimate)
         val extraPlaceholders = turns.ageOldUserImages().drop(4).take(3).sumOf { message ->
-            message.parts.filterIsInstance<UIMessagePart.Text>().last().text.length.toLong()
+            message.parts.filterIsInstance<UIMessagePart.Text>().last().text.toByteArray(Charsets.UTF_8).size.toLong()
         }
         val perImage = PreSendContextGuard.estimateRequestBytes(turns, 1, fileSize)
         assertEquals(perImage + 3 * imageBytes - extraPlaceholders, botEstimate)

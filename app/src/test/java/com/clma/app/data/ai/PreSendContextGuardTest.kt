@@ -189,7 +189,7 @@ class PreSendContextGuardTest {
         val kept = aged.count { message -> message.parts.any { it is UIMessagePart.Image } }
         val expected = kept * (mb / 3 * 4 + 4) +
             aged.sumOf { message ->
-                message.parts.filterIsInstance<UIMessagePart.Text>().sumOf { it.text.length.toLong() }
+                message.parts.filterIsInstance<UIMessagePart.Text>().sumOf { it.text.toByteArray(Charsets.UTF_8).size.toLong() }
             }
         assertEquals(expected, bytes)
     }
