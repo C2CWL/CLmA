@@ -7,19 +7,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import com.clma.app.ui.components.ui.AppBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
@@ -69,22 +66,12 @@ fun ChatMessageActionsSheet(
         onDismissRequest()
         action()
     }
-    ModalBottomSheet(
+    AppBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = rememberBottomSheetState(
             initialValue = SheetValue.Hidden,
             enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
         ),
-        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-        containerColor = SettingsDesign.card(),
-        contentColor = SettingsDesign.primary(),
-        dragHandle = {
-            Box(
-                Modifier.padding(top = 10.dp, bottom = 6.dp)
-                    .width(28.dp).height(3.dp)
-                    .background(scheme.onSurfaceVariant.copy(alpha = .45f), CircleShape),
-            )
-        },
     ) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
