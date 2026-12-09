@@ -2516,7 +2516,10 @@ class GenerationLoop(
             workspaceCwd = workspaceCwd,
         ).withInterjectionContinuationGuidance(interjectionAnchors)
 
-        fun projectRequest(request: List<UIMessage>, thresholdReached: Boolean = false): List<UIMessage> {
+        fun projectRequest(
+            request: List<UIMessage>,
+            pressure: MicroCompaction.RecentOutputPressure? = null,
+        ): List<UIMessage> {
             val canReadSavedOutputs = ModelAbility.TOOL in model.abilities && tools.any { it.name == "tool_output_read" }
             val projectedMessages = if (!canReadSavedOutputs) {
                 request
@@ -2528,11 +2531,11 @@ class GenerationLoop(
                     isReadable = { File(outputDir, it).isFile },
                     recoverFromOverflow = recoverToolOutputs,
                     trimPriorTurnOutputs = stepIndex == 0 && previewRequest == null,
-                    thresholdReached = thresholdReached,
+                    thresholdReached = pressure != null,
+                    recentOutputPressure = pressure,
+                    redactPreview = ::redactToolOutputText,
                 ) { id, text ->
-                    val safe = redactToolOutputValues(listOf(UIMessagePart.Text(text)))
-                        .filterIsInstance<UIMessagePart.Text>().joinToString("\n") { it.text }
-                    spillToolOutput(id, safe)
+                    spillToolOutput(id, redactToolOutputText(text))
                 }
                 if (recoverToolOutputs && projected.newResults == 0) throw NoToolOutputRecovery()
                 if (projected.newResults > 0) {
@@ -2629,8 +2632,30 @@ class GenerationLoop(
             if (settings.enableAutoCompaction && followsTool && !recoverToolOutputs) {
                 val trigger = settings.automaticCompactionPolicy(model, assistant.maxTokens).triggerTokens
                 if (trigger != null && estimate.inputTokens >= trigger) {
-                    firstRequest = projectRequest(internalMessages, thresholdReached = true)
-                    firstRequestTokens = estimateRequest(firstRequest)
+                    val readToolAvailable = ModelAbility.TOOL in model.abilities &&
+                        tools.any { it.name == "tool_output_read" }
+                    if (readToolAvailable) {
+                        firstRequest = projectRequest(
+                            internalMessages,
+                            pressure = MicroCompaction.RecentOutputPressure(
+                                reductionTokens = estimate.inputTokens.toLong() - trigger + 1,
+                                minimumResultTokens = (trigger.toLong() / 4).coerceIn(1_000, 16_000),
+                            ),
+                        )
+                        firstRequestTokens = estimateRequest(firstRequest)
+                    }
+                    val after = requestTokenBudget.estimate(firstRequestTokens, historyIds).inputTokens
+                    val outcome = when {
+                        !readToolAvailable -> "no_read_tool"
+                        after >= estimate.inputTokens -> "no_reduction"
+                        after >= trigger -> "still_above_threshold"
+                        else -> "below_threshold"
+                    }
+                    Logging.log(
+                        "GenerationDiag",
+                        "tool_output_compaction step=$stepIndex trigger_tokens=$trigger " +
+                            "before_estimated_tokens=${estimate.inputTokens} after_estimated_tokens=$after outcome=$outcome",
+                    )
                 }
             }
         }
@@ -3156,6 +3181,10 @@ class GenerationLoop(
      * 值级脱敏: 把保险箱里的明文 (及 Base64 / URL 编码变形) 从工具输出里抠掉。
      * 只动 Text 部分; 图片/文件引用保持原样。
      */
+    private fun redactToolOutputText(text: String): String =
+        redactToolOutputValues(listOf(UIMessagePart.Text(text)))
+            .filterIsInstance<UIMessagePart.Text>().joinToString("\n") { it.text }
+
     private fun redactToolOutputValues(output: List<UIMessagePart>): List<UIMessagePart> {
         val secrets = SecretVaultRegistry.snapshotValues()
         if (secrets.isEmpty()) return output
