@@ -69,4 +69,20 @@
   <string name="setting_hub_subsection_about">关于</string>
   <string name="setting_hub_category_agent_desc">工作区、技能、MCP、连接器与自动化</string>
   <string name="setting_hub_category_device_desc">网络、Termux、浏览器、权限与远程访问</string>
+  <string name="setting_hub_subsection_theme_typography">主题与字体</string>
+  <string name="setting_hub_subsection_chat_interface">聊天界面</string>
+  <string name="setting_hub_subsection_notifications_overlay">通知与悬浮条</string>
+  <string name="setting_hub_subsection_loading_indicator">聊天加载指示器</string>
+  <string name="setting_hub_subsection_chat_composer">聊天输入栏</string>
+  <string name="setting_hub_subsection_providers_models">供应商与模型</string>
+  <string name="setting_hub_subsection_service_configuration">搜索与语音</string>
+  <string name="setting_hub_subsection_assistant_content">助手与预设</string>
+  <string name="setting_hub_subsection_chat_processing">对话处理</string>
+  <string name="setting_hub_subsection_agent_tools">工具与扩展</string>
+  <string name="setting_hub_subsection_agent_execution">执行与审批</string>
+  <string name="setting_hub_subsection_agent_automation">自动化</string>
+  <string name="setting_hub_subsection_network_services">网络与服务</string>
+  <string name="setting_hub_subsection_device_execution">设备集成</string>
+  <string name="setting_hub_subsection_system_permissions">系统权限</string>
+  <string name="setting_hub_subsection_diagnostics">诊断</string>
 </resources>

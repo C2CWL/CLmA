@@ -129,6 +129,8 @@ class SettingsSearchIndexTest {
         val entries = settingsSearchIndex(developerMode = false)
         fun routeOf(title: Int) = entries.single { it.titleRes == title && it.parentTitleRes != null }.route
         assertEquals(SettingsDetailSection.INTERFACE_EFFECTS.route, routeOf(R.string.setting_display_page_popup_menu_style_title))
+        assertEquals(SettingsDetailSection.THINKING_TOOLS.route, routeOf(R.string.setting_display_page_loading_indicator_style_title))
+        assertEquals(SettingsDetailSection.CONVERSATION_INPUT.route, routeOf(R.string.setting_display_page_enable_blur_effect_title))
         assertEquals(SettingsDetailSection.STARTUP_IDENTITY.route, routeOf(R.string.setting_display_page_app_icon_title))
         assertEquals(Screen.SettingColorMode, routeOf(R.string.setting_display_page_amoled_dark_mode_title))
         assertEquals(Screen.SettingFonts, routeOf(R.string.setting_display_page_ui_font_scale_title))

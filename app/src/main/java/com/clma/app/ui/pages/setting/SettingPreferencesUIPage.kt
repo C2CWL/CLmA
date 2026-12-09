@@ -1,6 +1,10 @@
 package com.clma.app.ui.pages.setting
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -11,10 +15,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.clma.app.data.datastore.LoadingIndicatorStyle
+import com.clma.app.data.datastore.MAX_CHAT_LOADING_INDICATOR_PERCENT
+import com.clma.app.data.datastore.MIN_CHAT_LOADING_INDICATOR_PERCENT
+import com.clma.app.data.datastore.chatLoadingIndicatorSizeDp
+import com.clma.app.data.datastore.effectiveLoadingIndicatorStyle
+import com.clma.app.data.datastore.withLoadingIndicatorStyle
+import com.clma.app.ui.components.ui.LoadingStyleIndicator
 import com.clma.app.R
 import com.clma.app.Screen
 import com.clma.app.data.datastore.DisplaySetting
@@ -320,6 +332,99 @@ fun SettingPreferencesUIPage(
                             containerColor = CustomColors.listItemColors.containerColor,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier.width(150.dp),
+                        )
+                    },
+                )
+            }
+        }
+
+        if (section == SettingsDetailSection.THINKING_TOOLS) item("chat_loading_indicator") {
+            CardGroup(
+                modifier = Modifier.padding(horizontal = 8.dp),
+                title = { Text(stringResource(R.string.setting_hub_subsection_loading_indicator)) },
+            ) {
+                item(
+                    headlineContent = { Text(stringResource(R.string.setting_display_page_loading_indicator_style_title)) },
+                    supportingContent = {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(stringResource(R.string.setting_display_page_loading_indicator_style_desc))
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = if (displaySetting.loadingIndicatorCentered) {
+                                    Alignment.Center
+                                } else {
+                                    Alignment.CenterStart
+                                },
+                            ) {
+                                LoadingStyleIndicator(
+                                    style = displaySetting.effectiveLoadingIndicatorStyle,
+                                    modifier = Modifier.size(
+                                        chatLoadingIndicatorSizeDp(
+                                            displaySetting.effectiveLoadingIndicatorStyle,
+                                            displaySetting.loadingIndicatorSizePercent,
+                                        ).dp,
+                                    ),
+                                )
+                            }
+                        }
+                    },
+                    trailingContent = {
+                        Select(
+                            options = LoadingIndicatorStyle.entries,
+                            selectedOption = displaySetting.effectiveLoadingIndicatorStyle,
+                            onOptionSelected = {
+                                updateDisplaySetting(displaySetting.withLoadingIndicatorStyle(it))
+                            },
+                            optionToString = {
+                                stringResource(
+                                    when (it) {
+                                        LoadingIndicatorStyle.APP_ICON -> R.string.setting_display_page_loading_indicator_style_app_icon
+                                        LoadingIndicatorStyle.ATOM_DOTS -> R.string.setting_display_page_loading_indicator_style_atom_dots
+                                        LoadingIndicatorStyle.TWIN_ORBIT -> R.string.setting_display_page_loading_indicator_style_twin_orbit
+                                        LoadingIndicatorStyle.INK_FLOW -> R.string.setting_display_page_loading_indicator_style_ink_flow
+                                        LoadingIndicatorStyle.ARC_MEET -> R.string.setting_display_page_loading_indicator_style_arc_meet
+                                        LoadingIndicatorStyle.GLINT_SWEEP -> R.string.setting_display_page_loading_indicator_style_glint_sweep
+                                        LoadingIndicatorStyle.STATIC -> R.string.setting_display_page_loading_indicator_style_static
+                                    }
+                                )
+                            },
+                            containerColor = CustomColors.listItemColors.containerColor,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.width(150.dp),
+                        )
+                    },
+                )
+                item(
+                    headlineContent = { Text(stringResource(R.string.setting_display_page_loading_indicator_size_title)) },
+                    supportingContent = {
+                        val range = MIN_CHAT_LOADING_INDICATOR_PERCENT.toFloat()..MAX_CHAT_LOADING_INDICATOR_PERCENT.toFloat()
+                        val title = stringResource(R.string.setting_display_page_loading_indicator_size_title)
+                        SettingSlider(
+                            value = displaySetting.loadingIndicatorSizePercent.toFloat().coerceIn(range),
+                            onValueChange = { value ->
+                                val percent = value.roundToInt()
+                                if (percent != displaySetting.loadingIndicatorSizePercent) {
+                                    updateDisplaySetting(displaySetting.copy(loadingIndicatorSizePercent = percent))
+                                }
+                            },
+                            valueRange = range,
+                            title = title,
+                            valueLabel = { "${it.roundToInt()}%" },
+                            parseInput = { parseIntInRange(it, range) },
+                            snap = { snapToInt(it, range) },
+                            rangeHint = "$MIN_CHAT_LOADING_INDICATOR_PERCENT–$MAX_CHAT_LOADING_INDICATOR_PERCENT%",
+                        )
+                    },
+                )
+                item(
+                    headlineContent = { Text(stringResource(R.string.setting_display_page_loading_indicator_center_title)) },
+                    supportingContent = {
+                        Text(stringResource(R.string.setting_display_page_loading_indicator_center_desc))
+                    },
+                    trailingContent = {
+                        Switch(
+                            checked = displaySetting.loadingIndicatorCentered,
+                            onCheckedChange = { updateDisplaySetting(displaySetting.copy(loadingIndicatorCentered = it)) },
                         )
                     },
                 )

@@ -42,15 +42,8 @@ import me.rerere.hugeicons.stroke.Tick01
 import com.clma.app.R
 import com.clma.app.Screen
 import com.clma.app.data.datastore.DisplaySetting
-import com.clma.app.data.datastore.LoadingIndicatorStyle
-import com.clma.app.data.datastore.MAX_CHAT_LOADING_INDICATOR_PERCENT
-import com.clma.app.data.datastore.MIN_CHAT_LOADING_INDICATOR_PERCENT
-import com.clma.app.data.datastore.chatLoadingIndicatorSizeDp
 import com.clma.app.data.datastore.PopupMenuStyle
-import com.clma.app.data.datastore.effectiveLoadingIndicatorStyle
-import com.clma.app.data.datastore.withLoadingIndicatorStyle
 import com.clma.app.ui.components.ui.CardGroup
-import com.clma.app.ui.components.ui.LoadingStyleIndicator
 import com.clma.app.ui.components.ui.Select
 import com.clma.app.ui.components.ui.SettingSlider
 import com.clma.app.ui.components.ui.parseIntInRange
@@ -81,8 +74,8 @@ import kotlin.math.roundToInt
 /**
  * 视觉风格 (route kept as [Screen.SettingPreferencesTheme] so old deep links still land here):
  * the Claude / Gemini palette cards, dynamic colour, the preset / custom theme page, and the
- * 「界面细节」 rows that change how the app looks (popup menus, loading animation, input-bar blur,
- * launcher icon). Colour mode moved to its own page ([SettingColorModePage]).
+ * popup menu styling, startup motion and launcher icon. Colour mode lives on its own page
+ * ([SettingColorModePage]).
  */
 @Composable
 fun SettingPreferencesThemePage(
@@ -197,103 +190,6 @@ fun SettingPreferencesThemePage(
                             containerColor = CustomColors.listItemColors.containerColor,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier.width(150.dp),
-                        )
-                    },
-                )
-                item(
-                    headlineContent = { Text(stringResource(R.string.setting_display_page_loading_indicator_style_title)) },
-                    supportingContent = {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(stringResource(R.string.setting_display_page_loading_indicator_style_desc))
-                            Box(
-                                modifier = Modifier.fillMaxWidth(),
-                                contentAlignment = if (displaySetting.loadingIndicatorCentered) {
-                                    Alignment.Center
-                                } else {
-                                    Alignment.CenterStart
-                                },
-                            ) {
-                                LoadingStyleIndicator(
-                                    style = displaySetting.effectiveLoadingIndicatorStyle,
-                                    modifier = Modifier.size(
-                                        chatLoadingIndicatorSizeDp(
-                                            displaySetting.effectiveLoadingIndicatorStyle,
-                                            displaySetting.loadingIndicatorSizePercent,
-                                        ).dp,
-                                    ),
-                                )
-                            }
-                        }
-                    },
-                    trailingContent = {
-                        Select(
-                            options = LoadingIndicatorStyle.entries,
-                            selectedOption = displaySetting.effectiveLoadingIndicatorStyle,
-                            onOptionSelected = {
-                                updateDisplaySetting(displaySetting.withLoadingIndicatorStyle(it))
-                            },
-                            optionToString = {
-                                stringResource(
-                                    when (it) {
-                                        LoadingIndicatorStyle.APP_ICON -> R.string.setting_display_page_loading_indicator_style_app_icon
-                                        LoadingIndicatorStyle.ATOM_DOTS -> R.string.setting_display_page_loading_indicator_style_atom_dots
-                                        LoadingIndicatorStyle.TWIN_ORBIT -> R.string.setting_display_page_loading_indicator_style_twin_orbit
-                                        LoadingIndicatorStyle.INK_FLOW -> R.string.setting_display_page_loading_indicator_style_ink_flow
-                                        LoadingIndicatorStyle.ARC_MEET -> R.string.setting_display_page_loading_indicator_style_arc_meet
-                                        LoadingIndicatorStyle.GLINT_SWEEP -> R.string.setting_display_page_loading_indicator_style_glint_sweep
-                                        LoadingIndicatorStyle.STATIC -> R.string.setting_display_page_loading_indicator_style_static
-                                    }
-                                )
-                            },
-                            containerColor = CustomColors.listItemColors.containerColor,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.width(150.dp),
-                        )
-                    },
-                )
-                item(
-                    headlineContent = { Text(stringResource(R.string.setting_display_page_loading_indicator_size_title)) },
-                    supportingContent = {
-                        val range = MIN_CHAT_LOADING_INDICATOR_PERCENT.toFloat()..MAX_CHAT_LOADING_INDICATOR_PERCENT.toFloat()
-                        val title = stringResource(R.string.setting_display_page_loading_indicator_size_title)
-                        SettingSlider(
-                            value = displaySetting.loadingIndicatorSizePercent.toFloat().coerceIn(range),
-                            onValueChange = { value ->
-                                val percent = value.roundToInt()
-                                if (percent != displaySetting.loadingIndicatorSizePercent) {
-                                    updateDisplaySetting(displaySetting.copy(loadingIndicatorSizePercent = percent))
-                                }
-                            },
-                            valueRange = range,
-                            title = title,
-                            valueLabel = { "${it.roundToInt()}%" },
-                            parseInput = { parseIntInRange(it, range) },
-                            snap = { snapToInt(it, range) },
-                            rangeHint = "$MIN_CHAT_LOADING_INDICATOR_PERCENT–$MAX_CHAT_LOADING_INDICATOR_PERCENT%",
-                        )
-                    },
-                )
-                item(
-                    headlineContent = { Text(stringResource(R.string.setting_display_page_loading_indicator_center_title)) },
-                    supportingContent = {
-                        Text(stringResource(R.string.setting_display_page_loading_indicator_center_desc))
-                    },
-                    trailingContent = {
-                        Switch(
-                            checked = displaySetting.loadingIndicatorCentered,
-                            onCheckedChange = { updateDisplaySetting(displaySetting.copy(loadingIndicatorCentered = it)) },
-                        )
-                    },
-                )
-                item(
-                    headlineContent = { Text(stringResource(R.string.setting_display_page_enable_blur_effect_title)) },
-                    supportingContent = { Text(stringResource(R.string.setting_display_page_enable_blur_effect_desc)) },
-                    trailingContent = {
-                        Switch(
-                            checked = displaySetting.enableBlurEffect,
-                            onCheckedChange = {
-                                updateDisplaySetting(displaySetting.copy(enableBlurEffect = it))
-                            },
                         )
                     },
                 )
