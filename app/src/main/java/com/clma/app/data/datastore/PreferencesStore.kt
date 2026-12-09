@@ -1508,6 +1508,8 @@ data class DisplaySetting(
     val toolCallStyle: ToolCallStyle = ToolCallStyle.CLASSIC,
     // 弹出菜单样式。默认表现力（圆角分组 + spring）；可切回经典平面菜单。
     val popupMenuStyle: PopupMenuStyle = PopupMenuStyle.EXPRESSIVE,
+    // 思考深度浮层滑条的动效风格、粒子样式与配色。旧数据没有该字段时读回默认星尘。
+    val reasoningRailFx: ReasoningRailFx = ReasoningRailFx(),
     // 旧版本这里有 reasoningPickerStyle（能量条 / 星空）。星空已移除，只剩能量条；
     // 旧数据里残留的 "reasoningPickerStyle" 键同样由 JsonInstant 的 ignoreUnknownKeys 忽略。
     // 旧版本这里有 settingsHubStyle（设置首页「原版 / 新版」）。开关已去掉，只剩一种首页；
