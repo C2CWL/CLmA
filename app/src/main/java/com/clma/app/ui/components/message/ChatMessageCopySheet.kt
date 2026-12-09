@@ -15,9 +15,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import com.clma.app.ui.components.ui.AppBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.clma.app.ui.components.ui.DialogSecondaryButton
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
@@ -42,11 +42,11 @@ fun ChatMessageCopySheet(
     onDismissRequest: () -> Unit
 ) {
     val context = LocalContext.current
-    ModalBottomSheet(
+    AppBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
         sheetGesturesEnabled = false,
-        dragHandle = null,
+        showHandle = false,
     ) {
         Column(
             modifier = Modifier
@@ -73,7 +73,7 @@ fun ChatMessageCopySheet(
                     style = MaterialTheme.typography.headlineSmall,
                 )
 
-                TextButton(
+                DialogSecondaryButton(
                     onClick = {
                         context.copyMessageToClipboard(message)
                         onDismissRequest()
