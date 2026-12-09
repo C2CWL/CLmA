@@ -11,10 +11,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,9 +30,12 @@ import com.clma.app.data.ai.prompts.DEFAULT_OCR_PROMPT
 import com.clma.app.data.ai.prompts.DEFAULT_TRANSLATION_PROMPT
 import com.clma.app.data.datastore.Settings
 import com.clma.app.ui.components.ai.ReasoningButton
+import com.clma.app.ui.components.ui.AppBottomSheet
 import com.clma.app.ui.components.ui.CardGroup
+import com.clma.app.ui.components.ui.DialogSecondaryButton
 import com.clma.app.ui.hooks.rememberSyncedTextField
 import com.clma.app.utils.plus
+import top.yukonga.miuix.kmp.basic.TextField as MiuixTextField
 
 @Composable
 internal fun PromptSettingsPage(settings: Settings, vm: SettingVM, contentPadding: PaddingValues) {
@@ -65,6 +67,7 @@ internal fun PromptSettingsPage(settings: Settings, vm: SettingVM, contentPaddin
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PromptSettingItem(
     title: String,
@@ -103,10 +106,9 @@ private fun PromptSettingItem(
     }
 
     if (showEditor) {
-        ModalBottomSheet(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            tonalElevation = 0.dp,
+        AppBottomSheet(
             onDismissRequest = { showEditor = false },
+            sheetState = rememberModalBottomSheetState(),
         ) {
             Column(
                 modifier = Modifier
@@ -131,13 +133,14 @@ private fun PromptSettingItem(
                     key = Unit,
                     onValueChange = onPromptChange,
                 )
-                OutlinedTextField(
+                MiuixTextField(
                     value = promptField.value,
+                    label = stringResource(R.string.setting_model_page_prompt),
                     onValueChange = promptField::onValueChange,
                     modifier = Modifier.fillMaxWidth(),
                     maxLines = 15,
                 )
-                TextButton(onClick = onResetPrompt) {
+                DialogSecondaryButton(onClick = onResetPrompt) {
                     Text(stringResource(R.string.setting_model_page_reset_to_default))
                 }
             }

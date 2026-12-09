@@ -64,3 +64,7 @@ The compression prompt uses the filled Miuix field’s selection-aware overload;
 Notification preferences and the notification listener status/history page use the shared Miuix-backed settings scaffold. Permissions, child switch motion, displayed state and history limits stay unchanged.
 
 The permissions overview uses the same Miuix-backed frame with stable permission-group keys. Android grant requests, settings intents, and refresh-on-resume behavior are unchanged. Status text still uses the theme typography bridge.
+
+### Translation and OCR prompt editors
+
+Both prompt editors use the shared sheet shell, a selection-aware Miuix text field, and the shared secondary reset action. Keep the existing sheet engine for keyboard insets and dismissal, and retain prompt syncing, reset, and reasoning settings.
