@@ -104,7 +104,13 @@ class ReasoningRailTickTest {
     @Test
     fun aheadStopsAreOnlyOnTheGreySideAndClearOfTheThumb() {
         assertEquals(listOf(5, 6), railAheadStops(stops, ::x, 220f, 206.7f, 20f, false))
-        assertEquals(listOf(1, 0), railAheadStops(stops, ::x, 113.3f, 126.7f, 20f, true))
+        // In RTL the coordinates mirror, but the logical stop indices do not.
+        val rtlX = { i: Int -> 320f - x(i) }
+        assertEquals(listOf(5, 6), railAheadStops(stops, rtlX, 100f, 113.3f, 20f, true))
+
+        // A larger clearance skips stop 5 even though it is on the grey side.
+        assertEquals(listOf(6), railAheadStops(stops, ::x, 220f, 206.7f, 50f, false))
+        assertEquals(listOf(6), railAheadStops(stops, rtlX, 100f, 113.3f, 50f, true))
         // Top level: nothing ahead.
         assertEquals(emptyList<Int>(), railAheadStops(stops, ::x, 320f, 300f, 20f, false))
     }
