@@ -2,4 +2,5 @@
 <resources>
     <string name="reasoning_send_choose">选择本条消息的思考强度</string>
     <string name="reasoning_send_only">只发送，不生成</string>
+    <string name="reasoning_send_cancel">取消本次发送</string>
 </resources>

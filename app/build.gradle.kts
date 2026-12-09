@@ -269,6 +269,10 @@ dependencies {
     implementation(libs.haze.glass)
     implementation(libs.haze.glass.material3)
 
+    // Liquid glass (experimental, hold-to-send reasoning menu)
+    // https://github.com/ntvien/liquid-glass, Apache-2.0, see third_party/liquid-glass
+    implementation(libs.liquid.glass)
+
     // koin
     implementation(platform(libs.koin.bom))
     implementation(libs.koin.android)
