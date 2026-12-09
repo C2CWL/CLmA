@@ -147,6 +147,8 @@ fun PromptPage(initialTab: Int = 0, vm: PromptVM = koinViewModel()) {
                 .padding(innerPadding)
                 .fillMaxSize()
         ) { page ->
+            // The initial sentinel contains built-in examples, not the user's saved lists.
+            if (settings.init) return@HorizontalPager
             when (page) {
                 0 -> ModeInjectionTab(
                     modeInjections = settings.modeInjections,
