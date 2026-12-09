@@ -50,8 +50,18 @@ class LoadingIndicatorStyleTest {
     }
 
     @Test
+    fun `new loading styles have stable saved keys`() {
+        assertEquals(LoadingIndicatorStyle.ARC_MEET, LoadingIndicatorStyle.fromSerialName("arc_meet"))
+        assertEquals(LoadingIndicatorStyle.GLINT_SWEEP, LoadingIndicatorStyle.fromSerialName("glint_sweep"))
+        assertEquals(
+            LoadingIndicatorStyle.entries.size,
+            LoadingIndicatorStyle.entries.map { it.serialName }.toSet().size,
+        )
+    }
+
+    @Test
     fun `removed and unknown saved styles fall back to the app icon`() {
-        for (name in listOf("default", "shimmer", "sparkle", "claude", "breathing_orb", "something_new")) {
+        for (name in listOf("default", "shimmer", "sparkle", "claude", "breathing_orb", "paper_fold", "origami", "something_new")) {
             val decoded = JsonInstant.decodeFromString<DisplaySetting>(
                 """{"loadingIndicatorStyle":"$name","useAppIconStyleLoadingIndicator":false,"userNickname":"keep me"}"""
             )
@@ -60,6 +70,23 @@ class LoadingIndicatorStyleTest {
             // The rest of the display setting is not thrown away.
             assertEquals("keep me", decoded.userNickname)
         }
+    }
+
+    @Test
+    fun `chat size and alignment are independent and persist`() {
+        val defaults = DisplaySetting()
+        assertEquals(100, defaults.loadingIndicatorSizePercent)
+        assertFalse(defaults.loadingIndicatorCentered)
+        assertEquals(28f, chatLoadingIndicatorSizeDp(LoadingIndicatorStyle.APP_ICON, 100), 0f)
+        assertEquals(20f, chatLoadingIndicatorSizeDp(LoadingIndicatorStyle.ARC_MEET, 100), 0f)
+        assertEquals(14f, chatLoadingIndicatorSizeDp(LoadingIndicatorStyle.ARC_MEET, -9), 0f)
+        assertEquals(30f, chatLoadingIndicatorSizeDp(LoadingIndicatorStyle.ARC_MEET, 999), 0f)
+        val chosen = defaults.withLoadingIndicatorStyle(LoadingIndicatorStyle.GLINT_SWEEP)
+            .copy(loadingIndicatorSizePercent = 125, loadingIndicatorCentered = true)
+        val restored = JsonInstant.decodeFromString<DisplaySetting>(JsonInstant.encodeToString(chosen))
+        assertEquals(LoadingIndicatorStyle.GLINT_SWEEP, restored.effectiveLoadingIndicatorStyle)
+        assertEquals(125, restored.loadingIndicatorSizePercent)
+        assertTrue(restored.loadingIndicatorCentered)
     }
 
     @Test

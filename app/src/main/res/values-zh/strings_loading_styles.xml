@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setting_display_page_loading_indicator_style_arc_meet">弧光</string>
+    <string name="setting_display_page_loading_indicator_style_glint_sweep">浮光</string>
+    <string name="setting_display_page_loading_indicator_size_title">聊天加载指示器大小</string>
+    <string name="setting_display_page_loading_indicator_center_title">聊天加载指示器居中</string>
+    <string name="setting_display_page_loading_indicator_center_desc">让聊天里的加载指示器横向居中。</string>
+</resources>

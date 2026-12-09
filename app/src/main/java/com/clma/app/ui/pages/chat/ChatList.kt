@@ -536,14 +536,19 @@ private fun ChatListNormal(
                     val generationPhase = generationPhaseOf(
                         lastNode?.messages?.getOrNull(lastNode.selectIndex)
                     )
-                    // 思考行跟消息同宽、左对齐，不居中漂浮。
+                    // 默认跟随消息左对齐；开启后在聊天内容区横向居中。
                     // 只做淡入淡出，不做位移动画：流式时它每帧都在往下挪，位移动画会拖影。
                     Box(
                         modifier = messageModifier.animateItem(
                             fadeInSpec = Motion.enter(Motion.FAST),
                             placementSpec = null,
                             fadeOutSpec = Motion.exit(Motion.FAST),
-                        )
+                        ),
+                        contentAlignment = if (settings.displaySetting.loadingIndicatorCentered) {
+                            Alignment.TopCenter
+                        } else {
+                            Alignment.TopStart
+                        },
                     ) {
                         val indicator: @Composable () -> Unit = {
                             ChatLoadingIndicator(

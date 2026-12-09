@@ -1448,6 +1448,8 @@ data class DisplaySetting(
     val useAppIconStyleLoadingIndicator: Boolean = true,
     /** Null = not chosen yet: follow [useAppIconStyleLoadingIndicator] (see resolveLoadingIndicatorStyle). */
     val loadingIndicatorStyle: LoadingIndicatorStyle? = null,
+    val loadingIndicatorSizePercent: Int = 100,
+    val loadingIndicatorCentered: Boolean = false,
     /** Edge bar: a tap opens the floating chat box (otherwise it returns to the app). Name kept from the task card. */
     val edgeBarTaskCard: Boolean = true,
     val edgeBarStyle: EdgeBarStyle = EdgeBarStyle.CAPSULE,
