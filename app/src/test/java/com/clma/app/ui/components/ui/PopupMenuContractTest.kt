@@ -19,7 +19,7 @@ class PopupMenuContractTest {
         assertTrue(source.contains("shadowElevation = AppMenuDefaults.ShadowElevation"))
         assertTrue(source.contains("val ShadowElevation = 12.dp"))
         assertTrue(source.contains("val ItemContentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)"))
-        assertTrue(source.contains("contentPadding = AppMenuDefaults.ItemContentPadding"))
+        assertTrue(source.contains(".padding(AppMenuDefaults.ItemContentPadding)"))
         assertFalse(source.contains("surfaceContainerLowest"))
         assertFalse(source.contains("DropdownMenuGroup("))
         assertFalse(source.contains("selected = destructive"))
@@ -45,11 +45,14 @@ class PopupMenuContractTest {
     }
 
     @Test
-    fun `menu item maps state through supported material parameters`() {
+    fun `menu item preserves selected disabled and destructive state without Material rows`() {
         val item = blockAfter(menuSource(), "fun AppDropdownMenuItem(")
         assertTrue(item.contains("destructive -> colors.error"))
         assertTrue(item.contains("selected == true -> colors.primary"))
-        assertTrue(item.contains("colors = MenuDefaults.itemColors("))
+        assertTrue(item.contains("!enabled -> colors.disabledOnSurface"))
+        assertTrue(item.contains(".clickable(enabled = enabled, role = Role.Button, onClick = onClick)"))
+        assertTrue(item.contains("heightIn(min = 48.dp)"))
+        assertFalse(menuSource().contains("import androidx.compose.material3.DropdownMenuItem"))
         assertTrue(item.contains("HugeIcons.Tick02"))
         assertTrue(item.contains("this.selected = selected"))
         assertFalse(Regex("""\bDropdownMenuItem\([\s\S]*\bdestructive\s*=""").containsMatchIn(item))
