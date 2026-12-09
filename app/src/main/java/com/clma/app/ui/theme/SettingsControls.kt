@@ -14,7 +14,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -32,6 +31,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -67,14 +67,14 @@ internal fun SettingsTopBar(
             }
             Row(Modifier.widthIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, content = actions)
         }
-        HorizontalDivider(color = SettingsDesign.divider())
+        SettingsDivider()
     }
 }
 
 @Composable
 internal fun SettingsTabBar(content: @Composable RowScope.() -> Unit) {
     Column(Modifier.fillMaxWidth().background(SettingsDesign.card())) {
-        HorizontalDivider(color = SettingsDesign.divider())
+        SettingsDivider()
         Row(
             Modifier.fillMaxWidth().selectableGroup()
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
@@ -295,3 +295,10 @@ internal fun settingsFieldColors(search: Boolean = false) = TextFieldDefaults.co
     disabledIndicatorColor = Color.Transparent,
     errorIndicatorColor = Color.Transparent,
 )
+
+/** Pixel-aligned separator shared by settings headers, tabs and grouped rows. */
+@Composable
+internal fun SettingsDivider(modifier: Modifier = Modifier) {
+    val height = with(LocalDensity.current) { 1f.toDp() }
+    Box(modifier.fillMaxWidth().height(height).background(SettingsDesign.divider()))
+}
