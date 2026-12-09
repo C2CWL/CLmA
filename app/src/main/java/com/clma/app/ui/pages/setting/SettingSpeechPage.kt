@@ -43,7 +43,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import com.clma.app.ui.theme.SettingsTabBar
 import com.clma.app.ui.theme.SettingsTab
-import androidx.compose.material3.RadioButton
+import com.clma.app.ui.theme.SettingsChoiceMark
 import androidx.compose.material3.Scaffold
 import com.clma.app.ui.theme.SettingsSwitch as Switch
 import androidx.compose.material3.Text
@@ -743,7 +743,7 @@ private fun TTSProviderItem(
                     )
                 }
 
-                RadioButton(
+                SettingsChoiceMark(
                     selected = isSelected,
                     onClick = onSelect
                 )
@@ -877,7 +877,7 @@ private fun ASRProviderItem(
                     )
                 }
 
-                RadioButton(
+                SettingsChoiceMark(
                     selected = isSelected,
                     onClick = onSelect
                 )

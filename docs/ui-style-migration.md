@@ -20,3 +20,7 @@ git grep -h -E '^import androidx.compose.material3\.[A-Za-z0-9_]+' -- 'app/src/m
   sed -E 's/^import androidx.compose.material3\.([A-Za-z0-9_]+).*/\1/' | sort | uniq -c | sort -rn
 ```
 At the initial baseline, 325 Kotlin files directly imported Material 3 across app, search, highlight and the local bridge module (including tests and non-visual infrastructure). Track remaining visual controls separately from compatibility imports; completion requires both migration and end-to-end verification.
+
+### Migrated settings controls
+
+Provider and model forms use the shared Miuix text fields and model search. Update toggles use the settings switch, and speech providers, file-cleanup ranges, time-zone choices and tool-approval confirmation use the compact settings selection mark. The choice row owns the interaction when the whole row is selectable; the speech picker keeps selection separate from its drag handle. This does not remove the Material-backed theme adapters or migrate all settings fields and sheets.
