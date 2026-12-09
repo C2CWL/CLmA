@@ -87,6 +87,7 @@ import com.clma.app.data.ai.tools.local.torchTool
 import com.clma.app.data.ai.tools.local.vibrateTool
 import com.clma.app.data.ai.tools.local.wifiInfoTool
 import com.clma.app.data.ai.tools.local.listSshHostsTool
+import com.clma.app.data.ai.tools.local.probeSavedSshHostTool
 import com.clma.app.data.ai.tools.local.requestSecretTool
 import com.clma.app.data.ai.tools.local.secretDeleteTool
 import com.clma.app.data.ai.tools.local.secretListTool
@@ -925,6 +926,7 @@ class LocalTools(
         }
         if (options.contains(LocalToolOption.Ssh) && enabledSshHosts.isNotEmpty()) {
             tools.add(listSshHostsTool(sshHostRepository, enabledSshHosts))
+            tools.add(probeSavedSshHostTool(context, sshHostRepository, enabledSshHosts))
             tools.add(sshExecSavedTool(context, sshHostRepository, agentSecretsStore, enabledSshHosts))
             val sshWorkspaceId = invocationContext.callerAssistantId?.let { callerId ->
                 settingsStore.settingsFlow.value.assistants

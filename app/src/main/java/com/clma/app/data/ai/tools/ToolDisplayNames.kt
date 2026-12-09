@@ -259,6 +259,7 @@ object ToolDisplayNames {
         "ssh_exec" to Res(R.string.tool_display_name_ssh_exec, R.string.tool_display_desc_ssh_exec),
         "ssh_exec_saved" to Res(R.string.tool_display_name_ssh_exec_saved, R.string.tool_display_desc_ssh_exec_saved),
         "save_ssh_host" to Res(R.string.tool_display_name_save_ssh_host, R.string.tool_display_desc_save_ssh_host),
+        "ssh_probe_saved" to Res(R.string.tool_display_name_ssh_probe_saved, R.string.tool_display_desc_ssh_probe_saved),
         "list_ssh_hosts" to Res(R.string.tool_display_name_list_ssh_hosts, R.string.tool_display_desc_list_ssh_hosts),
         "delete_ssh_host" to Res(R.string.tool_display_name_delete_ssh_host, R.string.tool_display_desc_delete_ssh_host),
         "ssh_forget_host_key" to Res(R.string.tool_display_name_ssh_forget_host_key, R.string.tool_display_desc_ssh_forget_host_key),

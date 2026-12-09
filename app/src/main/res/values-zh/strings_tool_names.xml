@@ -378,6 +378,8 @@
   <string name="tool_display_desc_ssh_exec_saved">在已保存的 SSH 主机上运行命令</string>
   <string name="tool_display_name_save_ssh_host">保存 SSH 主机</string>
   <string name="tool_display_desc_save_ssh_host">保存主机地址、端口、用户和凭据</string>
+  <string name="tool_display_name_ssh_probe_saved">探测已授权的 SSH 主机</string>
+  <string name="tool_display_desc_ssh_probe_saved">用本机直连或 CLmA 代理线路检查已保存主机的 SSH 端口，不登录也不执行命令。</string>
   <string name="tool_display_name_list_ssh_hosts">列出 SSH 主机</string>
   <string name="tool_display_desc_list_ssh_hosts">列出已保存的 SSH 主机（不含密码）</string>
   <string name="tool_display_name_delete_ssh_host">删除 SSH 主机</string>

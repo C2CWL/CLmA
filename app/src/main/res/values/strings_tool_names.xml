@@ -378,6 +378,8 @@
   <string name="tool_display_desc_ssh_exec_saved">Runs a command on a saved SSH host</string>
   <string name="tool_display_name_save_ssh_host">Save SSH host</string>
   <string name="tool_display_desc_save_ssh_host">Saves an SSH host with credentials</string>
+  <string name="tool_display_name_ssh_probe_saved">Check a saved SSH host</string>
+  <string name="tool_display_desc_ssh_probe_saved">Check the saved SSH port using device direct or CLmA’s proxy route. Does not log in or run commands.</string>
   <string name="tool_display_name_list_ssh_hosts">List SSH hosts</string>
   <string name="tool_display_desc_list_ssh_hosts">Lists saved SSH hosts (no secrets)</string>
   <string name="tool_display_name_delete_ssh_host">Delete SSH host</string>

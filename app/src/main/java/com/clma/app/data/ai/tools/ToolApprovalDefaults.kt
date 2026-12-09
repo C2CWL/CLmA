@@ -68,6 +68,7 @@ object ToolApprovalDefaults {
         // Remote shell (SSH)
         "ssh_exec",
         "ssh_exec_saved",
+        "ssh_probe_saved",
         "ssh_upload",
         "ssh_download",
         "ssh_forget_host_key",

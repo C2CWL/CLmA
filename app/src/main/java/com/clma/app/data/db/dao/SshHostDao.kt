@@ -7,6 +7,8 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import com.clma.app.data.db.entity.SshHostEntity
 
+data class SshHostEndpoint(val host: String, val port: Int)
+
 @Dao
 interface SshHostDao {
     // CAST: a TEXT column can still hold a BLOB (SQLite stores types per value).
@@ -38,6 +40,9 @@ interface SshHostDao {
         """
     )
     suspend fun getByName(name: String): SshHostEntity?
+
+    @Query("SELECT host, port FROM ssh_hosts WHERE name = :name LIMIT 1")
+    suspend fun getEndpoint(name: String): SshHostEndpoint?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(host: SshHostEntity)
