@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -44,10 +43,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -64,8 +68,6 @@ import com.clma.ai.provider.nearestSupportedReasoningLevel
 import com.clma.ai.provider.chatReasoningLevels
 import com.clma.ai.provider.reasoningMinimumIsNotOff
 import com.clma.ai.provider.Model
-import me.rerere.hugeicons.HugeIcons
-import me.rerere.hugeicons.stroke.Atom02
 import com.clma.app.R
 import com.clma.app.ui.components.ui.ToggleSurface
 import com.clma.app.ui.components.ui.LocalModernChatLayout
@@ -74,9 +76,6 @@ import com.clma.app.ui.components.ui.modernAccentSoft
 import com.clma.app.data.datastore.Settings
 import com.clma.app.ui.context.LocalSettings
 import androidx.compose.runtime.CompositionLocalProvider
-import me.rerere.hugeicons.stroke.Sparkles
-import kotlin.math.cos
-import kotlin.math.sin
 
 @Composable
 fun ReasoningButton(
@@ -132,7 +131,9 @@ fun ReasoningPickerButton(
 ) {
     var showPicker by remember { mutableStateOf(false) }
     val displayed = nearestSupportedReasoningLevel(reasoningLevel, supportedLevels)
-    val iconLevel = if (useMinimalLabel && displayed == ReasoningLevel.OFF) ReasoningLevel.LOW else displayed
+    val displayedLabel = if (useMinimalLabel && displayed == ReasoningLevel.OFF) {
+        stringResource(R.string.reasoning_picker_level_minimal)
+    } else displayed.label()
     val picker: @Composable (Boolean) -> Unit = { floating ->
         if (showPicker) {
             key(modelKey) {
@@ -156,22 +157,20 @@ fun ReasoningPickerButton(
     val modern = LocalModernChatLayout.current
     val button: @Composable (Modifier) -> Unit = { buttonModifier ->
         ToggleSurface(
-            checked = iconLevel.isEnabled,
+            checked = displayed.isEnabled || useMinimalLabel,
             onClick = { showPicker = true },
-            modifier = if (onlyIcon) buttonModifier.size(if (modern) 32.dp else 30.dp) else buttonModifier,
+            modifier = (if (onlyIcon) buttonModifier.size(if (modern) 32.dp else 30.dp) else buttonModifier)
+                .semantics { stateDescription = displayedLabel },
             shape = when {
                 onlyIcon && modern -> RoundedCornerShape(ModernSmallCorner)
                 onlyIcon -> CircleShape
                 else -> RoundedCornerShape(12.dp)
             },
-            checkedColor = if (modern) modernAccentSoft() else Color.Transparent,
+            checkedColor = Color.Transparent,
         ) {
             if (onlyIcon) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    ReasoningIcon(
-                        level = iconLevel,
-                        modifier = Modifier.size(18.dp),
-                    )
+                    ReasoningTierMark(displayed, iconSize = 16.dp)
                 }
             } else {
                 Row(
@@ -183,7 +182,7 @@ fun ReasoningPickerButton(
                         modifier = Modifier.size(24.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        ReasoningIcon(iconLevel)
+                        ReasoningTierMark(displayed, iconSize = 14.dp)
                     }
                     Text(stringResource(R.string.setting_provider_page_reasoning))
                 }
@@ -277,8 +276,7 @@ fun ReasoningPicker(
                     modifier = Modifier.size(40.dp).background(modernAccentSoft(), SettingsDesign.BadgeShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    val iconLevel = if (useMinimalLabel && previewLevel == ReasoningLevel.OFF) ReasoningLevel.LOW else previewLevel
-                    ReasoningIcon(level = iconLevel, modifier = Modifier.size(21.dp))
+                    ReasoningTierMark(previewLevel, iconSize = 19.dp)
                 }
                 Column(Modifier.weight(1f)) {
                     Text(text = title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
@@ -308,7 +306,7 @@ fun ReasoningPicker(
                 ) {
                     if (floating) {
                         ReasoningStepRail(
-                            count = levels.size,
+                            levels = levels,
                             index = levels.indexOf(previewLevel).coerceAtLeast(0),
                             title = title,
                             labelFor = { labelFor(levels[it]) },
@@ -376,81 +374,119 @@ fun ReasoningPicker(
     }
 }
 
+/** The compact mark is stable when a provider exposes only some levels. */
+internal fun ReasoningLevel.tierBadge(): String = when (this) {
+    ReasoningLevel.OFF -> "Off"
+    ReasoningLevel.AUTO -> "Auto"
+    ReasoningLevel.LOW -> "Low"
+    ReasoningLevel.MEDIUM -> "Mid"
+    ReasoningLevel.HIGH -> "High"
+    ReasoningLevel.XHIGH -> "Ultra"
+    ReasoningLevel.MAX -> "Max"
+}
+
 @Composable
-internal fun ReasoningIcon(level: ReasoningLevel, modifier: Modifier = Modifier) {
-    val iconColor by animateColorAsState(
-        if (level.isEnabled) reasoningLevelColor(level)
-        else MaterialTheme.colorScheme.onSurfaceVariant,
-        label = "reasoningIconTint"
-    )
-    when (level) {
-        ReasoningLevel.AUTO -> Icon(HugeIcons.Atom02, contentDescription = null, modifier = modifier, tint = iconColor)
-        ReasoningLevel.MAX, ReasoningLevel.XHIGH -> Icon(
-            HugeIcons.Sparkles,
-            contentDescription = null,
-            modifier = modifier,
-            tint = iconColor,
+internal fun ReasoningTierMark(
+    level: ReasoningLevel,
+    iconSize: Dp,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
+    inline: Boolean = false,
+) {
+    val badge: @Composable () -> Unit = {
+        Text(
+            text = level.tierBadge(),
+            color = tint,
+            fontSize = 8.sp,
+            lineHeight = 9.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.clearAndSetSemantics {},
         )
-        else -> DepthMark(level = level, tint = iconColor, modifier = modifier)
+    }
+    if (inline) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ReasoningIcon(level, Modifier.size(iconSize), tint)
+            badge()
+        }
+    } else {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            ReasoningIcon(level, Modifier.size(iconSize), tint)
+            badge()
+        }
     }
 }
 
-/** Orbital mark in the launcher's language. More rings and satellites mean a deeper level. */
 @Composable
-private fun DepthMark(level: ReasoningLevel, tint: Color, modifier: Modifier = Modifier) {
-    val rings = when (level) {
-        ReasoningLevel.XHIGH, ReasoningLevel.MAX -> 2
-        else -> 1
-    }
-    val satellites = when (level) {
-        ReasoningLevel.OFF, ReasoningLevel.AUTO -> 0
-        ReasoningLevel.LOW -> 0
-        ReasoningLevel.MEDIUM -> 1
-        ReasoningLevel.HIGH -> 2
-        ReasoningLevel.XHIGH -> 2
-        ReasoningLevel.MAX -> 3
-    }
-    val core = level != ReasoningLevel.OFF
+internal fun ReasoningIcon(
+    level: ReasoningLevel,
+    modifier: Modifier = Modifier,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
+) {
     Canvas(modifier) {
-        val strokePx = 1.6.dp.toPx()
-        val c = Offset(size.width / 2f, size.height / 2f)
-        val radius = size.minDimension / 2f - strokePx
-        val arc = Stroke(width = strokePx, cap = StrokeCap.Round)
-        drawArc(
-            color = tint,
-            startAngle = 128f,
-            sweepAngle = 284f,
-            useCenter = false,
-            topLeft = Offset(c.x - radius, c.y - radius),
-            size = Size(radius * 2f, radius * 2f),
-            style = arc,
-        )
-        if (rings >= 2) {
-            val inner = radius * 0.62f
-            drawArc(
-                color = tint.copy(alpha = 0.8f),
-                startAngle = 210f,
-                sweepAngle = 250f,
-                useCenter = false,
-                topLeft = Offset(c.x - inner, c.y - inner),
-                size = Size(inner * 2f, inner * 2f),
-                style = arc,
-            )
+        val unit = size.minDimension / 24f
+        if (unit <= 0f) return@Canvas
+        val stroke = Stroke(width = 1.65f * unit, cap = StrokeCap.Round,
+            join = androidx.compose.ui.graphics.StrokeJoin.Round)
+        fun point(x: Float, y: Float) = center + Offset((x - 12f) * unit, (y - 12f) * unit)
+        fun variant(vararg points: Pair<Float, Float>, closed: Boolean = false) {
+            val path = Path().apply {
+                points.forEachIndexed { index, (x, y) ->
+                    val p = point(x, y)
+                    if (index == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y)
+                }
+                if (closed) close()
+            }
+            drawPath(path, tint, style = stroke)
         }
-        if (core) {
-            drawCircle(color = tint, radius = strokePx * 0.85f, center = c)
-        }
-        repeat(satellites) { index ->
-            val angle = Math.toRadians(200.0 + index * 52.0)
-            val orbit = radius.toDouble()
-            drawCircle(
-                color = tint,
-                radius = strokePx * 0.72f,
-                center = Offset(
-                    c.x + (cos(angle) * orbit).toFloat(),
-                    c.y + (sin(angle) * orbit).toFloat(),
-                ),
-            )
+
+        when (level) {
+            // Off: open power ring. Auto: two cycling arrows.
+            ReasoningLevel.OFF -> {
+                drawArc(tint, -48f, 276f, false, point(4f, 4f), Size(16f * unit, 16f * unit), style = stroke)
+                variant(12f to 2.8f, 12f to 11f)
+            }
+            ReasoningLevel.AUTO -> {
+                val bounds = Size(15f * unit, 15f * unit)
+                drawArc(tint, 200f, 154f, false, point(4.5f, 4.5f), bounds, style = stroke)
+                drawArc(tint, 20f, 154f, false, point(4.5f, 4.5f), bounds, style = stroke)
+                variant(15.5f to 11f, 19.5f to 11f, 20.2f to 7.1f)
+                variant(8.5f to 13f, 4.5f to 13f, 3.8f to 16.9f)
+            }
+            // Low: a feather; Mid: stacked layers.
+            ReasoningLevel.LOW -> {
+                val feather = Path().apply {
+                    point(6f, 16f).let { moveTo(it.x, it.y) }
+                    val a = point(6f, 6f); val b = point(13f, 3f); val c = point(20f, 4f)
+                    cubicTo(a.x, a.y, b.x, b.y, c.x, c.y)
+                    val d = point(20f, 12f); val e = point(16f, 18f); val f = point(7f, 17f)
+                    cubicTo(d.x, d.y, e.x, e.y, f.x, f.y)
+                }
+                drawPath(feather, tint, style = stroke)
+                variant(4f to 20f, 15f to 9f)
+            }
+            ReasoningLevel.MEDIUM -> {
+                variant(3.5f to 9f, 12f to 4.4f, 20.5f to 9f, 12f to 13.6f, closed = true)
+                variant(4f to 13.3f, 12f to 17.6f, 20f to 13.3f)
+                variant(4f to 17.2f, 12f to 21f, 20f to 17.2f)
+            }
+            // High: a bolt; Ultra: a double chevron; Max: a faceted gem.
+            ReasoningLevel.HIGH ->
+                variant(13.4f to 2.8f, 5f to 13f, 11.2f to 13f, 10.4f to 21.2f,
+                    19.4f to 10f, 13.3f to 10f, closed = true)
+            ReasoningLevel.XHIGH -> {
+                variant(4.5f to 12f, 12f to 5f, 19.5f to 12f)
+                variant(4.5f to 18f, 12f to 11f, 19.5f to 18f)
+            }
+            ReasoningLevel.MAX -> {
+                variant(6.5f to 5f, 17.5f to 5f, 21f to 10f, 12f to 20.5f,
+                    3f to 10f, closed = true)
+                variant(3f to 10f, 21f to 10f)
+                variant(10f to 5f, 8.5f to 10f, 12f to 20.5f, 15.5f to 10f, 14f to 5f)
+            }
         }
     }
 }

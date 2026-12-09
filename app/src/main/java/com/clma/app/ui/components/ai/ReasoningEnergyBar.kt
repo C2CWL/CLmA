@@ -137,12 +137,16 @@ internal fun ReasoningEnergyBar(
                             }),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(
-                            text = labelFor(level),
-                            color = if (selected) active else rest,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                        )
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            val tint = if (selected) active else rest
+                            ReasoningTierMark(level, iconSize = 12.dp, tint = tint)
+                            Text(
+                                text = labelFor(level),
+                                color = tint,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            )
+                        }
                     }
                 }
             }

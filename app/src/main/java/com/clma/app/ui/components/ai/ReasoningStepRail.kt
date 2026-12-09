@@ -64,7 +64,7 @@ internal fun powerVioletLabel(): Color =
  */
 @Composable
 internal fun ReasoningStepRail(
-    count: Int,
+    levels: List<ReasoningLevel>,
     index: Int,
     title: String,
     labelFor: @Composable (Int) -> String,
@@ -74,6 +74,7 @@ internal fun ReasoningStepRail(
     acceptsDrag: Boolean = true,
     intense: Boolean = false,
 ) {
+    val count = levels.size
     if (count < 2) return
     val safeIndex = index.coerceIn(0, count - 1)
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -231,12 +232,16 @@ internal fun ReasoningStepRail(
                         }),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        labelFor(stop), color = if (selected) accent else secondary,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        val tint = if (selected) accent else secondary
+                        ReasoningTierMark(levels[stop], iconSize = 12.dp, tint = tint)
+                        Text(
+                            labelFor(stop), color = tint,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }
