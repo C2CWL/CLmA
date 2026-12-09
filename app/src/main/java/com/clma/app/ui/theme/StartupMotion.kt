@@ -1,10 +1,12 @@
 package com.clma.app.ui.theme
 
+import kotlin.math.exp
+
 internal enum class StartupMotion(val id: String, val durationMs: Long) {
     SYSTEM("system", 0L),
-    SILK("silk", 300L),
-    ORBIT("orbit", 350L),
-    OBSIDIAN("obsidian", 365L),
+    SILK("silk", 440L),
+    ORBIT("orbit", 490L),
+    OBSIDIAN("obsidian", 520L),
     OFF("off", 0L);
 
     companion object {
@@ -30,7 +32,7 @@ internal enum class StartupPace(val id: String) {
 
     fun durationMs(style: StartupMotion, customMs: Int, animationsEnabled: Boolean): Long {
         if (!animationsEnabled || style == StartupMotion.OFF || this == OFF || usePlatformExit(style)) return 0L
-        val standard = style.durationMs.takeIf { it > 0L } ?: 240L
+        val standard = style.durationMs.takeIf { it > 0L } ?: 440L
         return when (this) {
             FAST -> standard * 65L / 100L
             STANDARD -> standard
@@ -50,20 +52,40 @@ internal data class StartupExitFrame(
     val backdropAlpha: Float,
     val foregroundAlpha: Float,
     val traceAlpha: Float,
+    val finished: Boolean,
 )
 
-internal fun startupExitFrame(progress: Float, separateBackdrop: Boolean, durationMs: Long): StartupExitFrame {
-    val p = progress.coerceIn(0f, 1f)
-    fun fade(from: Float, to: Float): Float {
-        val t = ((p - from) / (to - from)).coerceIn(0f, 1f)
+/**
+ * The custom exit already moves while the destination is preparing. Keep the opaque backdrop
+ * until that destination signals readiness (or its existing deadline); if it needs longer than a
+ * short preset, extend only the finish, not the initial hold. Time values share the same origin.
+ */
+internal fun startupExitFrame(
+    elapsedMs: Long,
+    readyAtMs: Long?,
+    separateBackdrop: Boolean,
+    durationMs: Long,
+): StartupExitFrame {
+    val elapsed = elapsedMs.coerceAtLeast(0L)
+    val duration = durationMs.coerceAtLeast(1L)
+    fun fade(start: Long, end: Long): Float {
+        val t = ((elapsed - start).toFloat() / (end - start).coerceAtLeast(1L)).coerceIn(0f, 1f)
         return 1f - t * t * (3f - 2f * t)
     }
-    // A long user-selected exit extends the moving logo, not a static curtain over the homepage.
-    val backdropEnd = minOf(.68f, 640f / durationMs.coerceAtLeast(1L))
+
+    val backdropFadeMs = (duration * 38L / 100L).coerceIn(50L, 220L)
+    val tailMs = (duration * 30L / 100L).coerceIn(40L, 180L)
+    val foregroundDelayPercent = if (separateBackdrop) 58L else 28L
+    val foregroundStart = maxOf(readyAtMs ?: elapsed, duration * foregroundDelayPercent / 100L)
+    val end = maxOf(duration, foregroundStart + tailMs)
+    val foregroundAlpha = if (readyAtMs == null) 1f else fade(foregroundStart, end)
+    val time = elapsed.toFloat() / duration
     return StartupExitFrame(
-        movement = p * p * (3f - 2f * p),
-        backdropAlpha = fade(0f, backdropEnd),
-        foregroundAlpha = if (separateBackdrop) fade(.70f, 1f) else fade(.48f, 1f),
-        traceAlpha = (1f - fade(0f, .24f)) * fade(.68f, 1f),
+        // The quick pickup is followed by a slower, still-moving glide over the whole exit.
+        movement = 0.6f * (1f - exp(-2.5f * time)) + 0.4f * (time / (time + 0.8f)),
+        backdropAlpha = if (readyAtMs == null || !separateBackdrop) 1f else fade(readyAtMs, readyAtMs + backdropFadeMs),
+        foregroundAlpha = foregroundAlpha,
+        traceAlpha = (1f - fade(0L, (duration / 5L).coerceIn(25L, 120L))) * foregroundAlpha,
+        finished = readyAtMs != null && elapsed >= end,
     )
 }
