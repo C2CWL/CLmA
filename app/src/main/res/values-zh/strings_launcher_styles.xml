@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setting_display_page_app_icon_obsidian">黑曜</string>
+    <string name="setting_display_page_app_icon_aurora">极光</string>
+    <string name="setting_display_page_app_icon_prism">棱镜</string>
+</resources>
