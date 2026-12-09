@@ -18,7 +18,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import com.clma.app.ui.theme.SettingsChoiceMark
 import com.clma.app.ui.theme.SettingsSegment
 import com.clma.app.ui.theme.SettingsSegmentedRow
@@ -435,20 +434,16 @@ private fun AutoCompactionSettingItem(
                                 rangeHint = "5% – 95%",
                             )
                         } else {
-                            OutlinedTextField(
+                            RuntimeNumberField(
                                 value = tokenThresholdField.text,
                                 onValueChange = { value ->
                                     tokenThresholdField.onTextChange(value.filter(Char::isDigit).take(7))
                                 },
-                                singleLine = true,
-                                suffix = { Text("k") },
-                                label = {
-                                    Text(stringResource(R.string.setting_model_page_auto_compaction_tokens))
-                                },
+                                unit = "k",
+                                label = stringResource(R.string.setting_model_page_auto_compaction_tokens),
                                 supportingText = {
                                     Text(stringResource(R.string.setting_model_page_auto_compaction_tokens_desc))
                                 },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .onFocusChanged { focusState ->
@@ -474,12 +469,11 @@ private fun AutoCompactionSettingItem(
                     Text(stringResource(R.string.setting_model_page_auto_compaction_keep_tool_calls))
                 },
                 supportingContent = {
-                    OutlinedTextField(
+                    RuntimeNumberField(
                         value = keepRecentToolCallsField.text,
                         onValueChange = { value ->
                             keepRecentToolCallsField.onTextChange(value.filter(Char::isDigit).take(4))
                         },
-                        singleLine = true,
                         supportingText = {
                             Text(
                                 stringResource(
@@ -487,7 +481,6 @@ private fun AutoCompactionSettingItem(
                                 )
                             )
                         },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier
                             .fillMaxWidth()
                             .onFocusChanged { focusState ->
@@ -512,17 +505,15 @@ private fun AutoCompactionSettingItem(
                 Text(stringResource(R.string.setting_model_page_context_compaction_target))
             },
             supportingContent = {
-                OutlinedTextField(
+                RuntimeNumberField(
                     value = compactionTargetTokensKField.text,
                     onValueChange = { value ->
                         compactionTargetTokensKField.onTextChange(value.filter(Char::isDigit).take(7))
                     },
-                    singleLine = true,
-                    suffix = { Text("k") },
+                    unit = "k",
                     supportingText = {
                         Text(stringResource(R.string.setting_model_page_context_compaction_target_desc))
                     },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier
                         .fillMaxWidth()
                         .onFocusChanged { focusState ->
@@ -599,6 +590,30 @@ private fun AutoCompactionSettingItem(
                 }
             }
         }
+    }
+}
+
+@Suppress("DEPRECATION") // String callback keeps the existing preference editing/commit contract.
+@Composable
+private fun RuntimeNumberField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    supportingText: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    label: String = "",
+    unit: String? = null,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        MiuixTextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = modifier.fillMaxWidth(),
+            label = label,
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            trailingIcon = if (unit == null) null else { { Text(unit) } },
+        )
+        supportingText()
     }
 }
 
