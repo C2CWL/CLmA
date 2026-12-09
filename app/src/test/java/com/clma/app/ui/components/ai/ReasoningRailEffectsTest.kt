@@ -4,6 +4,7 @@ import com.clma.ai.core.ReasoningLevel
 import com.clma.app.data.datastore.ReasoningRailFx
 import com.clma.app.data.datastore.ReasoningRailMotion
 import com.clma.app.data.datastore.ReasoningRailPalette
+import com.clma.app.data.datastore.ReasoningRailTick
 import com.clma.app.data.datastore.ReasoningRailParticle
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -92,5 +93,63 @@ class ReasoningRailEffectsTest {
     private fun assertClose(a: androidx.compose.ui.graphics.Color, b: androidx.compose.ui.graphics.Color) {
         assertEquals(a.red, b.red, .01f); assertEquals(a.green, b.green, .01f)
         assertEquals(a.blue, b.blue, .01f); assertEquals(a.alpha, b.alpha, .01f)
+    }
+}
+
+class ReasoningRailTickTest {
+    // 7 stops evenly from 20 to 300; thumb at stop 4 (高) with its edge at 220.
+    private val stops = 7
+    private fun x(i: Int) = 20f + 280f * i / 6f
+
+    @Test
+    fun aheadStopsAreOnlyOnTheGreySideAndClearOfTheThumb() {
+        assertEquals(listOf(5, 6), railAheadStops(stops, ::x, 220f, 206.7f, 20f, false))
+        assertEquals(listOf(1, 0), railAheadStops(stops, ::x, 113.3f, 126.7f, 20f, true))
+        // Top level: nothing ahead.
+        assertEquals(emptyList<Int>(), railAheadStops(stops, ::x, 320f, 300f, 20f, false))
+    }
+
+    @Test
+    fun segmentsGiveOneCapsulePerAheadStopAndKeepTheLastOneWhole() {
+        val ahead = listOf(x(5), x(6))
+        val segs = railGreySegments(220f, 320f, ahead, 5f, false)
+        assertEquals(2, segs.size)
+        assertEquals(220f, segs[0].start, 0f)
+        assertEquals(x(5) - 2.5f, segs[0].end, 1e-3f)
+        assertEquals(x(5) + 2.5f, segs[1].start, 1e-3f)
+        assertEquals(320f, segs[1].end, 0f)
+        assertTrue(!segs[0].roundStart && segs[0].roundEnd)
+        assertTrue(segs[1].roundStart && segs[1].roundEnd)
+    }
+
+    @Test
+    fun singleAheadStopIsOneCapsuleToTheEnd() {
+        val segs = railGreySegments(260f, 320f, listOf(x(6)), 5f, false)
+        assertEquals(1, segs.size)
+        assertEquals(260f, segs[0].start, 0f)
+        assertEquals(320f, segs[0].end, 0f)
+    }
+
+    @Test
+    fun segmentsMirrorInRtl() {
+        // RTL: stop 0 is at the right end; the far end of the grey part is the left edge 0.
+        val rtlX = { i: Int -> 300f - 280f * i / 6f }
+        val ahead = railAheadStops(stops, rtlX, 100f, 113.3f, 20f, true)
+        assertEquals(listOf(5, 6), ahead)
+        val segs = railGreySegments(100f, 0f, ahead.map(rtlX), 5f, true)
+        assertEquals(2, segs.size)
+        val nearThumb = segs.first { it.end == 100f }
+        val atEnd = segs.first { it.start == 0f }
+        assertTrue(!nearThumb.roundEnd && nearThumb.roundStart)
+        assertTrue(atEnd.roundStart && atEnd.roundEnd)
+        assertEquals(rtlX(5) - 2.5f, atEnd.end, 1e-3f)
+    }
+
+    @Test
+    fun oldFxWithoutTickReadsBackAsLines() {
+        val json = Json { ignoreUnknownKeys = true }
+        val fx = json.decodeFromString(ReasoningRailFx.serializer(), """{"motion":"thrust","shuffle":true}""")
+        assertEquals(ReasoningRailTick.LINES, fx.tick)
+        assertEquals(ReasoningRailMotion.THRUST, fx.motion)
     }
 }

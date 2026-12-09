@@ -46,6 +46,7 @@ import com.clma.app.data.datastore.ReasoningRailFx
 import com.clma.app.data.datastore.ReasoningRailMotion
 import com.clma.app.ui.components.ui.rememberWorkAnimationsEnabled
 import com.clma.app.ui.context.LocalSettings
+import com.clma.app.ui.theme.SettingsDesign
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.spring
@@ -99,10 +100,11 @@ internal fun ReasoningStepRail(
     val dark = colors.surface.luminance() < .5f
     val savedFx = LocalSettings.current.displaySetting.reasoningRailFx
     // Shuffle picks once per opening of the card, not on every recomposition.
-    val fx = fxOverride ?: remember(savedFx) { if (savedFx.shuffle) railShuffled() else savedFx }
+    val fx = fxOverride ?: remember(savedFx) { if (savedFx.shuffle) railShuffled().copy(tick = savedFx.tick) else savedFx }
     val railColors = remember(fx.palette, colors.primary, dark) { railColors(fx.palette, colors.primary, dark) }
     val trackBase = if (dark) Color.White.copy(alpha = .10f) else colors.onSurface.copy(alpha = .07f)
     val tickIdle = colors.onSurface.copy(alpha = if (dark) .30f else .22f)
+    val cardColor = SettingsDesign.card()
     val secondary = colors.onSurfaceVariant
     val accent by animateColorAsState(
         if (intense) powerVioletLabel() else colors.primary,
@@ -224,7 +226,7 @@ internal fun ReasoningStepRail(
                 stopX = { railStopX(it.toFloat(), count, size.width, inset, rtl) },
                 position = visualIndex,
             )
-            drawReasoningRail(frame, fx, railColors, trackBase, tickIdle, scratch)
+            drawReasoningRail(frame, fx, railColors, trackBase, tickIdle, scratch, cardColor = cardColor, dark = dark)
         }
         // Stop labels sit exactly under their stops; each is also a tap target.
         Layout(

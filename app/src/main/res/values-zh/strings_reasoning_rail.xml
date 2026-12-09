@@ -8,7 +8,7 @@
   <string name="reasoning_rail_fx_particle">粒子样式</string>
   <string name="reasoning_rail_fx_palette">配色</string>
   <string name="reasoning_rail_fx_shuffle">每次随机</string>
-  <string name="reasoning_rail_fx_shuffle_desc">每次打开卡片换一套组合</string>
+  <string name="reasoning_rail_fx_shuffle_desc">每次打开卡片换一套动效、粒子和配色，刻度样式不变</string>
   <string name="reasoning_rail_fx_randomize">随机一套</string>
   <string name="reasoning_rail_motion_stardust">星尘</string>
   <string name="reasoning_rail_motion_thrust">推进</string>
@@ -28,4 +28,10 @@
   <string name="reasoning_rail_palette_sakura">樱花粉紫</string>
   <string name="reasoning_rail_palette_moonlight">月白银灰</string>
   <string name="reasoning_rail_palette_theme">跟随主题色</string>
+  <string name="reasoning_rail_fx_tick">未到达档位的刻度</string>
+  <string name="reasoning_rail_tick_lines">细竖线</string>
+  <string name="reasoning_rail_tick_groove">小凹槽</string>
+  <string name="reasoning_rail_tick_segments">分段胶囊</string>
+  <string name="reasoning_rail_tick_diamond">极淡小菱形</string>
+  <string name="reasoning_rail_tick_none">无</string>
 </resources>

@@ -8,7 +8,7 @@
   <string name="reasoning_rail_fx_particle">Particle style</string>
   <string name="reasoning_rail_fx_palette">Colours</string>
   <string name="reasoning_rail_fx_shuffle">Shuffle</string>
-  <string name="reasoning_rail_fx_shuffle_desc">Pick a different combination every time the card opens</string>
+  <string name="reasoning_rail_fx_shuffle_desc">Pick a different motion, particle and colour every time the card opens; the stop-mark style stays</string>
   <string name="reasoning_rail_fx_randomize">Random once</string>
   <string name="reasoning_rail_motion_stardust">Stardust</string>
   <string name="reasoning_rail_motion_thrust">Thrust</string>
@@ -28,4 +28,10 @@
   <string name="reasoning_rail_palette_sakura">Sakura</string>
   <string name="reasoning_rail_palette_moonlight">Moonlight</string>
   <string name="reasoning_rail_palette_theme">Theme colour</string>
+  <string name="reasoning_rail_fx_tick">Stop marks ahead</string>
+  <string name="reasoning_rail_tick_lines">Thin lines</string>
+  <string name="reasoning_rail_tick_groove">Grooves</string>
+  <string name="reasoning_rail_tick_segments">Segments</string>
+  <string name="reasoning_rail_tick_diamond">Faint diamonds</string>
+  <string name="reasoning_rail_tick_none">None</string>
 </resources>
