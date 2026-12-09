@@ -31,14 +31,17 @@ import com.clma.ai.ui.UIMessage
 import com.clma.ai.ui.UIMessagePart
 import com.clma.ai.ui.handleTextGenerationResult
 import com.clma.ai.util.HttpException
+import com.clma.ai.util.RequestTooLargeException
 import com.clma.ai.util.isFatalForRetry
 import com.clma.ai.util.isRequestTooLarge
 import com.clma.ai.util.redactSecrets
+import com.clma.app.data.ai.document.DocumentSizeEstimator
 import com.clma.app.data.ai.limits.ConversationReasoningOverrides
 import com.clma.app.data.ai.limits.SubAgentFinalStepPolicy
 import com.clma.app.data.ai.limits.ToolRuntimeLimits
 import com.clma.app.data.ai.tools.ToolExecutionRetryPolicy
 import com.clma.app.data.ai.tools.ToolOutputNames
+import com.clma.app.data.ai.tools.ToolOutputReader
 import com.clma.app.data.ai.tools.buildMemoryTools
 import com.clma.app.data.ai.tools.truncateToolResult
 import com.clma.app.data.ai.transformers.InputMessageTransformer
@@ -59,6 +62,7 @@ import com.clma.app.data.datastore.NetworkSetting
 import com.clma.app.data.datastore.Settings
 import com.clma.app.data.datastore.findModelById
 import com.clma.app.data.datastore.findProvider
+import com.clma.app.data.datastore.getCatalogContextLength
 import com.clma.app.data.datastore.getEffectiveContextLength
 import com.clma.app.data.files.FileFolders
 import com.clma.app.data.model.Assistant
@@ -73,6 +77,7 @@ import com.clma.app.data.usage.UsagePurpose
 import com.clma.app.data.usage.UsageRunContexts
 import com.clma.app.service.AgentOverlay
 import com.clma.app.service.RikkaAccessibilityService
+import com.clma.app.service.ProjectedContextLimitException
 import com.clma.app.service.isContextLimitError
 import com.clma.app.subagent.SubAgentCompletionNotice
 import com.clma.app.subagent.SubAgentRegistry
@@ -956,7 +961,7 @@ class GenerationLoop(
         // evaluated per call, so a settings change takes effect on the next turn.
         maxSteps: Int = ToolRuntimeLimits.maxToolSteps,
         processingStatus: MutableStateFlow<String?> = MutableStateFlow(null),
-        onProjectedRequest: (suspend (List<UIMessage>, List<UIMessage>, RequestTokenEstimate) -> List<UIMessage>?)? = null,
+        onProjectedRequest: (suspend (List<UIMessage>, List<UIMessage>, RequestTokenEstimate, Long) -> List<UIMessage>?)? = null,
         requestTokenBudget: RequestTokenBudget = RequestTokenBudget(),
         // Called immediately before every model request, including the request after a tool
         // result. ChatService uses this to reassert the foreground service before a background
@@ -1239,9 +1244,9 @@ class GenerationLoop(
                     val repeatReminder = queuedRepeatReminders.maxByOrNull { it.ordinal }
                     var checkedBudget = false
                     var replacement: List<UIMessage>? = null
-                    val budgetCheck: (suspend (List<UIMessage>, RequestTokenEstimate) -> Boolean)? =
+                    val budgetCheck: (suspend (List<UIMessage>, RequestTokenEstimate, Long) -> Boolean)? =
                         if (onProjectedRequest == null) null else {
-                            { projected, estimate ->
+                            { projected, estimate, bytes ->
                                 if (!checkedBudget) {
                                     checkedBudget = true
                                     // The flow is buffered. Drain pending writes before the service
@@ -1250,7 +1255,7 @@ class GenerationLoop(
                                     send(GenerationChunk.AwaitMessagesApplied(applied))
                                     applied.await()
                                     replacement = withContext(GenerationDiagnosticStep(diagnosticRun, stepIndex)) {
-                                        onProjectedRequest(messages, projected, estimate)
+                                        onProjectedRequest(messages, projected, estimate, bytes)
                                     }
                                 }
                                 replacement != null
@@ -2367,7 +2372,7 @@ class GenerationLoop(
         outputProjection: MicroCompaction,
         recoverToolOutputs: Boolean,
         requestTokenBudget: RequestTokenBudget,
-        requestBudgetCheck: (suspend (List<UIMessage>, RequestTokenEstimate) -> Boolean)?,
+        requestBudgetCheck: (suspend (List<UIMessage>, RequestTokenEstimate, Long) -> Boolean)?,
         previewRequest: (suspend (List<UIMessage>, RequestTokenEstimate) -> Unit)?,
         trace: BotTurnTrace?,
         // 每个 stream chunk 到达时检查是否有待处理的用户插话（见 generateText 的同名参数）。
@@ -2516,28 +2521,29 @@ class GenerationLoop(
             workspaceCwd = workspaceCwd,
         ).withInterjectionContinuationGuidance(interjectionAnchors)
 
-        fun projectRequest(
+        val canReadSavedOutputs = ModelAbility.TOOL in model.abilities && tools.any { it.name == "tool_output_read" }
+        suspend fun projectRequest(
             request: List<UIMessage>,
             pressure: MicroCompaction.RecentOutputPressure? = null,
+            allowOverflowRecovery: Boolean = recoverToolOutputs,
         ): List<UIMessage> {
-            val canReadSavedOutputs = ModelAbility.TOOL in model.abilities && tools.any { it.name == "tool_output_read" }
             val projectedMessages = if (!canReadSavedOutputs) {
                 request
             } else {
-                val inputBudget = MicroCompaction.inputBudget(settings.getEffectiveContextLength(model), assistant.maxTokens)
                 val outputDir = File(context.filesDir, FileFolders.TOOL_OUTPUTS)
-                val projected = outputProjection.project(
-                    request, inputBudget,
-                    isReadable = { File(outputDir, it).isFile },
-                    recoverFromOverflow = recoverToolOutputs,
-                    trimPriorTurnOutputs = stepIndex == 0 && previewRequest == null,
-                    thresholdReached = pressure != null,
-                    recentOutputPressure = pressure,
-                    redactPreview = ::redactToolOutputText,
-                ) { id, text ->
-                    spillToolOutput(id, redactToolOutputText(text))
+                val projected = withContext(Dispatchers.IO) {
+                    outputProjection.project(
+                        request, inputBudget = null,
+                        isReadable = { runCatching { ToolOutputReader.resolveSafeFile(outputDir, it).canRead() }.getOrDefault(false) },
+                        recoverFromOverflow = allowOverflowRecovery,
+                        trimPriorTurnOutputs = stepIndex == 0 && previewRequest == null && pressure == null && settings.enableAutoCompaction,
+                        recentOutputPressure = pressure,
+                        redactPreview = ::redactToolOutputText,
+                    ) { id, text ->
+                        spillToolOutput(ToolOutputNames.fileNameFor(id), redactToolOutputText(text))
+                    }
                 }
-                if (recoverToolOutputs && projected.newResults == 0) throw NoToolOutputRecovery()
+                if (allowOverflowRecovery && projected.newResults == 0) throw NoToolOutputRecovery()
                 if (projected.newResults > 0) {
                     turnEvents.append(TurnEvent.CompactionStarted("tool_output_projection", request.size))
                     turnEvents.append(TurnEvent.CompactionFinished(projected.messages.size))
@@ -2610,55 +2616,80 @@ class GenerationLoop(
             } else null,
             nativeResponsesCacheLayout = nativeResponsesCacheLayout,
         )
-        var firstRequest = projectRequest(internalMessages)
+        val firstRequest = projectRequest(internalMessages)
         val sentTools = if (ModelAbility.TOOL in model.abilities) tools else emptyList()
-        fun estimateRequest(request: List<UIMessage>): Int =
-            RequestTokenBudget.projectedTokens(request, sentTools, provider)
+        val budgetedRequest = RequestTokenBudget.ProjectedRequest(sentTools, provider)
+        fun estimateRequest(request: List<UIMessage>): Int = budgetedRequest.tokens(request)
 
-        val needsEstimate = requestBudgetCheck != null || previewRequest != null
-        var firstRequestTokens = if (needsEstimate) estimateRequest(firstRequest) else 0
-        val historyIds = if (needsEstimate) preStreamMessages.map { it.id } else emptyList()
+        val hardWindow = PreSendContextGuard.hardContextLimit(model, settings.getCatalogContextLength(model))
+        val inputCapacity = modelInputCapacity(hardWindow, params.maxTokens)
+        val historyIds = preStreamMessages.map { it.id }
+        val byteLimit = PreSendContextGuard.defaultMaxRequestBytes()
+        suspend fun estimateBytes(request: List<UIMessage>): Long = withContext(Dispatchers.IO) {
+            PreSendContextGuard.rawRequestBytes(
+                request, { url -> DocumentSizeEstimator.fileFromUrl(url)?.takeIf { it.isFile }?.length() },
+                includeUiParts = false, inlineLimitKiB = settings.attachmentInlineLimitKiB,
+            ) + budgetedRequest.toolBytes
+        }
+        fun enforceLimits(tokens: Int, bytes: Long) {
+            if (bytes > byteLimit) throw RequestTooLargeException(context.getString(
+                com.clma.app.R.string.chat_request_too_large_detail,
+                (bytes / (1024 * 1024)).toString(), (byteLimit / (1024 * 1024)).toString(),
+            ))
+            if (PreSendContextGuard.projectedLimitExceeded(tokens, inputCapacity)) throw ProjectedContextLimitException(
+                context.getString(com.clma.app.R.string.chat_page_context_over_limit, tokens.toString(), inputCapacity.toString()),
+            )
+        }
+        val firstRequestTokens = estimateRequest(firstRequest)
         if (previewRequest != null) {
             previewRequest(firstRequest, requestTokenBudget.estimate(firstRequestTokens, historyIds))
             return false
         }
-        if (requestBudgetCheck != null) {
-            val estimate = requestTokenBudget.estimate(firstRequestTokens, historyIds)
-            if (requestBudgetCheck(firstRequest, estimate)) return null
-            // Prefer the normal history compaction when available. If it did not replace
-            // history, a long live tool turn can still shed recoverable, older tool outputs.
-            val followsTool = preStreamMessages.lastOrNull { !it.isSynthetic }
-                ?.getTools()?.any { it.isExecuted } == true
-            if (settings.enableAutoCompaction && followsTool && !recoverToolOutputs) {
-                val trigger = settings.automaticCompactionPolicy(model, assistant.maxTokens).triggerTokens
-                if (trigger != null && estimate.inputTokens >= trigger) {
-                    val readToolAvailable = ModelAbility.TOOL in model.abilities &&
-                        tools.any { it.name == "tool_output_read" }
-                    if (readToolAvailable) {
-                        firstRequest = projectRequest(
-                            internalMessages,
-                            pressure = MicroCompaction.RecentOutputPressure(
-                                reductionTokens = estimate.inputTokens.toLong() - trigger + 1,
-                                minimumResultTokens = (trigger.toLong() / 4).coerceIn(1_000, 16_000),
-                            ),
-                        )
-                        firstRequestTokens = estimateRequest(firstRequest)
-                    }
-                    val after = requestTokenBudget.estimate(firstRequestTokens, historyIds).inputTokens
-                    val outcome = when {
-                        !readToolAvailable -> "no_read_tool"
-                        after >= estimate.inputTokens -> "no_reduction"
-                        after >= trigger -> "still_above_threshold"
-                        else -> "below_threshold"
-                    }
-                    Logging.log(
-                        "GenerationDiag",
-                        "tool_output_compaction step=$stepIndex trigger_tokens=$trigger " +
-                            "before_estimated_tokens=${estimate.inputTokens} after_estimated_tokens=$after outcome=$outcome",
-                    )
+        val requestBytes = estimateBytes(firstRequest)
+        val estimate = requestTokenBudget.estimate(firstRequestTokens, historyIds)
+        if (requestBudgetCheck?.invoke(firstRequest, estimate, requestBytes) == true) return null
+
+        // First let ChatService summarize eligible history once; then shed only enough recoverable
+        // output to fit. Byte pressure is independent of the token trigger (e.g. media or CJK).
+        val trigger = if (settings.enableAutoCompaction) {
+            settings.automaticCompactionPolicy(model, assistant.maxTokens).triggerTokens
+        } else null
+        val followsTool = preStreamMessages.lastOrNull { !it.isSynthetic }?.getTools()?.any { it.isExecuted } == true
+        suspend fun fitRequest(
+            raw: List<UIMessage>, projected: List<UIMessage>, projectedTokens: Int, bytes: Long,
+        ): Pair<List<UIMessage>, Int> {
+            val before = requestTokenBudget.estimate(projectedTokens, historyIds).inputTokens
+            val pressure = MicroCompaction.requestPressure(
+                before, bytes, trigger.takeIf { followsTool }, inputCapacity, byteLimit,
+            )
+            var fitted = projected
+            var fittedTokens = projectedTokens
+            var fittedBytes = bytes
+            if (pressure != null && settings.enableAutoCompaction && !recoverToolOutputs) {
+                if (canReadSavedOutputs) {
+                    fitted = projectRequest(raw, pressure)
+                    fittedTokens = estimateRequest(fitted)
+                    fittedBytes = estimateBytes(fitted)
                 }
+                val after = requestTokenBudget.estimate(fittedTokens, historyIds).inputTokens
+                val outcome = when {
+                    !canReadSavedOutputs -> "no_read_tool"
+                    after >= before && fittedBytes >= bytes -> "no_reduction"
+                    MicroCompaction.requestPressure(after, fittedBytes, trigger.takeIf { followsTool }, inputCapacity, byteLimit) != null ->
+                        "still_above_threshold"
+                    else -> "below_threshold"
+                }
+                Logging.log(
+                    "GenerationDiag",
+                    "tool_output_compaction step=$stepIndex trigger_tokens=$trigger " +
+                        "before_estimated_tokens=$before after_estimated_tokens=$after " +
+                        "before_bytes=$bytes after_bytes=$fittedBytes outcome=$outcome",
+                )
             }
+            enforceLimits(requestTokenBudget.estimate(fittedTokens, historyIds).inputTokens, fittedBytes)
+            return fitted to fittedTokens
         }
+        val (fittedRequest, fittedTokens) = fitRequest(internalMessages, firstRequest, firstRequestTokens, requestBytes)
 
         // Capture the first provider invocation rather than the arrival of its first content.
         // Transport retries and continuations belong to the same logical reply.
@@ -2684,14 +2715,15 @@ class GenerationLoop(
                 while (true) {
                     receivedMeaningfulOutput = false
                     receivedAnyChunk = false
-                    val attemptMessages = if (continuationsUsed == 0) {
-                        firstRequest
+                    val (attemptMessages, attemptTokens) = if (continuationsUsed == 0) {
+                        fittedRequest to fittedTokens
                     } else {
-                        projectRequest(continuationRequestMessages(internalMessages, messages))
+                        val raw = continuationRequestMessages(internalMessages, messages)
+                        val projected = projectRequest(raw, allowOverflowRecovery = false)
+                        fitRequest(raw, projected, estimateRequest(projected), estimateBytes(projected))
                     }
                     val attemptBudget = if (requestBudgetCheck != null) {
-                        val tokens = if (continuationsUsed == 0) firstRequestTokens else estimateRequest(attemptMessages)
-                        requestTokenBudget.startAttempt(tokens, historyIds)
+                        requestTokenBudget.startAttempt(attemptTokens, historyIds)
                     } else null
                     aiLoggingManager.recordGeneration(params, attemptMessages, stream = true, memoryPrompt = inspectionMemoryPrompt)
                     val attemptStartMessages = messages
@@ -2968,7 +3000,7 @@ class GenerationLoop(
                     }
                 }
             } else {
-                val requestMessages = firstRequest
+                val requestMessages = fittedRequest
                 aiLoggingManager.recordGeneration(params, requestMessages, stream = false, memoryPrompt = inspectionMemoryPrompt)
                 val result = retryGenerationTransportRequest(
                     maxRetries = params.maxStreamRetries,
@@ -3003,7 +3035,7 @@ class GenerationLoop(
                     }
                 }
                 if (requestBudgetCheck != null) {
-                    requestTokenBudget.startAttempt(firstRequestTokens, historyIds).apply {
+                    requestTokenBudget.startAttempt(fittedTokens, historyIds).apply {
                         observe(result.initialRequestUsage)
                         complete()
                     }
@@ -3081,7 +3113,7 @@ class GenerationLoop(
         }
     }
 
-    private fun maybeTruncateToolOutput(
+    private suspend fun maybeTruncateToolOutput(
         toolCallId: String,
         toolName: String,
         output: List<UIMessagePart>,
@@ -3095,8 +3127,11 @@ class GenerationLoop(
         if (toolName == "read_app_logs" && hasOutputReader) {
             val page = scrubbed.firstOrNull() as? UIMessagePart.Text
             val preview = page?.let {
-                spillAppLogPage(it.text, ToolOutputNames.fileNameFor(toolCallId), maxTokens) { text ->
-                    spillToolOutput(toolCallId, text) != null
+                withContext(Dispatchers.IO) {
+                    val fileName = newToolOutputFileName()
+                    spillAppLogPage(it.text, fileName, maxTokens) { text ->
+                        spillToolOutput(fileName, text) != null
+                    }
                 }
             }
             if (page != null && preview != null) {
@@ -3121,7 +3156,7 @@ class GenerationLoop(
                         "(${outcome.originalTokens} -> ${outcome.resultTokens} tokens, " +
                         "${outcome.elidedChars} chars elided)"
                 )
-                val fileName = spillToolOutput(toolCallId, fullText)
+                val fileName = withContext(Dispatchers.IO) { spillToolOutput(newToolOutputFileName(), fullText) }
                 return (listOf(
                     UIMessagePart.Text(
                         buildBudgetedTruncationNotice(
@@ -3143,7 +3178,7 @@ class GenerationLoop(
         val fullText = textParts.joinToString("\n") { it.text }
         val preview = com.clma.app.data.ai.tools.toolOutputPreview(fullText, TOOL_OUTPUT_PREVIEW_CHARS)
 
-        val fileName = spillToolOutput(toolCallId, fullText) ?: run {
+        val fileName = withContext(Dispatchers.IO) { spillToolOutput(newToolOutputFileName(), fullText) } ?: run {
             // 落盘失败时仍返回脱敏后的预览, 绝不能把原文塞回模型。
             return (listOf(UIMessagePart.Text(preview)) + nonTextParts) to true
         }
@@ -3166,15 +3201,22 @@ class GenerationLoop(
     }
 
     /**
-     * Spills the full tool output to `/tool_outputs/<toolCallId>.txt` and returns the file name,
-     * or null when the write fails (read-only storage, disk full). Callers degrade to truncating
-     * without a spill — losing the tail of a log must never fail the tool call itself.
+     * Provider call IDs are not unique across conversations or provider requests. Never use
+     * them as filenames for output persisted in chat history.
      */
-    private fun spillToolOutput(toolCallId: String, fullText: String): String? = runCatching {
-        val fileName = ToolOutputNames.fileNameFor(toolCallId)
+    private fun newToolOutputFileName() = ToolOutputNames.fileNameFor("spill-${Uuid.random()}")
+
+    private fun spillToolOutput(fileName: String, fullText: String): String? = runCatching {
         val outputDir = File(context.filesDir, FileFolders.TOOL_OUTPUTS).apply { mkdirs() }
-        File(outputDir, fileName).writeText(fullText)
-        fileName
+        val temp = File.createTempFile("spill-", ".tmp", outputDir)
+        try {
+            temp.writeText(fullText)
+            java.nio.file.Files.move(temp.toPath(), File(outputDir, fileName).toPath(),
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            fileName
+        } finally {
+            temp.delete()
+        }
     }.getOrNull()
 
     /**

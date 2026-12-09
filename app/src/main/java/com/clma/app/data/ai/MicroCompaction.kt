@@ -5,13 +5,16 @@ import com.clma.ai.core.MessageRole
 import com.clma.ai.provider.TOOL_OUTPUT_PROJECTION_MARKER
 import com.clma.ai.ui.UIMessage
 import com.clma.ai.ui.UIMessagePart
+import com.clma.app.data.ai.tools.toolOutputPreview
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import java.security.MessageDigest
 import kotlin.uuid.Uuid
 
 /** Request-only projection adapted from moxw (AGPL-3.0, 81bbb7e). */
 internal class MicroCompaction {
     data class Projection(val messages: List<UIMessage>, val newResults: Int)
-    data class RecentOutputPressure(val reductionTokens: Long, val minimumResultTokens: Long)
+    data class RecentOutputPressure(val reductionTokens: Long, val reductionBytes: Long = 0L)
 
     private data class Key(val messageId: Uuid, val part: Int, val callId: String)
     private data class Saved(val digest: String, val file: String, val notice: String)
@@ -66,7 +69,7 @@ internal class MicroCompaction {
         }
         val projected = applyReplacements()
         if (unprojected.isEmpty()) return Projection(projected, 0)
-        val underPressure = recoverFromOverflow || thresholdReached || (inputBudget != null &&
+        val underPressure = recoverFromOverflow || thresholdReached || recentOutputPressure != null || (inputBudget != null &&
             ContextBudgetPlanner.estimateContextTokens(projected).toLong() >= inputBudget)
         val recent = if (recoverFromOverflow) emptySet() else slots.takeLast(KEEP_RECENT).toSet()
         val older = unprojected.filterNot { it in recent }
@@ -91,42 +94,59 @@ internal class MicroCompaction {
         // never one result at a time as it leaves the recent tail in a warm tool loop.
         var newResults = 0
         var estimatedReduction = 0L
+        var estimatedBytesSaved = 0L
+        fun stillOverBudget() = recentOutputPressure?.let {
+            estimatedReduction < it.reductionTokens || estimatedBytesSaved < it.reductionBytes
+        } ?: true
         fun saveAndReplace(slot: Slot, text: String, tokens: Long, preview: String = "") {
             val digest = digest(text)
             val file = spill("micro-$digest", text) ?: return
             if (!isReadable(file)) return
             val notice = "$TOOL_OUTPUT_PROJECTION_MARKER Saved tool result (~$tokens tokens). " +
-                "Read its saved text with tool_output_read(file = \"$file\", offset = 1, limit = 200)." +
+                "Read its saved text with tool_output_read(file = \"$file\", offset = 1, limit = 200, max_chars = 2000)." +
                 if (preview.isBlank()) "" else "\nPreview:\n$preview"
+            val tokensSaved = tokens - ContextBudgetPlanner.estimateTextTokens(notice)
+            if (tokensSaved <= 0) return
+            estimatedBytesSaved += (PreSendContextGuard.utf8Bytes(text) - PreSendContextGuard.utf8Bytes(notice))
+                .coerceAtLeast(0L)
+            estimatedReduction += tokensSaved
             saved.put(slot.key, Saved(digest, file, notice))
             replace(slot, notice)
-            estimatedReduction += (tokens - ContextBudgetPlanner.estimateTextTokens(notice)).coerceAtLeast(0L)
             newResults++
         }
-        for ((slot, text, tokens) in eligible) saveAndReplace(slot, text, tokens)
+        for ((slot, text, tokens) in eligible) {
+            if (!stillOverBudget()) break
+            saveAndReplace(slot, text, tokens)
+        }
 
-        // Break the normal recent-result protection only for one exceptionally large text
-        // result, and only if older results could not bring this request below the threshold.
-        if (thresholdReached && recentOutputPressure != null && redactPreview != null &&
-            estimatedReduction < recentOutputPressure.reductionTokens
-        ) {
-            val giant = unprojected.asSequence().filter { it in recent }.mapNotNull { slot ->
+        // Leave the recent tail intact unless older results cannot close the deficit. A batch
+        // of medium results can be as expensive as one giant result. Save the biggest first,
+        // keep a bounded preview and stop as soon as there is enough estimated headroom.
+        if (recentOutputPressure != null && redactPreview != null && stillOverBudget()) {
+            val candidatesBySize = unprojected.asSequence().filter { it in recent }.mapNotNull { slot ->
                 val text = eligibleText(slot.tool) ?: return@mapNotNull null
                 val tokens = ContextBudgetPlanner.estimateTextTokens(text)
-                if (tokens < recentOutputPressure.minimumResultTokens) null else Triple(slot, text, tokens)
-            }.maxByOrNull { it.third }
-            giant?.let { (slot, text, tokens) ->
-                saveAndReplace(slot, text, tokens, redactPreview(text).take(MAX_RECENT_PREVIEW_CHARS))
+                if (tokens < MIN_RESULT_TOKENS) null else Triple(slot, text, tokens)
+            }.sortedByDescending { it.third }
+            for ((slot, text, tokens) in candidatesBySize) {
+                if (!stillOverBudget()) break
+                val preview = toolOutputPreview(redactPreview(text), MAX_RECENT_PREVIEW_CHARS)
+                saveAndReplace(slot, text, tokens, preview)
             }
         }
         return Projection(if (newResults == 0) projected else applyReplacements(), newResults)
     }
 
     private fun eligibleText(tool: UIMessagePart.Tool): String? {
-        if (tool.toolName == "tool_output_read") return null
         val parts = tool.output.filterIsInstance<UIMessagePart.Text>()
-        if (parts.size != tool.output.size || parts.any {
-            "\"error\"" in it.text || it.text.startsWith(TOOL_OUTPUT_PROJECTION_MARKER) || "Full output saved to:" in it.text
+        if (parts.size != tool.output.size || parts.any { part ->
+            val text = part.text.trimStart()
+            text.startsWith(TOOL_OUTPUT_PROJECTION_MARKER) || text.startsWith("[Tool output truncated") ||
+                (text.startsWith('{') && runCatching {
+                    (Json.parseToJsonElement(text) as? JsonObject)?.let {
+                        "error" in it || "spilled_file" in it
+                    } == true
+                }.getOrDefault(false))
         }) return null
         return parts.joinToString("\n") { it.text }
     }
@@ -135,6 +155,19 @@ internal class MicroCompaction {
         .take(24).joinToString("") { "%02x".format(it) }
 
     companion object {
+        fun requestPressure(
+            tokens: Int, bytes: Long, trigger: Int?, inputCapacity: Int?, maxBytes: Long,
+        ): RecentOutputPressure? {
+            val target = when {
+                trigger != null && tokens >= trigger -> trigger
+                PreSendContextGuard.projectedLimitExceeded(tokens, inputCapacity) -> inputCapacity
+                else -> null
+            }
+            val tokenDeficit = target?.let { tokens.toLong() - it + 1 } ?: 0L
+            val byteDeficit = (bytes - maxBytes).coerceAtLeast(0L)
+            return if (tokenDeficit > 0 || byteDeficit > 0) RecentOutputPressure(tokenDeficit, byteDeficit) else null
+        }
+
         private const val KEEP_RECENT = 6
         private const val MAX_RECENT_PREVIEW_CHARS = 600
         private const val MIN_RESULT_TOKENS = 600L

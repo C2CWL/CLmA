@@ -57,6 +57,46 @@ class MicroCompactionThresholdTest {
     }
 
     @Test
+    fun severalRecentMediumResultsAreReducedOnlyUntilRequestFits() {
+        val tools = List(5) { index ->
+            UIMessagePart.Tool("call-$index", "example", "{}", listOf(UIMessagePart.Text("x".repeat(30_000))))
+        }
+        val messages = listOf(UIMessage.user("Inspect these results"), UIMessage(role = MessageRole.ASSISTANT, parts = tools))
+        val before = RequestTokenBudget.projectedTokens(messages, emptyList())
+        val trigger = before - 14_999
+        val pressure = MicroCompaction.requestPressure(before, 0, trigger, inputCapacity = 64_000, maxBytes = 1_000_000)
+        val saved = mutableMapOf<String, String>()
+        val projection = MicroCompaction().project(
+            messages, inputBudget = null, isReadable = saved::containsKey,
+            recentOutputPressure = requireNotNull(pressure),
+            redactPreview = { it },
+        ) { id, full -> "$id.txt".also { saved[it] = full } }
+
+        assertEquals(2, projection.newResults)
+        assertTrue(RequestTokenBudget.projectedTokens(projection.messages, emptyList()) < trigger)
+        assertEquals(tools, messages.last().parts)
+        assertEquals(tools.map { it.toolCallId }, projection.messages.last().getTools().map { it.toolCallId })
+        assertEquals(tools.drop(2), projection.messages.last().parts.drop(2))
+    }
+
+    @Test
+    fun bytePressureCanProjectReadBackPagesButNotErrorEnvelopes() {
+        val page = UIMessagePart.Tool("read-1", "tool_output_read", "{}", listOf(UIMessagePart.Text("文".repeat(12_000))))
+        val failure = page.copy(toolCallId = "read-2", output = listOf(UIMessagePart.Text("{\"error\":\"" + "a".repeat(6_000) + "\"}")))
+        val messages = listOf(UIMessage(role = MessageRole.ASSISTANT, parts = listOf(page, failure)))
+        val result = MicroCompaction().project(
+            messages, inputBudget = null,
+            recentOutputPressure = MicroCompaction.RecentOutputPressure(reductionTokens = 0, reductionBytes = 20_000),
+            redactPreview = { it },
+        ) { id, _ -> "$id.txt" }
+
+        assertEquals(1, result.newResults)
+        assertEquals(failure, result.messages.single().parts.last())
+        assertTrue(PreSendContextGuard.rawRequestBytes(messages, { null }) -
+            PreSendContextGuard.rawRequestBytes(result.messages, { null }) >= 20_000)
+    }
+
+    @Test
     fun giantRecentResultKeepsSanitizedPreviewAndStableReference() {
         val giant = UIMessagePart.Tool(
             toolCallId = "giant",
@@ -67,7 +107,7 @@ class MicroCompactionThresholdTest {
         val small = UIMessagePart.Tool("small", "example", "{}", listOf(UIMessagePart.Text("still exact")))
         val messages = listOf(UIMessage(role = MessageRole.ASSISTANT, parts = listOf(giant, small)))
         val compaction = MicroCompaction()
-        val pressure = MicroCompaction.RecentOutputPressure(2_000, 1_000)
+        val pressure = MicroCompaction.RecentOutputPressure(reductionTokens = 2_000)
         val result = compaction.project(
             messages,
             inputBudget = null,

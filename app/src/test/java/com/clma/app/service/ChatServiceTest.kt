@@ -1,5 +1,6 @@
 package com.clma.app.service
 
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import com.clma.ai.core.MessageRole
 import com.clma.ai.core.ReasoningLevel
@@ -94,14 +95,33 @@ class ChatServiceTest {
     }
 
     @Test
-    fun `token threshold is used as explicit compression context ceiling`() {
-        val model = Model(modelId = "codex-model", contextLength = null)
+    fun `token threshold does not make an unknown compression window known`() {
+        val model = Model(modelId = "unlisted-test-compression-model", contextLength = null)
         val settings = Settings(
             autoCompactionThresholdMode = AutoCompactionThresholdMode.TOKENS,
             autoCompactionThresholdTokensK = 372,
         )
 
-        assertEquals(372_000, compactionContextLength(settings, model))
+        assertNull(compactionContextLength(settings, model))
+        assertEquals(8_192, compactionContextLength(settings, model.copy(contextLength = 8_192)))
+    }
+
+    @Test
+    fun `custom summary body cannot raise the negotiated output cap`() {
+        val input = listOf(
+            CustomBody("max_output_tokens", JsonPrimitive(16_000)),
+            CustomBody("max_completion_tokens", JsonPrimitive(500)),
+            CustomBody("generationConfig", JsonObject(mapOf(
+                "maxOutputTokens" to JsonPrimitive(30_000), "topP" to JsonPrimitive(0.8),
+            ))),
+            CustomBody("service_tier", JsonPrimitive("flex")),
+        )
+        val output = boundedCompactionOutputBody(input, 2_048)
+        assertEquals(JsonPrimitive(2_048), output[0].value)
+        assertEquals(input[1], output[1])
+        assertEquals(JsonPrimitive(2_048), (output[2].value as JsonObject)["maxOutputTokens"])
+        assertEquals(JsonPrimitive(0.8), (output[2].value as JsonObject)["topP"])
+        assertEquals(input[3], output[3])
     }
 
     @Test

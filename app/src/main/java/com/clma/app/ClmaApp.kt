@@ -18,8 +18,10 @@ import androidx.work.DelegatingWorkerFactory
 import androidx.work.WorkManager
 import com.clma.ai.provider.providers.openai.PromptCacheDiagnostics
 import com.clma.app.data.ai.tools.HeadlessConversations
+import com.clma.app.data.ai.tools.ToolOutputRetention
 import com.clma.app.data.ai.tools.local.AccessibilityServiceHandle
 import com.clma.app.data.datastore.SettingsStore
+import com.clma.app.data.db.dao.MessageNodeDAO
 import com.clma.app.data.files.FileFolders
 import com.clma.app.data.files.FilesManager
 import com.clma.app.data.network.applyAppProxy
@@ -45,6 +47,7 @@ import com.clma.common.android.Logging
 import com.clma.common.android.appTempFolder
 import com.clma.workspace.WorkspaceManager
 import com.whl.quickjs.android.QuickJSLoader
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
@@ -479,9 +482,14 @@ class ClmaApp : Application() {
         get<AppScope>().launch(Dispatchers.IO) {
             runCatching {
                 val dir = File(filesDir, FileFolders.TOOL_OUTPUTS)
-                if (dir.exists()) {
-                    dir.deleteRecursively()
-                }
+                if (!dir.isDirectory) return@runCatching
+                val dao = get<MessageNodeDAO>()
+                ToolOutputRetention.pruneUnreferenced(
+                    dir, hasReference = dao::hasToolOutputReference,
+                )
+            }.onFailure {
+                if (it is CancellationException) throw it
+                Log.e(TAG, "cleanupToolOutputs failed", it)
             }
         }
     }
