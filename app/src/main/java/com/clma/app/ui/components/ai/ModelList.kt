@@ -1,6 +1,5 @@
 package com.clma.app.ui.components.ai
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -33,8 +32,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.SheetValue
@@ -70,6 +67,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastAny
 import androidx.compose.ui.util.fastFilter
 import androidx.compose.ui.util.fastForEach
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -97,6 +95,7 @@ import com.clma.app.Screen
 import com.clma.app.data.datastore.SettingsStore
 import com.clma.app.data.datastore.findModelById
 import com.clma.app.data.datastore.findProvider
+import com.clma.app.ui.components.ui.AppBottomSheet
 import com.clma.app.ui.components.ui.AutoAIIcon
 import com.clma.app.ui.components.ui.ModelAIIcon
 import com.clma.app.ui.components.ui.consumeSheetTopOverscroll
@@ -308,21 +307,11 @@ fun ModelListSheet(
         }
     }
 
-    ModalBottomSheet(
+    AppBottomSheet(
         onDismissRequest = {
             state.close()
         },
         sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 0.dp,
-        dragHandle = {
-            Box(
-                Modifier.padding(top = 8.dp, bottom = 8.dp)
-                    .size(width = 32.dp, height = 4.dp)
-                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f), RoundedCornerShape(2.dp))
-            )
-        },
     ) {
         Column(
             modifier = Modifier
@@ -697,41 +686,17 @@ private fun ColumnScope.ModelList(
                     val current = providerPositions.entries.findLast { index >= it.value }
                     current?.key == provider.id
                 }
-                Surface(
+                ModelProviderChip(
+                    selected = selected,
                     onClick = {
                         val position = providerPositions[provider.id] ?: 0
                         coroutineScope.launch {
                             lazyListState.animateScrollToItem(position)
                         }
                     },
-                    shape = RoundedCornerShape(50),
-                    color = if (selected) {
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHigh
-                    },
-                    contentColor = if (selected) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    tonalElevation = 0.dp,
-                    border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)) else null,
-                    modifier = Modifier.heightIn(min = 38.dp).semantics { this.selected = selected },
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        AutoAIIcon(name = provider.name, modifier = Modifier.size(16.dp))
-                        Text(
-                            text = provider.name,
-                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, lineHeight = 17.sp, letterSpacing = 0.sp),
-                            maxLines = 1,
-                        )
-                    }
-                }
+                    icon = { AutoAIIcon(name = provider.name, modifier = Modifier.size(16.dp)) },
+                    label = { Text(provider.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                )
             }
         }
     }
@@ -742,24 +707,23 @@ private fun ModelPickerSectionHeader(
     title: String,
     tail: @Composable RowScope.() -> Unit = {},
 ) {
-    val colors = MaterialTheme.colorScheme
-    Surface(color = colors.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.padding(start = 7.dp, end = 4.dp, top = 4.dp, bottom = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, lineHeight = 17.sp, letterSpacing = 0.sp),
-                fontWeight = FontWeight.SemiBold,
-                color = colors.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).semantics { heading() },
-            )
-            tail()
-        }
+    val colors = MiuixTheme.colorScheme
+    Row(
+        modifier = Modifier.fillMaxWidth().background(colors.surfaceContainerHigh)
+            .padding(start = 7.dp, end = 4.dp, top = 4.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        Text(
+            text = title,
+            style = MiuixTheme.textStyles.footnote2.copy(fontSize = 12.sp, lineHeight = 17.sp, letterSpacing = 0.sp),
+            fontWeight = FontWeight.SemiBold,
+            color = colors.onSurfaceContainerHigh,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).semantics { heading() },
+        )
+        tail()
     }
 }
 
@@ -769,8 +733,8 @@ private fun ModelPickerSearch(
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = MaterialTheme.colorScheme
-    val style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 19.sp, letterSpacing = 0.sp)
+    val colors = MiuixTheme.colorScheme
+    val style = MiuixTheme.textStyles.body2.copy(fontSize = 14.sp, lineHeight = 19.sp, letterSpacing = 0.sp)
     val hint = stringResource(R.string.model_list_search_placeholder)
     BasicTextField(
         value = value,
@@ -782,16 +746,17 @@ private fun ModelPickerSearch(
         decorationBox = { input ->
             Row(
                 modifier = Modifier.fillMaxWidth()
-                    .background(colors.surfaceContainerHigh, RoundedCornerShape(14.dp))
+                    .background(colors.surface, RoundedCornerShape(10.dp))
+                    .border(1.dp, colors.dividerLine, RoundedCornerShape(10.dp))
                     .heightIn(min = 44.dp)
                     .padding(start = 12.dp, end = if (value.isEmpty()) 12.dp else 3.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(HugeIcons.Search01, null, Modifier.size(17.dp), tint = colors.onSurfaceVariant)
+                Icon(HugeIcons.Search01, null, Modifier.size(17.dp), tint = colors.onSurfaceContainerHigh)
                 Box(Modifier.weight(1f)) {
                     if (value.isEmpty()) {
-                        Text(hint, style = style, color = colors.onSurfaceVariant, maxLines = 1,
+                        Text(hint, style = style, color = colors.onSurfaceContainerHigh, maxLines = 1,
                             overflow = TextOverflow.Ellipsis)
                     }
                     input()
@@ -799,7 +764,7 @@ private fun ModelPickerSearch(
                 if (value.isNotEmpty()) {
                     IconButton(onClick = { onValueChange("") }, modifier = Modifier.size(44.dp)) {
                         Icon(HugeIcons.Cancel01, stringResource(R.string.model_picker_clear_search),
-                            Modifier.size(17.dp), tint = colors.onSurfaceVariant)
+                            Modifier.size(17.dp), tint = colors.onSurfaceContainerHigh)
                     }
                 }
             }
