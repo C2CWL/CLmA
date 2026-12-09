@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItemColors
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +40,7 @@ import com.clma.app.ui.theme.CustomColors
 import com.clma.app.ui.theme.LocalDarkMode
 import com.clma.app.ui.theme.LocalSettingsChrome
 import com.clma.app.ui.theme.SettingsDesign
+import com.clma.app.ui.theme.SettingsDivider
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card as MiuixCard
 import top.yukonga.miuix.kmp.basic.CardDefaults
@@ -244,12 +244,11 @@ fun CardGroup(
                     Column {
                         if (itemVisibleIndex > 0) {
                             if (settingsChrome) {
-                                HorizontalDivider(
+                                SettingsDivider(
                                     modifier = Modifier.padding(
                                         start = if (item.leadingContent == null) SettingsDesign.RowInset else 52.dp,
                                         end = SettingsDesign.RowInset,
                                     ),
-                                    color = SettingsDesign.divider(),
                                 )
                             } else {
                                 MiuixHorizontalDivider(modifier = Modifier.padding(start = 56.dp))

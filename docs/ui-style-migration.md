@@ -40,3 +40,7 @@ Shared dropdown action rows and the regular select trigger use Foundation with M
 ### Settings sliders
 
 The numeric and percent setting sliders use the pinned Miuix Slider. The adapter retains RTL, accessibility progress, hardware arrows and Home/End, and the distinction between a live preview and a commit on release. Tappable numeric values keep their entry dialogs.
+
+### Nested settings navigation and separators
+
+The shared settings back affordance and section dividers use Foundation with existing settings tokens. Navigation still uses the same back stack, RTL mirroring, insets and 48 dp hit target. Typography providers still bridge to Material during the migration.
