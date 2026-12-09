@@ -4,8 +4,10 @@ import com.clma.app.diagnostics.FunctionalDiagnostics
 import android.content.Context
 import android.net.Uri
 import android.webkit.MimeTypeMap
+import android.widget.Toast
 import com.clma.ai.ui.UIMessage
 import com.clma.ai.ui.UIMessagePart
+import com.clma.app.R
 import com.clma.app.Screen
 import com.clma.app.ui.context.Navigator
 import kotlin.uuid.Uuid
@@ -31,7 +33,9 @@ fun navigateToChatPage(
 }
 
 fun Context.copyMessageToClipboard(message: UIMessage) {
-    this.writeClipboardText(message.toText())
+    if (tryWriteClipboardText(message.toText())) {
+        Toast.makeText(this, R.string.copied, Toast.LENGTH_SHORT).show()
+    }
 }
 
 /**
