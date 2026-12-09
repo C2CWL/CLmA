@@ -1,13 +1,6 @@
 package com.clma.app.ui.pages.setting
 
 import android.os.Build
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import com.clma.app.ui.theme.SettingsTopBar
-import androidx.compose.material3.Scaffold
 import com.clma.app.ui.theme.SettingsSwitch as Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -15,19 +8,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.clma.app.R
 import com.clma.app.data.datastore.DisplaySetting
-import com.clma.app.ui.components.nav.BackButton
 import com.clma.app.ui.components.ui.CardGroup
 import com.clma.app.ui.components.ui.permission.PermissionManager
 import com.clma.app.ui.components.ui.permission.PermissionNotification
 import com.clma.app.ui.components.ui.permission.rememberPermissionState
-import com.clma.app.ui.theme.CustomColors
-import com.clma.app.utils.plus
 import org.koin.androidx.compose.koinViewModel
 
 @Composable
@@ -48,62 +36,39 @@ fun SettingPreferencesNotificationPage(vm: SettingVM = koinViewModel()) {
     )
     PermissionManager(permissionState = permissionState)
 
-    Scaffold(
-        topBar = {
-            SettingsTopBar(
-                title = {
-                    Text(stringResource(R.string.setting_hub_message_notification))
-                },
-                navigationIcon = {
-                    BackButton()
-                },
-
-
-            )
-        },
-
-        containerColor = CustomColors.topBarColors.containerColor
-    ) { contentPadding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = contentPadding + PaddingValues(8.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            item {
-                CardGroup(
-                    modifier = Modifier.padding(horizontal = 8.dp),
-                ) {
+    SettingSubPageScaffold(title = stringResource(R.string.setting_hub_message_notification)) {
+        item {
+            CardGroup {
+                item(
+                    headlineContent = { Text(stringResource(R.string.setting_display_page_notification_message_generated)) },
+                    supportingContent = { Text(stringResource(R.string.setting_display_page_notification_message_generated_desc)) },
+                    trailingContent = {
+                        Switch(
+                            checked = displaySetting.enableNotificationOnMessageGeneration,
+                            onCheckedChange = {
+                                if (it && !permissionState.allPermissionsGranted) {
+                                    permissionState.requestPermissions()
+                                }
+                                updateDisplaySetting(displaySetting.copy(enableNotificationOnMessageGeneration = it))
+                            }
+                        )
+                    },
+                )
+                // 子开关随父开关平滑长出 / 收起（不再 if 硬增删）。
+                run {
                     item(
-                        headlineContent = { Text(stringResource(R.string.setting_display_page_notification_message_generated)) },
-                        supportingContent = { Text(stringResource(R.string.setting_display_page_notification_message_generated_desc)) },
+                        visible = displaySetting.enableNotificationOnMessageGeneration,
+                        headlineContent = { Text(stringResource(R.string.setting_display_page_live_update_notification)) },
+                        supportingContent = { Text(stringResource(R.string.setting_display_page_live_update_notification_desc)) },
                         trailingContent = {
                             Switch(
-                                checked = displaySetting.enableNotificationOnMessageGeneration,
+                                checked = displaySetting.enableLiveUpdateNotification,
                                 onCheckedChange = {
-                                    if (it && !permissionState.allPermissionsGranted) {
-                                        permissionState.requestPermissions()
-                                    }
-                                    updateDisplaySetting(displaySetting.copy(enableNotificationOnMessageGeneration = it))
+                                    updateDisplaySetting(displaySetting.copy(enableLiveUpdateNotification = it))
                                 }
                             )
                         },
                     )
-                    // 子开关随父开关平滑长出 / 收起（不再 if 硬增删）。
-                    run {
-                        item(
-                            visible = displaySetting.enableNotificationOnMessageGeneration,
-                            headlineContent = { Text(stringResource(R.string.setting_display_page_live_update_notification)) },
-                            supportingContent = { Text(stringResource(R.string.setting_display_page_live_update_notification_desc)) },
-                            trailingContent = {
-                                Switch(
-                                    checked = displaySetting.enableLiveUpdateNotification,
-                                    onCheckedChange = {
-                                        updateDisplaySetting(displaySetting.copy(enableLiveUpdateNotification = it))
-                                    }
-                                )
-                            },
-                        )
-                    }
                 }
             }
         }
