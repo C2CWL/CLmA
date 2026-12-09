@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="setting_display_page_drawer_opening_title">侧边栏展开方式</string>
+  <string name="setting_display_page_drawer_opening_desc">覆盖在聊天页上方，或以挤压方式随侧边栏滑动推开聊天页。</string>
+  <string name="drawer_opening_overlay">覆盖</string>
+  <string name="drawer_opening_push">挤压</string>
+</resources>

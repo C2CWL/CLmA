@@ -28,9 +28,11 @@ internal class SwipeDrawerState(initialValue: DrawerValue) {
     val backEnabled: Boolean
         get() = isVisible || drawerBackEnabled(drag.settledValue, targetValue, drag.isAnimationRunning)
     private val closedAnchor: Float get() = drag.anchors.positionOf(DrawerValue.Closed)
+    val revealedWidthPx: Float
+        get() = drawerRevealedWidthPx(drag.offset, closedAnchor)
     val progress: Float
         get() = if (closedAnchor < 0f && !drag.offset.isNaN()) {
-            ((drag.offset - closedAnchor) / -closedAnchor).coerceIn(0f, 1f)
+            revealedWidthPx / -closedAnchor
         } else {
             0f
         }
@@ -124,3 +126,11 @@ internal fun rememberDrawerCommands(drawer: SwipeDrawerState): DrawerCommands {
     DisposableEffect(commands) { onDispose { commands.dispose() } }
     return commands
 }
+
+/** Positive distance from the closed anchor; zero during initial measurement. */
+internal fun drawerRevealedWidthPx(offset: Float, closedAnchor: Float): Float =
+    if (closedAnchor.isFinite() && closedAnchor < 0f && offset.isFinite()) {
+        (offset - closedAnchor).coerceIn(0f, -closedAnchor)
+    } else {
+        0f
+    }

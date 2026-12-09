@@ -19,6 +19,7 @@ import com.clma.app.R
 import com.clma.app.Screen
 import com.clma.app.data.datastore.ChatLayout
 import com.clma.app.data.datastore.DisplaySetting
+import com.clma.app.data.datastore.DrawerOpeningMode
 import com.clma.app.data.datastore.DrawerStyle
 import com.clma.app.data.datastore.effectiveChatLayout
 import com.clma.app.data.datastore.withChatLayout
@@ -204,6 +205,30 @@ fun SettingChatLayoutPage(
         }
         if (section == SettingsDetailSection.CHAT_DRAWER) item {
             CardGroup(modifier = Modifier.padding(horizontal = 8.dp)) {
+                item(
+                    headlineContent = { Text(stringResource(R.string.setting_display_page_drawer_opening_title)) },
+                    supportingContent = { Text(stringResource(R.string.setting_display_page_drawer_opening_desc)) },
+                    trailingContent = {
+                        Select(
+                            options = DrawerOpeningMode.entries,
+                            selectedOption = displaySetting.drawerOpeningMode,
+                            onOptionSelected = {
+                                updateDisplaySetting(displaySetting.copy(drawerOpeningMode = it))
+                            },
+                            optionToString = {
+                                stringResource(
+                                    when (it) {
+                                        DrawerOpeningMode.OVERLAY -> R.string.drawer_opening_overlay
+                                        DrawerOpeningMode.PUSH -> R.string.drawer_opening_push
+                                    }
+                                )
+                            },
+                            containerColor = CustomColors.listItemColors.containerColor,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.width(150.dp),
+                        )
+                    },
+                )
                 item(
                     headlineContent = { Text(stringResource(R.string.setting_display_page_drawer_style_title)) },
                     supportingContent = { Text(stringResource(R.string.setting_display_page_drawer_style_desc)) },

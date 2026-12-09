@@ -1488,6 +1488,7 @@ data class DisplaySetting(
     val drawerCapsules: Boolean = true,
     // 侧边栏样式：助手卡片（默认）/ 助手导轨。见 DrawerStyle。
     val drawerStyle: DrawerStyle = DrawerStyle.CARD,
+    val drawerOpeningMode: DrawerOpeningMode = DrawerOpeningMode.OVERLAY,
     val showModelIcon: Boolean = true,
     val showModelName: Boolean = true,
     val botSettingReceipts: Map<String, com.clma.app.data.botmode.BotSettingReceipt> = emptyMap(),

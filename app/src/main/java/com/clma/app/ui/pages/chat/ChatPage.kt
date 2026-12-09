@@ -316,6 +316,7 @@ fun ChatPage(
             SwipeModalDrawer(
                 drawerState = drawerState,
                 paneName = stringResource(R.string.chat_page_history),
+                openingMode = setting.displaySetting.drawerOpeningMode,
                 onDismiss = drawerCommands::close,
                 drawerContent = {
                     ChatDrawerContent(
