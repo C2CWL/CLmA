@@ -129,10 +129,6 @@ val settingsSearchPages: List<SettingsSearchPageSpec> = listOf(
         SettingsDetailSection.INTERFACE_EFFECTS,
         row(R.string.setting_visual_style_section_details),
         row(R.string.setting_display_page_popup_menu_style_title, R.string.setting_display_page_popup_menu_style_desc, R.string.setting_display_page_popup_menu_style_classic, R.string.setting_display_page_popup_menu_style_expressive),
-        row(R.string.setting_display_page_loading_indicator_style_title, R.string.setting_display_page_loading_indicator_style_desc),
-        row(R.string.setting_display_page_loading_indicator_size_title),
-        row(R.string.setting_display_page_loading_indicator_center_title, R.string.setting_display_page_loading_indicator_center_desc),
-        row(R.string.setting_display_page_enable_blur_effect_title, R.string.setting_display_page_enable_blur_effect_desc),
     ),
     detailPage(
         SettingsDetailSection.STARTUP_IDENTITY,
@@ -209,6 +205,9 @@ val settingsSearchPages: List<SettingsSearchPageSpec> = listOf(
     ),
     detailPage(
         SettingsDetailSection.THINKING_TOOLS,
+        row(R.string.setting_display_page_loading_indicator_style_title, R.string.setting_display_page_loading_indicator_style_desc),
+        row(R.string.setting_display_page_loading_indicator_size_title),
+        row(R.string.setting_display_page_loading_indicator_center_title, R.string.setting_display_page_loading_indicator_center_desc),
         row(R.string.setting_display_page_show_thinking_content_title, R.string.setting_display_page_show_thinking_content_desc),
         row(R.string.setting_display_page_auto_collapse_thinking_title, R.string.setting_display_page_auto_collapse_thinking_desc),
         row(R.string.setting_display_page_fold_process_narration_title, R.string.setting_display_page_fold_process_narration_desc),
@@ -227,6 +226,7 @@ val settingsSearchPages: List<SettingsSearchPageSpec> = listOf(
     ),
     detailPage(
         SettingsDetailSection.CONVERSATION_INPUT,
+        row(R.string.setting_display_page_enable_blur_effect_title, R.string.setting_display_page_enable_blur_effect_desc),
         row(R.string.setting_display_page_create_new_conversation_on_start_title, R.string.setting_display_page_create_new_conversation_on_start_desc),
         row(R.string.setting_general_start_page_home_title, R.string.setting_general_start_page_home_desc),
         row(R.string.setting_display_page_send_on_enter_title, R.string.setting_display_page_send_on_enter_desc),

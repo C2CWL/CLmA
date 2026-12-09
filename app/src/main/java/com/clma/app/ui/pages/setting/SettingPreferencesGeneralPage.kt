@@ -111,6 +111,26 @@ fun SettingPreferencesGeneralPage(
             }
         }
 
+        if (section == SettingsDetailSection.CONVERSATION_INPUT) item("chat_composer_appearance") {
+            CardGroup(
+                modifier = Modifier.padding(horizontal = 8.dp),
+                title = { Text(stringResource(R.string.setting_hub_subsection_chat_composer)) },
+            ) {
+                item(
+                    headlineContent = { Text(stringResource(R.string.setting_display_page_enable_blur_effect_title)) },
+                    supportingContent = { Text(stringResource(R.string.setting_display_page_enable_blur_effect_desc)) },
+                    trailingContent = {
+                        Switch(
+                            checked = displaySetting.enableBlurEffect,
+                            onCheckedChange = {
+                                updateDisplaySetting(displaySetting.copy(enableBlurEffect = it))
+                            },
+                        )
+                    },
+                )
+            }
+        }
+
         if (section == SettingsDetailSection.SCROLL_NAVIGATION) item {
             CardGroup(
                 modifier = Modifier.padding(horizontal = 8.dp),

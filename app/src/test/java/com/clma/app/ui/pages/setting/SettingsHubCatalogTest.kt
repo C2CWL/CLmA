@@ -85,28 +85,35 @@ class SettingsHubCatalogTest {
     }
 
     @Test
-    fun `data section exposes data and about subsection labels`() {
+    fun `appearance groups existing entries by purpose without extra destinations`() {
+        val groups = settingsHubSections.single { it.id == SettingsHubSectionId.APPEARANCE }.itemGroups()
+        assertEquals(listOf(
+            R.string.setting_hub_subsection_theme_typography to listOf(SettingsHubItemId.VISUAL_STYLE, SettingsHubItemId.COLOR_MODE, SettingsHubItemId.FONTS),
+            R.string.setting_hub_subsection_chat_interface to listOf(SettingsHubItemId.CHAT_LAYOUT, SettingsHubItemId.MESSAGE_DISPLAY, SettingsHubItemId.INPUT),
+            R.string.setting_hub_subsection_notifications_overlay to listOf(SettingsHubItemId.NOTIF_PREFS, SettingsHubItemId.FLOATING_BALL),
+        ), groups)
+    }
+
+    @Test
+    fun `every section has labeled groups covering its original entries`() {
+        settingsHubSections.forEach { section ->
+            val groups = section.itemGroups()
+            assertTrue(groups.size >= 2)
+            assertTrue(groups.all { (title, rows) -> title != null && rows.isNotEmpty() })
+            assertEquals(section.items, groups.flatMap { it.second })
+        }
+    }
+
+    @Test
+    fun `data distinguishes storage diagnostics and about`() {
         val data = settingsHubSections.single { it.id == SettingsHubSectionId.DATA }
         assertEquals(
-            listOf(R.string.setting_hub_subsection_data, R.string.setting_hub_subsection_about),
-            data.subsections.map { it.titleRes },
-        )
-        val groups = data.itemGroups()
-        assertEquals(2, groups.size)
-        assertEquals(R.string.setting_hub_subsection_data, groups[0].first)
-        assertEquals(
-            listOf(SettingsHubItemId.BACKUP, SettingsHubItemId.FILES, SettingsHubItemId.SECRETS),
-            groups[0].second,
-        )
-        assertEquals(R.string.setting_hub_subsection_about, groups[1].first)
-        assertEquals(
             listOf(
-                SettingsHubItemId.DOCTOR,
-                SettingsHubItemId.LOGS,
-                SettingsHubItemId.ABOUT,
-                SettingsHubItemId.SHARE,
+                R.string.setting_hub_subsection_data to listOf(SettingsHubItemId.BACKUP, SettingsHubItemId.FILES, SettingsHubItemId.SECRETS),
+                R.string.setting_hub_subsection_diagnostics to listOf(SettingsHubItemId.DOCTOR, SettingsHubItemId.LOGS),
+                R.string.setting_hub_subsection_about to listOf(SettingsHubItemId.ABOUT, SettingsHubItemId.SHARE),
             ),
-            groups[1].second,
+            data.itemGroups(),
         )
     }
 }

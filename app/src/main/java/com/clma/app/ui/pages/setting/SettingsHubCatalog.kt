@@ -199,6 +199,10 @@ val settingsHubSections: List<SettingsHubSectionDef> = listOf(
             SettingsHubItemId.SEARCH,
             SettingsHubItemId.SPEECH,
         ),
+        subsections = listOf(
+            SettingsHubSubsectionDef(R.string.setting_hub_subsection_providers_models, SettingsHubItemId.PROVIDERS),
+            SettingsHubSubsectionDef(R.string.setting_hub_subsection_service_configuration, SettingsHubItemId.SEARCH),
+        ),
     ),
     SettingsHubSectionDef(
         id = SettingsHubSectionId.CHAT,
@@ -207,9 +211,13 @@ val settingsHubSections: List<SettingsHubSectionDef> = listOf(
         items = listOf(
             SettingsHubItemId.ASSISTANT,
             SettingsHubItemId.PROMPTS,
+            SettingsHubItemId.QUICK_MESSAGES,
             SettingsHubItemId.RUNTIME,
             SettingsHubItemId.TRANSLATION,
-            SettingsHubItemId.QUICK_MESSAGES,
+        ),
+        subsections = listOf(
+            SettingsHubSubsectionDef(R.string.setting_hub_subsection_assistant_content, SettingsHubItemId.ASSISTANT),
+            SettingsHubSubsectionDef(R.string.setting_hub_subsection_chat_processing, SettingsHubItemId.RUNTIME),
         ),
     ),
     SettingsHubSectionDef(
@@ -217,14 +225,19 @@ val settingsHubSections: List<SettingsHubSectionDef> = listOf(
         titleRes = R.string.setting_hub_group_agent,
         descriptionRes = R.string.setting_hub_category_agent_desc,
         items = listOf(
-            SettingsHubItemId.WORKSPACES,
             SettingsHubItemId.SKILLS,
             SettingsHubItemId.MCP,
             SettingsHubItemId.PLUGINS,
+            SettingsHubItemId.WORKSPACES,
             SettingsHubItemId.SUB_AGENTS,
             SettingsHubItemId.TOOL_APPROVALS,
             SettingsHubItemId.WORKFLOWS,
             SettingsHubItemId.SCHEDULED,
+        ),
+        subsections = listOf(
+            SettingsHubSubsectionDef(R.string.setting_hub_subsection_agent_tools, SettingsHubItemId.SKILLS),
+            SettingsHubSubsectionDef(R.string.setting_hub_subsection_agent_execution, SettingsHubItemId.WORKSPACES),
+            SettingsHubSubsectionDef(R.string.setting_hub_subsection_agent_automation, SettingsHubItemId.WORKFLOWS),
         ),
     ),
     SettingsHubSectionDef(
@@ -233,14 +246,19 @@ val settingsHubSections: List<SettingsHubSectionDef> = listOf(
         descriptionRes = R.string.setting_hub_category_device_desc,
         items = listOf(
             SettingsHubItemId.NETWORK,
-            SettingsHubItemId.TERMUX,
             SettingsHubItemId.SSH,
             SettingsHubItemId.BROWSER,
             SettingsHubItemId.WEB,
+            SettingsHubItemId.TERMUX,
+            SettingsHubItemId.SHIZUKU,
             SettingsHubItemId.PERMISSIONS,
             SettingsHubItemId.ACCESSIBILITY,
-            SettingsHubItemId.SHIZUKU,
             SettingsHubItemId.NOTIF_ACCESS,
+        ),
+        subsections = listOf(
+            SettingsHubSubsectionDef(R.string.setting_hub_subsection_network_services, SettingsHubItemId.NETWORK),
+            SettingsHubSubsectionDef(R.string.setting_hub_subsection_device_execution, SettingsHubItemId.TERMUX),
+            SettingsHubSubsectionDef(R.string.setting_hub_subsection_system_permissions, SettingsHubItemId.PERMISSIONS),
         ),
     ),
     SettingsHubSectionDef(
@@ -256,6 +274,11 @@ val settingsHubSections: List<SettingsHubSectionDef> = listOf(
             SettingsHubItemId.INPUT,
             SettingsHubItemId.NOTIF_PREFS,
             SettingsHubItemId.FLOATING_BALL,
+        ),
+        subsections = listOf(
+            SettingsHubSubsectionDef(R.string.setting_hub_subsection_theme_typography, SettingsHubItemId.VISUAL_STYLE),
+            SettingsHubSubsectionDef(R.string.setting_hub_subsection_chat_interface, SettingsHubItemId.CHAT_LAYOUT),
+            SettingsHubSubsectionDef(R.string.setting_hub_subsection_notifications_overlay, SettingsHubItemId.NOTIF_PREFS),
         ),
     ),
     SettingsHubSectionDef(
@@ -273,7 +296,8 @@ val settingsHubSections: List<SettingsHubSectionDef> = listOf(
         ),
         subsections = listOf(
             SettingsHubSubsectionDef(R.string.setting_hub_subsection_data, SettingsHubItemId.BACKUP),
-            SettingsHubSubsectionDef(R.string.setting_hub_subsection_about, SettingsHubItemId.DOCTOR),
+            SettingsHubSubsectionDef(R.string.setting_hub_subsection_diagnostics, SettingsHubItemId.DOCTOR),
+            SettingsHubSubsectionDef(R.string.setting_hub_subsection_about, SettingsHubItemId.ABOUT),
         ),
     ),
 )
