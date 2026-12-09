@@ -129,6 +129,7 @@ val settingsSearchPages: List<SettingsSearchPageSpec> = listOf(
         SettingsDetailSection.INTERFACE_EFFECTS,
         row(R.string.setting_visual_style_section_details),
         row(R.string.setting_display_page_popup_menu_style_title, R.string.setting_display_page_popup_menu_style_desc, R.string.setting_display_page_popup_menu_style_classic, R.string.setting_display_page_popup_menu_style_expressive),
+        row(R.string.setting_input_model_icon_size_title, R.string.setting_input_model_icon_size_desc),
     ),
     detailPage(
         SettingsDetailSection.STARTUP_IDENTITY,

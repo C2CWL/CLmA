@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setting_input_model_icon_size_title">Input bar model icon size</string>
+    <string name="setting_input_model_icon_size_desc">Size of the model logo on the left of the chat input bar, in dp (12–48). Drag the slider or tap the number to type a value. Out-of-range values are pulled back to the limit.</string>
+</resources>

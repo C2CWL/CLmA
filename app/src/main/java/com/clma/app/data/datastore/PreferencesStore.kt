@@ -1510,6 +1510,9 @@ data class DisplaySetting(
     val popupMenuStyle: PopupMenuStyle = PopupMenuStyle.EXPRESSIVE,
     // 思考深度浮层滑条的动效风格、粒子样式与配色。旧数据没有该字段时读回默认星尘。
     val reasoningRailFx: ReasoningRailFx = ReasoningRailFx(),
+    // 输入栏左侧模型 logo 的大小（dp），12..48，默认 26。旧数据没有该字段时读回 26；
+    // 超出范围的值在使用处夹到边界（见 clampInputModelIconSizeDp）。输入栏只显示 logo 本身，没有圆形底。
+    val inputModelIconSizeDp: Int = DEFAULT_INPUT_MODEL_ICON_SIZE_DP,
     // 旧版本这里有 reasoningPickerStyle（能量条 / 星空）。星空已移除，只剩能量条；
     // 旧数据里残留的 "reasoningPickerStyle" 键同样由 JsonInstant 的 ignoreUnknownKeys 忽略。
     // 旧版本这里有 settingsHubStyle（设置首页「原版 / 新版」）。开关已去掉，只剩一种首页；

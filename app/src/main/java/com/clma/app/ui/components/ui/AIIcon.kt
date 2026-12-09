@@ -28,8 +28,8 @@ import me.rerere.hugeicons.stroke.Cpu
 import com.clma.app.utils.toCssHex
 
 @Composable
-private fun rememberAIIconRequest(path: String): ImageRequest {
-    val contentColor = LocalContentColor.current
+private fun rememberAIIconRequest(path: String, fixedFill: Color? = null): ImageRequest {
+    val contentColor = fixedFill ?: LocalContentColor.current
     val context = LocalContext.current
     return remember(path, contentColor, context) {
         ImageRequest.Builder(context)
@@ -121,6 +121,7 @@ fun AutoAIIconFill(
     loading: Boolean = false,
     color: Color = MaterialTheme.colorScheme.secondaryContainer,
     iconPadding: Dp = 6.dp,
+    fixedFill: Color? = null,
 ) {
     val path = remember(name) { computeAIIconByName(name) } ?: run {
         TextAvatar(text = name, modifier = modifier, loading = loading, color = color)
@@ -132,7 +133,7 @@ fun AutoAIIconFill(
         color = color,
     ) {
         AsyncImage(
-            model = rememberAIIconRequest(path),
+            model = rememberAIIconRequest(path, fixedFill),
             contentDescription = name,
             modifier = Modifier.padding(iconPadding),
         )
