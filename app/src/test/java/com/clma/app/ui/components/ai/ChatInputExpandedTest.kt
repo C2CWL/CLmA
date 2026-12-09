@@ -29,4 +29,11 @@ class ChatInputExpandedTest {
     fun `a multi-line draft keeps the bar open`() {
         assertTrue(chatInputExpanded(focused = false, hasAttachments = false, multiLineDraft = true))
     }
+    @Test
+    fun `only a real keyboard dismissal clears stale focus`() {
+        assertTrue(shouldClearComposerFocusAfterIme(wasVisible = true, visible = false, focused = true))
+        assertFalse(shouldClearComposerFocusAfterIme(wasVisible = false, visible = false, focused = true))
+        assertFalse(shouldClearComposerFocusAfterIme(wasVisible = true, visible = true, focused = true))
+        assertFalse(shouldClearComposerFocusAfterIme(wasVisible = true, visible = false, focused = false))
+    }
 }
