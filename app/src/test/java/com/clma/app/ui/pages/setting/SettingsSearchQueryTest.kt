@@ -39,6 +39,14 @@ class SettingsSearchQueryTest {
     }
 
     @Test
+    fun `sidebar opening is searchable in both languages`() {
+        val route = SettingsDetailSection.CHAT_DRAWER.route
+        assertTop("侧边栏展开方式", route)
+        val query = "Sidebar opening"
+        assertTop(query, route, search(query, text = english, fallback = null))
+    }
+
+    @Test
     fun `context inspector is reachable from request logs without developer mode`() {
         assertTop("上下文检查器", Screen.Log)
         assertTop("Context inspector", Screen.Log, search("Context inspector", text = english, fallback = null))

@@ -30,8 +30,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -48,6 +50,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.clma.app.R
+import com.clma.app.data.datastore.DrawerOpeningMode
 import dev.chrisbanes.haze.HazePerformanceMode
 import dev.chrisbanes.haze.LocalHazePerformanceMode
 import kotlin.math.roundToInt
@@ -59,6 +62,7 @@ internal fun SwipeModalDrawer(
     onDismiss: () -> Unit,
     drawerContent: @Composable () -> Unit,
     gesturesEnabled: Boolean = true,
+    openingMode: DrawerOpeningMode = DrawerOpeningMode.OVERLAY,
     content: @Composable () -> Unit,
 ) {
     val appDensity = LocalDensity.current
@@ -70,6 +74,7 @@ internal fun SwipeModalDrawer(
     }
 
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val pushesContent = openingMode == DrawerOpeningMode.PUSH
     val visible = drawerState.isVisible
     CompositionLocalProvider(LocalDensity provides anchorDensity) {
         // Keep touch slop during animation so a tap can still reach the scrim and buttons.
@@ -81,15 +86,24 @@ internal fun SwipeModalDrawer(
             startDragImmediately = false,
             onDragStopped = { velocity -> drawerState.settle(velocity, velocityThreshold.value) },
         )
-        Box(Modifier.fillMaxSize().then(dragModifier)) {
-            Box {
+        val viewportModifier = if (pushesContent) Modifier.clipToBounds() else Modifier
+        Box(Modifier.fillMaxSize().then(viewportModifier).then(dragModifier)) {
+            // Relative placement follows the revealed drawer edge without recomposing or
+            // reflowing the message list and input bar. Keep the viewport clipped to the screen.
+            val contentModifier = if (pushesContent) {
+                Modifier.offset { IntOffset(drawerState.revealedWidthPx.roundToInt(), 0) }
+            } else {
+                Modifier
+            }
+            Box(contentModifier) {
                 CompositionLocalProvider(LocalDensity provides appDensity, content = content)
             }
             Scrim(
                 contentDescription = stringResource(R.string.update_card_close),
                 onClick = if (visible) onDismiss else null,
                 alpha = { drawerState.progress },
-                color = DrawerDefaults.scrimColor,
+                // Like ByMusic's push drawer, the exposed page stays undimmed but can dismiss it.
+                color = if (pushesContent) Color.Transparent else DrawerDefaults.scrimColor,
             )
             Layout(
                 content = {
