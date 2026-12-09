@@ -54,3 +54,7 @@ Provider form cards now use Miuix surfaces, label roles use Miuix typography wit
 The extension picker uses the shared scrolling settings tabs with Miuix text and selected color. A tap and the existing pager swipe still select the same page; assistant and conversation assignments are unchanged.
 
 Extension contents also use one compact shared switch row and the same accent action in populated and empty views. Keys, toggle callbacks, and the quick-message preview limit are unchanged.
+
+### Runtime settings editors
+
+The compression prompt uses the filled Miuix field’s selection-aware overload; custom time zone uses the shared filled field. Prompt edits and reset, time-zone validation, and keyboard insets are unchanged. Numeric entry with units and focus-loss normalization still uses its existing adapter.

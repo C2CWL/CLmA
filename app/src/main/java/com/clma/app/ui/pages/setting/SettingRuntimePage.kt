@@ -61,6 +61,7 @@ import com.clma.app.Screen
 import com.clma.app.data.datastore.CompactionEngine
 import com.clma.app.data.datastore.AutoCompactionThresholdMode
 import com.clma.app.data.datastore.Settings
+import com.clma.app.ui.pages.setting.components.ProviderFilledTextField
 import com.clma.app.ui.pages.setting.termux.SettingTermuxViewModel
 import com.clma.app.ui.pages.setting.termux.TimeoutInput
 import com.clma.app.ui.hooks.rememberSyncedTextField
@@ -69,6 +70,7 @@ import com.clma.app.ui.components.ui.SettingSlider
 import com.clma.app.ui.components.ui.parseIntInRange
 import com.clma.app.utils.plus
 import org.koin.androidx.compose.koinViewModel
+import top.yukonga.miuix.kmp.basic.TextField as MiuixTextField
 
 /**
  * 运行与上下文: how one turn runs — wall-clock budget, tool-step ceiling, parsing tool calls out of
@@ -581,8 +583,9 @@ private fun AutoCompactionSettingItem(
                     key = Unit,
                     onValueChange = { text -> vm.updateSettings { it.copy(compressPrompt = text) } },
                 )
-                OutlinedTextField(
+                MiuixTextField(
                     value = promptField.value,
+                    label = stringResource(R.string.setting_model_page_prompt_compress),
                     onValueChange = promptField::onValueChange,
                     modifier = Modifier.fillMaxWidth(),
                     maxLines = 15,
@@ -695,19 +698,18 @@ private fun TimezoneSelectDialog(
 
                 HorizontalDivider()
 
-                OutlinedTextField(
+                ProviderFilledTextField(
                     value = customInput,
                     onValueChange = {
                         customInput = it
                         error = false
                     },
-                    label = { Text(stringResource(R.string.setting_runtime_timezone_custom_hint)) },
+                    label = stringResource(R.string.setting_runtime_timezone_custom_hint),
                     isError = error,
                     supportingText = if (error) {
                         { Text(stringResource(R.string.setting_runtime_timezone_invalid)) }
                     } else null,
                     modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
                 )
             }
         },
