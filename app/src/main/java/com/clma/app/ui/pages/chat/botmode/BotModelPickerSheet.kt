@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -25,6 +25,7 @@ import com.clma.ai.provider.ModelType
 import com.clma.ai.provider.ProviderSetting
 import com.clma.app.R
 import com.clma.app.ui.components.ai.ModelListSheet
+import com.clma.app.ui.components.ai.ModelProviderChip
 import com.clma.app.ui.components.ai.rememberModelListState
 import kotlin.uuid.Uuid
 
@@ -103,18 +104,19 @@ private fun ProviderChipRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .selectableGroup()
             .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        FilterChip(
+        ModelProviderChip(
             selected = selectedId == null,
             onClick = { onSelect(null) },
             label = { Text(stringResource(R.string.bot_mode_provider_all)) },
         )
         providers.forEach { provider ->
             val enabled = provider.enabled && provider.models.any { it.type == ModelType.CHAT }
-            FilterChip(
+            ModelProviderChip(
                 selected = selectedId == provider.id,
                 enabled = enabled,
                 onClick = { onSelect(provider.id) },

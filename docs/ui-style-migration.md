@@ -28,3 +28,7 @@ Provider and model forms use the shared Miuix text fields and model search. Upda
 ### Overlay controls
 
 Shared dialog actions now use Foundation buttons with the bridged Miuix palette and type, retaining existing 48 dp targets, large-text wrapping, and destructive/disabled roles. Message actions, select-and-copy, workspace selection and provider share use the same sheet surface and handle; select-and-copy stays fixed with no handle. Material dialog and sheet engines remain as compatibility adapters for dismissal, focus, insets, and gesture handling.
+
+### Model selector
+
+The model picker now uses the shared sheet shell and outlined provider tabs in both the standard and bot flows. Search keeps the existing Foundation input, clear action and filtering; favorites, ordering, row gestures and provider navigation are unchanged.
