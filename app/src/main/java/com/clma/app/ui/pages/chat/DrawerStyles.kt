@@ -553,7 +553,6 @@ internal fun DrawerAssistantRail(
         modifier = modifier
             .width(64.dp)
             .fillMaxHeight()
-            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.045f))
             .padding(vertical = 12.dp)
             .navigationBarsPadding(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -712,7 +711,7 @@ internal fun DrawerRailHeader(
             Text(
                 text = stringResource(R.string.drawer_current_assistant),
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
@@ -751,52 +750,53 @@ internal fun DrawerRailHeader(
     }
 }
 
-/** 搜索框（点开进全文搜索），右端嵌一个「新聊天」按钮。 */
+/** Keep search and new chat independently focusable without nesting hit targets. */
 @Composable
 internal fun DrawerSearchField(
     onSearch: () -> Unit,
     onNewChat: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        onClick = onSearch,
-        modifier = modifier
-            .fillMaxWidth()
-            .height(42.dp),
-        shape = ButtonShape,
-        color = drawerTonalColor(),
-        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(start = 12.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Surface(
+            onClick = onSearch,
+            modifier = Modifier.weight(1f).height(44.dp),
+            shape = SmallShape,
+            color = drawerTonalColor(),
+            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         ) {
-            Icon(
-                imageVector = Lucide.Search,
-                contentDescription = null,
-                modifier = Modifier.size(17.dp),
-            )
-            Text(
-                text = stringResource(R.string.drawer_search_hint),
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            DrawerSquareButton(
-                icon = Lucide.SquarePen,
-                contentDescription = stringResource(R.string.drawer_new_chat),
-                onClick = onNewChat,
-                size = 34.dp,
-                shape = RoundedCornerShape(9.dp),
-                container = MaterialTheme.colorScheme.primary,
-                tint = MaterialTheme.colorScheme.onPrimary,
-                iconSize = 17.dp,
-            )
+            Row(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                Icon(
+                    imageVector = Lucide.Search,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = stringResource(R.string.drawer_search_hint),
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
+        DrawerSquareButton(
+            icon = Lucide.SquarePen,
+            contentDescription = stringResource(R.string.drawer_new_chat),
+            onClick = onNewChat,
+            size = 48.dp,
+            shape = SmallShape,
+            container = Color.Transparent,
+            tint = MaterialTheme.colorScheme.primary,
+            iconSize = 20.dp,
+        )
     }
 }
 

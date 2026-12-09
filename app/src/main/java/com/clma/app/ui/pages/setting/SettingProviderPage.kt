@@ -12,8 +12,6 @@ import me.rerere.hugeicons.stroke.Image02
 import me.rerere.hugeicons.stroke.FileImport
 import me.rerere.hugeicons.stroke.Add01
 import me.rerere.hugeicons.stroke.ArrowRight01
-import me.rerere.hugeicons.stroke.Search01
-import me.rerere.hugeicons.stroke.Cancel01
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
@@ -21,7 +19,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -33,21 +30,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import com.clma.app.ui.theme.SettingsTopBar
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -77,11 +69,11 @@ import com.clma.app.data.datastore.ProviderCategory
 import com.clma.app.data.datastore.API_PROVIDER_CATEGORIES
 import com.clma.app.data.datastore.moveProviderWithinSection
 import com.clma.app.data.datastore.visibleProviders
+import com.clma.app.ui.components.miuix.MiuixInlineSearchBar
+import com.clma.app.ui.components.miuix.miuixListGroup
 import com.clma.app.ui.components.nav.BackButton
 import com.clma.app.ui.components.ui.AutoAIIcon
 import com.clma.app.ui.components.ui.CardGroup
-import com.clma.app.ui.components.ui.Tag
-import com.clma.app.ui.components.ui.TagType
 import com.clma.app.ui.components.ui.decodeProviderSetting
 import com.clma.app.ui.context.LocalNavController
 import com.clma.app.ui.context.LocalToaster
@@ -145,28 +137,13 @@ fun SettingProviderPage(category: ProviderCategory? = null, vm: SettingVM = koin
                 .fillMaxSize()
                 .padding(top = innerPadding.calculateTopPadding())
         ) {
-            // Search bar
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                placeholder = { Text(stringResource(R.string.setting_provider_page_search_providers)) },
-                leadingIcon = {
-                    Icon(HugeIcons.Search01, contentDescription = null)
-                },
-                trailingIcon = {
-                    if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { searchQuery = "" }) {
-                            Icon(HugeIcons.Cancel01, contentDescription = stringResource(R.string.accessibility_clear_text))
-                        }
-                    }
-                },
-                singleLine = true,
-                shape = CircleShape,
+            MiuixInlineSearchBar(
+                query = searchQuery,
+                onQueryChange = { searchQuery = it },
+                label = stringResource(R.string.setting_provider_page_search_providers),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                clearLabel = stringResource(R.string.accessibility_clear_text),
             )
-
 
             LazyColumn(
                 modifier = Modifier
@@ -175,7 +152,6 @@ fun SettingProviderPage(category: ProviderCategory? = null, vm: SettingVM = koin
                     .imePadding(),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp) +
                     PaddingValues(bottom = innerPadding.calculateBottomPadding()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
                 state = lazyListState,
             ) {
                 if (category == null && searchQuery.isBlank()) {
@@ -184,7 +160,12 @@ fun SettingProviderPage(category: ProviderCategory? = null, vm: SettingVM = koin
                         if (visible.isEmpty()) ProviderSectionLabel(R.string.setting_provider_group_empty)
                     }
                 }
-                items(visible, key = { it.id.toString() }) { provider ->
+                miuixListGroup(
+                    entries = visible,
+                    key = { it.id.toString() },
+                    horizontalInset = 0.dp,
+                    dividerStart = 56.dp,
+                ) { provider ->
                     ReorderableItem(
                         state = reorderableState,
                         key = provider.id.toString()
@@ -194,6 +175,7 @@ fun SettingProviderPage(category: ProviderCategory? = null, vm: SettingVM = koin
                                 .scale(if (isDragging) 0.95f else 1f)
                                 .fillMaxWidth(),
                             provider = provider,
+                            showEnabledStatus = category != null || searchQuery.isNotBlank(),
                             dragHandle = {
                                 val haptic = LocalHapticFeedback.current
                                 if (searchQuery.isBlank()) IconButton(
@@ -225,6 +207,7 @@ fun SettingProviderPage(category: ProviderCategory? = null, vm: SettingVM = koin
                 }
                 if (searchQuery.isBlank() && category == null) {
                     item(key = "api-groups") {
+                        Spacer(Modifier.height(12.dp))
                         CardGroup(title = { Text(stringResource(R.string.setting_provider_api_groups)) }) {
                             API_PROVIDER_CATEGORIES.forEach { group ->
                                 item(
@@ -235,6 +218,7 @@ fun SettingProviderPage(category: ProviderCategory? = null, vm: SettingVM = koin
                         }
                     }
                     item(key = "other-groups") {
+                        Spacer(Modifier.height(12.dp))
                         CardGroup {
                             listOf(ProviderCategory.SUBSCRIPTION, ProviderCategory.LOCAL, ProviderCategory.OTHER)
                                 .filter { it != ProviderCategory.OTHER || visibleProviders(
@@ -255,6 +239,7 @@ fun SettingProviderPage(category: ProviderCategory? = null, vm: SettingVM = koin
                     settings.providers.none { it.id == com.clma.ai.provider.LLAMACPP_PROVIDER_ID }
                 ) {
                     item(key = "restore-local") {
+                        Spacer(Modifier.height(12.dp))
                         CardGroup {
                             item(onClick = {
                                 vm.openLocalLlamaProvider {
@@ -576,70 +561,51 @@ private fun AddButton(onAdd: (ProviderSetting) -> Unit) {
 @Composable
 private fun ProviderItem(
     provider: ProviderSetting,
+    showEnabledStatus: Boolean,
     modifier: Modifier = Modifier,
     dragHandle: @Composable () -> Unit,
     onClick: () -> Unit,
     onLongClick: () -> Unit = {},
 ) {
-    Card(
-        modifier = modifier.combinedClickable(
-            onClick = onClick,
-            onLongClick = onLongClick,
-        ),
-        colors = CardDefaults.cardColors(
-            containerColor = if (provider.enabled) {
-                CustomColors.listItemColors.containerColor
-            } else MaterialTheme.colorScheme.errorContainer,
-        ),
+    Row(
+        modifier = modifier
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        AutoAIIcon(name = provider.name, modifier = Modifier.size(34.dp))
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            AutoAIIcon(
-                name = provider.name,
-                modifier = Modifier.size(40.dp)
+            Text(
+                text = provider.name,
+                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    text = provider.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+            val count = stringResource(R.string.setting_provider_page_model_count, provider.models.size)
+            val status = if (showEnabledStatus) {
+                stringResource(
+                    if (provider.enabled) R.string.setting_provider_page_enabled
+                    else R.string.setting_provider_page_disabled,
                 )
-                ProvideTextStyle(MaterialTheme.typography.labelSmall) {
-                    CompositionLocalProvider(LocalContentColor provides LocalContentColor.current.copy(alpha = 0.7f)) {
-                        provider.shortDescription()
-                    }
-                }
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Tag(type = if (provider.enabled) TagType.SUCCESS else TagType.WARNING) {
-                        Text(stringResource(if (provider.enabled) R.string.setting_provider_page_enabled else R.string.setting_provider_page_disabled))
-                    }
-                    Tag(type = TagType.INFO) {
-                        Text(
-                            stringResource(
-                                R.string.setting_provider_page_model_count,
-                                provider.models.size
-                            )
-                        )
-                    }
-                    ProviderRequirement.from(provider).forEach { req ->
-                        Tag(type = req.severity) {
-                            Text(req.label)
-                        }
-                    }
+            } else null
+            Text(
+                text = listOfNotNull(status, count).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            ProvideTextStyle(MaterialTheme.typography.bodySmall) {
+                CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) {
+                    provider.shortDescription()
+                    ProviderRequirement.from(provider).forEach { Text(it.label) }
                 }
             }
-            dragHandle()
         }
+        dragHandle()
     }
 }
 
