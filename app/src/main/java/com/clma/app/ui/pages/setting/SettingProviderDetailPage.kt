@@ -64,7 +64,6 @@ import androidx.compose.material3.ModalBottomSheet
 import com.clma.app.ui.theme.SettingsTabBar
 import com.clma.app.ui.theme.SettingsTab
 import androidx.compose.material3.OutlinedCard
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import com.clma.app.ui.theme.SettingsScrollingTabs
 import com.clma.app.ui.theme.SettingsSegment
@@ -75,10 +74,8 @@ import com.clma.app.ui.theme.SettingsSwitch as Switch
 import com.clma.app.ui.theme.SettingsScrollingTab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
 import com.clma.app.ui.theme.SettingsTopBar
 import com.clma.app.ui.theme.SettingsDesign
-import com.clma.app.ui.theme.settingsFieldColors
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.rememberSwipeToDismissBoxState
@@ -137,6 +134,8 @@ import com.clma.app.ui.hooks.useEditState
 import com.clma.app.ui.pages.assistant.detail.CustomBodies
 import com.clma.app.ui.pages.assistant.detail.CustomHeaders
 import com.clma.app.ui.pages.setting.components.ProviderConfigure
+import com.clma.app.ui.pages.setting.components.ProviderFilledTextField
+import com.clma.app.ui.components.miuix.MiuixInlineSearchBar
 import com.clma.app.ui.pages.setting.components.CodexProviderConfigure
 import com.clma.app.ui.pages.setting.components.GeminiProviderConfigure
 import com.clma.app.ui.pages.setting.components.GrokProviderConfigure
@@ -1006,35 +1005,31 @@ private fun ModelSettingsForm(
                             .padding(vertical = 16.dp)
                             .verticalScroll(rememberScrollState())
                     ) {
-                        OutlinedTextField(
+                        ProviderFilledTextField(
                             value = model.modelId,
                             onValueChange = {
                                 if (!isEdit) {
                                     setModelId(it.trim())
                                 }
                             },
-                            label = { Text(stringResource(R.string.setting_provider_page_model_id)) },
+                            label = stringResource(R.string.setting_provider_page_model_id),
                             modifier = Modifier.fillMaxWidth(),
-                            placeholder = {
-                                if (!isEdit) {
-                                    Text(stringResource(R.string.setting_provider_page_model_id_placeholder))
-                                }
-                            },
+                            placeholder = if (isEdit) null else stringResource(
+                                R.string.setting_provider_page_model_id_placeholder
+                            ),
                             enabled = !isEdit
                         )
 
-                        OutlinedTextField(
+                        ProviderFilledTextField(
                             value = model.displayName,
                             onValueChange = {
                                 onModelChange(model.copy(displayName = it))
                             },
-                            label = { Text(stringResource(if (isEdit) R.string.setting_provider_page_model_name else R.string.setting_provider_page_model_display_name)) },
+                            label = stringResource(if (isEdit) R.string.setting_provider_page_model_name else R.string.setting_provider_page_model_display_name),
                             modifier = Modifier.fillMaxWidth(),
-                            placeholder = {
-                                if (!isEdit) {
-                                    Text(stringResource(R.string.setting_provider_page_model_display_name_placeholder))
-                                }
-                            }
+                            placeholder = if (isEdit) null else stringResource(
+                                R.string.setting_provider_page_model_display_name_placeholder
+                            )
                         )
 
                         ModelTypeSelector(
@@ -1380,14 +1375,12 @@ private fun ModelPicker(
                         }
                     }
                 }
-                TextField(
-                    value = filterText,
-                    onValueChange = { filterText = it },
-                    placeholder = { Text(stringResource(R.string.setting_provider_page_filter_placeholder)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                    shape = SettingsDesign.SearchShape,
-                    colors = settingsFieldColors(search = true),
+                MiuixInlineSearchBar(
+                    query = filterText,
+                    onQueryChange = { filterText = it },
+                    label = stringResource(R.string.setting_provider_page_filter_placeholder),
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    clearLabel = stringResource(R.string.accessibility_clear_text),
                 )
 
                 if (catalogLoading || catalogFailed) {
@@ -2382,14 +2375,14 @@ private fun ContextLengthInput(
     onUpdate: (Int?) -> Unit,
 ) {
     var text by remember(contextLength) { mutableStateOf(contextLength?.toString().orEmpty()) }
-    OutlinedTextField(
+    ProviderFilledTextField(
         value = text,
         onValueChange = { raw ->
             val digits = raw.filter { it.isDigit() }.take(8)
             text = digits
             onUpdate(digits.toIntOrNull()?.takeIf { it > 0 })
         },
-        label = { Text(stringResource(R.string.setting_provider_page_context_window)) },
+        label = stringResource(R.string.setting_provider_page_context_window),
         supportingText = {
             Text(
                 text = when {
@@ -2410,7 +2403,6 @@ private fun ContextLengthInput(
             )
         },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        singleLine = true,
         modifier = Modifier.fillMaxWidth(),
     )
 }
