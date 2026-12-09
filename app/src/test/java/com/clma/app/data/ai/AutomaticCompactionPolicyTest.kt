@@ -19,6 +19,7 @@ class AutomaticCompactionPolicyTest {
         val policy = Settings(autoCompactionThresholdPercent = 80).automaticCompactionPolicy(model, 10_000)
 
         assertEquals(160_000, policy.triggerTokens!!)
+        assertFalse(policy.fixedTokenFallback)
         assertEquals(40_000, policy.targetTokens)
         assertFalse(policy.modelThreshold)
         assertFalse(policy.modelTarget)
@@ -81,7 +82,7 @@ class AutomaticCompactionPolicyTest {
     }
 
     @Test
-    fun unknownContextDoesNotFabricatePercentageTrigger() {
+    fun modelPercentageWithUnknownWindowFallsBackToSavedFixedThreshold() {
         val rule = resolveAutomaticCompactionPolicy(
             override = ModelCompactionOverride(thresholdPercent = 55),
             globalMode = AutoCompactionThresholdMode.TOKENS,
@@ -91,7 +92,25 @@ class AutomaticCompactionPolicyTest {
             inputLimit = null,
             globalTarget = 16_000,
         )
-        assertNull(rule.triggerTokens)
+        assertEquals(32_000, rule.triggerTokens!!)
+        assertTrue(rule.fixedTokenFallback)
+        assertTrue(rule.modelThreshold)
+    }
+
+    @Test
+    fun globalPercentageWithUnknownWindowKeepsSavedFixedThresholdAndHardLimit() {
+        val rule = resolveAutomaticCompactionPolicy(
+            override = null,
+            globalMode = AutoCompactionThresholdMode.PERCENT,
+            globalPercent = 70,
+            globalTokensK = 200,
+            window = null,
+            inputLimit = 160_000,
+            globalTarget = 80_000,
+        )
+        assertEquals(160_000, rule.triggerTokens!!)
+        assertEquals(80_000, rule.targetTokens)
+        assertTrue(rule.fixedTokenFallback)
     }
 
     @Test

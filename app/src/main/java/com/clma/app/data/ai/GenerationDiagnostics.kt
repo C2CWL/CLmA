@@ -63,6 +63,7 @@ internal object GenerationDiagnostics {
             "GenerationDiag",
             "compaction_decision entry=$entry run=${link?.run ?: 0} step=${link?.step ?: -1} " +
                 "mode=${policy.mode} configured=${policy.configured} trigger_tokens=${policy.triggerTokens} " +
+                "fixed_token_fallback=${policy.fixedTokenFallback} " +
                 "model_threshold=${policy.modelThreshold} target_tokens=${policy.targetTokens} " +
                 "model_target=${policy.modelTarget} estimated_tokens=$estimatedTokens " +
                 "usage_prompt=${usage?.promptTokens} usage_completion=${usage?.completionTokens} " +
