@@ -1,6 +1,7 @@
 package com.clma.app.service
 
 import com.clma.app.utils.AppIconStyle
+import com.clma.app.utils.LEGACY_RING_ALIAS
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -50,7 +51,8 @@ class LegacyComponentNamesTest {
     @Test
     fun `launcher aliases keep their pre-rename names and match the manifest`() {
         assertEquals("me.rerere.rikkahub.Launcher_Default", AppIconStyle.DEFAULT.aliasName)
-        assertEquals("me.rerere.rikkahub.Launcher_Ring", AppIconStyle.RING.aliasName)
+        assertEquals("me.rerere.rikkahub.Launcher_Ring", LEGACY_RING_ALIAS)
+        assertTrue(manifest.contains("android:name=\"$LEGACY_RING_ALIAS\""))
         AppIconStyle.entries.forEach { style ->
             assertTrue(style.aliasName, manifest.contains("android:name=\"${style.aliasName}\""))
         }
