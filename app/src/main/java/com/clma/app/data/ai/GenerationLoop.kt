@@ -2516,7 +2516,7 @@ class GenerationLoop(
             workspaceCwd = workspaceCwd,
         ).withInterjectionContinuationGuidance(interjectionAnchors)
 
-        fun projectRequest(request: List<UIMessage>): List<UIMessage> {
+        fun projectRequest(request: List<UIMessage>, thresholdReached: Boolean = false): List<UIMessage> {
             val canReadSavedOutputs = ModelAbility.TOOL in model.abilities && tools.any { it.name == "tool_output_read" }
             val projectedMessages = if (!canReadSavedOutputs) {
                 request
@@ -2528,6 +2528,7 @@ class GenerationLoop(
                     isReadable = { File(outputDir, it).isFile },
                     recoverFromOverflow = recoverToolOutputs,
                     trimPriorTurnOutputs = stepIndex == 0 && previewRequest == null,
+                    thresholdReached = thresholdReached,
                 ) { id, text ->
                     val safe = redactToolOutputValues(listOf(UIMessagePart.Text(text)))
                         .filterIsInstance<UIMessagePart.Text>().joinToString("\n") { it.text }
@@ -2606,13 +2607,13 @@ class GenerationLoop(
             } else null,
             nativeResponsesCacheLayout = nativeResponsesCacheLayout,
         )
-        val firstRequest = projectRequest(internalMessages)
+        var firstRequest = projectRequest(internalMessages)
         val sentTools = if (ModelAbility.TOOL in model.abilities) tools else emptyList()
         fun estimateRequest(request: List<UIMessage>): Int =
             RequestTokenBudget.projectedTokens(request, sentTools, provider)
 
         val needsEstimate = requestBudgetCheck != null || previewRequest != null
-        val firstRequestTokens = if (needsEstimate) estimateRequest(firstRequest) else 0
+        var firstRequestTokens = if (needsEstimate) estimateRequest(firstRequest) else 0
         val historyIds = if (needsEstimate) preStreamMessages.map { it.id } else emptyList()
         if (previewRequest != null) {
             previewRequest(firstRequest, requestTokenBudget.estimate(firstRequestTokens, historyIds))
@@ -2621,6 +2622,17 @@ class GenerationLoop(
         if (requestBudgetCheck != null) {
             val estimate = requestTokenBudget.estimate(firstRequestTokens, historyIds)
             if (requestBudgetCheck(firstRequest, estimate)) return null
+            // Prefer the normal history compaction when available. If it did not replace
+            // history, a long live tool turn can still shed recoverable, older tool outputs.
+            val followsTool = preStreamMessages.lastOrNull { !it.isSynthetic }
+                ?.getTools()?.any { it.isExecuted } == true
+            if (settings.enableAutoCompaction && followsTool && !recoverToolOutputs) {
+                val trigger = settings.automaticCompactionPolicy(model, assistant.maxTokens).triggerTokens
+                if (trigger != null && estimate.inputTokens >= trigger) {
+                    firstRequest = projectRequest(internalMessages, thresholdReached = true)
+                    firstRequestTokens = estimateRequest(firstRequest)
+                }
+            }
         }
 
         // Capture the first provider invocation rather than the arrival of its first content.

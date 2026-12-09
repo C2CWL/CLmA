@@ -26,6 +26,7 @@ internal class MicroCompaction {
         isReadable: (String) -> Boolean = { true },
         recoverFromOverflow: Boolean = false,
         trimPriorTurnOutputs: Boolean = false,
+        thresholdReached: Boolean = false,
         spill: (String, String) -> String?,
     ): Projection {
         val slots = buildList {
@@ -60,7 +61,7 @@ internal class MicroCompaction {
         }
         val projected = applyReplacements()
         if (unprojected.isEmpty()) return Projection(projected, 0)
-        val underPressure = recoverFromOverflow || (inputBudget != null &&
+        val underPressure = recoverFromOverflow || thresholdReached || (inputBudget != null &&
             ContextBudgetPlanner.estimateContextTokens(projected).toLong() >= inputBudget)
         val candidates = if (underPressure) {
             unprojected
