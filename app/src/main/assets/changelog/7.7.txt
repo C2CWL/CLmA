@@ -1,0 +1,18 @@
+## CLmA 7.7
+
+- 调整设置入口分组，按用途重整分类（#603）
+- 调整翻译器：分离 AI 翻译与离线翻译设置（#604）
+- 调整思考强度图标与短标识，覆盖全部七档（#605）
+- 优化消息操作面板与消息时间显示，标注助手起止（#606、#607）
+- 新增侧边栏覆盖与挤压展开方式（#608）
+- 新增三款可选桌面图标并保留 F1 默认（#609）
+- 优化开屏动效启动时机与过渡（#610）
+
+## Changes
+- Regroup settings entries by purpose without changing navigation depth.
+- Separate AI and offline translation settings in the translator.
+- Replace all seven reasoning-strength icons and short labels.
+- Unify message actions and label assistant start/end times.
+- Add overlay and squeeze modes for sidebar expansion.
+- Add three launcher icon options while keeping F1 as default.
+- Start splash animations earlier and refine their transitions.
