@@ -19,6 +19,7 @@ internal data class AutomaticCompactionPolicy(
     val targetTokens: Int,
     val modelThreshold: Boolean,
     val modelTarget: Boolean,
+    val fixedTokenFallback: Boolean = false,
 )
 
 internal fun Settings.automaticCompactionPolicy(
@@ -73,16 +74,23 @@ internal fun resolveAutomaticCompactionPolicy(
         AutoCompactionThresholdMode.PERCENT -> percent ?: globalPercent.coerceIn(5, 95)
         AutoCompactionThresholdMode.TOKENS -> tokensK ?: globalTokensK.coerceAtLeast(1)
     }
+    val percentageWindow = window?.takeIf { it > 0 }
+    val fixedTokenFallback = mode == AutoCompactionThresholdMode.PERCENT && percentageWindow == null
+    fun fixedTokens(k: Int) = (k.toLong().coerceAtLeast(1L) * 1_000L)
+        .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
     val trigger = when (mode) {
-        AutoCompactionThresholdMode.PERCENT -> window?.let { (it.toLong() * configured / 100L).coerceAtLeast(1).toInt() }
-        AutoCompactionThresholdMode.TOKENS -> (configured.toLong() * 1_000L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        AutoCompactionThresholdMode.PERCENT -> percentageWindow?.let {
+            (it.toLong() * configured / 100L).coerceAtLeast(1).toInt()
+        } ?: fixedTokens(globalTokensK)
+        AutoCompactionThresholdMode.TOKENS -> fixedTokens(configured)
     }
     return AutomaticCompactionPolicy(
         mode = mode,
         configured = configured,
-        triggerTokens = trigger?.let { minOf(it, inputLimit ?: it) },
+        triggerTokens = minOf(trigger, inputLimit ?: trigger),
         targetTokens = targetK?.times(1_000) ?: globalTarget,
         modelThreshold = percent != null || tokensK != null,
         modelTarget = targetK != null,
+        fixedTokenFallback = fixedTokenFallback,
     )
 }
