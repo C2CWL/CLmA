@@ -201,9 +201,8 @@ fun ChatMessage(
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         val modern = settings.usesModernChatUi
-        // 现代布局：头像行里带上时间（助手：圆形图标 + 名字 + 时间；用户：我 + 时间 + 小圆头像）。
+        // Model/avatar and message timeline are separate; timestamps render only once below.
         if (!message.parts.isEmptyUIMessage() && modern) {
-            val timeText = chatMessageTimeText(actionMessage)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -215,7 +214,6 @@ fun ChatMessage(
                     assistant = assistant,
                     loading = loading,
                     modifier = Modifier.weight(1f),
-                    time = timeText,
                     avatarSize = 26.dp,
                 )
                 ChatMessageUserAvatar(
@@ -223,7 +221,6 @@ fun ChatMessage(
                     avatar = settings.userAvatar,
                     nickname = settings.userNickname,
                     modifier = Modifier.weight(1f),
-                    time = timeText,
                     avatarSize = 22.dp,
                 )
             }
@@ -333,18 +330,6 @@ fun ChatMessage(
                 (message.role == MessageRole.USER || message.finishedAt != null)
         }
 
-        // 时间戳默认跟着操作栏走（同一行右端，见 ChatMessageActionButtons）；
-        // 操作栏不显示时（流式中、插话打断的前半）才在这里单独显示。
-        // 空消息（首 token 之前）不显示。
-        if (message.parts.isEmptyUIMessage().not() && !showActions && !modern) {
-            ChatMessageTimestamp(
-                message = actionMessage,
-                photoShown = photoShown,
-                hazeState = hazeState,
-                modifier = Modifier.padding(horizontal = 8.dp),
-            )
-        }
-
         AnimatedVisibility(
             visible = showActions,
             enter = slideInVertically { it / 2 } + fadeIn(),
@@ -365,7 +350,7 @@ fun ChatMessage(
                     onClearTranslation = onClearTranslation,
                     photoShown = photoShown,
                     hazeState = hazeState,
-                    showTime = !modern,
+                    showTime = false,
                     trailing = if (modern && message.role == MessageRole.ASSISTANT) {
                         {
                             ProvideTextStyle(textStyle) {
@@ -375,6 +360,7 @@ fun ChatMessage(
                                     photoShown = photoShown,
                                     hazeState = hazeState,
                                     chip = true,
+                                    showFinishTime = false,
                                     traceBotId = assistant?.takeIf { it.isBot }?.id?.toString(),
                                 )
                             }
@@ -386,13 +372,19 @@ fun ChatMessage(
             }
         }
 
+        ChatMessageTimeline(
+            message = message,
+            loading = loading,
+            modifier = Modifier.padding(horizontal = 8.dp),
+        )
+
         EditedFilesList(
             parts = message.parts,
             assistant = assistant,
         )
 
         // 现代布局下用量小方块在操作栏右端（点开弹出明细）；操作栏还没出来（生成中）时才单独显示。
-        if (!(modern && showActions && message.role == MessageRole.ASSISTANT)) {
+        if (message.role == MessageRole.ASSISTANT && !(modern && showActions)) {
             ProvideTextStyle(textStyle) {
                 ChatMessageNerdLine(
                     message = message,
@@ -400,6 +392,7 @@ fun ChatMessage(
                     photoShown = photoShown,
                     hazeState = hazeState,
                     chip = modern,
+                    showFinishTime = false,
                     traceBotId = assistant?.takeIf { it.isBot }?.id?.toString(),
                 )
             }

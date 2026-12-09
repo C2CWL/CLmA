@@ -97,6 +97,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
@@ -2622,6 +2623,14 @@ class GenerationLoop(
             if (requestBudgetCheck(firstRequest, estimate)) return null
         }
 
+        // Capture the first provider invocation rather than the arrival of its first content.
+        // Transport retries and continuations belong to the same logical reply.
+        var requestStartedAt: LocalDateTime? = null
+        fun markRequestStarted() {
+            if (requestStartedAt == null) {
+                requestStartedAt = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
+            }
+        }
         try {
             if (stream) {
                 var receivedMeaningfulOutput = false
@@ -2709,6 +2718,7 @@ class GenerationLoop(
                                             parentRunId = usageAttribution?.parentRunId,
                                         ) + (trace ?: kotlin.coroutines.EmptyCoroutineContext)
                                     ) {
+                                        markRequestStarted()
                                         providerImpl.streamText(
                                             providerSetting = provider,
                                             messages = attemptMessages,
@@ -2814,7 +2824,9 @@ class GenerationLoop(
                                         idleNotifier.onChunk(meaningful)
                                         // Merge first, then guard: the trim length from the
                                         // guard covers exactly the text already in the message.
+                                        val previousMessage = messages.lastOrNull()
                                         messages = streamChunkHandler.handle(messages, it)
+                                            .stampNewAssistantRequest(previousMessage, requestStartedAt)
                                         // Plain-text degeneration has no tool call, so the
                                         // tool loop guard cannot see it. If the tail collapses
                                         // into `**`-style repeated short lines, stop feeding
@@ -2944,11 +2956,14 @@ class GenerationLoop(
                             runId = usageAttribution?.runId,
                             parentRunId = usageAttribution?.parentRunId,
                         ) + (trace ?: kotlin.coroutines.EmptyCoroutineContext)
-                    ) { providerImpl.generateText(
-                        providerSetting = provider,
-                        messages = requestMessages,
-                        params = params,
-                    ) }
+                    ) {
+                        markRequestStarted()
+                        providerImpl.generateText(
+                            providerSetting = provider,
+                            messages = requestMessages,
+                            params = params,
+                        )
+                    }
                 }
                 if (requestBudgetCheck != null) {
                     requestTokenBudget.startAttempt(firstRequestTokens, historyIds).apply {
@@ -2957,7 +2972,9 @@ class GenerationLoop(
                     }
                 }
                 onTurnOutput()
+                val previousMessage = messages.lastOrNull()
                 messages = messages.handleTextGenerationResult(result = result, model = model)
+                    .stampNewAssistantRequest(previousMessage, requestStartedAt)
                 onUpdateMessages(messages)
             }
         } finally {
@@ -3169,4 +3186,15 @@ class GenerationLoop(
         append(body)
     }
 
+}
+
+/** Stamps newly generated replies only, leaving resumed legacy turns and tool-loop continuations intact. */
+internal fun List<UIMessage>.stampNewAssistantRequest(
+    previousMessage: UIMessage?,
+    requestStartedAt: LocalDateTime?,
+): List<UIMessage> {
+    if (requestStartedAt == null) return this
+    val last = lastOrNull() ?: return this
+    if (last.role != MessageRole.ASSISTANT || last.id == previousMessage?.id || last.requestStartedAt != null) return this
+    return dropLast(1) + last.copy(requestStartedAt = requestStartedAt)
 }

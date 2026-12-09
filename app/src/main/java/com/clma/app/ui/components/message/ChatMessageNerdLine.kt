@@ -59,9 +59,10 @@ fun ChatMessageNerdLine(
     // 现代布局：操作栏右端紧凑用量小方块（点开弹出本回合用量）；无用量时只显示结束时间。
     chip: Boolean = false,
     traceBotId: String? = null,
+    showFinishTime: Boolean = true,
 ) {
     val settings = LocalSettings.current.displaySetting
-    val finishTime = chatMessageTimeText(message)
+    val finishTime = if (showFinishTime) chatMessageTimeText(message) else null
     val showTrace = traceBotId != null && settings.showTokenUsage && turnFooter?.running == false
     var traceOpen by remember(traceBotId, message.id) { mutableStateOf(false) }
     if (showTrace && traceOpen && traceBotId != null) {

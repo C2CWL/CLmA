@@ -30,6 +30,8 @@ data class UIMessage(
     val isSynthetic: Boolean = false,
     /** Request-only reference context. Not persisted or promoted into the trusted policy. */
     @Transient val isResponseTurnReference: Boolean = false,
+    /** First request start for a newly generated assistant message; absent in older history. */
+    val requestStartedAt: LocalDateTime? = null,
 ) {
     fun summaryAsText(maxLength: Int = Int.MAX_VALUE): String {
         val text = "[${role.name}]: " + parts.joinToString(separator = "\n") { part ->

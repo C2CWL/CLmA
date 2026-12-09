@@ -39,6 +39,7 @@ internal data class AutoCompactionMessageGroup(
         },
         annotations = nodes.flatMap { it.currentMessage.annotations },
         createdAt = nodes.first().currentMessage.createdAt,
+        requestStartedAt = nodes.first().currentMessage.requestStartedAt,
     )
 }
 
