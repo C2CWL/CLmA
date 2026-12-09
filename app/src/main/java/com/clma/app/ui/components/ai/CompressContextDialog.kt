@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -24,6 +23,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Deferred
+import top.yukonga.miuix.kmp.basic.TextField as MiuixTextField
 import com.clma.app.ui.components.ui.AppAlertDialog
 import com.clma.app.ui.components.ui.DialogPrimaryButton
 import com.clma.app.ui.components.ui.DialogSecondaryButton
@@ -91,14 +91,15 @@ fun CompressContextDialog(
                         text = stringResource(R.string.chat_page_compress_target_tokens),
                         style = MaterialTheme.typography.labelMedium
                     )
-                    OutlinedTextField(
+                    MiuixTextField(
                         value = targetTokensK,
                         onValueChange = { value ->
                             targetTokensK = value.filter(Char::isDigit).take(7)
                         },
                         singleLine = true,
-                        suffix = { Text("k") },
-                        placeholder = { Text("${(defaultTargetTokens + 999) / 1_000}") },
+                        trailingIcon = { Text("k") },
+                        label = "${(defaultTargetTokens + 999L) / 1_000L}",
+                        useLabelAsPlaceholder = true,
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Number,
                         ),
@@ -123,18 +124,20 @@ fun CompressContextDialog(
                     )
 
                     // Additional context input
-                    OutlinedTextField(
+                    MiuixTextField(
                         value = additionalPrompt,
                         onValueChange = { additionalPrompt = it },
-                        label = {
-                            Text(stringResource(R.string.chat_page_compress_additional_prompt))
-                        },
-                        placeholder = {
-                            Text(stringResource(R.string.chat_page_compress_additional_prompt_hint))
-                        },
+                        label = stringResource(R.string.chat_page_compress_additional_prompt),
                         modifier = Modifier.fillMaxWidth(),
                         maxLines = 4,
                     )
+                    if (additionalPrompt.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.chat_page_compress_additional_prompt_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
 
                     // Warning text
                     Text(
