@@ -347,7 +347,7 @@ private fun ReasoningSendRow(
     ) {
         if (level != null) {
             Box(Modifier.padding(start = 10.dp), contentAlignment = Alignment.Center) {
-                ReasoningTierMark(level, iconSize = 13.dp, tint = textColor)
+                ReasoningTierMark(level, iconSize = 13.dp, tint = textColor, inline = true)
             }
         }
         Text(

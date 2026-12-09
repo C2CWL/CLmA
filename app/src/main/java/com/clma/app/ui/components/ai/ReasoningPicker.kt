@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.sp
@@ -375,13 +376,13 @@ fun ReasoningPicker(
 
 /** The compact mark is stable when a provider exposes only some levels. */
 internal fun ReasoningLevel.tierBadge(): String = when (this) {
-    ReasoningLevel.OFF -> "0"
-    ReasoningLevel.AUTO -> "A"
-    ReasoningLevel.LOW -> "1"
-    ReasoningLevel.MEDIUM -> "2"
-    ReasoningLevel.HIGH -> "3"
-    ReasoningLevel.XHIGH -> "4"
-    ReasoningLevel.MAX -> "5"
+    ReasoningLevel.OFF -> "Off"
+    ReasoningLevel.AUTO -> "Auto"
+    ReasoningLevel.LOW -> "Low"
+    ReasoningLevel.MEDIUM -> "Mid"
+    ReasoningLevel.HIGH -> "High"
+    ReasoningLevel.XHIGH -> "Ultra"
+    ReasoningLevel.MAX -> "Max"
 }
 
 @Composable
@@ -389,25 +390,32 @@ internal fun ReasoningTierMark(
     level: ReasoningLevel,
     iconSize: Dp,
     tint: Color = MaterialTheme.colorScheme.onSurface,
+    inline: Boolean = false,
 ) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(1.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ReasoningIcon(level, Modifier.size(iconSize), tint)
-        Box(
-            Modifier.size(11.dp).background(tint.copy(alpha = .12f), CircleShape)
-                .clearAndSetSemantics {},
-            contentAlignment = Alignment.Center,
+    val badge: @Composable () -> Unit = {
+        Text(
+            text = level.tierBadge(),
+            color = tint,
+            fontSize = 8.sp,
+            lineHeight = 9.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.clearAndSetSemantics {},
+        )
+    }
+    if (inline) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = level.tierBadge(),
-                color = tint,
-                fontSize = 8.sp,
-                lineHeight = 9.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-            )
+            ReasoningIcon(level, Modifier.size(iconSize), tint)
+            badge()
+        }
+    } else {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            ReasoningIcon(level, Modifier.size(iconSize), tint)
+            badge()
         }
     }
 }
@@ -419,37 +427,65 @@ internal fun ReasoningIcon(
     tint: Color = MaterialTheme.colorScheme.onSurface,
 ) {
     Canvas(modifier) {
-        val d = size.minDimension
-        if (d <= 0f) return@Canvas
-        val stroke = d * .095f
+        val unit = size.minDimension / 24f
+        if (unit <= 0f) return@Canvas
+        val stroke = Stroke(width = 1.65f * unit, cap = StrokeCap.Round,
+            join = androidx.compose.ui.graphics.StrokeJoin.Round)
+        fun point(x: Float, y: Float) = center + Offset((x - 12f) * unit, (y - 12f) * unit)
+        fun variant(vararg points: Pair<Float, Float>, closed: Boolean = false) {
+            val path = Path().apply {
+                points.forEachIndexed { index, (x, y) ->
+                    val p = point(x, y)
+                    if (index == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y)
+                }
+                if (closed) close()
+            }
+            drawPath(path, tint, style = stroke)
+        }
+
         when (level) {
+            // Off: open power ring. Auto: two cycling arrows.
             ReasoningLevel.OFF -> {
-                drawCircle(tint, radius = d * .39f, style = Stroke(stroke))
-                drawLine(tint, center - Offset(d * .17f, 0f), center + Offset(d * .17f, 0f),
-                    stroke, cap = StrokeCap.Round)
+                drawArc(tint, -48f, 276f, false, point(4f, 4f), Size(16f * unit, 16f * unit), style = stroke)
+                variant(12f to 2.8f, 12f to 11f)
             }
             ReasoningLevel.AUTO -> {
-                drawCircle(tint, radius = d * .39f, style = Stroke(stroke))
-                val needle = Path().apply {
-                    moveTo(center.x + d * .20f, center.y - d * .22f)
-                    lineTo(center.x + d * .09f, center.y + d * .10f)
-                    lineTo(center.x - d * .20f, center.y + d * .22f)
-                    lineTo(center.x - d * .09f, center.y - d * .10f)
-                    close()
-                }
-                drawPath(needle, tint, style = Stroke(stroke * .75f))
+                val bounds = Size(15f * unit, 15f * unit)
+                drawArc(tint, 200f, 154f, false, point(4.5f, 4.5f), bounds, style = stroke)
+                drawArc(tint, 20f, 154f, false, point(4.5f, 4.5f), bounds, style = stroke)
+                variant(15.5f to 11f, 19.5f to 11f, 20.2f to 7.1f)
+                variant(8.5f to 13f, 4.5f to 13f, 3.8f to 16.9f)
             }
-            else -> {
-                val bars = level.tierBadge().toInt()
-                val step = d * .18f
-                val baseline = center.y + d * .32f
-                val start = center.x - (bars - 1) * step / 2f
-                repeat(bars) { index ->
-                    val x = start + step * index
-                    val height = d * (.24f + index * .106f)
-                    drawLine(tint, Offset(x, baseline), Offset(x, baseline - height),
-                        stroke * 1.22f, cap = StrokeCap.Round)
+            // Low: a feather; Mid: stacked layers.
+            ReasoningLevel.LOW -> {
+                val feather = Path().apply {
+                    point(6f, 16f).let { moveTo(it.x, it.y) }
+                    val a = point(6f, 6f); val b = point(13f, 3f); val c = point(20f, 4f)
+                    cubicTo(a.x, a.y, b.x, b.y, c.x, c.y)
+                    val d = point(20f, 12f); val e = point(16f, 18f); val f = point(7f, 17f)
+                    cubicTo(d.x, d.y, e.x, e.y, f.x, f.y)
                 }
+                drawPath(feather, tint, style = stroke)
+                variant(4f to 20f, 15f to 9f)
+            }
+            ReasoningLevel.MEDIUM -> {
+                variant(3.5f to 9f, 12f to 4.4f, 20.5f to 9f, 12f to 13.6f, closed = true)
+                variant(4f to 13.3f, 12f to 17.6f, 20f to 13.3f)
+                variant(4f to 17.2f, 12f to 21f, 20f to 17.2f)
+            }
+            // High: a bolt; Ultra: a double chevron; Max: a faceted gem.
+            ReasoningLevel.HIGH ->
+                variant(13.4f to 2.8f, 5f to 13f, 11.2f to 13f, 10.4f to 21.2f,
+                    19.4f to 10f, 13.3f to 10f, closed = true)
+            ReasoningLevel.XHIGH -> {
+                variant(4.5f to 12f, 12f to 5f, 19.5f to 12f)
+                variant(4.5f to 18f, 12f to 11f, 19.5f to 18f)
+            }
+            ReasoningLevel.MAX -> {
+                variant(6.5f to 5f, 17.5f to 5f, 21f to 10f, 12f to 20.5f,
+                    3f to 10f, closed = true)
+                variant(3f to 10f, 21f to 10f)
+                variant(10f to 5f, 8.5f to 10f, 12f to 20.5f, 15.5f to 10f, 14f to 5f)
             }
         }
     }

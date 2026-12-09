@@ -8,7 +8,7 @@ class ReasoningTierMarkTest {
     @Test
     fun `seven tiers have unique stable badges`() {
         assertEquals(
-            listOf("0", "A", "1", "2", "3", "4", "5"),
+            listOf("Off", "Auto", "Low", "Mid", "High", "Ultra", "Max"),
             ReasoningLevel.entries.map { it.tierBadge() },
         )
     }
