@@ -8,7 +8,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.graphics.Color
-import androidx.compose.material3.TextField
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
@@ -31,6 +30,13 @@ import com.clma.app.ui.theme.SettingsSegmentedRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
+import top.yukonga.miuix.kmp.basic.TextField as MiuixTextField
+import top.yukonga.miuix.kmp.basic.TextFieldDefaults as MiuixTextFieldDefaults
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,7 +78,6 @@ import com.clma.app.ui.context.LocalToaster
 import com.clma.app.ui.pages.setting.locallm.SettingLocalLlmViewModel
 import com.clma.app.ui.theme.JetbrainsMono
 import com.clma.app.ui.theme.SettingsDesign
-import com.clma.app.ui.theme.settingsFieldColors
 import androidx.compose.ui.text.TextStyle
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import kotlinx.serialization.json.Json
@@ -201,28 +206,47 @@ internal fun ProviderFilledTextField(
     visualTransformation: VisualTransformation = VisualTransformation.None,
     trailingIcon: @Composable (() -> Unit)? = null,
     supportingText: @Composable (() -> Unit)? = null,
-    placeholder: @Composable (() -> Unit)? = null,
+    placeholder: String? = null,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
 ) {
-    TextField(
-        value = value,
-        onValueChange = onValueChange,
-        modifier = modifier.fillMaxWidth(),
-        enabled = enabled,
-        isError = isError,
-        maxLines = maxLines,
-        minLines = minLines,
-        textStyle = textStyle,
-        singleLine = maxLines == 1,
-        label = { Text(label) },
-        visualTransformation = visualTransformation,
-        trailingIcon = trailingIcon,
-        supportingText = supportingText,
-        placeholder = placeholder,
-        keyboardOptions = keyboardOptions,
-        shape = SettingsDesign.SearchShape,
-        colors = settingsFieldColors(),
-    )
+    val colors = MiuixTheme.colorScheme
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (placeholder != null && label.isNotBlank()) {
+            MiuixText(label, style = MiuixTheme.textStyles.footnote1)
+        }
+        MiuixTextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = Modifier.fillMaxWidth().then(
+                if (placeholder != null && label.isNotBlank()) {
+                    Modifier.semantics { contentDescription = label }
+                } else Modifier,
+            ),
+            label = placeholder ?: label,
+            useLabelAsPlaceholder = placeholder != null,
+            enabled = enabled,
+            colors = if (isError) {
+                MiuixTextFieldDefaults.textFieldColors(
+                    backgroundColor = colors.errorContainer,
+                    labelColor = colors.onErrorContainer,
+                    borderColor = colors.error,
+                )
+            } else MiuixTextFieldDefaults.textFieldColors(),
+            maxLines = maxLines,
+            minLines = minLines,
+            textStyle = textStyle,
+            singleLine = maxLines == 1,
+            visualTransformation = visualTransformation,
+            trailingIcon = trailingIcon,
+            keyboardOptions = keyboardOptions,
+        )
+        if (supportingText != null) {
+            CompositionLocalProvider(
+                LocalContentColor provides if (isError) colors.error else colors.onSurfaceVariantSummary,
+                content = supportingText,
+            )
+        }
+    }
 }
 
 @Composable
@@ -375,7 +399,7 @@ private fun OpenRouterRoutingSection(
         value = listToText(routing.order),
         onValueChange = { onChange(routing.copy(order = textToList(it))) },
         label = "Provider order (slugs, comma-separated)",
-        placeholder = { Text("anthropic, google-vertex") },
+        placeholder = "anthropic, google-vertex",
         modifier = Modifier.fillMaxWidth(),
     )
     ProviderFilledTextField(
@@ -394,7 +418,7 @@ private fun OpenRouterRoutingSection(
         value = listToText(routing.fallbackModels),
         onValueChange = { onChange(routing.copy(fallbackModels = textToList(it))) },
         label = "Fallback models (ids, comma-separated)",
-        placeholder = { Text("anthropic/claude-sonnet-4.5, deepseek/deepseek-chat") },
+        placeholder = "anthropic/claude-sonnet-4.5, deepseek/deepseek-chat",
         supportingText = { Text("Tried in order when the primary model is down, rate-limited, or refuses") },
         modifier = Modifier.fillMaxWidth(),
     )
