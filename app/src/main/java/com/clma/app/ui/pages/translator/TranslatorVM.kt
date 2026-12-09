@@ -16,6 +16,7 @@ import kotlinx.coroutines.CancellationException
 import com.clma.app.data.datastore.Settings
 import com.clma.app.data.datastore.SettingsStore
 import java.util.Locale
+import kotlin.uuid.Uuid
 
 internal data class OfflinePackInfo(
     val choice: TranslationEngineChoice,
@@ -114,9 +115,9 @@ class TranslatorVM(
     // 当前任务
     private var currentJob: Job? = null
 
-    fun updateSettings(settings: Settings) {
+    fun setTranslationModel(id: Uuid) {
         viewModelScope.launch {
-            settingsStore.update(settings)
+            settingsStore.update { it.copy(translateModeId = id) }
         }
     }
 

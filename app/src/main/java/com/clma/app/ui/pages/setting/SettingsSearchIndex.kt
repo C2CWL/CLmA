@@ -379,7 +379,13 @@ val settingsSearchPages: List<SettingsSearchPageSpec> = listOf(
             R.string.translator_engine_oss,
             R.string.translator_offline_download,
         ),
-        items = listOf(row(R.string.translator_source_language)),
+        items = listOf(
+            row(R.string.translator_layout_ai, R.string.translator_layout_ai_description),
+            row(R.string.translator_layout_select_ai_model),
+            row(R.string.translator_layout_offline, R.string.translator_layout_offline_description),
+            row(R.string.translator_layout_target),
+            row(R.string.translator_source_language),
+        ),
     ),
     SettingsSearchPageSpec(route = Screen.Assistant, altTitles = listOf(R.string.setting_page_assistant)),
     SettingsSearchPageSpec(

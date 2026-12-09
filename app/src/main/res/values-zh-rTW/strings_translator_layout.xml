@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="translator_layout_ai">AI 翻譯</string>
+    <string name="translator_layout_ai_description">使用 CLmA 中設定的 AI 模型</string>
+    <string name="translator_layout_select_ai_model">選擇 AI 模型</string>
+    <string name="translator_layout_no_model">自動使用可用的 AI 模型</string>
+    <string name="translator_layout_offline">離線翻譯</string>
+    <string name="translator_layout_offline_description">Mozilla Bergamot · 在本機翻譯</string>
+    <string name="translator_layout_target">目標語言</string>
+    <string name="translator_layout_automatic_source">自動辨識</string>
+    <string name="translator_layout_input">原文</string>
+    <string name="translator_layout_output">譯文</string>
+</resources>
