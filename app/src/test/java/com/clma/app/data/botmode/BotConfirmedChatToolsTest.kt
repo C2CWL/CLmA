@@ -2,6 +2,8 @@ package com.clma.app.data.botmode
 
 import com.clma.ai.ui.UIMessagePart
 import com.clma.app.data.datastore.DisplaySetting
+import com.clma.app.data.datastore.HistoricalDisplaySettings
+import com.clma.app.data.datastore.HistoricalSettingReceipt
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
@@ -70,9 +72,9 @@ class BotConfirmedChatToolsTest {
 
     @Test
     fun settingsAcceptOnlyKnownBooleanChanges() {
-        fun parse(json: String) = BotAppSettingsTool.parse(Json.parseToJsonElement(json))
+        fun parse(json: String) = HistoricalDisplaySettings.parse(Json.parseToJsonElement(json))
         assertEquals(
-            BotAppSettingsTool.Change(BotAppSettingsTool.Setting.MODEL_NAME, false),
+            HistoricalDisplaySettings.Change(HistoricalDisplaySettings.Setting.MODEL_NAME, false),
             parse("""{"setting":"show_model_name","value":false}"""),
         )
         assertNull(parse("""{"setting":"show_model_name","value":"false"}"""))
@@ -82,14 +84,14 @@ class BotConfirmedChatToolsTest {
 
     @Test
     fun manualEditInvalidatesUndoAndAStaleSnapshotCannotRestoreIt() {
-        val key = BotAppSettingsTool.Setting.MODEL_NAME.id
-        val applied = DisplaySetting(showModelName = false, botSettingReceipts = mapOf(key to BotSettingReceipt("receipt")))
-        val edited = BotAppSettingsTool.dropStaleReceipts(applied, applied.copy(showModelName = true))
+        val key = HistoricalDisplaySettings.Setting.MODEL_NAME.id
+        val applied = DisplaySetting(showModelName = false, botSettingReceipts = mapOf(key to HistoricalSettingReceipt("receipt")))
+        val edited = HistoricalDisplaySettings.dropStaleReceipts(applied, applied.copy(showModelName = true))
         assertTrue(edited.botSettingReceipts.isEmpty())
-        val restored = BotAppSettingsTool.dropStaleReceipts(edited, applied)
+        val restored = HistoricalDisplaySettings.dropStaleReceipts(edited, applied)
         assertFalse(restored.showModelName)
         assertTrue(restored.botSettingReceipts.isEmpty())
-        val unrelatedEdit = BotAppSettingsTool.dropStaleReceipts(applied, applied.copy(sendOnEnter = true))
+        val unrelatedEdit = HistoricalDisplaySettings.dropStaleReceipts(applied, applied.copy(sendOnEnter = true))
         assertEquals(applied.botSettingReceipts, unrelatedEdit.botSettingReceipts)
     }
 }

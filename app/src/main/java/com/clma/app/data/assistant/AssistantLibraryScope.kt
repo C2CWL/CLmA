@@ -94,3 +94,6 @@ fun Settings.withAssistantInLibrary(botMode: Boolean): Settings {
     val target = if (botMode) mainBot() ?: botAssistants().firstOrNull() else classicAssistants().firstOrNull()
     return if (target == null) this else copy(assistantId = target.id)
 }
+
+/** Protect the existing default owner of the retired library from generic assistant deletion. */
+fun Settings.canDeleteAssistant(assistantId: Uuid): Boolean = mainBot()?.id != assistantId

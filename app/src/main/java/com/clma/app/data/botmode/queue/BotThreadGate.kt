@@ -8,7 +8,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlin.uuid.Uuid
 
-internal const val DEFAULT_BOT_THREADS = 3
 internal val BOT_THREAD_LIMITS = 1..16
 
 /** FIFO per Bot, skipping requests whose own thread is still occupied. */

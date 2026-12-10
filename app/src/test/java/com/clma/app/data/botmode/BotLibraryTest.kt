@@ -1,5 +1,7 @@
 package com.clma.app.data.botmode
 
+import com.clma.app.data.assistant.canDeleteAssistant
+
 import com.clma.app.data.assistant.withAssistantInLibrary
 import com.clma.app.data.assistant.classicAssistants
 import com.clma.app.data.assistant.botAssistants

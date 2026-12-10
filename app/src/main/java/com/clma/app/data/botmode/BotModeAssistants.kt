@@ -40,11 +40,6 @@ fun Settings.withMainBot(assistantId: Uuid): Settings {
     )
 }
 
-fun Settings.isMainBot(assistantId: Uuid): Boolean = mainBot()?.id == assistantId
-
-/** The current main bot may not be deleted; replace it first. */
-fun Settings.canDeleteAssistant(assistantId: Uuid): Boolean = !isMainBot(assistantId)
-
 /** Hidden bots that can be restored from Bot manage / settings. */
 fun Settings.botsHiddenForManage(): List<Assistant> {
     val hiddenOrder = displaySetting.botHiddenAssistantIds

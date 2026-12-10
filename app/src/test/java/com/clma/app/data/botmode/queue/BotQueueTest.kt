@@ -1,5 +1,7 @@
 package com.clma.app.data.botmode.queue
 
+import com.clma.app.data.datastore.ChannelResponder
+
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay

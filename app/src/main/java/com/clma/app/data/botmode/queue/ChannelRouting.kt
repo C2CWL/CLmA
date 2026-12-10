@@ -4,13 +4,9 @@ package com.clma.app.data.botmode.queue
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.serialization.Serializable
+import com.clma.app.data.datastore.ChannelResponder
 import kotlin.uuid.Uuid
 
-@Serializable
-enum class ChannelResponder { EVERYONE, LEAD, AUTO }
-
-internal const val DEFAULT_CHANNEL_TIMEOUT_MINUTES = 5
 internal val CHANNEL_TIMEOUT_MINUTES = 1..1440
 internal const val CHANNEL_ROUTING_TIMEOUT_MS = 1_500L
 

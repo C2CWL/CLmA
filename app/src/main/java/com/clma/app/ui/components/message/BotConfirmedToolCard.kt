@@ -25,7 +25,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.clma.ai.ui.ToolApprovalState
 import com.clma.ai.ui.UIMessagePart
 import com.clma.app.R
-import com.clma.app.data.botmode.BotAppSettingsTool
+import com.clma.app.data.datastore.HistoricalDisplaySettings
 import com.clma.app.data.botmode.BotBatchTool
 import com.clma.app.utils.JsonInstant
 import kotlinx.serialization.json.decodeFromJsonElement
@@ -47,11 +47,11 @@ internal fun BotConfirmedToolCard(
         if (tool.toolName == BotBatchTool.NAME) BotBatchTool.parse(input) else null
     }
     val change = remember(input, tool.toolName) {
-        if (tool.toolName == BotAppSettingsTool.NAME) BotAppSettingsTool.parse(input) else null
+        if (tool.toolName == HistoricalDisplaySettings.NAME) HistoricalDisplaySettings.parse(input) else null
     }
     val result = remember(tool.output) { decodeHistoricalToolResult<BotBatchTool.Result>(tool) }
         .takeIf { batch != null }
-    val applied = remember(tool.output) { decodeHistoricalToolResult<BotAppSettingsTool.Applied>(tool) }
+    val applied = remember(tool.output) { decodeHistoricalToolResult<HistoricalDisplaySettings.Applied>(tool) }
         .takeIf { change != null }
     val valid = batch != null || change != null
     Card(modifier = Modifier.fillMaxWidth()) {
@@ -133,8 +133,8 @@ private fun BatchDetails(plan: BotBatchTool.Plan, result: BotBatchTool.Result?) 
 private fun SettingReceipt(
     tool: UIMessagePart.Tool,
     conversationId: Uuid,
-    change: BotAppSettingsTool.Change,
-    applied: BotAppSettingsTool.Applied,
+    change: HistoricalDisplaySettings.Change,
+    applied: HistoricalDisplaySettings.Applied,
 ) {
     if (!applied.changed) {
         Text(stringResource(R.string.bot_setting_already_set))
