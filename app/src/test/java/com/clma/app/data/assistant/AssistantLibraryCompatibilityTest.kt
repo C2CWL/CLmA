@@ -1,12 +1,6 @@
-package com.clma.app.data.botmode
+package com.clma.app.data.assistant
 
-import com.clma.app.data.assistant.canDeleteAssistant
 
-import com.clma.app.data.assistant.withAssistantInLibrary
-import com.clma.app.data.assistant.classicAssistants
-import com.clma.app.data.assistant.botAssistants
-import com.clma.app.data.assistant.mainBot
-import com.clma.app.data.assistant.botsForContactList
 
 import com.clma.app.data.datastore.DisplaySetting
 import com.clma.app.data.datastore.Settings
@@ -22,7 +16,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.uuid.Uuid
 
-class BotLibraryTest {
+class AssistantLibraryCompatibilityTest {
 
     private val classic = Assistant(id = Uuid.parse("11111111-1111-1111-1111-111111111111"), name = "Classic")
     private val botA = Assistant(id = Uuid.parse("22222222-2222-2222-2222-222222222222"), name = "A", library = AssistantLibrary.BOT)
@@ -45,46 +39,6 @@ class BotLibraryTest {
         assertEquals(listOf(classic), s.classicAssistants())
         assertEquals(listOf(botA, botB), s.botAssistants())
         assertTrue(s.botsForContactList().none { it.id == classic.id })
-    }
-
-    @Test
-    fun `first bot mode run creates a main bot`() {
-        val s = Settings(assistants = listOf(classic)).ensureBotLibrary { Assistant(name = "Main") }
-        val main = s.mainBot()!!
-        assertEquals("Main", main.name)
-        assertTrue(main.isBot)
-        assertEquals(listOf(classic), s.classicAssistants())
-        // Idempotent once set up.
-        assertSame(s, s.ensureBotLibrary { error("must not create twice") })
-    }
-
-    @Test
-    fun `dangling main pointer is repaired without creating a bot`() {
-        val s = Settings(
-            assistants = listOf(classic, botA),
-            displaySetting = DisplaySetting(botMainAssistantId = Uuid.random()),
-        ).ensureBotLibrary { error("must reuse the existing bot") }
-        assertEquals(botA.id, s.mainBot()?.id)
-    }
-
-    @Test
-    fun `main bot is replaceable, listed first, not deletable`() {
-        var s = Settings(
-            assistants = listOf(classic, botA, botB),
-            displaySetting = DisplaySetting(botMainAssistantId = botA.id, botHiddenAssistantIds = listOf(botB.id)),
-        )
-        assertEquals(listOf(botA), s.botsForContactList())
-        assertFalse(s.canDeleteAssistant(botA.id))
-        assertTrue(s.canDeleteAssistant(botB.id))
-
-        s = s.withMainBot(botB.id)
-        assertEquals(botB.id, s.mainBot()?.id)
-        // The new main is un-hidden and leads; the old main stays as a normal bot.
-        assertEquals(listOf(botB, botA), s.botsForContactList())
-        assertTrue(s.canDeleteAssistant(botA.id))
-        assertFalse(s.canDeleteAssistant(botB.id))
-        // A classic assistant can never become the main bot.
-        assertSame(s, s.withMainBot(classic.id))
     }
 
     @Test

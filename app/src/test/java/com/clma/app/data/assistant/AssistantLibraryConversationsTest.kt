@@ -1,14 +1,5 @@
-package com.clma.app.data.botmode
+package com.clma.app.data.assistant
 
-import com.clma.app.data.assistant.isBotAssistantId
-import com.clma.app.data.assistant.activeLibraryIsBot
-import com.clma.app.data.assistant.isInActiveLibrary
-import com.clma.app.data.assistant.inLibrary
-import com.clma.app.data.assistant.AssistantScope
-import com.clma.app.data.assistant.libraryScope
-import com.clma.app.data.assistant.activeLibraryScope
-import com.clma.app.data.assistant.libraryScopeOf
-import com.clma.app.data.assistant.activeLibraryAssistants
 
 import com.clma.app.data.datastore.DisplaySetting
 import com.clma.app.data.datastore.Settings
@@ -20,7 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.uuid.Uuid
 
-class BotLibraryConversationsTest {
+class AssistantLibraryConversationsTest {
 
     private val classic = Assistant(id = Uuid.parse("11111111-1111-1111-1111-111111111111"), name = "Classic")
     private val botA = Assistant(id = Uuid.parse("22222222-2222-2222-2222-222222222222"), name = "A", library = AssistantLibrary.BOT)
