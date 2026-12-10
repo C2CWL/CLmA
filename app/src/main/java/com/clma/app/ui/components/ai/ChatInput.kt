@@ -42,6 +42,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material3.BasicAlertDialog
@@ -81,6 +82,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.layout.Placeable
@@ -168,6 +170,7 @@ import com.clma.app.ui.context.LocalToaster
 import com.clma.app.ui.hooks.ChatInputState
 import com.clma.app.utils.SoundEffectPlayer
 import org.koin.compose.koinInject
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.clma.app.ui.pages.chat.VoicePhase
 import com.clma.app.ui.pages.chat.VoiceSessionState
 import com.clma.app.ui.theme.LocalDarkMode
@@ -1436,25 +1439,31 @@ private fun FullScreenEditor(
                     RememberPasteLongTextAsFileFallback(state)
                     val hint = rememberChatInputHint()
 
-                    TextField(
+                    val colors = MiuixTheme.colorScheme
+                    val editorStyle = MiuixTheme.textStyles.main
+                    BasicTextField(
                         state = state.textContent,
                         modifier = Modifier
                             .padding(bottom = 2.dp)
                             .fillMaxSize()
                             .contentReceiver(receiveContentListener),
-                        shape = RoundedCornerShape(32.dp),
-                        placeholder = {
-                            Text(stringResource(hint))
-                        },
+                        textStyle = editorStyle.copy(color = colors.onSurface),
+                        cursorBrush = SolidColor(colors.primary),
                         keyboardOptions = KeyboardOptions(
                             capitalization = KeyboardCapitalization.Sentences,
                         ),
-                        colors = TextFieldDefaults.colors().copy(
-                            unfocusedIndicatorColor = Color.Transparent,
-                            focusedIndicatorColor = Color.Transparent,
-                            focusedContainerColor = Color.Transparent,
-                            unfocusedContainerColor = Color.Transparent,
-                        ),
+                        decorator = { innerTextField ->
+                            Box(Modifier.fillMaxSize().padding(16.dp)) {
+                                if (state.textContent.text.isEmpty()) {
+                                    Text(
+                                        text = stringResource(hint),
+                                        style = editorStyle,
+                                        color = colors.onSurfaceVariantSummary,
+                                    )
+                                }
+                                innerTextField()
+                            }
+                        },
                     )
                 }
             }
