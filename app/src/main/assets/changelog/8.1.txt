@@ -1,0 +1,16 @@
+## CLmA 8.1
+
+- 优化照片壁纸背景下的聊天时间戳可读性（#654）
+- 调整主聊天输入面板至 Foundation 架构（#655）
+- 优化聊天选择与复制操作面板控件一致性（#656）
+- 调整模型定价、语音识别、语音合成、搜索与服务商设置表单（#657-#662）
+- 修复会话压缩输出上限误报（#663）
+- 修复首次将聊天移入文件夹可能失效的问题（#664）
+
+## Changes
+- Improve chat timestamp readability over photo wallpapers.
+- Move the main chat composer panel to Foundation.
+- Unify chat select-and-copy sheet controls.
+- Migrate pricing, ASR, TTS, search and provider setting forms.
+- Fix false compaction output-limit warnings.
+- Fix first-time chat-to-folder moves that could fail.
