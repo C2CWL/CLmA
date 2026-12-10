@@ -44,9 +44,7 @@ class AgentRunBootRecovery(
     constructor(context: Context, repository: AgentRunRepository) : this(
         repository = repository,
         notifyStranded = { stranded -> postAggregateNotification(context, stranded) },
-        isLegitimatelyWaiting = { run ->
-            com.clma.app.data.botmode.BotRoutineApprovals.isWaitingLedger(run.id)
-        },
+        isLegitimatelyWaiting = archivedApprovalFilter(context),
     )
 
     /**
@@ -73,6 +71,19 @@ class AgentRunBootRecovery(
     }
 
     companion object {
+        private fun archivedApprovalFilter(context: Context): (AgentRun) -> Boolean {
+            val app = context.applicationContext
+            val approvals by lazy {
+                ArchivedRoutineApprovals.decode(
+                    runCatching {
+                        app.getSharedPreferences("bot_routine_approvals", Context.MODE_PRIVATE)
+                            .getString("parked_runs", null)
+                    }.getOrNull(),
+                )
+            }
+            return { run -> approvals.isWaiting(run.id, System.currentTimeMillis()) }
+        }
+
         const val CHANNEL_ID = "rikkahub_agent_run_recovery"
 
         /** Fixed id so subsequent boots replace, not stack, the aggregate notification. */
