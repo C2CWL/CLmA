@@ -30,12 +30,12 @@ import androidx.core.content.FileProvider
 import com.clma.ai.core.MessageRole
 import com.clma.ai.ui.UIMessagePart
 import com.clma.app.R
-import com.clma.app.data.botmode.data.BotDataCard
-import com.clma.app.data.botmode.data.BotDataFiles
-import com.clma.app.data.botmode.data.BotDataFormats
-import com.clma.app.data.botmode.data.BotDataSource
-import com.clma.app.data.botmode.data.BotDataSql
-import com.clma.app.data.botmode.data.BotDataTable
+import com.clma.app.data.chatdata.DataCard
+import com.clma.app.data.chatdata.DataFiles
+import com.clma.app.data.chatdata.DataFormats
+import com.clma.app.data.chatdata.DataSource
+import com.clma.app.data.chatdata.DataSql
+import com.clma.app.data.chatdata.DataTable
 import com.clma.app.data.model.Conversation
 import com.clma.app.ui.context.LocalSettings
 import com.clma.app.ui.components.ui.ChatActionButton
@@ -54,36 +54,36 @@ import top.yukonga.miuix.kmp.basic.Surface as MiuixSurface
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-internal val LocalBotDataConversation = compositionLocalOf<Conversation?> { null }
+internal val LocalHistoricalDataConversation = compositionLocalOf<Conversation?> { null }
 
 @Composable
-internal fun BotConversationDataAction() {
-    val conversation = LocalBotDataConversation.current ?: return
+internal fun HistoricalConversationDataAction() {
+    val conversation = LocalHistoricalDataConversation.current ?: return
     var open by rememberSaveable(conversation.id, conversation.assistantId) { mutableStateOf(false) }
     val font = LocalChatFontFamily.current ?: rememberChatFontFamily(LocalSettings.current.displaySetting)
     TextButton(onClick = { open = true }) { Text(stringResource(R.string.bot_data_title), fontFamily = font) }
-    if (open) BotDataWorkbench(conversation) { open = false }
+    if (open) HistoricalDataWorkbench(conversation) { open = false }
 }
 
 @Composable
-internal fun BotMessageDataActions(tools: List<UIMessagePart.Tool>) {
-    val conversation = LocalBotDataConversation.current
-    val cards = remember(tools) { tools.mapNotNull { tool -> BotDataCard.fromTool(tool)?.let { tool.toolCallId to it } } }
+internal fun HistoricalMessageDataActions(tools: List<UIMessagePart.Tool>) {
+    val conversation = LocalHistoricalDataConversation.current
+    val cards = remember(tools) { tools.mapNotNull { tool -> DataCard.fromTool(tool)?.let { tool.toolCallId to it } } }
     cards.forEach { (id, card) ->
         key(id) {
             var open by rememberSaveable { mutableStateOf(false) }
             TextButton(onClick = { open = true }) {
                 Text(card.title?.takeIf { it.isNotBlank() } ?: stringResource(R.string.bot_data_open))
             }
-            if (open) BotDataWorkbench(conversation, id to card) { open = false }
+            if (open) HistoricalDataWorkbench(conversation, id to card) { open = false }
         }
     }
 }
 
 @Composable
-private fun BotDataWorkbench(
+private fun HistoricalDataWorkbench(
     conversation: Conversation?,
-    seed: Pair<String, BotDataCard>? = null,
+    seed: Pair<String, DataCard>? = null,
     dismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -98,13 +98,13 @@ private fun BotDataWorkbench(
             val message = node.messages.getOrNull(node.selectIndex)
             if (message?.role != MessageRole.ASSISTANT) emptyList()
             else message.getTools().mapNotNull { tool ->
-                BotDataCard.fromTool(tool)?.let { tool.toolCallId to it }
+                DataCard.fromTool(tool)?.let { tool.toolCallId to it }
             }
         }
         val available = if (seed != null && found.none { it.first == seed.first }) found + seed else found
-        available.mapIndexed { index, (id, card) -> BotDataSource("card_${index + 1}", card, id) }
+        available.mapIndexed { index, (id, card) -> DataSource("card_${index + 1}", card, id) }
     }
-    var imports by remember { mutableStateOf(emptyList<BotDataSource>()) }
+    var imports by remember { mutableStateOf(emptyList<DataSource>()) }
     var loadingImports by remember { mutableStateOf(conversation != null) }
     var selected by rememberSaveable { mutableStateOf(cards.firstOrNull { it.toolId == seed?.first }?.name) }
     val sources = cards + imports
@@ -113,7 +113,7 @@ private fun BotDataWorkbench(
     var chart by rememberSaveable { mutableStateOf(seed?.second?.chart ?: (cards.firstOrNull()?.card?.chart == true)) }
     var showSql by rememberSaveable { mutableStateOf(false) }
     var sql by rememberSaveable { mutableStateOf("SELECT * FROM data") }
-    var result by remember { mutableStateOf<BotDataTable?>(null) }
+    var result by remember { mutableStateOf<DataTable?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
     var running by remember { mutableStateOf<Job?>(null) }
     var transferring by remember { mutableStateOf(false) }
@@ -126,7 +126,7 @@ private fun BotDataWorkbench(
     }
     val queryFailed = stringResource(R.string.bot_data_query_failed)
     val importFailed = stringResource(R.string.bot_data_import_failed)
-    val importLimit = stringResource(R.string.bot_data_import_limit, BotDataFiles.IMPORT_LIMIT)
+    val importLimit = stringResource(R.string.bot_data_import_limit, DataFiles.IMPORT_LIMIT)
     val loadFailed = stringResource(R.string.bot_data_load_failed)
     val exportFailed = stringResource(R.string.bot_data_export_failed)
     val copyFailed = stringResource(R.string.bot_data_copy_failed)
@@ -154,7 +154,7 @@ private fun BotDataWorkbench(
 
     LaunchedEffect(botId, conversationId) {
         try {
-            if (botId != null && conversationId != null) imports = BotDataFiles.load(context, botId, conversationId)
+            if (botId != null && conversationId != null) imports = DataFiles.load(context, botId, conversationId)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -166,7 +166,7 @@ private fun BotDataWorkbench(
     val importFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null && botId != null && conversationId != null) {
             transfer(importFailed) {
-                imports = BotDataFiles.importFile(context, botId, conversationId, uri)
+                imports = DataFiles.importFile(context, botId, conversationId, uri)
                 selected = imports.last().name
                 result = null
                 filter = ""
@@ -179,7 +179,7 @@ private fun BotDataWorkbench(
         pendingExport = null
         if (uri != null) {
             if (snapshot == null) failure = exportFailed
-            else transfer(exportFailed) { BotDataFiles.saveCsv(context, uri, snapshot) }
+            else transfer(exportFailed) { DataFiles.saveCsv(context, uri, snapshot) }
         }
     }
 
@@ -205,7 +205,7 @@ private fun BotDataWorkbench(
                             ChatActionButton(
                                 enabled = running == null && !transferring && !loadingImports,
                                 onClick = {
-                                    if (imports.size >= BotDataFiles.IMPORT_LIMIT) failure = importLimit
+                                    if (imports.size >= DataFiles.IMPORT_LIMIT) failure = importLimit
                                     else importFile.launch(arrayOf("*/*"))
                                 },
                             ) { MiuixText(stringResource(R.string.bot_data_import), fontFamily = fontFamily) }
@@ -237,7 +237,7 @@ private fun BotDataWorkbench(
                                         onClick = {
                                             exportMenu = false
                                             transfer(exportFailed) {
-                                                pendingExport = BotDataFiles.stageCsv(context, filtered).name
+                                                pendingExport = DataFiles.stageCsv(context, filtered).name
                                                 saveFile.launch(displayName)
                                             }
                                         },
@@ -247,7 +247,7 @@ private fun BotDataWorkbench(
                                         onClick = {
                                             exportMenu = false
                                             transfer(exportFailed) {
-                                                val file = BotDataFiles.stageCsv(context, filtered)
+                                                val file = DataFiles.stageCsv(context, filtered)
                                                 val uri = FileProvider.getUriForFile(
                                                     context, "${context.packageName}.fileprovider", file, displayName,
                                                 )
@@ -266,7 +266,7 @@ private fun BotDataWorkbench(
                                         onClick = {
                                             exportMenu = false
                                             transfer(copyFailed) {
-                                                val markdown = withContext(Dispatchers.Default) { BotDataFormats.markdown(filtered) }
+                                                val markdown = withContext(Dispatchers.Default) { DataFormats.markdown(filtered) }
                                                 clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(displayName, markdown)))
                                             }
                                         },
@@ -302,7 +302,7 @@ private fun BotDataWorkbench(
                                         running = scope.launch {
                                             failure = null
                                             try {
-                                                result = BotDataSql.query(
+                                                result = DataSql.query(
                                                     sources.associate { it.name to it.card.table },
                                                     active.name,
                                                     statement,

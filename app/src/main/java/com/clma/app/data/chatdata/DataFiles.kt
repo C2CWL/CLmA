@@ -1,7 +1,7 @@
 // Adapted from OpenMausBot (https://github.com/milind-soni/OpenMausBot), server/data/engine.ts, src/components/data/data-format.ts,
 // Copyright 2026 Milind Soni and OpenMausBot contributors, Apache License 2.0
 // (third_party/openmausbot/LICENSE). Modified: ported to Kotlin and changed for CLmA.
-package com.clma.app.data.botmode.data
+package com.clma.app.data.chatdata
 
 import android.content.Context
 import android.net.Uri
@@ -17,9 +17,9 @@ import java.io.File
 import java.io.FileNotFoundException
 import java.util.UUID
 
-internal data class BotDataSource(val name: String, val card: BotDataCard, val toolId: String? = null)
+internal data class DataSource(val name: String, val card: DataCard, val toolId: String? = null)
 
-internal object BotDataFiles {
+internal object DataFiles {
     private const val FILE_LIMIT = 1_500_000
     const val IMPORT_LIMIT = 16
     private val lock = Mutex()
@@ -34,10 +34,10 @@ internal object BotDataFiles {
     }
 
     private fun sources(records: JsonArray) = records.mapIndexed { index, record ->
-        BotDataSource("import_${index + 1}", requireNotNull(BotDataCard.parse(record)))
+        DataSource("import_${index + 1}", requireNotNull(DataCard.parse(record)))
     }
 
-    suspend fun load(context: Context, botId: String, conversationId: String): List<BotDataSource> =
+    suspend fun load(context: Context, botId: String, conversationId: String): List<DataSource> =
         withContext(Dispatchers.IO) {
             lock.withLock { sources(read(store(context, botId, conversationId))) }
         }
@@ -47,7 +47,7 @@ internal object BotDataFiles {
         botId: String,
         conversationId: String,
         uri: Uri,
-    ): List<BotDataSource> = withContext(Dispatchers.IO) {
+    ): List<DataSource> = withContext(Dispatchers.IO) {
         val resolver = context.contentResolver
         val title = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
             if (it.moveToFirst()) it.getString(0) else null
@@ -63,8 +63,8 @@ internal object BotDataFiles {
             }
             bytes.toByteArray().decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF")
         }
-        val record = BotDataFormats.parse(title, resolver.getType(uri), content)
-        requireNotNull(BotDataCard.parse(record))
+        val record = DataFormats.parse(title, resolver.getType(uri), content)
+        requireNotNull(DataCard.parse(record))
 
         lock.withLock {
             val file = store(context, botId, conversationId)
@@ -95,10 +95,10 @@ internal object BotDataFiles {
         }
     }
 
-    suspend fun stageCsv(context: Context, table: BotDataTable): File = withContext(Dispatchers.IO) {
+    suspend fun stageCsv(context: Context, table: DataTable): File = withContext(Dispatchers.IO) {
         val directory = exportDirectory(context).apply { mkdirs() }
         val cutoff = System.currentTimeMillis() - 86_400_000
         directory.listFiles()?.filter { it.lastModified() < cutoff }?.forEach { it.delete() }
-        File(directory, "${UUID.randomUUID()}.csv").apply { writeText(BotDataFormats.csv(table)) }
+        File(directory, "${UUID.randomUUID()}.csv").apply { writeText(DataFormats.csv(table)) }
     }
 }

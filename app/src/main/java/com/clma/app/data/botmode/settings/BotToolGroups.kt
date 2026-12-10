@@ -9,7 +9,7 @@ import com.clma.ai.provider.Model
 import com.clma.app.data.botmode.apps.MOUNT_CHAT_MCP
 import com.clma.app.data.botmode.apps.READ_BOT_APP
 import com.clma.app.data.botmode.apps.SAVE_BOT_APP
-import com.clma.app.data.botmode.data.BotDataCard
+import com.clma.app.data.chatdata.DataCard
 import com.clma.app.data.model.Assistant
 import com.clma.app.data.model.isBot
 
@@ -26,7 +26,7 @@ private val IMAGE_TOOLS = setOf("generate_image", "edit_image", "show_image", "c
 private val APP_TOOLS = setOf(SAVE_BOT_APP, READ_BOT_APP, MOUNT_CHAT_MCP)
 
 private fun groupOf(name: String): BotToolGroup? = when {
-    name == BotDataCard.TOOL_NAME -> BotToolGroup.DATA
+    name == DataCard.TOOL_NAME -> BotToolGroup.DATA
     name in APP_TOOLS || name.startsWith("mcp__") || name.startsWith("plugin__") -> BotToolGroup.APPS
     name.startsWith("workspace_") -> BotToolGroup.WORKSPACE
     name.startsWith("browser_") || name in WEB_TOOLS -> BotToolGroup.WEB

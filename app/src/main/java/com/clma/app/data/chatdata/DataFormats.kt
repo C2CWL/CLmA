@@ -1,13 +1,13 @@
 // Adapted from OpenMausBot (https://github.com/milind-soni/OpenMausBot), server/data/engine.ts, src/components/data/data-format.ts,
 // Copyright 2026 Milind Soni and OpenMausBot contributors, Apache License 2.0
 // (third_party/openmausbot/LICENSE). Modified: ported to Kotlin and changed for CLmA.
-package com.clma.app.data.botmode.data
+package com.clma.app.data.chatdata
 
 import kotlinx.serialization.json.*
 
-internal data class BotDataTable(val columns: List<String>, val rows: List<List<Any?>>, val truncated: Boolean = false)
+internal data class DataTable(val columns: List<String>, val rows: List<List<Any?>>, val truncated: Boolean = false)
 
-internal object BotDataFormats {
+internal object DataFormats {
     private val number = Regex("-?(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][+-]?[0-9]+)?")
 
     fun parse(title: String, mimeType: String?, content: String): JsonObject {
@@ -114,7 +114,7 @@ internal object BotDataFormats {
         })
     }
 
-    fun csv(table: BotDataTable): String {
+    fun csv(table: DataTable): String {
         fun quote(cell: String): String =
             if (cell.isEmpty() || cell.any { it == ',' || it == '"' || it == '\r' || it == '\n' }) {
                 "\"${cell.replace("\"", "\"\"")}\""
@@ -129,7 +129,7 @@ internal object BotDataFormats {
         }
     }
 
-    fun markdown(table: BotDataTable): String {
+    fun markdown(table: DataTable): String {
         fun line(cells: List<String>) = cells.joinToString(" | ", "| ", " |") {
             it.replace("\\", "\\\\").replace("|", "\\|").replace(Regex("[\\r\\n]+"), " ")
         }

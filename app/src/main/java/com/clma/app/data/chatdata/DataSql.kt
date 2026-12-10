@@ -1,7 +1,7 @@
 // Adapted from OpenMausBot (https://github.com/milind-soni/OpenMausBot), server/data/engine.ts, server/data/sql-statements.ts,
 // Copyright 2026 Milind Soni and OpenMausBot contributors, Apache License 2.0
 // (third_party/openmausbot/LICENSE). Modified: ported to Kotlin and changed for CLmA.
-package com.clma.app.data.botmode.data
+package com.clma.app.data.chatdata
 
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
@@ -13,13 +13,13 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-internal object BotDataSql {
+internal object DataSql {
     private const val MAX_ROWS = 2_000
     private val watchdog = Executors.newSingleThreadScheduledExecutor()
     private val sourceName = Regex("(card|import)_[1-9][0-9]*")
     private val selectStart = Regex("^(SELECT|WITH)\\b", RegexOption.IGNORE_CASE)
 
-    suspend fun query(sources: Map<String, BotDataTable>, active: String, sql: String): BotDataTable = suspendCancellableCoroutine { continuation ->
+    suspend fun query(sources: Map<String, DataTable>, active: String, sql: String): DataTable = suspendCancellableCoroutine { continuation ->
         val signal = CancellationSignal()
         continuation.invokeOnCancellation { signal.cancel() }
         Dispatchers.IO.dispatch(continuation.context, Runnable {
@@ -36,11 +36,11 @@ internal object BotDataSql {
     }
 
     private fun runQuery(
-        sources: Map<String, BotDataTable>,
+        sources: Map<String, DataTable>,
         active: String,
         sql: String,
         signal: CancellationSignal,
-    ): BotDataTable {
+    ): DataTable {
         val statement = sql.trim().removeSuffix(";")
         require(statement.length <= 8_000 && selectStart.containsMatchIn(statement))
         require(active in sources)
@@ -59,7 +59,7 @@ internal object BotDataSql {
                 while (cursor.moveToNext()) {
                     signal.throwIfCanceled()
                     if (rows.size == MAX_ROWS || remainingChars <= 0) {
-                        return@queryResult BotDataTable(cursor.columnNames.toList(), rows, truncated = true)
+                        return@queryResult DataTable(cursor.columnNames.toList(), rows, truncated = true)
                     }
                     rows += List(cursor.columnCount) { index ->
                         when (cursor.getType(index)) {
@@ -71,12 +71,12 @@ internal object BotDataSql {
                         }.also { remainingChars -= it?.toString()?.length ?: 0 }
                     }
                 }
-                BotDataTable(cursor.columnNames.toList(), rows)
+                DataTable(cursor.columnNames.toList(), rows)
             }
         }
     }
 
-    private fun createTable(db: SQLiteDatabase, name: String, table: BotDataTable, signal: CancellationSignal) {
+    private fun createTable(db: SQLiteDatabase, name: String, table: DataTable, signal: CancellationSignal) {
         val columns = table.columns.joinToString(", ") { "\"${it.replace("\"", "\"\"")}\"" }
         db.execSQL("CREATE TABLE $name ($columns)")
         val placeholders = table.columns.joinToString(", ") { "?" }

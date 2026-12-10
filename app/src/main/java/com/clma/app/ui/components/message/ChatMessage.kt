@@ -295,7 +295,7 @@ fun ChatMessage(
             }
 
             if (assistant?.isBot == true && message.role == MessageRole.ASSISTANT) {
-                BotMessageDataActions(message.getTools())
+                HistoricalMessageDataActions(message.getTools())
             }
 
             message.translation?.let { translation ->

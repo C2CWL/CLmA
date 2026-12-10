@@ -100,9 +100,9 @@ import com.clma.app.data.model.Conversation
 import com.clma.app.data.model.MessageNode
 import com.clma.app.data.model.isBot
 import com.clma.app.service.ChatError
-import com.clma.app.ui.components.message.BotConversationDataAction
+import com.clma.app.ui.components.message.HistoricalConversationDataAction
 import com.clma.app.ui.components.message.ChatMessage
-import com.clma.app.ui.components.message.LocalBotDataConversation
+import com.clma.app.ui.components.message.LocalHistoricalDataConversation
 import com.clma.app.ui.components.message.ToolInteractionDialogHost
 import com.clma.app.ui.components.ui.bounceOverscroll
 import com.clma.app.ui.components.ui.ErrorCardsDisplay
@@ -382,7 +382,7 @@ private fun ChatListNormal(
             val defaultOverscrollFactory = LocalOverscrollFactory.current
             CompositionLocalProvider(
                 LocalOverscrollFactory provides if (bounceEnabled) null else defaultOverscrollFactory,
-                LocalBotDataConversation provides conversation.takeIf { assistant?.isBot == true },
+                LocalHistoricalDataConversation provides conversation.takeIf { assistant?.isBot == true },
             ) {
                 LazyColumn(
                     state = state,
@@ -548,7 +548,7 @@ private fun ChatListNormal(
             // 为了能正确滚动到这
             item(ScrollBottomKey) {
                 if (!selecting && !LocalScrollCaptureInProgress.current) {
-                    BotConversationDataAction()
+                    HistoricalConversationDataAction()
                 }
                 Spacer(
                     Modifier
