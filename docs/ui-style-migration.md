@@ -86,3 +86,5 @@ The inline chat field now also uses the Foundation state-based input. Keep the c
 The editing-state banner uses the Miuix palette and Foundation controls, with a labelled 48 dp cancel target. Cancel keeps the existing edit-reset callback; the composer input, focus, and send paths do not change in this batch.
 
 The composer suggestion list uses a Foundation container and actions with Miuix text and color roles. The list height, stable keys, text truncation and completion replacement behavior are preserved.
+
+The expanded editor panel uses a Foundation surface with the Miuix palette. The dialog window remains a compatibility adapter for dismissal, focus, and keyboard/system insets. Panel bounds, draft state and save behavior are unchanged.

@@ -1441,11 +1441,13 @@ private fun FullScreenEditor(
                 .imePadding(),
             verticalArrangement = Arrangement.Bottom
         ) {
-            Surface(
+            val colors = MiuixTheme.colorScheme
+            Box(
                 modifier = Modifier
                     .widthIn(max = 800.dp)
-                    .fillMaxHeight(0.9f),
-                shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
+                    .fillMaxHeight(0.9f)
+                    .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+                    .background(colors.surface),
             ) {
                 Column(
                     modifier = Modifier
@@ -1463,7 +1465,6 @@ private fun FullScreenEditor(
                     RememberPasteLongTextAsFileFallback(state)
                     val hint = rememberChatInputHint()
 
-                    val colors = MiuixTheme.colorScheme
                     val editorStyle = MiuixTheme.textStyles.main
                     BasicTextField(
                         state = state.textContent,
