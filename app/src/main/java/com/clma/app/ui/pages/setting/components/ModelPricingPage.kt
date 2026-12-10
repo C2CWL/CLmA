@@ -10,10 +10,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import com.clma.app.ui.theme.SettingsSwitch as Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -181,12 +179,11 @@ fun ModelPricingPage(
             )
         }
 
-        OutlinedTextField(
+        ProviderFilledTextField(
             value = windowsText,
             onValueChange = { editWindows(it) },
-            label = { Text(stringResource(R.string.setting_provider_page_pricing_windows)) },
-            placeholder = { Text(UsagePeakWindowText.EXAMPLE) },
-            singleLine = true,
+            label = stringResource(R.string.setting_provider_page_pricing_windows),
+            placeholder = UsagePeakWindowText.EXAMPLE,
             isError = windows.error != null,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -199,15 +196,14 @@ fun ModelPricingPage(
             )
         }
 
-        TextButton(
+        ProviderFormAction(
+            text = stringResource(R.string.setting_provider_page_pricing_clear),
             onClick = {
                 draft = RateDraft.of(null)
                 windowsText = ""
                 commit(null)
             },
-        ) {
-            Text(stringResource(R.string.setting_provider_page_pricing_clear))
-        }
+        )
     }
 }
 
@@ -217,11 +213,10 @@ private fun RateField(
     value: String,
     onValueChange: (String) -> Unit,
 ) {
-    OutlinedTextField(
+    ProviderFilledTextField(
         value = value,
         onValueChange = onValueChange,
-        label = { Text(label) },
-        singleLine = true,
+        label = label,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         modifier = Modifier.fillMaxWidth(),
     )
