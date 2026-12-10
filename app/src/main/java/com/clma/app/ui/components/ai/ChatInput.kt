@@ -12,7 +12,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.content.MediaType
@@ -49,7 +48,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.contentColorFor
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -410,7 +411,16 @@ fun ChatInput(
             )
             // Clean and modern toggle between liquid glass and a flat solid card via
             // DisplaySetting.cleanLayoutGlass (see useGlass / usesLiquidGlassChrome above).
-            Surface(
+            val composerFill = when {
+                // Modern glass uses the same clear-to-near-solid scale as clean, not
+                // modernPanelAlpha (that 55% floor is for the flat card and would cover
+                // the glass — at the default 40% slider the fill was already 66% opaque).
+                useGlass && modernLayout -> modernBase.copy(alpha = modernGlassFillAlpha(cleanOpacity))
+                useGlass && cleanLayout -> cleanGlassFill(cleanOpacity)
+                useGlass -> Color.Transparent
+                else -> cleanCardColor
+            }
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .onGloballyPositioned { coordinates ->
@@ -441,23 +451,18 @@ fun ChatInput(
                         } else {
                             Modifier
                         }
+                    )
+                    .background(composerFill)
+                    .then(
+                        if (useGlass || geminiLayout || modernLayout) Modifier
+                        else Modifier.border(1.dp, cleanCardOutline, containerShape)
                     ),
-                shape = containerShape,
-                tonalElevation = 0.dp,
-                // Glass in the clean layout also gets the panel fill over the backdrop, so the
-                // opacity slider is visible (see CleanGlassFillFactor). ORIGINAL keeps clear glass.
-                color = when {
-                    // Modern glass uses the same clear-to-near-solid scale as clean, not
-                    // modernPanelAlpha (that 55% floor is for the flat card and would cover
-                    // the glass — at the default 40% slider the fill was already 66% opaque).
-                    useGlass && modernLayout -> modernBase.copy(alpha = modernGlassFillAlpha(cleanOpacity))
-                    useGlass && cleanLayout -> cleanGlassFill(cleanOpacity)
-                    useGlass -> Color.Transparent
-                    else -> cleanCardColor
-                },
-                border = if (useGlass || geminiLayout || modernLayout) null else BorderStroke(1.dp, cleanCardOutline),
+                propagateMinConstraints = true,
             ) {
-              CompositionLocalProvider(LocalModernChatLayout provides modernLayout) {
+              CompositionLocalProvider(
+                  LocalModernChatLayout provides modernLayout,
+                  LocalContentColor provides contentColorFor(composerFill),
+              ) {
                 Column(
                     // Extra inset so the round buttons stay clear of the capsule's edge; the
                     // middle (text) column gives up that space instead.
