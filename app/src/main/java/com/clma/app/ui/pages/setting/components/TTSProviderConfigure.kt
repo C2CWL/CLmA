@@ -7,7 +7,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -16,6 +15,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
@@ -153,13 +154,16 @@ fun TTSProviderConfigure(
             label = { Text(stringResource(R.string.setting_tts_page_name)) },
             description = { Text(stringResource(R.string.setting_tts_page_name_description)) }
         ) {
-            OutlinedTextField(
+            val fieldLabel = stringResource(R.string.setting_tts_page_name)
+            ProviderFilledTextField(
+                label = "",
+                maxLines = Int.MAX_VALUE,
                 value = setting.name,
                 onValueChange = { newName ->
                     onValueChange(setting.copyProvider(name = newName))
                 },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text(stringResource(R.string.setting_tts_page_name_placeholder)) }
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+                placeholder = stringResource(R.string.setting_tts_page_name_placeholder)
             )
         }
 
@@ -191,13 +195,16 @@ private fun OpenAITTSConfiguration(
         label = { Text(stringResource(R.string.setting_tts_page_api_key)) },
         description = { Text(stringResource(R.string.setting_tts_page_api_key_description)) }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_tts_page_api_key)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = setting.apiKey,
             onValueChange = { newApiKey ->
                 onValueChange(setting.copy(apiKey = newApiKey))
             },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text(stringResource(R.string.setting_tts_page_api_key_placeholder_openai)) },
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            placeholder = stringResource(R.string.setting_tts_page_api_key_placeholder_openai),
         )
     }
 
@@ -206,13 +213,16 @@ private fun OpenAITTSConfiguration(
         label = { Text(stringResource(R.string.setting_tts_page_base_url)) },
         description = { Text(stringResource(R.string.setting_tts_page_base_url_description)) }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_tts_page_base_url)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = setting.baseUrl,
             onValueChange = { newBaseUrl ->
                 onValueChange(setting.copy(baseUrl = newBaseUrl))
             },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text(stringResource(R.string.setting_tts_page_base_url_placeholder)) }
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            placeholder = stringResource(R.string.setting_tts_page_base_url_placeholder)
         )
     }
 
@@ -221,13 +231,16 @@ private fun OpenAITTSConfiguration(
         label = { Text(stringResource(R.string.setting_tts_page_model)) },
         description = { Text(stringResource(R.string.setting_tts_page_model_description)) }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_tts_page_model)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = setting.model,
             onValueChange = { newModel ->
                 onValueChange(setting.copy(model = newModel))
             },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text(stringResource(R.string.setting_tts_page_model_placeholder_openai)) }
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            placeholder = stringResource(R.string.setting_tts_page_model_placeholder_openai)
         )
     }
 
@@ -263,13 +276,16 @@ private fun MiMoTTSConfiguration(
         label = { Text(stringResource(R.string.setting_tts_page_api_key)) },
         description = { Text(stringResource(R.string.setting_tts_page_api_key_description)) }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_tts_page_api_key)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = setting.apiKey,
             onValueChange = { newApiKey ->
                 onValueChange(setting.copy(apiKey = newApiKey))
             },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("mimo-xxx") },
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            placeholder = "mimo-xxx",
         )
     }
 
@@ -278,13 +294,16 @@ private fun MiMoTTSConfiguration(
         label = { Text(stringResource(R.string.setting_tts_page_base_url)) },
         description = { Text(stringResource(R.string.setting_tts_page_base_url_description)) }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_tts_page_base_url)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = setting.baseUrl,
             onValueChange = { newBaseUrl ->
                 onValueChange(setting.copy(baseUrl = newBaseUrl))
             },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("https://api.xiaomimimo.com/v1") }
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            placeholder = "https://api.xiaomimimo.com/v1"
         )
     }
 
@@ -293,13 +312,16 @@ private fun MiMoTTSConfiguration(
         label = { Text(stringResource(R.string.setting_tts_page_model)) },
         description = { Text(stringResource(R.string.setting_tts_page_model_description)) }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_tts_page_model)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = setting.model,
             onValueChange = { newModel ->
                 onValueChange(setting.copy(model = newModel))
             },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("mimo-v2-tts") }
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            placeholder = "mimo-v2-tts"
         )
     }
 
@@ -345,12 +367,15 @@ private fun MiniMaxTTSConfiguration(
         label = { Text(stringResource(R.string.setting_tts_page_api_key)) },
         description = { Text(stringResource(R.string.setting_tts_page_api_key_description)) }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_tts_page_api_key)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = setting.apiKey,
             onValueChange = { newApiKey ->
                 onValueChange(setting.copy(apiKey = newApiKey))
             },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
         )
     }
 
@@ -359,13 +384,16 @@ private fun MiniMaxTTSConfiguration(
         label = { Text(stringResource(R.string.setting_tts_page_base_url)) },
         description = { Text(stringResource(R.string.setting_tts_page_base_url_description)) }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_tts_page_base_url)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = setting.baseUrl,
             onValueChange = { newBaseUrl ->
                 onValueChange(setting.copy(baseUrl = newBaseUrl))
             },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text(stringResource(R.string.setting_tts_page_base_url_placeholder)) }
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            placeholder = stringResource(R.string.setting_tts_page_base_url_placeholder)
         )
     }
 
@@ -374,13 +402,16 @@ private fun MiniMaxTTSConfiguration(
         label = { Text(stringResource(R.string.setting_tts_page_model)) },
         description = { Text(stringResource(R.string.setting_tts_page_model_description)) }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_tts_page_model)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = setting.model,
             onValueChange = { newModel ->
                 onValueChange(setting.copy(model = newModel))
             },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("speech-2.5-hd-preview") }
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            placeholder = "speech-2.5-hd-preview"
         )
     }
 
@@ -444,13 +475,16 @@ private fun GeminiTTSConfiguration(
         label = { Text(stringResource(R.string.setting_tts_page_api_key)) },
         description = { Text(stringResource(R.string.setting_tts_page_api_key_description)) }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_tts_page_api_key)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = setting.apiKey,
             onValueChange = { newApiKey ->
                 onValueChange(setting.copy(apiKey = newApiKey))
             },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text(stringResource(R.string.setting_tts_page_api_key_placeholder_gemini)) },
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            placeholder = stringResource(R.string.setting_tts_page_api_key_placeholder_gemini),
         )
     }
 
@@ -459,13 +493,16 @@ private fun GeminiTTSConfiguration(
         label = { Text(stringResource(R.string.setting_tts_page_base_url)) },
         description = { Text(stringResource(R.string.setting_tts_page_base_url_description)) }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_tts_page_base_url)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = setting.baseUrl,
             onValueChange = { newBaseUrl ->
                 onValueChange(setting.copy(baseUrl = newBaseUrl))
             },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text(stringResource(R.string.setting_tts_page_base_url_placeholder)) }
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            placeholder = stringResource(R.string.setting_tts_page_base_url_placeholder)
         )
     }
 
@@ -474,13 +511,16 @@ private fun GeminiTTSConfiguration(
         label = { Text(stringResource(R.string.setting_tts_page_model)) },
         description = { Text(stringResource(R.string.setting_tts_page_model_description)) }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_tts_page_model)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = setting.model,
             onValueChange = { newModel ->
                 onValueChange(setting.copy(model = newModel))
             },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text(stringResource(R.string.setting_tts_page_model_placeholder_gemini)) }
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            placeholder = stringResource(R.string.setting_tts_page_model_placeholder_gemini)
         )
     }
 
@@ -489,13 +529,16 @@ private fun GeminiTTSConfiguration(
         label = { Text(stringResource(R.string.setting_tts_page_voice_name)) },
         description = { Text(stringResource(R.string.setting_tts_page_voice_name_description)) }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_tts_page_voice_name)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = setting.voiceName,
             onValueChange = { newVoiceName ->
                 onValueChange(setting.copy(voiceName = newVoiceName))
             },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text(stringResource(R.string.setting_tts_page_voice_name_placeholder)) }
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            placeholder = stringResource(R.string.setting_tts_page_voice_name_placeholder)
         )
     }
 }
@@ -550,13 +593,16 @@ private fun QwenTTSConfiguration(
         label = { Text(stringResource(R.string.setting_tts_page_api_key)) },
         description = { Text(stringResource(R.string.setting_tts_page_api_key_description)) }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_tts_page_api_key)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = setting.apiKey,
             onValueChange = { newApiKey ->
                 onValueChange(setting.copy(apiKey = newApiKey))
             },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("sk-xxx") },
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            placeholder = "sk-xxx",
         )
     }
 
@@ -565,13 +611,16 @@ private fun QwenTTSConfiguration(
         label = { Text(stringResource(R.string.setting_tts_page_base_url)) },
         description = { Text(stringResource(R.string.setting_tts_page_base_url_description)) }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_tts_page_base_url)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = setting.baseUrl,
             onValueChange = { newBaseUrl ->
                 onValueChange(setting.copy(baseUrl = newBaseUrl))
             },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text(stringResource(R.string.setting_tts_page_base_url_placeholder)) }
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            placeholder = stringResource(R.string.setting_tts_page_base_url_placeholder)
         )
     }
 
@@ -681,13 +730,16 @@ private fun GroqTTSConfiguration(
         label = { Text(stringResource(R.string.setting_tts_page_api_key)) },
         description = { Text(stringResource(R.string.setting_tts_page_api_key_description)) }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_tts_page_api_key)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = setting.apiKey,
             onValueChange = { newApiKey ->
                 onValueChange(setting.copy(apiKey = newApiKey))
             },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("gsk_xxx") },
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            placeholder = "gsk_xxx",
         )
     }
 
@@ -696,13 +748,16 @@ private fun GroqTTSConfiguration(
         label = { Text(stringResource(R.string.setting_tts_page_base_url)) },
         description = { Text(stringResource(R.string.setting_tts_page_base_url_description)) }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_tts_page_base_url)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = setting.baseUrl,
             onValueChange = { newBaseUrl ->
                 onValueChange(setting.copy(baseUrl = newBaseUrl))
             },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text(stringResource(R.string.setting_tts_page_base_url_placeholder)) }
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            placeholder = stringResource(R.string.setting_tts_page_base_url_placeholder)
         )
     }
 
@@ -711,13 +766,16 @@ private fun GroqTTSConfiguration(
         label = { Text(stringResource(R.string.setting_tts_page_model)) },
         description = { Text(stringResource(R.string.setting_tts_page_model_description)) }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_tts_page_model)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = setting.model,
             onValueChange = { newModel ->
                 onValueChange(setting.copy(model = newModel))
             },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("canopylabs/orpheus-v1-english") }
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            placeholder = "canopylabs/orpheus-v1-english"
         )
     }
 
@@ -752,13 +810,16 @@ private fun XAITTSConfiguration(
         label = { Text(stringResource(R.string.setting_tts_page_api_key)) },
         description = { Text(stringResource(R.string.setting_tts_page_api_key_description)) }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_tts_page_api_key)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = setting.apiKey,
             onValueChange = { newApiKey ->
                 onValueChange(setting.copy(apiKey = newApiKey))
             },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("xai-xxx") },
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            placeholder = "xai-xxx",
         )
     }
 
@@ -767,13 +828,16 @@ private fun XAITTSConfiguration(
         label = { Text(stringResource(R.string.setting_tts_page_base_url)) },
         description = { Text(stringResource(R.string.setting_tts_page_base_url_description)) }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_tts_page_base_url)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = setting.baseUrl,
             onValueChange = { newBaseUrl ->
                 onValueChange(setting.copy(baseUrl = newBaseUrl))
             },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("https://api.x.ai/v1") }
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            placeholder = "https://api.x.ai/v1"
         )
     }
 
@@ -855,13 +919,16 @@ private fun ElevenLabsTTSConfiguration(
         label = { Text(stringResource(R.string.setting_tts_page_api_key)) },
         description = { Text(stringResource(R.string.setting_tts_page_api_key_description)) }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_tts_page_api_key)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = setting.apiKey,
             onValueChange = { newApiKey ->
                 onValueChange(setting.copy(apiKey = newApiKey))
             },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("sk_...") },
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            placeholder = "sk_...",
         )
     }
 
@@ -870,13 +937,16 @@ private fun ElevenLabsTTSConfiguration(
         label = { Text(stringResource(R.string.setting_tts_page_base_url)) },
         description = { Text(stringResource(R.string.setting_tts_page_base_url_description)) }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_tts_page_base_url)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = setting.baseUrl,
             onValueChange = { newBaseUrl ->
                 onValueChange(setting.copy(baseUrl = newBaseUrl))
             },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("https://api.elevenlabs.io") }
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            placeholder = "https://api.elevenlabs.io"
         )
     }
 
@@ -910,13 +980,16 @@ private fun ElevenLabsTTSConfiguration(
         label = { Text(stringResource(R.string.setting_tts_page_voice)) },
         description = { Text(stringResource(R.string.setting_tts_page_voice_description)) }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_tts_page_voice)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = setting.voiceId,
             onValueChange = { newVoiceId ->
                 onValueChange(setting.copy(voiceId = newVoiceId))
             },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("JBFqnCBsd6RMkjVDRZzb") }
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            placeholder = "JBFqnCBsd6RMkjVDRZzb"
         )
     }
 
@@ -961,13 +1034,16 @@ private fun FishAudioTTSConfiguration(
         label = { Text(stringResource(R.string.setting_tts_page_api_key)) },
         description = { Text(stringResource(R.string.setting_tts_page_api_key_description)) }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_tts_page_api_key)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = setting.apiKey,
             onValueChange = { newApiKey ->
                 onValueChange(setting.copy(apiKey = newApiKey))
             },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("https://fish.audio/app/api-keys") },
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            placeholder = "https://fish.audio/app/api-keys",
         )
     }
 
@@ -976,13 +1052,16 @@ private fun FishAudioTTSConfiguration(
         label = { Text(stringResource(R.string.setting_tts_page_base_url)) },
         description = { Text(stringResource(R.string.setting_tts_page_base_url_description)) }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_tts_page_base_url)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = setting.baseUrl,
             onValueChange = { newBaseUrl ->
                 onValueChange(setting.copy(baseUrl = newBaseUrl))
             },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("https://api.fish.audio") }
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            placeholder = "https://api.fish.audio"
         )
     }
 
@@ -1017,13 +1096,16 @@ private fun FishAudioTTSConfiguration(
         label = { Text(stringResource(R.string.setting_tts_page_voice_id)) },
         description = { Text(stringResource(R.string.setting_tts_page_voice_id_description)) }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_tts_page_voice_id)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = setting.referenceId,
             onValueChange = { newReferenceId ->
                 onValueChange(setting.copy(referenceId = newReferenceId))
             },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("802e3bc2b27e49c2995d23ef70e6ac89") }
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            placeholder = "802e3bc2b27e49c2995d23ef70e6ac89"
         )
     }
 
@@ -1068,13 +1150,16 @@ private fun StepTTSConfiguration(
         label = { Text(stringResource(R.string.setting_tts_page_api_key)) },
         description = { Text("从阶跃星辰官网获取密钥: platform.stepfun.com/interface-key") }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_tts_page_api_key)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = setting.apiKey,
             onValueChange = { newApiKey ->
                 onValueChange(setting.copy(apiKey = newApiKey))
             },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("从阶跃星辰官网获取密钥") },
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            placeholder = "从阶跃星辰官网获取密钥",
         )
     }
 
@@ -1083,13 +1168,16 @@ private fun StepTTSConfiguration(
         label = { Text(stringResource(R.string.setting_tts_page_base_url)) },
         description = { Text(stringResource(R.string.setting_tts_page_base_url_description)) }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_tts_page_base_url)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = setting.baseUrl,
             onValueChange = { newBaseUrl ->
                 onValueChange(setting.copy(baseUrl = newBaseUrl))
             },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("https://api.stepfun.com") }
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            placeholder = "https://api.stepfun.com"
         )
     }
 
@@ -1252,7 +1340,9 @@ private fun StepTTSConfiguration(
         label = { Text("Instruction") },
         description = { Text("全局语境指令, 仅 stepaudio-2.5-tts 生效 (≤200 字符, 留空不下发)") }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_tts_page_speed)
+        ProviderFilledTextField(
+            label = "",
             value = setting.instruction,
             onValueChange = { newInstruction ->
                 // 服务端上限 200 字符, 客户端做一层保护
@@ -1260,8 +1350,8 @@ private fun StepTTSConfiguration(
                     onValueChange(setting.copy(instruction = newInstruction))
                 }
             },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("例如: 语气温柔, 语速偏慢") },
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            placeholder = "例如: 语气温柔, 语速偏慢",
             minLines = 2,
             maxLines = 4,
         )
@@ -1279,7 +1369,9 @@ private fun VolcengineTTSConfiguration(
         label = { Text("API Key") },
         description = { Text("请填写豆包语音控制台的 API Key，不是火山方舟控制台的 API Key。") }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_tts_page_speed)
+        ProviderFilledTextField(
+            label = "",
             value = setting.apiKey,
             onValueChange = { onValueChange(setting.copy(apiKey = it)) },
             visualTransformation = if (keyVisible) VisualTransformation.None else PasswordVisualTransformation(),
@@ -1291,39 +1383,41 @@ private fun VolcengineTTSConfiguration(
                     )
                 }
             },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
         )
     }
     FormItem(label = { Text(stringResource(R.string.setting_tts_page_base_url)) }) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_tts_page_base_url)
+        ProviderFilledTextField(
+            label = "",
             value = setting.baseUrl,
             onValueChange = { onValueChange(setting.copy(baseUrl = it)) },
-            placeholder = { Text("https://openspeech.bytedance.com") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
+            placeholder = "https://openspeech.bytedance.com",
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
         )
     }
     FormItem(
         label = { Text("资源 ID") },
         description = { Text("需与已开通的服务和音色匹配，默认 seed-tts-2.0。") }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_tts_page_base_url)
+        ProviderFilledTextField(
+            label = "",
             value = setting.resourceId,
             onValueChange = { onValueChange(setting.copy(resourceId = it)) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
         )
     }
     FormItem(
         label = { Text("音色 ID") },
         description = { Text("填写控制台中的音色 ID，默认使用 VV 音色。") }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_tts_page_base_url)
+        ProviderFilledTextField(
+            label = "",
             value = setting.speaker,
             onValueChange = { onValueChange(setting.copy(speaker = it)) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
         )
     }
     FormItem(
