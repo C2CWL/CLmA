@@ -3,6 +3,7 @@ package com.clma.app.data.usage
 import android.util.Log
 import com.clma.ai.core.TokenUsage
 import com.clma.ai.core.merge
+import com.clma.ai.provider.NativeResponsesCompactionResult
 import com.clma.ai.provider.Provider
 import com.clma.ai.provider.ProviderSetting
 import com.clma.ai.provider.TextGenerationParams
@@ -63,6 +64,31 @@ internal class UsageRecordingProvider<T : ProviderSetting>(
             outputChars = GenerationSummary.of(listOf(result.message)).textChars,
         )
         if (traceStart != null) trace?.finishModel(params, traceStart, startedAt, result.usage, false)
+        recordCall(
+            usage = result.usage,
+            context = currentUsageCallContext() ?: UsageCallContext(),
+            providerSetting = providerSetting,
+            params = params,
+            startedAt = startedAt,
+            streaming = false,
+        )
+        return result
+    }
+
+    override suspend fun compactResponses(
+        providerSetting: T,
+        messages: List<UIMessage>,
+        params: TextGenerationParams,
+    ): NativeResponsesCompactionResult {
+        val startedAt = System.currentTimeMillis()
+        val diagnostics = ModelCallDiagnostics(providerSetting, messages, params)
+        val result = try {
+            withContext(diagnostics.context) { delegate.compactResponses(providerSetting, messages, params) }
+        } catch (failure: Throwable) {
+            diagnostics.finish(failure = failure)
+            throw failure
+        }
+        diagnostics.finish(usage = result.usage)
         recordCall(
             usage = result.usage,
             context = currentUsageCallContext() ?: UsageCallContext(),

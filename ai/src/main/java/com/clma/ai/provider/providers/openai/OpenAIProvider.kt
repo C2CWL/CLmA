@@ -6,6 +6,7 @@ import com.clma.ai.provider.ImageEditParams
 import com.clma.ai.provider.ImageGenerationParams
 import com.clma.ai.provider.Modality
 import com.clma.ai.provider.Model
+import com.clma.ai.provider.NativeResponsesCompactionResult
 import com.clma.ai.provider.Provider
 import com.clma.ai.provider.ProviderSetting
 import com.clma.ai.provider.TextGenerationParams
@@ -161,6 +162,12 @@ class OpenAIProvider(
             formatBalanceResponse(response.body.string(), providerSetting.balanceOption)
         }
     }
+
+    override suspend fun compactResponses(
+        providerSetting: ProviderSetting.OpenAI,
+        messages: List<UIMessage>,
+        params: TextGenerationParams,
+    ): NativeResponsesCompactionResult = responseAPI.compactResponses(providerSetting, messages, params)
 
     override suspend fun streamText(
         providerSetting: ProviderSetting.OpenAI,

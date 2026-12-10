@@ -35,6 +35,12 @@ interface Provider<T : ProviderSetting> {
         params: TextGenerationParams,
     ): Flow<StreamChunk>
 
+    suspend fun compactResponses(
+        providerSetting: T,
+        messages: List<UIMessage>,
+        params: TextGenerationParams,
+    ): NativeResponsesCompactionResult = error("This provider does not support native OpenAI compaction")
+
     suspend fun generateImage(
         providerSetting: ProviderSetting,
         params: ImageGenerationParams,

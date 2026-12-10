@@ -1,5 +1,6 @@
 package com.clma.app.data.ai
 
+import com.clma.ai.provider.NativeResponsesCompactionRequest
 import com.clma.common.android.LogCorrelation
 import com.clma.common.android.Logging
 import kotlinx.coroutines.runBlocking
@@ -164,6 +165,23 @@ class RequestLoggingInterceptorTest {
         assertEquals("{}", response.body.string())
         val entry = Logging.getRequestLogs().single()
         assertEquals(correlation, entry.correlation)
+        assertNull(entry.requestBody)
+        assertNull(entry.responseBody)
+    }
+
+    @Test
+    fun `native compact and replay requests omit both bodies even with capture enabled`() {
+        Logging.setFullContentEnabled(true)
+        val request = post("""{"input":"retained history"}""".toRequestBody(json)).newBuilder()
+            .tag(NativeResponsesCompactionRequest::class.java, NativeResponsesCompactionRequest)
+            .build()
+        val original = """{"output":[{"type":"compaction","encrypted_content":"test-state"}]}"""
+        val response = RequestLoggingInterceptor().intercept(chain(request) {
+            ok(it).newBuilder().body(original.toResponseBody(json)).build()
+        })
+        assertEquals(original, response.body.string())
+        val entry = Logging.getRequestLogs().single()
+        assertEquals(200, entry.responseCode)
         assertNull(entry.requestBody)
         assertNull(entry.responseBody)
     }

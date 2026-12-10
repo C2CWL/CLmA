@@ -39,8 +39,15 @@ class CloudTextMaskingSession internal constructor(
     suspend fun maskMessages(messages: List<UIMessage>): List<UIMessage> =
         withContext(Dispatchers.IO) {
             val masker = maskerForRequest() ?: return@withContext messages
+            check(messages.none { it.nativeResponsesContext != null }) {
+                "OpenAI native Compact state cannot be replayed with cloud text masking enabled"
+            }
             masker.messages(messages).also { record(masker) }
         }
+
+    internal suspend fun requireNativeCompactionAllowed() = withContext(Dispatchers.IO) {
+        check(maskerForRequest() == null) { "OpenAI native Compact is unavailable with cloud text masking enabled" }
+    }
 
     suspend fun maskToolText(text: String): String {
         val masker = maskerForRequest() ?: return text

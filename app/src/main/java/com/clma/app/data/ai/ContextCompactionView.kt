@@ -29,7 +29,10 @@ object ContextCompactionView {
      * transformers a stable input.
      */
     internal fun summaryMessage(compaction: ConversationCompaction): UIMessage =
-        UIMessage.user(compaction.summary).copy(
+        UIMessage.user(compaction.summary).let { message ->
+            if (compaction.nativeContext != null) message.copy(parts = emptyList()) else message
+        }.copy(
+            nativeResponsesContext = compaction.nativeContext,
             createdAt = compaction.createdAt.toKotlinInstant()
                 .toLocalDateTime(TimeZone.currentSystemDefault()),
             // sourceEndNodeId is a MessageNode id, never a message id, so reusing it as this

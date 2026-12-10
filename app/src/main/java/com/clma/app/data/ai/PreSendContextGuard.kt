@@ -192,7 +192,8 @@ object PreSendContextGuard {
             val documentsInlined = message.parts.any {
                 it is UIMessagePart.Text && ContextBudgetPlanner.isInlinedDocumentText(it.text)
             }
-            message.parts.sumOf { if (documentsInlined && it is UIMessagePart.Document) 0L else part(it) }
+            message.parts.sumOf { if (documentsInlined && it is UIMessagePart.Document) 0L else part(it) } +
+                (message.nativeResponsesContext?.wireBytes ?: 0)
         }
     }
 

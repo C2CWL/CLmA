@@ -19,6 +19,8 @@ import com.clma.ai.provider.Model
 import com.clma.ai.provider.ModelAbility
 import com.clma.ai.provider.PromptCacheDiagnosticPurpose
 import com.clma.ai.provider.ProviderManager
+import com.clma.ai.provider.ProviderSetting
+import com.clma.ai.provider.nativeResponsesCompactionRoute
 import com.clma.ai.provider.TextGenerationParams
 import com.clma.ai.provider.chatReasoningLevels
 import com.clma.ai.provider.nearestSupportedReasoningLevel
@@ -67,6 +69,7 @@ import com.clma.app.data.ai.document.DocumentInlineNotices
 import com.clma.app.data.ai.document.DocumentSizeEstimator
 import com.clma.app.data.ai.mcp.McpManager
 import com.clma.app.data.ai.privacy.CloudTextMaskingSession
+import com.clma.app.data.ai.prepareNativeCompactionHistory
 import com.clma.app.data.ai.shouldCompact
 import com.clma.app.data.ai.tools.AppPlaybookFile
 import com.clma.app.data.ai.tools.AppPlaybookRules
@@ -369,7 +372,7 @@ internal fun resolveCompressionModel(settings: Settings): Model? {
 
 /** Budget for original evidence stored alongside the summary, not for model input. */
 internal fun compactionEvidenceBudget(engine: CompactionEngine, targetTokens: Int): Int? = when (engine) {
-    CompactionEngine.MODEL, CompactionEngine.FAST -> null
+    CompactionEngine.MODEL, CompactionEngine.FAST, CompactionEngine.NATIVE -> null
     CompactionEngine.TOMC -> targetTokens
     CompactionEngine.HYBRID, CompactionEngine.LOCAL -> targetTokens / 3
 }
@@ -2670,7 +2673,7 @@ class ChatService(
                 // compaction exactly as on the normal path.
                 ContextCompactionView.buildForRange(
                     conversation = conversation,
-                    compaction = loadCompactedMessageView(conversation).compaction,
+                    compaction = loadCompactedMessageView(conversation, settings, model).compaction,
                     endExclusive = messageRange.endInclusive + 1,
                 )
             }
@@ -3533,7 +3536,7 @@ class ChatService(
         projectedMessages: List<UIMessage>? = null,
         idleView: CompactedMessageView? = null,
     ): CompactedMessageView {
-        var view = loadCompactedMessageView(conversation)
+        var view = loadCompactedMessageView(conversation, settings, model)
         if (!settings.enableAutoCompaction && view.compaction?.isAuto == true) {
             view = ContextCompactionView.build(conversation, null)
         }
@@ -3561,7 +3564,7 @@ class ChatService(
             var newlyCreatedAutoCompactionTool: UIMessagePart.Tool? = null
             val compaction = compactionMutexFor(conversation.id).withLock {
                 val latestConversation = getConversationFlow(conversation.id).value
-                view = loadCompactedMessageView(latestConversation)
+                view = loadCompactedMessageView(latestConversation, settings, model)
                 if (isAutoCompactionCircuitBroken(conversation.id)) {
                     reportSkippedCompaction(conversation.id, settings, true, forcedCompactionReason,
                         CompactionOutcomeReason.CIRCUIT_OPEN, projectedMessages ?: view.messages, showCard = false)
@@ -3602,6 +3605,7 @@ class ChatService(
                         conversation = latestConversation,
                         currentView = view,
                         settings = settings,
+                        chatModel = model,
                         targetTokens = targetTokens,
                         keepRecentToolCalls = if (recoverFromOverflow) 0 else settings.autoCompactionKeepRecentToolCalls,
                         maxTailTokens = maxTailTokens,
@@ -3632,7 +3636,7 @@ class ChatService(
                 recoverFromOverflow || e is LocalCompactionException
             ) throw e
             Log.w(TAG, "Automatic compaction failed for ${conversation.id}; keeping current history", e)
-            return loadCompactedMessageView(getConversationFlow(conversation.id).value)
+            return loadCompactedMessageView(getConversationFlow(conversation.id).value, settings, model)
         } finally {
             processingStatus.value = null
         }
@@ -3646,9 +3650,40 @@ class ChatService(
         if (conversation.isTemporary) sessions[conversation.id]?.temporaryCompaction
         else conversationRepo.getCompaction(conversation.id)
 
-    private suspend fun loadCompactedMessageView(conversation: Conversation): CompactedMessageView =
+    private fun nativeCompactionConnection(
+        settings: Settings,
+        conversation: Conversation,
+        model: Model,
+    ): Pair<ProviderSetting.OpenAI, TextGenerationParams>? {
+        if (settings.compactionEngine != CompactionEngine.NATIVE || settings.cloudTextMasking) return null
+        val provider = model.findProvider(settings.providers) as? ProviderSetting.OpenAI ?: return null
+        val assistant = AssistantResolver.forConversation(settings, conversation.assistantId).assistant
+        val params = TextGenerationParams(
+            model = model,
+            customHeaders = assistant.customHeaders + model.customHeaders,
+            customBody = assistant.customBodies + model.customBodies,
+            sessionId = conversation.id.toString(),
+            promptCacheDiagnosticPurpose = PromptCacheDiagnosticPurpose.COMPACTION,
+        )
+        return if (provider.nativeResponsesCompactionRoute(params) == null) null else provider to params
+    }
+
+    private suspend fun loadCompactedMessageView(
+        conversation: Conversation,
+        settings: Settings,
+        model: Model?,
+    ): CompactedMessageView {
+        // Switching models, engines or privacy settings restores raw history, without deleting
+        // the saved window. Never degrade an opaque window to an empty synthetic summary.
+        val compaction = storedCompaction(conversation)?.takeIf { compaction ->
+            val native = compaction.nativeContext ?: return@takeIf true
+            val chatModel = model ?: return@takeIf false
+            val (provider, params) = nativeCompactionConnection(settings, conversation, chatModel) ?: return@takeIf false
+            native.matches(provider, params)
+        }
         // A stale snapshot can fail validation against a newer summary. Do not delete on read.
-        ContextCompactionView.build(conversation, storedCompaction(conversation))
+        return ContextCompactionView.build(conversation, compaction)
+    }
 
     /**
      * Drops the stored compaction only when [after] no longer carries the compacted prefix
@@ -3682,6 +3717,7 @@ class ChatService(
         conversation: Conversation,
         currentView: CompactedMessageView,
         settings: Settings,
+        chatModel: Model,
         targetTokens: Int,
         keepRecentToolCalls: Int,
         maxTailTokens: Int? = null,
@@ -3738,6 +3774,7 @@ class ChatService(
         return generateAndStoreCompaction(
             conversation = conversation,
             settings = settings,
+            chatModel = chatModel,
             messagesToCompress = messagesToCompress,
             previousCompaction = currentView.compaction,
             rawTailStartIndex = rawTailStartIndex,
@@ -3776,6 +3813,7 @@ class ChatService(
         keepRecentMessages: Int = 32,
         allowCompactingRecentTurns: Boolean = false,
         triggeredByTool: Boolean = false,
+        chatModelOverride: Model? = null,
     ): Result<Unit> {
         val releaseForegroundWork = foregroundWorkTracker.acquire()
         return runCatching {
@@ -3786,6 +3824,7 @@ class ChatService(
                     ?: conversation
                 val allMessages = latestConversation.currentMessages
                 val settings = settingsStore.settingsFlow.first()
+                val model = chatModelOverride ?: resolveGenerationModel(settings, latestConversation)
                 val reason = if (triggeredByTool) CompactionReason.TOOL_REQUEST else CompactionReason.MANUAL
                 if (allMessages.isEmpty()) {
                     reportSkippedCompaction(conversationId, settings, false, reason,
@@ -3795,7 +3834,7 @@ class ChatService(
                     )
                 }
 
-                val currentView = loadCompactedMessageView(latestConversation)
+                val currentView = loadCompactedMessageView(latestConversation, settings, model)
                 // The retained-message setting is an upper bound. Recent messages and the latest
                 // two user turns stay raw even when the conversation is short: summarizing them
                 // is what makes the newest context look lost after compaction.
@@ -3831,6 +3870,7 @@ class ChatService(
                 generateAndStoreCompaction(
                     conversation = latestConversation,
                     settings = settings,
+                    chatModel = model,
                     messagesToCompress = messagesToCompress,
                     previousCompaction = currentView.compaction,
                     rawTailStartIndex = rawTailStartIndex,
@@ -3976,7 +4016,7 @@ class ChatService(
         val targetTokens = settings.getContextCompactionTargetTokens(
             compactionContextLength(settings, model),
         )
-        val viewBefore = loadCompactedMessageView(conversation)
+        val viewBefore = loadCompactedMessageView(conversation, settings, model)
         val tokensBefore = ContextBudgetPlanner.estimateContextTokens(viewBefore.messages, settings.attachmentInlineLimitKiB)
 
         val result = compressConversation(
@@ -3986,6 +4026,7 @@ class ChatService(
             targetTokens = targetTokens,
             keepRecentMessages = COMPACTION_TOOL_KEEP_RECENT_MESSAGES,
             triggeredByTool = true,
+            chatModelOverride = model,
         )
         result.exceptionOrNull()?.let { error ->
             if (error is kotlinx.coroutines.CancellationException) throw error
@@ -4001,9 +4042,9 @@ class ChatService(
         }
 
         val latest = getConversationFlow(conversationId).value
-        val viewAfter = loadCompactedMessageView(latest)
+        val viewAfter = loadCompactedMessageView(latest, settings, model)
         val tokensAfter = ContextBudgetPlanner.estimateContextTokens(viewAfter.messages, settings.attachmentInlineLimitKiB)
-        val summaryChars = viewAfter.compaction?.summary?.length ?: 0
+        val summaryChars = viewAfter.compaction?.takeIf { it.nativeContext == null }?.summary?.length ?: 0
         Log.i(
             TAG,
             "compact_context: $conversationId ${tokensBefore} -> ${tokensAfter} estimated tokens, " +
@@ -4097,6 +4138,7 @@ class ChatService(
     private suspend fun generateAndStoreCompaction(
         conversation: Conversation,
         settings: Settings,
+        chatModel: Model?,
         messagesToCompress: List<UIMessage>,
         previousCompaction: ConversationCompaction? = null,
         rawTailStartIndex: Int,
@@ -4112,12 +4154,14 @@ class ChatService(
         val started = SystemClock.elapsedRealtime()
         val session = getOrCreateSession(conversation.id)
         val activeInput = projectedMessages ?: ContextCompactionView.build(conversation, previousCompaction).messages
-        val replacedInput = if (projectedMessages == null) {
-            messagesToCompress
-        } else {
-            val replacedIds = messagesToCompress.mapTo(hashSetOf()) { it.id }
-            projectedMessages.filter { it.id in replacedIds }
-        }
+        val replacedIds = messagesToCompress.mapTo(hashSetOf()) { it.id }
+        val replacedInput = projectedMessages?.filter { it.id in replacedIds } ?: messagesToCompress
+        // Reuse projected content when it exists (inlined documents, bounded tool output),
+        // without treating the active message-count limit as permission to discard older history.
+        val source = if (settings.compactionEngine == CompactionEngine.NATIVE && projectedMessages != null) {
+            val projectedById = replacedInput.associateBy { it.id }
+            messagesToCompress.map { projectedById[it.id] ?: it }
+        } else messagesToCompress
         val beforeTokens = ContextBudgetPlanner.estimateProjectedTokens(
             activeInput,
             inlineLimitKiB = settings.attachmentInlineLimitKiB,
@@ -4133,7 +4177,7 @@ class ChatService(
         )
         val (result, usedEngine) = try {
             generateAndStoreCompactionImpl(
-                session, conversation, settings, messagesToCompress, previousCompaction,
+                session, conversation, settings, chatModel, source, previousCompaction,
                 rawTailStartIndex, additionalPrompt, targetTokens, isAuto, beforeTokens, replacedTokens,
             )
         } catch (e: Exception) {
@@ -4211,6 +4255,7 @@ class ChatService(
         session: ConversationSession,
         conversation: Conversation,
         settings: Settings,
+        chatModel: Model?,
         messagesToCompress: List<UIMessage>,
         previousCompaction: ConversationCompaction? = null,
         rawTailStartIndex: Int,
@@ -4229,14 +4274,20 @@ class ChatService(
             ContextCompactionView.sourcePrefixFingerprint(conversation.messageNodes, rawTailStartIndex),
         )
         suspend fun store(compaction: ConversationCompaction) {
-            val rejection = CompactionQuality.rejection(
-                summary = compaction.summary.removePrefix(COMPACTION_SUMMARY_HEADER),
-                previousSummary = previousCompaction?.summary?.removePrefix(COMPACTION_SUMMARY_HEADER),
-                beforeTokens = beforeTokens,
-                afterTokens = estimateCompactionResultTokens(
-                    beforeTokens, replacedTokens, compaction, settings.attachmentInlineLimitKiB,
-                ),
+            val afterTokens = estimateCompactionResultTokens(
+                beforeTokens, replacedTokens, compaction, settings.attachmentInlineLimitKiB,
             )
+            val rejection = if (compaction.nativeContext != null) {
+                CompactionQuality.sizeRejection(beforeTokens, afterTokens)
+            } else {
+                CompactionQuality.rejection(
+                    summary = compaction.summary.removePrefix(COMPACTION_SUMMARY_HEADER),
+                    previousSummary = previousCompaction?.takeIf { it.nativeContext == null }
+                        ?.summary?.removePrefix(COMPACTION_SUMMARY_HEADER),
+                    beforeTokens = beforeTokens,
+                    afterTokens = afterTokens,
+                )
+            }
             check(rejection == null) { checkNotNull(rejection) }
             val latest = session.state.value
             val latestFingerprint = ContextCompactionView.sourcePrefixFingerprint(latest.messageNodes, rawTailStartIndex)
@@ -4245,6 +4296,44 @@ class ChatService(
             }
             if (conversation.isTemporary) session.temporaryCompaction = compaction
             else conversationRepo.upsertCompaction(compaction)
+        }
+
+        if (settings.compactionEngine == CompactionEngine.NATIVE) {
+            val model = checkNotNull(chatModel) { context.getString(R.string.setting_compaction_native_unavailable) }
+            val (provider, params) = checkNotNull(nativeCompactionConnection(settings, conversation, model)) {
+                context.getString(R.string.setting_compaction_native_unavailable)
+            }
+            // The returned window covers this selected older prefix only. The app still owns
+            // the raw tail; the provider owns the structure/order of all replacement items.
+            val source = ContextCompactionPresentation.stripDisplayTools(messagesToCompress)
+            val history = withContext(Dispatchers.IO) {
+                prepareNativeCompactionHistory(source, model, additionalPrompt)
+            }
+            val window = compactionContextLength(settings, model)
+            val inputTokens = ContextBudgetPlanner.estimateContextTokens(history, settings.attachmentInlineLimitKiB)
+            if ((window != null && inputTokens > window) ||
+                PreSendContextGuard.rawRequestBytes(history, ::localFileSize, inlineLimitKiB = settings.attachmentInlineLimitKiB) >
+                PreSendContextGuard.defaultMaxRequestBytes()
+            ) throw RequestTooLargeException("The selected history does not fit in OpenAI Compact. Use another engine or keep more recent messages.")
+            val result = withTimeout(COMPACTION_REQUEST_TIMEOUT_MS) {
+                withContext(UsageCallContext(UsagePurpose.COMPACTION, conversationId = conversation.id.toString())) {
+                    providerManager.getProviderByType(provider).compactResponses(provider, history, params)
+                }
+            }
+            val compaction = ConversationCompaction(
+                conversationId = conversation.id,
+                summary = context.getString(R.string.context_compaction_native_saved),
+                tailStartNodeId = conversation.messageNodes.getOrNull(rawTailStartIndex)?.id,
+                sourceEndNodeId = conversation.messageNodes[rawTailStartIndex - 1].id,
+                summaryModelId = model.id,
+                isAuto = isAuto,
+                sourceTokenEstimate = replacedTokens.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                createdAt = Instant.now(),
+                sourcePrefixFingerprint = fingerprint,
+                nativeContext = result.context,
+            )
+            store(compaction)
+            return@withTimeout compaction to CompactionEngine.NATIVE
         }
 
         // Evidence is always selected from this branch's original prefix, not the old summary

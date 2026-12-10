@@ -182,7 +182,7 @@ object ContextBudgetPlanner {
             else -> estimatePartTokens(part, inlineLimitKiB)
         }
         return messages.sumOf { message ->
-            val content = message.parts.sumOf(::partTokens)
+            val content = message.parts.sumOf(::partTokens) + (message.nativeResponsesContext?.estimatedTokens ?: 0L)
             if (content > 0) content + MESSAGE_OVERHEAD_TOKENS else 0L
         }
     }
@@ -199,7 +199,7 @@ object ContextBudgetPlanner {
         val contentTokens = message.parts.sumOf { part ->
             if (documentsInlined && part is UIMessagePart.Document) 0L else estimatePartTokens(part, inlineLimitKiB)
         }
-        return MESSAGE_OVERHEAD_TOKENS + contentTokens
+        return MESSAGE_OVERHEAD_TOKENS + contentTokens + (message.nativeResponsesContext?.estimatedTokens ?: 0L)
     }
 
     /** True for the `<UploadFile …>` text that DocumentAsPromptTransformer prepends. */

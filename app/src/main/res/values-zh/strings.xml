@@ -3127,6 +3127,10 @@ HARDLINE 保护仍然生效：rm -rf /、mkfs、shutdown / reboot、向块设备
     <string name="setting_compaction_engine_hybrid">TOMC + 在线</string>
     <string name="setting_compaction_engine_fast">快速摘要</string>
     <string name="setting_compaction_engine_fast_desc">手动与自动压缩均只发起一次摘要请求，最近消息保留原文。旧历史过长时，在本机提取关键原文；失败保留原上下文，不自动转为多轮压缩。</string>
+    <string name="setting_compaction_engine_native">OpenAI 原生 Compact</string>
+    <string name="setting_compaction_engine_native_desc">使用当前对话模型的 OpenAI 官方 Responses API，最近消息保留原文。压缩长度由服务端决定，不生成可读摘要。不适用于云端文本脱敏、Codex OAuth 或兼容反代。</string>
+    <string name="setting_compaction_native_unavailable">原生 Compact 要求当前对话模型使用 OpenAI 官方 Responses API，且仅配置一个 API 密钥，不启用云端文本脱敏或自定义上下文覆盖。不支持时请切换压缩引擎。</string>
+    <string name="context_compaction_native_saved">已保存 OpenAI 原生压缩上下文，不提供可读摘要。</string>
     <string name="setting_compaction_engine_local">TOMC + 本地</string>
     <string name="setting_compaction_engine_local_desc">TOMC 独立保留原文证据，由已安装的 llama.cpp 文本 GGUF 在本机写摘要。压缩请求结束即卸载模型，与图片、视频识别串行运行。沿用自动触发规则，仅在本地推理，失败不切云端。最近两轮用户对话及后续工具结果保留原文，即使剩余上下文仍超窗。不自动下载或选择模型；可在本地模型页安装 Qwen3 文本 GGUF。</string>
     <string name="setting_compaction_engine_desc">手动与自动压缩共用。TOMC：CPU 选择原文，不请求模型；TOMC + 在线：模型摘要＋独立保留的原文证据（占目标三分之一），沿用压缩模型设置；TOMC + 本地：相同原文选源＋已安装的 llama.cpp 文本 GGUF 摘要，失败不回退云端。这是 TOMC2 的 Android 适配，非完整 Python 编译器。预算过小仍可能漏掉重要记录，原文保留在会话库中。未切换时沿用模型模式。</string>

@@ -94,7 +94,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.uuid.Uuid
 
 /** MODEL remains the default; other engines are selected explicitly. */
-enum class CompactionEngine { MODEL, TOMC, HYBRID, LOCAL, FAST }
+enum class CompactionEngine { MODEL, TOMC, HYBRID, LOCAL, FAST, NATIVE }
 
 enum class AutoCompactionThresholdMode {
     PERCENT,
