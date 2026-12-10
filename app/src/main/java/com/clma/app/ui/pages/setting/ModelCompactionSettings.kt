@@ -3,19 +3,19 @@ package com.clma.app.ui.pages.setting
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -25,6 +25,8 @@ import com.clma.app.data.datastore.ModelCompactionOverride
 import com.clma.app.ui.components.ui.AppAlertDialog
 import com.clma.app.ui.components.ui.DialogPrimaryButton
 import com.clma.app.ui.components.ui.DialogSecondaryButton
+import com.clma.app.ui.pages.setting.components.ProviderFilledTextField
+import com.clma.app.ui.pages.setting.components.ProviderFormAction
 import com.clma.app.ui.theme.SettingsSegment
 import com.clma.app.ui.theme.SettingsSegmentedRow
 
@@ -90,6 +92,7 @@ internal fun ModelCompactionEditor(
                         label = stringResource(R.string.model_compaction_trigger_percent),
                         hint = stringResource(R.string.model_compaction_percent_hint),
                         suffix = "%",
+                        fieldTag = "model-compaction-trigger",
                         error = percentText.isNotEmpty() && percent == null,
                     )
                     TriggerEditorMode.TOKENS -> ConfigurationNumber(
@@ -97,16 +100,18 @@ internal fun ModelCompactionEditor(
                         onChange = { tokensText = it },
                         label = stringResource(R.string.model_compaction_trigger),
                         suffix = "k",
+                        fieldTag = "model-compaction-trigger",
                         error = tokensText.isNotEmpty() && tokensK == null,
                     )
                 }
                 if (preset != null) {
-                    TextButton(onClick = {
-                        mode = TriggerEditorMode.TOKENS
-                        tokensText = preset.toString()
-                    }) {
-                        Text(stringResource(R.string.model_compaction_use_preset, preset))
-                    }
+                    ProviderFormAction(
+                        text = stringResource(R.string.model_compaction_use_preset, preset),
+                        onClick = {
+                            mode = TriggerEditorMode.TOKENS
+                            tokensText = preset.toString()
+                        },
+                    )
                 }
                 ConfigurationNumber(
                     text = targetText,
@@ -118,6 +123,7 @@ internal fun ModelCompactionEditor(
                         R.string.model_compaction_target_invalid
                     }),
                     suffix = "k",
+                    fieldTag = "model-compaction-target",
                     error = !targetValid,
                 )
             }
@@ -141,18 +147,24 @@ private fun ConfigurationNumber(
     onChange: (String) -> Unit,
     label: String,
     suffix: String,
+    fieldTag: String,
     error: Boolean,
     hint: String? = null,
 ) {
-    OutlinedTextField(
+    ProviderFilledTextField(
         value = text,
         onValueChange = { onChange(it.filter { char -> char in '0'..'9' }.take(7)) },
-        modifier = Modifier.fillMaxWidth(),
-        label = { Text(label) },
-        suffix = { Text(suffix) },
+        modifier = Modifier.fillMaxWidth().testTag(fieldTag),
+        label = label,
+        trailingIcon = {
+            Text(
+                text = suffix,
+                modifier = Modifier.padding(horizontal = 12.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
         isError = error,
         supportingText = if (hint == null) null else { { Text(hint) } },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        singleLine = true,
     )
 }
