@@ -9,6 +9,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -73,6 +74,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -1022,25 +1024,7 @@ private fun TextInputRow(
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         if (state.isEditing()) {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(text = stringResource(R.string.editing))
-                    Spacer(Modifier.weight(1f))
-                    Icon(
-                        imageVector = HugeIcons.Cancel01,
-                        contentDescription = stringResource(R.string.cancel_edit),
-                        modifier = Modifier.clickable { state.clearInput() }
-                    )
-                }
-            }
+            EditingDraftBanner(onCancel = { state.clearInput() })
         }
 
         var isFocused by remember { mutableStateOf(false) }
@@ -1203,6 +1187,37 @@ private fun TextInputRow(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun EditingDraftBanner(onCancel: () -> Unit) {
+    val colors = MiuixTheme.colorScheme
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(colors.surfaceContainerHigh)
+            .padding(start = 14.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(R.string.editing),
+            color = colors.onSurfaceContainerHigh,
+            style = MiuixTheme.textStyles.main,
+            modifier = Modifier.weight(1f),
+        )
+        Box(
+            modifier = Modifier.size(48.dp).clip(CircleShape)
+                .clickable(role = Role.Button, onClick = onCancel),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                imageVector = HugeIcons.Cancel01,
+                contentDescription = stringResource(R.string.cancel_edit),
+                modifier = Modifier.size(24.dp),
+                colorFilter = ColorFilter.tint(colors.onSurfaceContainerHigh),
+            )
+        }
     }
 }
 
