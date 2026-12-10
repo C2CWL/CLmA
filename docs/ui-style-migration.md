@@ -68,3 +68,7 @@ The permissions overview uses the same Miuix-backed frame with stable permission
 ### Translation and OCR prompt editors
 
 Both prompt editors use the shared sheet shell, a selection-aware Miuix text field, and the shared secondary reset action. Keep the existing sheet engine for keyboard insets and dismissal, and retain prompt syncing, reset, and reasoning settings.
+
+### Manual chat compression form
+
+The target-token and additional-context fields use filled Miuix inputs. Keep the numeric keyboard, `k` unit, default target, validation and submit/cancel behavior. The recent-message count uses a selection-aware Miuix number input with the shared parser and error styling; other callers of the legacy numeric controls are unchanged.
