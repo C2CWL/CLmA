@@ -88,3 +88,5 @@ The editing-state banner uses the Miuix palette and Foundation controls, with a 
 The composer suggestion list uses a Foundation container and actions with Miuix text and color roles. The list height, stable keys, text truncation and completion replacement behavior are preserved.
 
 The expanded editor panel uses a Foundation surface with the Miuix palette. The dialog window remains a compatibility adapter for dismissal, focus, and keyboard/system insets. Panel bounds, draft state and save behavior are unchanged.
+
+The composer send/stop face and tool-button surfaces use Foundation. Existing theme color tokens, dimensions, send and reasoning interactions, and accessibility labels remain unchanged; theme palette bridging is still in place.
