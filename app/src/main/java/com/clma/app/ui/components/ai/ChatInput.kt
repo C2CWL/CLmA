@@ -46,7 +46,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -94,6 +93,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -124,6 +124,7 @@ import me.rerere.hugeicons.stroke.Fullscreen
 import me.rerere.hugeicons.stroke.Zap
 import com.clma.app.R
 import com.clma.app.ui.components.ui.AppDropdownMenu
+import com.clma.app.ui.components.ui.AppDropdownMenuItem
 import com.clma.app.ui.components.ui.DialogSecondaryButton
 import com.clma.app.data.datastore.ChatLayout
 import com.clma.app.data.datastore.Settings
@@ -1360,43 +1361,35 @@ private fun QuickMessageButton(
     state: ChatInputState,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    IconButton(
-        onClick = {
-            expanded = !expanded
-        }) {
-        Icon(HugeIcons.Zap, null)
+    Box {
+        Box(
+            modifier = Modifier.size(48.dp).clip(CircleShape)
+                .clickable(role = Role.Button) { expanded = !expanded },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                HugeIcons.Zap,
+                contentDescription = stringResource(R.string.assistant_page_quick_messages),
+            )
+        }
         AppDropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
-            modifier = Modifier
-                .widthIn(min = 200.dp, max = 360.dp)
+            modifier = Modifier.widthIn(min = 200.dp, max = 360.dp),
         ) {
             quickMessages.forEach { quickMessage ->
-                Surface(
+                AppDropdownMenuItem(
+                    text = {
+                        Text(quickMessage.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    },
+                    supportingText = {
+                        Text(quickMessage.content, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    },
                     onClick = {
                         state.appendText(quickMessage.content)
                         expanded = false
                     },
-                    color = Color.Transparent,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(8.dp)
-                    ) {
-                        Text(
-                            text = quickMessage.title,
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = quickMessage.content,
-                            style = MaterialTheme.typography.bodySmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
+                )
             }
         }
     }
