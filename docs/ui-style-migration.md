@@ -78,3 +78,5 @@ The target-token and additional-context fields use filled Miuix inputs. Keep the
 Message actions use Miuix text and Foundation icons and separators inside the existing sheet engine. The chat composer uses shared secondary actions for canceling a pending interjection and saving the full-screen editor. This does not change the composer text field, input/window engine, gestures, or message action callbacks.
 
 The composer's quick-message popup uses the shared Miuix-styled menu rows and a Foundation trigger with a 48 dp target and localized spoken label. Menu anchoring, preview truncation and draft insertion are retained. The existing popup positioning and motion adapter are unchanged.
+
+The expanded chat editor uses the Foundation state-based text field with Miuix typography and colors. It keeps the same draft `TextFieldState`, IME padding and long-paste attachment receiver. The inline field and full-screen dialog window remain on the existing adapters.
