@@ -3,6 +3,7 @@
 // Adapted third-party code. See the repository’s third-party attribution for this file.
 package com.clma.app.data.botmode
 
+import com.clma.app.data.db.entity.RETIRED_EVENT_SCHEDULE_TYPE
 import com.clma.app.data.db.entity.ScheduledJobEntity
 import kotlin.uuid.Uuid
 
@@ -31,7 +32,7 @@ data class BotRoutineTrigger(
     fun encode(): String = "${kind.name}:${source}:${revision}:${webhookSecret}"
 
     companion object {
-        const val SCHEDULE_TYPE = "event"
+        const val SCHEDULE_TYPE = RETIRED_EVENT_SCHEDULE_TYPE
 
         fun from(job: ScheduledJobEntity): BotRoutineTrigger? {
             if (job.scheduleType != SCHEDULE_TYPE || job.mode != "llm") return null

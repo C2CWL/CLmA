@@ -5,6 +5,9 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
+/** Persisted retired event job type. Keep it excluded without starting its old runtime. */
+internal const val RETIRED_EVENT_SCHEDULE_TYPE = "event"
+
 /**
  * A persistent scheduled job. Two modes (llm / direct) and three timing types (once / cron / event).
  *

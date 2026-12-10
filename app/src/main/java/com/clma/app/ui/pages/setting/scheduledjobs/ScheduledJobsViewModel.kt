@@ -1,5 +1,6 @@
 package com.clma.app.ui.pages.setting.scheduledjobs
 
+import com.clma.app.data.db.entity.RETIRED_EVENT_SCHEDULE_TYPE
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
@@ -7,7 +8,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
-import com.clma.app.data.botmode.BotRoutineTrigger
 import com.clma.app.data.assistant.libraryScope
 import com.clma.app.data.assistant.activeLibraryIsBot
 import com.clma.app.data.datastore.SettingsStore
@@ -39,7 +39,7 @@ class ScheduledJobsViewModel(
         combine(repository.observeAll(), settingsStore.settingsFlow) { jobs, settings ->
             if (settings.activeLibraryIsBot()) return@combine emptyList()
             val scope = settings.libraryScope(bot = false)
-            jobs.filter { it.scheduleType != BotRoutineTrigger.SCHEDULE_TYPE && scope.allows(it.assistantId) }
+            jobs.filter { it.scheduleType != RETIRED_EVENT_SCHEDULE_TYPE && scope.allows(it.assistantId) }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     fun setEnabled(id: String, enabled: Boolean) {
@@ -75,7 +75,7 @@ class ScheduledJobsViewModel(
 
     suspend fun get(id: String): ScheduledJobEntity? = repository.getById(id)?.takeIf {
         val settings = settingsStore.settingsFlow.value
-        it.scheduleType != BotRoutineTrigger.SCHEDULE_TYPE &&
+        it.scheduleType != RETIRED_EVENT_SCHEDULE_TYPE &&
             !settings.activeLibraryIsBot() && settings.libraryScope(bot = false).allows(it.assistantId)
     }
 

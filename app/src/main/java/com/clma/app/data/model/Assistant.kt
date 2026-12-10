@@ -188,7 +188,7 @@ data class Assistant(
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     val library: AssistantLibrary = AssistantLibrary.CLASSIC,
     /**
-     * Bot mode only: the cost-saving defaults of [com.clma.app.data.botmode.BotCostPolicy]
+     * Bot mode only: the cost-saving defaults of [com.clma.app.data.ai.ConversationGenerationPolicy]
      * (automatic + precision compaction, a default tool-result budget, batched request ageing,
      * idle pre-compaction). Null means "use the Bot default" (on); false turns them off so the
      * bot behaves like a classic assistant. Ignored for classic assistants. Appended last and

@@ -1,4 +1,4 @@
-package com.clma.app.data.botmode
+package com.clma.app.data.ai
 
 import com.clma.ai.provider.ProviderSetting
 import com.clma.app.data.datastore.Settings
@@ -8,7 +8,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import kotlin.uuid.Uuid
 
 /**
- * Cost-saving defaults for Bot-mode bots (one long conversation per bot).
+ * Request aging shared by all conversations, with legacy assistant cost settings kept compatible.
  *
  * Everything here applies ONLY to assistants in the Bot library ([Assistant.isBot]) whose
  * [Assistant.botCostSaving] switch is not explicitly `false`. Classic assistants, and a bot whose
@@ -35,7 +35,7 @@ import kotlin.uuid.Uuid
  * - An idle pre-compaction that runs the same automatic compaction the next send would run anyway
  *   (see [idleCompactionDue]), so the user does not wait for it.
  */
-object BotCostPolicy {
+object ConversationGenerationPolicy {
     /**
      * Per-tool-result budget for cost-saving bots without their own value. Same order of magnitude
      * as Codex CLI's sample `tool_output_token_limit = 12000`; only ever tightens the existing

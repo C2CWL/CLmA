@@ -7,7 +7,6 @@ import com.clma.ai.provider.ProviderSetting
 import com.clma.ai.ui.UIMessage
 import com.clma.ai.ui.UIMessagePart
 import com.clma.app.data.ai.tools.truncateToolResult
-import com.clma.app.data.botmode.BotCostPolicy
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
@@ -60,8 +59,8 @@ class RequestTokenBudgetTest {
         val withoutDefinitions = RequestTokenBudget.projectedTokens(history, emptyList(), provider)
         val projected = RequestTokenBudget.projectedTokens(listOf(system) + history, listOf(tool), provider)
         val trigger = ContextBudgetPlanner.inputCapacity(3_000, 1_000)
-        assertFalse(BotCostPolicy.idleCompactionDue(budget.estimate(withoutDefinitions).inputTokens, trigger))
-        assertTrue(BotCostPolicy.idleCompactionDue(budget.estimate(projected).inputTokens, trigger))
+        assertFalse(ConversationGenerationPolicy.idleCompactionDue(budget.estimate(withoutDefinitions).inputTokens, trigger))
+        assertTrue(ConversationGenerationPolicy.idleCompactionDue(budget.estimate(projected).inputTokens, trigger))
     }
 
     @Test

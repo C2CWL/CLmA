@@ -51,7 +51,7 @@ import com.clma.app.ui.components.ui.AppDropdownMenuItem
 import com.clma.app.data.db.entity.WorkspaceEntity
 import com.clma.app.data.model.Assistant
 import com.clma.app.data.model.isBot
-import com.clma.app.data.botmode.BotCostPolicy
+import com.clma.app.data.ai.ConversationGenerationPolicy
 import com.clma.app.data.datastore.AutoCompactionThresholdMode
 import com.clma.app.data.datastore.findModelById
 import com.clma.app.data.datastore.getEffectiveContextLength
@@ -597,7 +597,7 @@ internal fun AssistantBasicContent(
                     },
                     tail = {
                         Switch(
-                            checked = BotCostPolicy.isActive(assistant),
+                            checked = ConversationGenerationPolicy.isActive(assistant),
                             onCheckedChange = { enabled ->
                                 // null = the Bot default (on); only an explicit "off" is stored.
                                 vm.updateAssistant { it.copy(botCostSaving = if (enabled) null else false) }
@@ -645,11 +645,11 @@ internal fun AssistantBasicContent(
                                     assistant.toolResultMaxTokens,
                                 )
                             )
-                        } else if (BotCostPolicy.isActive(assistant)) {
+                        } else if (ConversationGenerationPolicy.isActive(assistant)) {
                             Text(
                                 stringResource(
                                     R.string.assistant_page_tool_result_budget_bot_default,
-                                    BotCostPolicy.DEFAULT_TOOL_RESULT_MAX_TOKENS,
+                                    ConversationGenerationPolicy.DEFAULT_TOOL_RESULT_MAX_TOKENS,
                                 )
                             )
                         } else {

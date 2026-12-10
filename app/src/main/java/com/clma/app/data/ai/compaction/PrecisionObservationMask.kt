@@ -3,7 +3,7 @@ package com.clma.app.data.ai.compaction
 import com.clma.ai.ui.UIMessage
 import com.clma.ai.ui.UIMessagePart
 import com.clma.app.data.ai.ContextCompactionPresentation
-import com.clma.app.data.botmode.BotCostPolicy
+import com.clma.app.data.ai.ConversationGenerationPolicy
 import com.clma.app.data.ai.tools.ToolExecutionRetryPolicy
 import com.clma.app.data.ai.transformers.InputMessageTransformer
 import com.clma.app.data.ai.transformers.TransformerContext
@@ -47,7 +47,7 @@ internal object PrecisionObservationMask {
         if (completed.size <= KEEP_RECENT) return messages
 
         val replacements = HashMap<Pair<Int, Int>, UIMessagePart.Tool>()
-        val oldestKept = BotCostPolicy.batchedAgedCount(completed.size, KEEP_RECENT, batch)
+        val oldestKept = ConversationGenerationPolicy.batchedAgedCount(completed.size, KEEP_RECENT, batch)
         for (index in 0 until oldestKept) {
             val located = completed[index]
             val masked = mask(located.tool) ?: continue
@@ -125,6 +125,6 @@ object PrecisionObservationMaskTransformer : InputMessageTransformer {
     ): List<UIMessage> = PrecisionObservationMask.apply(
         messages = messages,
         enabled = ctx.settings.enablePrecisionCompaction,
-        batch = BotCostPolicy.observationMaskBatch(ctx.assistant),
+        batch = ConversationGenerationPolicy.observationMaskBatch(ctx.assistant),
     )
 }

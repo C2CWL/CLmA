@@ -4,21 +4,15 @@
 
 package com.clma.app.data.botmode.settings
 
-import com.clma.ai.provider.Modality
 import com.clma.ai.provider.Model
 import com.clma.ai.provider.ModelAbility
 import com.clma.ai.provider.ModelType
-import com.clma.ai.provider.ProviderSetting
 import com.clma.app.data.datastore.DEFAULT_AUTO_MODEL_ID
 import com.clma.app.data.datastore.Settings
+import com.clma.app.data.ai.isEnabledModel
 import com.clma.app.data.datastore.findModelById
-import com.clma.app.data.datastore.findProvider
 import com.clma.app.data.model.Assistant
 import kotlin.uuid.Uuid
-
-internal fun Settings.isEnabledModel(model: Model): Boolean =
-    model.findProvider(providers, checkOverwrite = false)?.enabled == true &&
-        model.findProvider(providers)?.enabled == true
 
 internal fun Settings.availableBotChatModel(id: Uuid?): Model? =
     findModelById(id)?.takeIf { it.type == ModelType.CHAT && isEnabledModel(it) }
@@ -33,18 +27,6 @@ internal fun Model.canReplaceForBotChat(primary: Model): Boolean =
         outputModalities.containsAll(primary.outputModalities) &&
         (ModelAbility.TOOL !in primary.abilities || ModelAbility.TOOL in abilities) &&
         tools.containsAll(primary.tools)
-
-private fun Model.canGenerateBotImages(): Boolean =
-    type == ModelType.IMAGE || Modality.IMAGE in outputModalities
-
-internal fun Settings.availableBotImageBackup(id: Uuid?, primaryId: Uuid?): Model? =
-    findModelById(id)?.takeIf {
-        it.id != primaryId && it.canGenerateBotImages() && isEnabledModel(it) &&
-            when (it.findProvider(providers)) {
-                is ProviderSetting.OpenAI, is ProviderSetting.Google, is ProviderSetting.Grok -> true
-                else -> false
-            }
-    }
 
 internal fun BotProfile.chatBackupIds(): List<Uuid> =
     (listOfNotNull(backupModelId) + additionalBackupModelIds).distinct()
