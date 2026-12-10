@@ -1,0 +1,18 @@
+## CLmA 8.0
+
+- 调整设置与扩展选择器样式，统一卡片、标签、行和操作按钮（#632-#634）
+- 修复复制聊天消息后缺少确认提示的问题（#631）
+- 修复模型上下文长度未知时不触发压缩的问题（#635）
+- 优化上下文压缩与工具输出裁剪，限制请求体积并保留可恢复内容（#636、#638、#639、#643）
+- 调整运行时提示词、时区、翻译与 OCR 编辑器，统一 Miuix 输入样式（#637、#642）
+- 调整通知、权限与聊天快捷消息页面，统一设置框架和菜单行（#640、#641、#645）
+- 调整聊天输入、编辑器与模型选择器样式，统一 Foundation/Miuix 外观（#644、#646-#652）
+
+## Changes
+- Unify provider cards, extension picker tabs, rows and actions with shared UI.
+- Confirm chat-message copies only after the clipboard write succeeds.
+- Use the saved token threshold when a model context window is unknown.
+- Bound compaction requests and trim recoverable tool output at thresholds.
+- Move prompt, time-zone, translation and OCR editors to Miuix fields.
+- Unify notification, permission and quick-message pages with shared chrome.
+- Migrate chat composer, editors and model picker to Foundation/Miuix styling.
