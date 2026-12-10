@@ -1,5 +1,6 @@
 package com.clma.app.ui.components.message
 
+import com.clma.app.data.ai.tools.RetiredChatToolIds
 import androidx.compose.ui.util.fastForEachIndexed
 import com.clma.ai.ui.UIMessagePart
 import com.clma.app.data.ai.ContextCompactionPresentation
@@ -56,7 +57,7 @@ sealed interface MessagePartBlock {
 
 /** 向用户要输入的工具：独立卡片，不当成思考步骤。 */
 fun UIMessagePart.Tool.isInteractiveInputTool(): Boolean =
-    com.clma.app.data.botmode.BotConfirmedChatTools.contains(toolName) ||
+    RetiredChatToolIds.requiresHistoricalConfirmation(toolName) ||
         toolName == ToolApprovalPolicy.ASK_USER_TOOL_NAME ||
         toolName == ToolApprovalPolicy.REQUEST_SECRET_TOOL_NAME ||
         (isExecuted && toolName in setOf("secret_show", "secret_generate", "ssh_exec", "ssh_exec_saved") &&

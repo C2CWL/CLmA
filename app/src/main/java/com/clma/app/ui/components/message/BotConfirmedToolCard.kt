@@ -27,7 +27,8 @@ import com.clma.ai.ui.UIMessagePart
 import com.clma.app.R
 import com.clma.app.data.botmode.BotAppSettingsTool
 import com.clma.app.data.botmode.BotBatchTool
-import com.clma.app.data.botmode.BotConfirmedChatTools
+import com.clma.app.utils.JsonInstant
+import kotlinx.serialization.json.decodeFromJsonElement
 import com.clma.app.data.datastore.SettingsStore
 import org.koin.compose.koinInject
 import kotlin.uuid.Uuid
@@ -48,9 +49,9 @@ internal fun BotConfirmedToolCard(
     val change = remember(input, tool.toolName) {
         if (tool.toolName == BotAppSettingsTool.NAME) BotAppSettingsTool.parse(input) else null
     }
-    val result = remember(tool.output) { BotConfirmedChatTools.result<BotBatchTool.Result>(tool) }
+    val result = remember(tool.output) { decodeHistoricalToolResult<BotBatchTool.Result>(tool) }
         .takeIf { batch != null }
-    val applied = remember(tool.output) { BotConfirmedChatTools.result<BotAppSettingsTool.Applied>(tool) }
+    val applied = remember(tool.output) { decodeHistoricalToolResult<BotAppSettingsTool.Applied>(tool) }
         .takeIf { change != null }
     val valid = batch != null || change != null
     Card(modifier = Modifier.fillMaxWidth()) {
@@ -150,4 +151,11 @@ private fun SettingReceipt(
         else -> R.string.bot_setting_changed_since
     }
     Text(stringResource(status))
+}
+
+
+private inline fun <reified T> decodeHistoricalToolResult(tool: UIMessagePart.Tool): T? {
+    val data = tool.output.filterIsInstance<UIMessagePart.Text>()
+        .firstNotNullOfOrNull { it.metadata?.get(tool.toolName) } ?: return null
+    return runCatching { JsonInstant.decodeFromJsonElement<T>(data) }.getOrNull()
 }

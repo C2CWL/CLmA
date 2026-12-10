@@ -1,6 +1,7 @@
 package com.clma.app.ui.components.message
 
 
+import com.clma.app.data.ai.tools.RetiredChatToolIds
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -128,7 +129,7 @@ fun InteractiveToolCard(
     onToolApproval: ((toolCallId: String, approved: Boolean, reason: String, scope: com.clma.app.service.ChatService.ApprovalScope, toolName: String) -> Unit)? = null,
     onToolAnswer: ((toolCallId: String, answer: String) -> Unit)? = null,
 ) {
-    if (com.clma.app.data.botmode.BotConfirmedChatTools.contains(tool.toolName)) {
+    if (RetiredChatToolIds.requiresHistoricalConfirmation(tool.toolName)) {
         val conversationId = LocalBotToolConversation.current ?: return
         BotConfirmedToolCard(
             tool = tool,
@@ -1576,7 +1577,7 @@ fun ToolInteractionDialogHost(
     content: @Composable () -> Unit,
 ) {
     val pending = PendingToolInteractions.pendingTools(conversation.currentMessages).filter {
-        if (com.clma.app.data.botmode.BotConfirmedChatTools.contains(it.toolName)) false
+        if (RetiredChatToolIds.requiresHistoricalConfirmation(it.toolName)) false
         else if (it.isInteractiveInputTool()) onToolAnswer != null else onToolApproval != null
     }
     // Dialogs can leave composition when parked. Keep ordinary answer drafts above

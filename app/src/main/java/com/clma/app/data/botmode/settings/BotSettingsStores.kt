@@ -1,5 +1,6 @@
 package com.clma.app.data.botmode.settings
 
+import com.clma.app.data.ai.tools.RetiredChatToolIds
 import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -143,7 +144,7 @@ internal suspend fun BotModeSettingsStore.notificationSettings(): BotModeSetting
     }
 
 internal fun requiresBotToolConsent(toolName: String): Boolean =
-    com.clma.app.data.botmode.BotConfirmedChatTools.contains(toolName) ||
+    RetiredChatToolIds.requiresHistoricalConfirmation(toolName) ||
     com.clma.app.connectors.ConnectorWriteApproval.requiresApproval(toolName) ||
         toolName in com.clma.app.data.ai.tools.ToolApprovalDefaults.NO_ALWAYS_ALLOW
 

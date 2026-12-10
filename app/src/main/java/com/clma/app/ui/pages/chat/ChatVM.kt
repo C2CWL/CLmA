@@ -42,9 +42,6 @@ import com.clma.app.R
 import com.clma.app.data.ai.AssistantResolver
 import com.clma.app.data.ai.tools.SearchMode
 import com.clma.app.data.ai.tools.withSearchMode
-import com.clma.app.data.botmode.botConversationFolderKey
-import com.clma.app.data.botmode.botTopicContext
-import com.clma.app.data.datastore.BotWorkingFolder
 import com.clma.app.data.datastore.Settings
 import com.clma.app.data.datastore.streamingPaceWindowMs
 import com.clma.app.data.datastore.SettingsStore
@@ -356,21 +353,6 @@ class ChatVM(
                         }
                     })
             }
-        }
-    }
-
-    internal fun setBotWorkingFolder(botId: Uuid, folder: BotWorkingFolder?) = viewModelScope.launch {
-        if (isTemporary) return@launch
-        settingsStore.update { current ->
-            if (conversation.value.assistantId != botId || !current.isBotAssistantId(botId) ||
-                current.botTopicContext(botId, _conversationId) != null
-            ) return@update current
-
-            val key = botConversationFolderKey(botId, _conversationId)
-            val folders = current.displaySetting.botConversationFolders
-            current.copy(displaySetting = current.displaySetting.copy(
-                botConversationFolders = if (folder == null) folders - key else folders + (key to folder),
-            ))
         }
     }
 

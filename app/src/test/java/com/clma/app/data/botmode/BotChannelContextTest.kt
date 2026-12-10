@@ -1,5 +1,6 @@
 package com.clma.app.data.botmode
 
+import com.clma.app.data.ai.tools.RetiredChatToolIds
 import com.clma.app.data.datastore.BotChannel
 import com.clma.app.data.datastore.BotChannelTopic
 import com.clma.app.data.datastore.BotWorkingFolder
@@ -72,13 +73,13 @@ class BotChannelContextTest {
         assertEquals(listOf(channelConversationId(channel.id, topic.id, teammate.id)), requested)
         assertTrue(prompt.contains(channel.instructions))
         assertTrue(prompt.contains(topic.title))
-        assertTrue(prompt.contains(BOT_WORKING_FOLDER_TOOL))
+        assertTrue(prompt.contains(RetiredChatToolIds.WORKING_FOLDER))
         assertFalse(prompt.contains(shared.uri))
         val withoutTool = settings().botWorkingContextPrompt(bot.id, channelConversationId(channel.id, bot.id), false) {
             null
         }.orEmpty()
         assertTrue(withoutTool.contains(channel.instructions))
-        assertFalse(withoutTool.contains(BOT_WORKING_FOLDER_TOOL))
+        assertFalse(withoutTool.contains(RetiredChatToolIds.WORKING_FOLDER))
     }
 
     @Test

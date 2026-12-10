@@ -3,6 +3,7 @@
 // (third_party/openmausbot/LICENSE). Modified: ported to Kotlin and changed for CLmA.
 package com.clma.app.data.botmode
 
+import com.clma.app.data.ai.tools.RetiredChatToolIds
 import com.clma.ai.core.InputSchema
 import com.clma.ai.core.Tool
 import com.clma.ai.ui.UIMessagePart
@@ -28,7 +29,7 @@ import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.put
 
 internal object BotBatchTool {
-    const val NAME = "bot_batch"
+    const val NAME = RetiredChatToolIds.BATCH
     const val PARALLELISM = 3
     private const val MAX_ITEMS = 8
     private const val MAX_ITEM_LENGTH = 2_000

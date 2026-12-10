@@ -2,6 +2,7 @@
 // Copyright 2026 Milind Soni and OpenMausBot contributors, Apache License 2.0 (third_party/openmausbot/LICENSE). Modified: ported to Kotlin and changed for CLmA.
 package com.clma.app.data.botmode
 
+import com.clma.app.data.ai.tools.RetiredChatToolIds
 import com.clma.ai.core.MessageRole
 import com.clma.ai.ui.UIMessagePart
 import com.clma.app.data.assistant.isBotAssistantId
@@ -87,7 +88,7 @@ internal suspend fun Settings.botWorkingContextPrompt(
             }
         }
         if (folder != null && includeFolderTool) {
-            appendLine("Working folder: ${JsonPrimitive(folder.name)}. Use $BOT_WORKING_FOLDER_TOOL with paths relative to this folder.")
+            appendLine("Working folder: ${JsonPrimitive(folder.name)}. Use ${RetiredChatToolIds.WORKING_FOLDER} with paths relative to this folder.")
         }
     }.takeIf { it.isNotBlank() }
 }

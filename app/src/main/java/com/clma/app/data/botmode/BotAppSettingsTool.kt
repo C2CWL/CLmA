@@ -3,6 +3,7 @@
 // (third_party/openmausbot/LICENSE). Modified: ported to Kotlin and changed for CLmA.
 package com.clma.app.data.botmode
 
+import com.clma.app.data.ai.tools.RetiredChatToolIds
 import androidx.annotation.StringRes
 import com.clma.ai.core.InputSchema
 import com.clma.ai.core.Tool
@@ -28,7 +29,7 @@ import kotlin.uuid.Uuid
 data class BotSettingReceipt(val token: String, val undone: Boolean = false)
 
 internal object BotAppSettingsTool {
-    const val NAME = "bot_app_settings"
+    const val NAME = RetiredChatToolIds.APP_SETTINGS
 
     enum class Setting(
         val id: String,
