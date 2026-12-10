@@ -10,6 +10,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.clma.asr.ASRProviderSetting
 import com.clma.app.R
@@ -49,11 +51,14 @@ fun ASRProviderConfigure(
             label = { Text(stringResource(R.string.setting_asr_configure_name)) },
             description = { Text(stringResource(R.string.setting_asr_configure_name_desc)) }
         ) {
-            OutlinedTextField(
+            val fieldLabel = stringResource(R.string.setting_asr_configure_name)
+            ProviderFilledTextField(
                 value = setting.name,
                 onValueChange = { onValueChange(setting.copyProvider(name = it)) },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("OpenAI Realtime") }
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+                label = "",
+                maxLines = Int.MAX_VALUE,
+                placeholder = "OpenAI Realtime"
             )
         }
 
@@ -77,11 +82,14 @@ private fun OpenAIRealtimeASRConfiguration(
         label = { Text(stringResource(R.string.setting_asr_configure_api_key)) },
         description = { Text(stringResource(R.string.setting_asr_configure_openai_api_key_desc)) }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_asr_configure_api_key)
+        ProviderFilledTextField(
             value = setting.apiKey,
             onValueChange = { onValueChange(setting.copy(apiKey = it)) },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("sk-...") }
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            label = "",
+            maxLines = Int.MAX_VALUE,
+            placeholder = "sk-..."
         )
     }
 
@@ -89,11 +97,14 @@ private fun OpenAIRealtimeASRConfiguration(
         label = { Text(stringResource(R.string.setting_asr_configure_websocket_url)) },
         description = { Text(stringResource(R.string.setting_asr_configure_openai_websocket_desc)) }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_asr_configure_websocket_url)
+        ProviderFilledTextField(
             value = setting.websocketUrl,
             onValueChange = { onValueChange(setting.copy(websocketUrl = it)) },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("wss://api.openai.com/v1/realtime?intent=transcription") }
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            label = "",
+            maxLines = Int.MAX_VALUE,
+            placeholder = "wss://api.openai.com/v1/realtime?intent=transcription"
         )
     }
 
@@ -101,11 +112,14 @@ private fun OpenAIRealtimeASRConfiguration(
         label = { Text(stringResource(R.string.setting_asr_configure_model)) },
         description = { Text(stringResource(R.string.setting_asr_configure_model_desc)) }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_asr_configure_model)
+        ProviderFilledTextField(
             value = setting.model,
             onValueChange = { onValueChange(setting.copy(model = it)) },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("gpt-4o-transcribe") }
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            label = "",
+            maxLines = Int.MAX_VALUE,
+            placeholder = "gpt-4o-transcribe"
         )
     }
 
@@ -113,11 +127,14 @@ private fun OpenAIRealtimeASRConfiguration(
         label = { Text(stringResource(R.string.setting_asr_configure_language)) },
         description = { Text(stringResource(R.string.setting_asr_configure_language_iso_desc)) }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_asr_configure_language)
+        ProviderFilledTextField(
             value = setting.language,
             onValueChange = { onValueChange(setting.copy(language = it)) },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("auto") }
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            label = "",
+            maxLines = Int.MAX_VALUE,
+            placeholder = "auto"
         )
     }
 
@@ -125,12 +142,15 @@ private fun OpenAIRealtimeASRConfiguration(
         label = { Text(stringResource(R.string.setting_asr_configure_prompt)) },
         description = { Text(stringResource(R.string.setting_asr_configure_prompt_desc)) }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_asr_configure_prompt)
+        ProviderFilledTextField(
             value = setting.prompt,
             onValueChange = { onValueChange(setting.copy(prompt = it)) },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            label = "",
+            maxLines = Int.MAX_VALUE,
             minLines = 2,
-            placeholder = { Text("Optional") }
+            placeholder = "Optional"
         )
     }
 
@@ -192,11 +212,14 @@ private fun DashScopeASRConfiguration(
         label = { Text(stringResource(R.string.setting_asr_configure_api_key)) },
         description = { Text(stringResource(R.string.setting_asr_configure_dashscope_api_key_desc)) }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_asr_configure_api_key)
+        ProviderFilledTextField(
             value = setting.apiKey,
             onValueChange = { onValueChange(setting.copy(apiKey = it)) },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("sk-...") }
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            label = "",
+            maxLines = Int.MAX_VALUE,
+            placeholder = "sk-..."
         )
     }
 
@@ -204,11 +227,14 @@ private fun DashScopeASRConfiguration(
         label = { Text(stringResource(R.string.setting_asr_configure_websocket_url)) },
         description = { Text(stringResource(R.string.setting_asr_configure_dashscope_websocket_desc)) }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_asr_configure_websocket_url)
+        ProviderFilledTextField(
             value = setting.websocketUrl,
             onValueChange = { onValueChange(setting.copy(websocketUrl = it)) },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("wss://dashscope.aliyuncs.com/api-ws/v1/realtime") }
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            label = "",
+            maxLines = Int.MAX_VALUE,
+            placeholder = "wss://dashscope.aliyuncs.com/api-ws/v1/realtime"
         )
     }
 
@@ -216,11 +242,14 @@ private fun DashScopeASRConfiguration(
         label = { Text(stringResource(R.string.setting_asr_configure_model)) },
         description = { Text(stringResource(R.string.setting_asr_configure_model_desc)) }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_asr_configure_model)
+        ProviderFilledTextField(
             value = setting.model,
             onValueChange = { onValueChange(setting.copy(model = it)) },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("qwen3-asr-flash-realtime-2026-02-10") }
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            label = "",
+            maxLines = Int.MAX_VALUE,
+            placeholder = "qwen3-asr-flash-realtime-2026-02-10"
         )
     }
 
@@ -228,11 +257,14 @@ private fun DashScopeASRConfiguration(
         label = { Text(stringResource(R.string.setting_asr_configure_language)) },
         description = { Text(stringResource(R.string.setting_asr_configure_language_iso_desc)) }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_asr_configure_language)
+        ProviderFilledTextField(
             value = setting.language,
             onValueChange = { onValueChange(setting.copy(language = it)) },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("zh") }
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            label = "",
+            maxLines = Int.MAX_VALUE,
+            placeholder = "zh"
         )
     }
 
@@ -278,11 +310,14 @@ private fun VolcengineASRConfiguration(
         label = { Text(stringResource(R.string.setting_asr_configure_api_key)) },
         description = { Text(stringResource(R.string.setting_asr_configure_volcengine_api_key_desc)) }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_asr_configure_api_key)
+        ProviderFilledTextField(
             value = setting.apiKey,
             onValueChange = { onValueChange(setting.copy(apiKey = it)) },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("your-api-key") }
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            label = "",
+            maxLines = Int.MAX_VALUE,
+            placeholder = "your-api-key"
         )
     }
 
@@ -290,11 +325,14 @@ private fun VolcengineASRConfiguration(
         label = { Text(stringResource(R.string.setting_asr_configure_websocket_url)) },
         description = { Text(stringResource(R.string.setting_asr_configure_volcengine_websocket_desc)) }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_asr_configure_websocket_url)
+        ProviderFilledTextField(
             value = setting.websocketUrl,
             onValueChange = { onValueChange(setting.copy(websocketUrl = it)) },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_async") }
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            label = "",
+            maxLines = Int.MAX_VALUE,
+            placeholder = "wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_async"
         )
     }
 
@@ -302,11 +340,14 @@ private fun VolcengineASRConfiguration(
         label = { Text(stringResource(R.string.setting_asr_configure_resource_id)) },
         description = { Text(stringResource(R.string.setting_asr_configure_resource_id_desc)) }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_asr_configure_resource_id)
+        ProviderFilledTextField(
             value = setting.resourceId,
             onValueChange = { onValueChange(setting.copy(resourceId = it)) },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("volc.seedasr.sauc.duration") }
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            label = "",
+            maxLines = Int.MAX_VALUE,
+            placeholder = "volc.seedasr.sauc.duration"
         )
     }
 
@@ -314,11 +355,14 @@ private fun VolcengineASRConfiguration(
         label = { Text(stringResource(R.string.setting_asr_configure_language)) },
         description = { Text(stringResource(R.string.setting_asr_configure_language_code_desc)) }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_asr_configure_language)
+        ProviderFilledTextField(
             value = setting.language,
             onValueChange = { onValueChange(setting.copy(language = it)) },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("auto") }
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            label = "",
+            maxLines = Int.MAX_VALUE,
+            placeholder = "auto"
         )
     }
     FormItem(
@@ -346,11 +390,14 @@ private fun MiMoASRConfiguration(
         label = { Text(stringResource(R.string.setting_asr_configure_api_key)) },
         description = { Text(stringResource(R.string.setting_asr_configure_mimo_api_key_desc)) }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_asr_configure_api_key)
+        ProviderFilledTextField(
             value = setting.apiKey,
             onValueChange = { onValueChange(setting.copy(apiKey = it)) },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("sk-... or tp-...") }
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            label = "",
+            maxLines = Int.MAX_VALUE,
+            placeholder = "sk-... or tp-..."
         )
     }
 
@@ -358,11 +405,14 @@ private fun MiMoASRConfiguration(
         label = { Text(stringResource(R.string.setting_asr_configure_base_url)) },
         description = { Text(stringResource(R.string.setting_asr_configure_mimo_base_url_desc)) }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_asr_configure_base_url)
+        ProviderFilledTextField(
             value = setting.baseUrl,
             onValueChange = { onValueChange(setting.copy(baseUrl = it)) },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("https://api.xiaomimimo.com/v1") }
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            label = "",
+            maxLines = Int.MAX_VALUE,
+            placeholder = "https://api.xiaomimimo.com/v1"
         )
     }
 
@@ -370,11 +420,14 @@ private fun MiMoASRConfiguration(
         label = { Text(stringResource(R.string.setting_asr_configure_model)) },
         description = { Text(stringResource(R.string.setting_asr_configure_mimo_model_desc)) }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_asr_configure_model)
+        ProviderFilledTextField(
             value = setting.model,
             onValueChange = { onValueChange(setting.copy(model = it)) },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("mimo-v2.5-asr") }
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            label = "",
+            maxLines = Int.MAX_VALUE,
+            placeholder = "mimo-v2.5-asr"
         )
     }
 
@@ -382,11 +435,14 @@ private fun MiMoASRConfiguration(
         label = { Text(stringResource(R.string.setting_asr_configure_language)) },
         description = { Text(stringResource(R.string.setting_asr_configure_mimo_language_desc)) }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_asr_configure_language)
+        ProviderFilledTextField(
             value = setting.language,
             onValueChange = { onValueChange(setting.copy(language = it)) },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("auto") }
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            label = "",
+            maxLines = Int.MAX_VALUE,
+            placeholder = "auto"
         )
     }
 
@@ -432,11 +488,14 @@ private fun StepASRConfiguration(
         label = { Text(stringResource(R.string.setting_asr_configure_api_key)) },
         description = { Text(stringResource(R.string.setting_asr_configure_step_api_key_desc)) }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_asr_configure_api_key)
+        ProviderFilledTextField(
             value = setting.apiKey,
             onValueChange = { onValueChange(setting.copy(apiKey = it)) },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("your-stepfun-api-key") }
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            label = "",
+            maxLines = Int.MAX_VALUE,
+            placeholder = "your-stepfun-api-key"
         )
     }
 
@@ -444,11 +503,14 @@ private fun StepASRConfiguration(
         label = { Text(stringResource(R.string.setting_asr_configure_base_url)) },
         description = { Text(stringResource(R.string.setting_asr_configure_step_base_url_desc)) }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_asr_configure_base_url)
+        ProviderFilledTextField(
             value = setting.baseUrl,
             onValueChange = { onValueChange(setting.copy(baseUrl = it)) },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("https://api.stepfun.com") }
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            label = "",
+            maxLines = Int.MAX_VALUE,
+            placeholder = "https://api.stepfun.com"
         )
     }
 
@@ -456,11 +518,14 @@ private fun StepASRConfiguration(
         label = { Text(stringResource(R.string.setting_asr_configure_model)) },
         description = { Text(stringResource(R.string.setting_asr_configure_step_model_desc)) }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_asr_configure_model)
+        ProviderFilledTextField(
             value = setting.model,
             onValueChange = { onValueChange(setting.copy(model = it)) },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("stepaudio-2.5-asr") }
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            label = "",
+            maxLines = Int.MAX_VALUE,
+            placeholder = "stepaudio-2.5-asr"
         )
     }
 
@@ -468,11 +533,14 @@ private fun StepASRConfiguration(
         label = { Text(stringResource(R.string.setting_asr_configure_language)) },
         description = { Text(stringResource(R.string.setting_asr_configure_step_language_desc)) }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_asr_configure_language)
+        ProviderFilledTextField(
             value = setting.language,
             onValueChange = { onValueChange(setting.copy(language = it)) },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("auto") }
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            label = "",
+            maxLines = Int.MAX_VALUE,
+            placeholder = "auto"
         )
     }
 
@@ -532,7 +600,8 @@ private fun StepASRConfiguration(
         label = { Text(stringResource(R.string.setting_asr_configure_step_hotwords)) },
         description = { Text(stringResource(R.string.setting_asr_configure_step_hotwords_desc)) }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_asr_configure_step_hotwords)
+        ProviderFilledTextField(
             // 用逗号分隔展示, 输入时按逗号 split 回 List
             value = setting.hotwords.joinToString(","),
             onValueChange = { text ->
@@ -541,8 +610,10 @@ private fun StepASRConfiguration(
                     .filter { it.isNotEmpty() }
                 onValueChange(setting.copy(hotwords = list))
             },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("热词1, 热词2, 热词3") }
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            label = "",
+            maxLines = Int.MAX_VALUE,
+            placeholder = "热词1, 热词2, 热词3"
         )
     }
 }
@@ -556,11 +627,14 @@ private fun DashScopeStreamingASRConfiguration(
         label = { Text(stringResource(R.string.setting_asr_configure_api_key)) },
         description = { Text("阿里云百炼 API Key (sk-...)，需已开通 qwen-audio-3.x-asr-flash-streaming 服务。") }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_asr_configure_api_key)
+        ProviderFilledTextField(
             value = setting.apiKey,
             onValueChange = { onValueChange(setting.copy(apiKey = it)) },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("sk-...") }
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            label = "",
+            maxLines = Int.MAX_VALUE,
+            placeholder = "sk-..."
         )
     }
 
@@ -568,11 +642,14 @@ private fun DashScopeStreamingASRConfiguration(
         label = { Text(stringResource(R.string.setting_asr_configure_websocket_url)) },
         description = { Text("百炼实时语音识别 WebSocket 端点 (…/api-ws/v1/inference)。") }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_asr_configure_websocket_url)
+        ProviderFilledTextField(
             value = setting.websocketUrl,
             onValueChange = { onValueChange(setting.copy(websocketUrl = it)) },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("wss://dashscope.aliyuncs.com/api-ws/v1/inference") }
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            label = "",
+            maxLines = Int.MAX_VALUE,
+            placeholder = "wss://dashscope.aliyuncs.com/api-ws/v1/inference"
         )
     }
 
@@ -580,11 +657,14 @@ private fun DashScopeStreamingASRConfiguration(
         label = { Text(stringResource(R.string.setting_asr_configure_model)) },
         description = { Text(stringResource(R.string.setting_asr_configure_model_desc)) }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_asr_configure_model)
+        ProviderFilledTextField(
             value = setting.model,
             onValueChange = { onValueChange(setting.copy(model = it)) },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("qwen-audio-3.1-asr-flash-streaming") }
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            label = "",
+            maxLines = Int.MAX_VALUE,
+            placeholder = "qwen-audio-3.1-asr-flash-streaming"
         )
     }
 
@@ -592,11 +672,14 @@ private fun DashScopeStreamingASRConfiguration(
         label = { Text(stringResource(R.string.setting_asr_configure_language)) },
         description = { Text(stringResource(R.string.setting_asr_configure_language_iso_desc)) }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.setting_asr_configure_language)
+        ProviderFilledTextField(
             value = setting.language,
             onValueChange = { onValueChange(setting.copy(language = it)) },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("zh") }
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            label = "",
+            maxLines = Int.MAX_VALUE,
+            placeholder = "zh"
         )
     }
 
