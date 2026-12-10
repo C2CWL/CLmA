@@ -9,6 +9,8 @@ import androidx.paging.cachedIn
 import androidx.paging.filter
 import androidx.paging.insertSeparators
 import androidx.paging.map
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -280,13 +282,6 @@ class ChatDrawerVM(
         return FolderDeleteOutcome.Deleted
     }
 
-    fun moveConversationToFolder(conversationId: Uuid, folderId: Uuid?) {
-        viewModelScope.launch {
-            // 经 ChatService 移动：活跃会话会先同步内存态，避免后续整对象保存覆盖 folder_id
-            chatService.moveConversationToFolder(conversationId, folderId)
-        }
-    }
-
     /**
      * 把子智能体会话从父对话中独立出来（清 parentConversationId + delegated 标记）。
      * 若它还在助手的子智能体归档文件夹里，一并移出，否则独立后仍看不到它。
@@ -303,9 +298,15 @@ class ChatDrawerVM(
         }
     }
 
-    fun moveConversationsToFolder(conversationIds: Collection<Uuid>, folderId: Uuid?) {
-        if (conversationIds.isEmpty()) return
-        viewModelScope.launch {
+    /** Starts the write in the ViewModel so closing the drawer cannot cancel it. */
+    fun moveConversationsToFolder(
+        conversationIds: Collection<Uuid>,
+        folderId: Uuid?,
+    ): Deferred<Unit> = viewModelScope.async {
+        // ChatService also updates active chat state, not just the database.
+        if (conversationIds.size == 1) {
+            chatService.moveConversationToFolder(conversationIds.first(), folderId)
+        } else {
             chatService.moveConversationsToFolder(conversationIds, folderId)
         }
     }

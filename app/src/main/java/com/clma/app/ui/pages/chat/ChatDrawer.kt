@@ -72,6 +72,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.compose.collectAsLazyPagingItems
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -773,18 +774,28 @@ fun ChatDrawerContent(
             val ids = if (wasBatch) selectedIds.toList() else listOfNotNull(conversationToMoveFolder?.id)
             if (!movingToFolder && ids.isNotEmpty()) {
                 movingToFolder = true
+                // A hide animation can be cancelled (e.g. by the initial expansion).
+                // Submit the move independently and await the write before refreshing Paging.
+                val move = drawerVm.moveConversationsToFolder(ids, folderId)
                 scope.launch {
                     try {
-                        folderSheetState.hide()
-                        showMoveToFolderSheet = false
-                        conversationToMoveFolder = null
-                        if (wasBatch) {
-                            drawerVm.moveConversationsToFolder(ids, folderId)
-                            exitSelection()
-                        } else {
-                            drawerVm.moveConversationToFolder(ids.first(), folderId)
+                        try {
+                            move.await()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            android.util.Log.w("ChatDrawer", "Could not move conversations to folder", e)
+                            toaster.show(context.getString(R.string.chat_page_move_to_folder_failed), type = ToastType.Warning)
+                            return@launch
                         }
                         conversations.refresh()
+                        try {
+                            folderSheetState.hide()
+                        } finally {
+                            showMoveToFolderSheet = false
+                            conversationToMoveFolder = null
+                            if (wasBatch) exitSelection()
+                        }
                     } finally {
                         movingToFolder = false
                     }
