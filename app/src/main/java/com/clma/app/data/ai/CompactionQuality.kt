@@ -17,11 +17,13 @@ internal object CompactionQuality {
         if (normalized.isBlank()) return "Empty compaction summary"
         if (previousSummary != null && normalized == normalize(previousSummary)) return "Unchanged compaction summary"
         if (hasRepeatedContent(summary)) return "Repetitive compaction summary"
-        if (beforeTokens <= 0 || afterTokens * 100 > beforeTokens * MAX_RETAINED_PERCENT) {
-            return "Compaction must reduce the active input by at least 15%"
-        }
-        return null
+        return sizeRejection(beforeTokens, afterTokens)
     }
+
+    fun sizeRejection(beforeTokens: Long, afterTokens: Long): String? =
+        if (beforeTokens <= 0 || afterTokens * 100 > beforeTokens * MAX_RETAINED_PERCENT) {
+            "Compaction must reduce the active input by at least 15%"
+        } else null
 
     fun hasRepeatedContent(summary: String): Boolean {
         if (TextDegenerationGuard.degenerateTailCutOffset(summary) >= 0) return true

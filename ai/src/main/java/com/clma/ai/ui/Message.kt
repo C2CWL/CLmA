@@ -7,6 +7,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 import com.clma.ai.core.MessageRole
 import com.clma.ai.core.TokenUsage
+import com.clma.ai.provider.NativeResponsesContext
 import com.clma.ai.util.json
 import kotlin.math.roundToInt
 import kotlin.time.Clock
@@ -32,6 +33,8 @@ data class UIMessage(
     @Transient val isResponseTurnReference: Boolean = false,
     /** First request start for a newly generated assistant message; absent in older history. */
     val requestStartedAt: LocalDateTime? = null,
+    /** A request-only input window. It is stored separately from chat messages. */
+    @Transient val nativeResponsesContext: NativeResponsesContext? = null,
 ) {
     fun summaryAsText(maxLength: Int = Int.MAX_VALUE): String {
         val text = "[${role.name}]: " + parts.joinToString(separator = "\n") { part ->

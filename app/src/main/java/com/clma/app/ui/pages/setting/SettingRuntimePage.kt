@@ -310,6 +310,7 @@ private fun AutoCompactionSettingItem(
             supportingContent = {
                 val description = when (settings.compactionEngine) {
                     CompactionEngine.FAST -> R.string.setting_compaction_engine_fast_desc
+                    CompactionEngine.NATIVE -> R.string.setting_compaction_engine_native_desc
                     CompactionEngine.LOCAL -> R.string.setting_compaction_engine_local_desc
                     else -> R.string.setting_compaction_engine_desc
                 }
@@ -620,6 +621,7 @@ private fun compactionEngineLabel(engine: CompactionEngine): String = when (engi
     CompactionEngine.HYBRID -> stringResource(R.string.setting_compaction_engine_hybrid)
     CompactionEngine.LOCAL -> stringResource(R.string.setting_compaction_engine_local)
     CompactionEngine.FAST -> stringResource(R.string.setting_compaction_engine_fast)
+    CompactionEngine.NATIVE -> stringResource(R.string.setting_compaction_engine_native)
 }
 
 @Suppress("DEPRECATION") // String callback keeps the existing preference editing/commit contract.

@@ -1,5 +1,6 @@
 package com.clma.app.data.ai
 
+import com.clma.ai.provider.NativeResponsesCompactionRequest
 import com.clma.ai.util.RequestTooLargeException
 import com.clma.common.android.LogCorrelation
 import com.clma.common.android.LogEntry
@@ -52,8 +53,9 @@ class RequestLoggingInterceptor(private val captureBodies: Boolean = true) : Int
         val loggingEnabled = runCatching { Logging.isRequestLoggingEnabled() }.getOrDefault(false)
         val requestHeaders = runCatching { request.headers.toMap() }.getOrDefault(emptyMap())
         // Bodies carry prompts and tool output; only keep them when the user opted in.
-        val oauth = request.tag(OAuthRequest::class.java) != null
-        val captureUntilMs = Logging.fullContent.value.takeIf { captureBodies && loggingEnabled && !oauth }
+        val metadataOnly = request.tag(OAuthRequest::class.java) != null ||
+            request.tag(NativeResponsesCompactionRequest::class.java) != null
+        val captureUntilMs = Logging.fullContent.value.takeIf { captureBodies && loggingEnabled && !metadataOnly }
         fun requestPreview(): String? =
             if (captureUntilMs != null && Logging.fullContent.value == captureUntilMs) {
                 captureRequestBody(request)
@@ -76,7 +78,7 @@ class RequestLoggingInterceptor(private val captureBodies: Boolean = true) : Int
                     requestBytes = requestBytes,
                     correlation = correlation,
                     durationMs = (System.nanoTime() - startTime) / 1_000_000,
-                    error = if (oauth) e.javaClass.name else e.message ?: e.javaClass.name,
+                    error = if (metadataOnly) e.javaClass.name else e.message ?: e.javaClass.name,
                     level = LogLevel.ERROR,
                 ) to true
             }
@@ -100,7 +102,7 @@ class RequestLoggingInterceptor(private val captureBodies: Boolean = true) : Int
                 durationMs = durationMs,
                 error = when {
                     !failed -> null
-                    oauth -> "HTTP ${response.code}"
+                    metadataOnly -> "HTTP ${response.code}"
                     else -> "HTTP ${response.code} ${response.message}"
                 },
                 level = if (failed) LogLevel.ERROR else LogLevel.INFO,

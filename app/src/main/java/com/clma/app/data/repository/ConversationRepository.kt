@@ -16,7 +16,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import com.clma.ai.provider.NativeResponsesContext
 import com.clma.ai.ui.UIMessage
+import kotlinx.serialization.json.Json
 import com.clma.common.android.Logging
 import com.clma.app.data.db.AppDatabase
 import com.clma.app.data.db.fts.MessageFtsManager
@@ -343,20 +345,29 @@ class ConversationRepository(
         return conversationDAO.countAll()
     }
 
-    suspend fun getCompaction(conversationId: Uuid): ConversationCompaction? =
-        conversationCompactionDAO.getByConversationId(conversationId.toString())?.let { entity ->
-            ConversationCompaction(
-                conversationId = Uuid.parse(entity.conversationId),
-                summary = entity.summary,
-                tailStartNodeId = entity.tailStartNodeId?.let(Uuid::parse),
-                sourceEndNodeId = Uuid.parse(entity.sourceEndNodeId),
-                summaryModelId = Uuid.parse(entity.summaryModelId),
-                isAuto = entity.isAuto,
-                sourceTokenEstimate = entity.sourceTokenEstimate,
-                createdAt = Instant.ofEpochMilli(entity.createdAt),
-                sourcePrefixFingerprint = entity.sourcePrefixFingerprint,
-            )
+    suspend fun getCompaction(conversationId: Uuid): ConversationCompaction? {
+        val entity = conversationCompactionDAO.getByConversationId(conversationId.toString()) ?: return null
+        val nativeContext = entity.nativeResponsesContext?.let { encoded ->
+            try {
+                Json.decodeFromString(NativeResponsesContext.serializer(), encoded)
+            } catch (_: IllegalArgumentException) {
+                // Do not use the display label as a summary if the saved window is invalid.
+                return null
+            }
         }
+        return ConversationCompaction(
+            conversationId = Uuid.parse(entity.conversationId),
+            summary = entity.summary,
+            tailStartNodeId = entity.tailStartNodeId?.let(Uuid::parse),
+            sourceEndNodeId = Uuid.parse(entity.sourceEndNodeId),
+            summaryModelId = Uuid.parse(entity.summaryModelId),
+            isAuto = entity.isAuto,
+            sourceTokenEstimate = entity.sourceTokenEstimate,
+            createdAt = Instant.ofEpochMilli(entity.createdAt),
+            sourcePrefixFingerprint = entity.sourcePrefixFingerprint,
+            nativeContext = nativeContext,
+        )
+    }
 
     suspend fun upsertCompaction(
         compaction: ConversationCompaction,
@@ -375,6 +386,7 @@ class ConversationRepository(
                 sourceTokenEstimate = compaction.sourceTokenEstimate,
                 createdAt = compaction.createdAt.toEpochMilli(),
                 sourcePrefixFingerprint = compaction.sourcePrefixFingerprint,
+                nativeResponsesContext = compaction.nativeContext?.let { Json.encodeToString(NativeResponsesContext.serializer(), it) },
             )
         )
         logContextOperation(

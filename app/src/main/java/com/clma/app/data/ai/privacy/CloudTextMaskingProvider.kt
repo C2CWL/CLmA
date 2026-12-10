@@ -2,6 +2,7 @@ package com.clma.app.data.ai.privacy
 
 import android.content.Context
 import android.util.AtomicFile
+import com.clma.ai.provider.NativeResponsesCompactionResult
 import com.clma.ai.provider.Provider
 import com.clma.ai.provider.ProviderSetting
 import com.clma.ai.provider.TextGenerationParams
@@ -54,6 +55,15 @@ internal class CloudTextMaskingProvider<T : ProviderSetting>(
         messages: List<UIMessage>,
         params: TextGenerationParams,
     ): TextGenerationResult = delegate.generateText(providerSetting, prepare(providerSetting, messages, params), params)
+
+    override suspend fun compactResponses(
+        providerSetting: T,
+        messages: List<UIMessage>,
+        params: TextGenerationParams,
+    ): NativeResponsesCompactionResult {
+        session.requireNativeCompactionAllowed()
+        return delegate.compactResponses(providerSetting, messages, params)
+    }
 
     override suspend fun streamText(
         providerSetting: T,

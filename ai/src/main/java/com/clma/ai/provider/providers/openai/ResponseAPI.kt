@@ -8,6 +8,10 @@ import com.clma.ai.provider.BuiltInTools
 import com.clma.ai.provider.Modality
 import com.clma.ai.provider.Model
 import com.clma.ai.provider.ModelAbility
+import com.clma.ai.provider.NativeResponsesCompactionRequest
+import com.clma.ai.provider.NativeResponsesCompactionResult
+import com.clma.ai.provider.NativeResponsesContext
+import com.clma.ai.provider.nativeResponsesCompactionRoute
 import com.clma.ai.provider.ProviderSetting
 import com.clma.ai.provider.TextGenerationParams
 import com.clma.ai.provider.supportsNativeResponsesCacheLayout
@@ -55,6 +59,7 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonArrayBuilder
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -77,6 +82,7 @@ import okhttp3.sse.EventSource
 import okhttp3.sse.EventSourceListener
 import okhttp3.sse.EventSources
 import java.io.IOException
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Clock
@@ -202,6 +208,9 @@ class ResponseAPI(
     private val client: OkHttpClient,
     private val keyRoulette: KeyRoulette = KeyRoulette.default()
 ) : OpenAIImpl {
+    // The saved window is bound to this connection. Never follow a redirect with it.
+    private val nativeClient by lazy { client.newBuilder().followRedirects(false).followSslRedirects(false).build() }
+
     override suspend fun generateText(
         providerSetting: ProviderSetting.OpenAI,
         messages: List<UIMessage>,
@@ -213,13 +222,15 @@ class ResponseAPI(
             params = params,
             stream = false,
         )
+        val nativeReplay = messages.any { it.nativeResponsesContext != null }
         val request = Request.Builder()
-            .url("${providerSetting.baseUrl}${providerSetting.responsesPath}")
+            .url("${providerSetting.baseUrl.trimEnd('/')}${providerSetting.responsesPath}")
+            .tag(NativeResponsesCompactionRequest::class.java, NativeResponsesCompactionRequest.takeIf { nativeReplay })
             .headers(providerSetting.mergeCustomHeaders(params.customHeaders))
             .post(requestBody.toJsonRequestBody())
             .addHeader(
                 "Authorization",
-                "Bearer ${keyRoulette.next(providerSetting.apiKey, providerSetting.id.toString())}"
+                "Bearer ${if (nativeReplay) providerSetting.apiKey.trim() else keyRoulette.next(providerSetting.apiKey, providerSetting.id.toString())}"
             )
             .addHeader("Content-Type", "application/json")
             .configureReferHeaders(providerSetting.baseUrl)
@@ -235,8 +246,9 @@ class ResponseAPI(
         )
 
         // await() waits for the response headers; reading the body can still block.
-        client.newCall(request).await().use { response ->
+        (if (nativeReplay) nativeClient else client).newCall(request).await().use { response ->
             if (!response.isSuccessful) {
+                if (nativeReplay) throw nativeReplayHttpError(response)
                 val detail = response.body.string()
                 val message = "Failed to get response: ${response.code} $detail"
                 throw (response.quotaException(message, detail) ?: Exception(message)).apply {
@@ -246,8 +258,65 @@ class ResponseAPI(
 
             val bodyStr = response.body.string()
             Log.i(TAG, "generateText: response_chars=${bodyStr.length}")
-            val bodyJson = json.parseToJsonElement(bodyStr).jsonObject
+            val bodyJson = if (nativeReplay) parseNativeResponse(bodyStr) else json.parseToJsonElement(bodyStr).jsonObject
             parseResponseOutput(bodyJson).also { cacheTrace?.reportUsage?.invoke(it.usage) }
+        }
+    }
+
+    suspend fun compactResponses(
+        provider: ProviderSetting.OpenAI,
+        messages: List<UIMessage>,
+        params: TextGenerationParams,
+    ): NativeResponsesCompactionResult = withContext(Dispatchers.IO) {
+        val route = checkNotNull(provider.nativeResponsesCompactionRoute(params)) {
+            "Native Compact requires the official OpenAI Responses API with one API key and no context overrides"
+        }
+        checkNativeReplay(provider, messages, params)
+        val input = buildMessages(messages, params.model.inputModalities - Modality.VIDEO - Modality.AUDIO)
+        check(input.isNotEmpty()) { "No history to compact" }
+        val instructions = messages.filter { it.role == MessageRole.SYSTEM }
+            .joinToString("\n") { it.toText() }.trim()
+        val body = buildJsonObject {
+            put("model", params.model.modelId)
+            put("input", input)
+            if (instructions.isNotEmpty()) put("instructions", instructions)
+        }
+        val request = Request.Builder()
+            .url("${provider.baseUrl.trimEnd('/')}/responses/compact")
+            .tag(NativeResponsesCompactionRequest::class.java, NativeResponsesCompactionRequest)
+            .headers(provider.mergeCustomHeaders(params.customHeaders))
+            .header("Authorization", "Bearer ${provider.apiKey.trim()}")
+            .post(body.toJsonRequestBody())
+            .configureReferHeaders(provider.baseUrl)
+            .configureSessionHeaders(provider.baseUrl, params.sessionId)
+            .build()
+        val call = nativeClient.newCall(request)
+        // await() stops waiting at the response headers. Bound the full HTTP exchange too.
+        call.timeout().timeout(3, TimeUnit.MINUTES)
+        call.await().use { response ->
+            if (!response.isSuccessful) throw nativeReplayHttpError(response)
+            // Keep saved payloads below Room's row read limit; a compact result can retain input items.
+            if (response.body.source().request(MAX_COMPACT_RESPONSE_BYTES + 1)) {
+                throw IOException("OpenAI Compact returned a context too large to store")
+            }
+            val result = parseNativeResponse(response.body.string())
+            NativeResponsesCompactionResult(
+                context = NativeResponsesContext(provider.id, params.model.modelId, route, parseNativeCompactionItems(result)),
+                usage = parseTokenUsage(result["usage"]?.jsonObjectOrNull),
+            )
+        }
+    }
+
+    private fun checkNativeReplay(
+        provider: ProviderSetting.OpenAI,
+        messages: List<UIMessage>,
+        params: TextGenerationParams,
+    ) {
+        for (message in messages) {
+            val compacted = message.nativeResponsesContext ?: continue
+            check(compacted.matches(provider, params)) {
+                "Native Compact state requires its original OpenAI connection and model"
+            }
         }
     }
 
@@ -262,13 +331,15 @@ class ResponseAPI(
             params = params,
             stream = true,
         )
+        val nativeReplay = messages.any { it.nativeResponsesContext != null }
         val request = Request.Builder()
-            .url("${providerSetting.baseUrl}${providerSetting.responsesPath}")
+            .url("${providerSetting.baseUrl.trimEnd('/')}${providerSetting.responsesPath}")
+            .tag(NativeResponsesCompactionRequest::class.java, NativeResponsesCompactionRequest.takeIf { nativeReplay })
             .headers(providerSetting.mergeCustomHeaders(params.customHeaders))
             .post(requestBody.toJsonRequestBody())
             .addHeader(
                 "Authorization",
-                "Bearer ${keyRoulette.next(providerSetting.apiKey, providerSetting.id.toString())}"
+                "Bearer ${if (nativeReplay) providerSetting.apiKey.trim() else keyRoulette.next(providerSetting.apiKey, providerSetting.id.toString())}"
             )
             .configureReferHeaders(providerSetting.baseUrl)
             .configureSessionHeaders(providerSetting.baseUrl, params.sessionId)
@@ -324,15 +395,15 @@ class ResponseAPI(
                     close(
                         ResponseStreamFailureException(
                             receivedMeaningfulOutput = receivedMeaningfulOutput.get(),
-                            message = "Response stream contained invalid JSON: ${error.message.orEmpty()}",
-                            cause = error,
+                            message = if (nativeReplay) "Invalid Responses stream JSON" else "Response stream contained invalid JSON: ${error.message.orEmpty()}",
+                            cause = error.takeUnless { nativeReplay },
                         )
                     )
                     return
                 }
                 val eventType = json["type"]?.jsonPrimitive?.contentOrNull ?: type
                 if (eventType == "error" || eventType == "response.failed") {
-                    close(parseResponseStreamError(
+                    close(if (nativeReplay) nativeReplayError(json.responseErrorText("code")) else parseResponseStreamError(
                         json,
                         eventType,
                         captureQuotaRefusal = params.captureQuotaRefusal,
@@ -368,13 +439,17 @@ class ResponseAPI(
                     return
                 }
 
+                if (nativeReplay && response != null && !response.isSuccessful) {
+                    close(nativeReplayHttpError(response))
+                    return
+                }
                 var exception: Throwable = t ?: IOException(
                     "Response stream failed${response?.code?.let { " (HTTP $it)" }.orEmpty()}"
                 )
 
                 Log.w(TAG, "onFailure: type=${t?.javaClass?.simpleName} status=${response?.code}")
 
-                val bodyRaw = response?.body?.stringSafe()
+                val bodyRaw = if (nativeReplay) null else response?.body?.stringSafe()
                 try {
                     if (!bodyRaw.isNullOrBlank()) {
                         val bodyElement = Json.parseToJsonElement(bodyRaw)
@@ -425,7 +500,7 @@ class ResponseAPI(
             }
         }
 
-        val eventSource = EventSources.createFactory(client)
+        val eventSource = EventSources.createFactory(if (nativeReplay) nativeClient else client)
             .newEventSource(request, listener)
 
         awaitClose {
@@ -451,7 +526,10 @@ class ResponseAPI(
     ): JsonObject {
         val host = providerSetting.baseUrl.toHttpUrl().host
         val capabilities = resolveResponseProviderCapabilities(host)
-        val nativeCacheLayout = params.nativeResponsesCacheLayout &&
+        checkNativeReplay(providerSetting, messages, params)
+        // With a saved window the returned items are already the canonical prefix; current
+        // system instructions belong at the request level, not before those items.
+        val nativeCacheLayout = params.nativeResponsesCacheLayout && messages.none { it.nativeResponsesContext != null } &&
             supportsNativeResponsesCacheLayout(providerSetting, params.model.modelId, params.customBody)
         fun UIMessage.systemText() = parts.filterIsInstance<UIMessagePart.Text>()
             .filter { it.text.isNotEmpty() }.joinToString("\n") { it.text }
@@ -564,22 +642,22 @@ class ResponseAPI(
         supportInputModalities: List<Modality> = listOf(Modality.TEXT, Modality.IMAGE),
         rawAudioBase64: Boolean = false,
     ) = buildJsonArray {
-        messages
-            .filter { message ->
-                message.role != MessageRole.SYSTEM && (
-                    message.isValidToUpload() || message.parts.any { part ->
-                        part is UIMessagePart.Reasoning &&
-                            part.metadataAs<OpenAIReasoningMetadata>()?.encryptedContent != null
-                    }
-                )
+        for (message in messages) {
+            val compacted = message.nativeResponsesContext
+            if (compacted != null) {
+                compacted.items.forEach { add(it) }
+                continue
             }
-            .forEach { message ->
-                if (message.role == MessageRole.ASSISTANT) {
-                    addAssistantItems(message, supportInputModalities)
-                } else {
-                    addUserItems(message, supportInputModalities, rawAudioBase64)
+            if (message.role == MessageRole.SYSTEM || !message.isValidToUpload() && message.parts.none { part ->
+                    part is UIMessagePart.Reasoning && part.metadataAs<OpenAIReasoningMetadata>()?.encryptedContent != null
                 }
+            ) continue
+            if (message.role == MessageRole.ASSISTANT) {
+                addAssistantItems(message, supportInputModalities)
+            } else {
+                addUserItems(message, supportInputModalities, rawAudioBase64)
             }
+        }
     }
 
     private fun JsonArrayBuilder.addAssistantItems(message: UIMessage, supportInputModalities: List<Modality>) {
@@ -981,6 +1059,44 @@ class ResponseAPI(
             reasoningTokens = jsonObject["output_tokens_details"]?.jsonObjectOrNull?.get("reasoning_tokens")?.jsonPrimitive?.intOrNull,
         )
     }
+}
+
+private const val MAX_COMPACT_RESPONSE_BYTES = 1024L * 1024
+
+private fun parseNativeResponse(body: String): JsonObject =
+    try {
+        json.parseToJsonElement(body).jsonObject
+    } catch (_: IllegalArgumentException) {
+        // Serialization errors can include the original JSON, including the saved window.
+        throw IOException("OpenAI returned invalid JSON for a native Compact request or replay")
+    }
+
+private fun nativeReplayHttpError(response: Response): IOException {
+    if (response.code == 413) return RequestTooLargeException("OpenAI native Compact request was too large (HTTP 413)")
+    val body = runCatching { response.peekBody(8_192).string() }.getOrNull()
+    val code = body?.let { runCatching { parseNativeResponse(it).responseErrorText("code") }.getOrNull() }
+    return nativeReplayError(code, response.code)
+}
+
+private fun nativeReplayError(code: String?, status: Int? = null): ResponseStreamErrorException {
+    val safeCode = code?.takeIf { it in setOf("context_length_exceeded", "model_not_found", "unsupported_model", "invalid_encrypted_content") }
+    val detail = listOfNotNull(status?.let { "HTTP $it" }, safeCode).joinToString(": ")
+    return ResponseStreamErrorException(safeCode, "OpenAI native Compact request or replay failed" +
+        if (detail.isEmpty()) "" else " ($detail)")
+}
+
+internal fun parseNativeCompactionItems(response: JsonObject): JsonArray {
+    val output = response["output"] as? JsonArray
+        ?: throw IOException("OpenAI Compact did not return a replacement context")
+    if (output.any { it !is JsonObject } || output.none {
+            val item = it as? JsonObject
+            (item?.get("type") as? JsonPrimitive)?.content == "compaction" &&
+                (item?.get("encrypted_content") as? JsonPrimitive)?.let { value ->
+                    value.isString && value.content.isNotBlank()
+                } == true
+        }
+    ) throw IOException("OpenAI Compact did not return valid encrypted state")
+    return output
 }
 
 internal fun isOpenAIServerToolCall(type: String): Boolean =

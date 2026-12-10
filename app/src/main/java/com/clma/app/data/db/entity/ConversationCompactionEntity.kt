@@ -35,4 +35,6 @@ data class ConversationCompactionEntity(
     val createdAt: Long,
     @ColumnInfo("source_prefix_fingerprint")
     val sourcePrefixFingerprint: String? = null,
+    @ColumnInfo("native_responses_context")
+    val nativeResponsesContext: String? = null,
 )

@@ -1,5 +1,6 @@
 package com.clma.app.data.ai
 
+import com.clma.ai.provider.NativeResponsesContext
 import com.clma.ai.provider.providers.openai.ResponseAPI
 import com.clma.ai.ui.UIMessage
 import com.clma.ai.ui.UIMessagePart
@@ -10,6 +11,8 @@ import com.clma.app.data.model.Conversation
 import com.clma.app.data.model.ConversationCompaction
 import com.clma.app.data.model.MessageNode
 import com.clma.app.data.model.toMessageNode
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -22,6 +25,40 @@ import java.time.ZoneOffset
 import kotlin.uuid.Uuid
 
 class ContextCompactionViewTest {
+    @Test
+    fun `native window is request only and keeps the original history and tail`() {
+        val nodes = listOf(UIMessage.user("old"), UIMessage.assistant("answer"), UIMessage.user("recent"))
+            .map { it.toMessageNode() }
+        val conversation = Conversation(assistantId = Uuid.random(), messageNodes = nodes)
+        val payload = Json.parseToJsonElement("""[{"type":"compaction","encrypted_content":"test-state"}]""").jsonArray
+        val native = NativeResponsesContext(Uuid.random(), "test-model", "test-route", payload)
+        val compaction = ConversationCompaction(
+            conversationId = conversation.id,
+            summary = "Display label only",
+            tailStartNodeId = nodes[2].id,
+            sourceEndNodeId = nodes[1].id,
+            summaryModelId = Uuid.random(),
+            isAuto = false,
+            sourceTokenEstimate = 100,
+            createdAt = Instant.EPOCH,
+            sourcePrefixFingerprint = ContextCompactionView.sourcePrefixFingerprint(nodes, 2),
+            nativeContext = native,
+        )
+        val view = ContextCompactionView.build(conversation, compaction)
+        val marker = view.messages.first()
+        assertSame(native, marker.nativeResponsesContext)
+        assertTrue(marker.isSynthetic)
+        assertTrue(marker.parts.isEmpty())
+        assertSame(nodes.last().currentMessage, view.messages.last())
+        assertTrue(ContextBudgetPlanner.estimateProjectedTokens(listOf(marker)) >= native.estimatedTokens)
+        assertTrue(PreSendContextGuard.rawRequestBytes(listOf(marker), { null }) >= native.wireBytes)
+        val next = UIMessage.assistant("next reply")
+        val saved = ContextCompactionView.mergeGeneratedMessages(conversation, view, view.messages + next)
+        assertEquals(nodes, saved.messageNodes.dropLast(1))
+        assertEquals(next, saved.currentMessages.last())
+        assertEquals(conversation.currentMessages, ContextCompactionView.build(conversation, null).messages)
+    }
+
     @Test
     fun `Responses request prefix is byte stable until an edited TOMC source is rebuilt`() {
         val source = UIMessage.user("version = 1.2").toMessageNode()
