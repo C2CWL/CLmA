@@ -47,6 +47,7 @@ val viewModelModule = module {
             filesManager = get(),
             favoriteRepository = get(),
             usageLedger = get(),
+            freshLaunch = runCatching { params.get<Boolean>(2) }.getOrDefault(false),
         )
     }
     viewModelOf(::ChatDrawerVM)

@@ -172,7 +172,7 @@ fun ChatPage(
 ) {
     val vm: ChatVM = koinViewModel(
         parameters = {
-            parametersOf(id.toString(), isTemporary)
+            parametersOf(id.toString(), isTemporary, freshLaunch)
         }
     )
     val filesManager: FilesManager = koinInject()
@@ -557,6 +557,7 @@ internal fun ChatPageContent(
                 coldStartup = onStartupReady != null,
                 settingsReady = !setting.init,
                 conversationReady = boundConversationReady,
+                wallpaperOwnerVerified = entryWallpaperAssistantId != null,
                 freshLaunch = freshLaunch,
             )
         ) {
@@ -572,7 +573,9 @@ internal fun ChatPageContent(
             AssistantBackground(
                 setting = setting,
                 assistant = wallpaperAssistant,
-                onStartupReady = onStartupReady,
+                // Prepare the wall under the splash, but don't end the splash only
+                // because the wallpaper won the race against the historic messages.
+                onStartupReady = onStartupReady.takeIf { freshLaunch || boundConversationReady },
                 emptyConversation = conversation.messageNodes.isEmpty(),
                 // Keyed so the usage line under replies can blur the wallpaper alone.
                 modifier = Modifier.hazeSource(hazeState, key = CHAT_WALLPAPER_HAZE_KEY),

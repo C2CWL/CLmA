@@ -14,7 +14,7 @@ import kotlin.uuid.Uuid
 
 fun navigateToChatPage(
     navigator: Navigator,
-    chatId: Uuid = Uuid.random(),
+    chatId: Uuid? = null,
     initText: String? = null,
     initFiles: List<Uri> = emptyList(),
     nodeId: Uuid? = null,
@@ -23,12 +23,12 @@ fun navigateToChatPage(
     FunctionalDiagnostics.event("chat.navigate.request")
     navigator.clearAndNavigate(
         Screen.Chat(
-            id = chatId.toString(),
+            id = (chatId ?: Uuid.random()).toString(),
             text = initText,
             files = initFiles.map { it.toString() },
             nodeId = nodeId?.toString(),
             isTemporary = isTemporary,
-        )
+        ).let { if (chatId == null) it.markFreshEntry() else it }
     )
 }
 

@@ -26,7 +26,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -57,6 +60,8 @@ import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDe
 import androidx.navigation3.runtime.NavKey
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import androidx.navigation3.runtime.entryProvider
@@ -75,6 +80,9 @@ import coil3.svg.SvgDecoder
 import com.dokar.sonner.Toaster
 import com.dokar.sonner.rememberToasterState
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
+import me.rerere.hugeicons.HugeIcons
+import me.rerere.hugeicons.stroke.ArrowLeft01
 import com.clma.app.data.datastore.SettingsStore
 import com.clma.app.data.datastore.Settings
 import com.clma.app.data.repository.ConversationRepository
@@ -90,6 +98,7 @@ import com.clma.app.ui.activity.SafeModeActivity
 import com.clma.app.ui.components.ui.TTSController
 import com.clma.app.ui.components.ui.DialogPrimaryButton
 import com.clma.app.ui.components.ui.DialogSecondaryButton
+import com.clma.app.utils.FreshLaunchChatCredit
 import com.clma.app.utils.ChatEntryAccess
 import com.clma.app.utils.checkChatEntryAccess
 import com.clma.app.ui.context.LocalNavController
@@ -199,6 +208,7 @@ import com.clma.app.utils.openUsageAccessSettings
 import com.clma.app.utils.resolveInitialChatLaunch
 import com.clma.app.data.botmode.isInLibrary
 import com.clma.app.data.botmode.isInActiveLibrary
+import com.clma.app.data.botmode.AssistantScope
 import com.clma.app.data.botmode.activeLibraryScope
 import com.clma.app.data.botmode.withAssistantInLibrary
 import com.clma.app.data.datastore.getCurrentAssistant
@@ -447,13 +457,13 @@ class RouteActivity : FragmentActivity() {
             )
         }
 
-        val freshChatCredit = remember(initialChatLaunch) { initialChatLaunch.freshChatCredit() }
         val useHomeAsStartPage by rememberSharedPreferenceBoolean(HOME_AS_START_PAGE_PREF_KEY, false)
         val initialStack = remember {
             initialRootStack(
                 chatIds = initialChatLaunch.chatIds,
                 deepLinkConversationId = deepLinkConversationId,
                 useHomeAsStartPage = useHomeAsStartPage,
+                freshChatId = initialChatLaunch.freshChatId,
             )
         }
         // Version the saveable key so an upgrade does not decode removed navigator types.
@@ -464,17 +474,14 @@ class RouteActivity : FragmentActivity() {
         LaunchedEffect(settings.init, useHomeAsStartPage) {
             if (settings.init) return@LaunchedEffect
             reconcileClassicRootStack(backStack, useHomeAsStartPage) {
-                Screen.Chat(
-                    if (readBooleanPreference("create_new_conversation_on_start", true)) {
-                        Uuid.random().toString()
-                    } else {
-                        readStringPreference("lastConversationId", null) ?: Uuid.random().toString()
-                    }
-                )
+                val restoredId = readStringPreference("lastConversationId", null)
+                    .takeUnless { readBooleanPreference("create_new_conversation_on_start", true) }
+                if (restoredId != null) Screen.Chat(restoredId)
+                else Screen.Chat(Uuid.random().toString()).markFreshEntry()
             }
             // Library isolation: a restored / linked conversation page of the other library
             // (e.g. the last Bot conversation restored into the classic chat) never shows.
-            guardStackLibrary(backStack, settings) { Screen.Chat(Uuid.random().toString()) }
+            guardStackLibrary(backStack, settings) { Screen.Chat(Uuid.random().toString()).markFreshEntry() }
         }
         SideEffect {
             navStack = backStack
@@ -582,32 +589,57 @@ class RouteActivity : FragmentActivity() {
                                 }
                             ) { key ->
                                 val libraryScope = settings.activeLibraryScope()
-                                val freshLaunch = remember(key, libraryScope) {
-                                    key == backStack.lastOrNull() &&
-                                        key == Screen.Chat(key.id) && freshChatCredit.claim(key.id)
+                                val isTopChat = key == backStack.lastOrNull()
+                                var startsFresh by remember(key) {
+                                    mutableStateOf(isTopChat && key.claimFreshEntry())
+                                }
+                                LaunchedEffect(isTopChat) {
+                                    // A new default chat below a cold deep link claims its ticket
+                                    // when Back exposes it, not while the linked chat is on top.
+                                    if (isTopChat && !startsFresh && key.claimFreshEntry()) startsFresh = true
+                                }
+                                var verifiedFreshScope by remember(key) { mutableStateOf<AssistantScope?>(null) }
+                                var freshRevoked by remember(key) { mutableStateOf(false) }
+                                val freshLaunch = startsFresh && !freshRevoked &&
+                                    (verifiedFreshScope == null || verifiedFreshScope == libraryScope)
+                                LaunchedEffect(startsFresh, settings.init, libraryScope) {
+                                    if (startsFresh && !settings.init) {
+                                        // The placeholder settings can have a different library
+                                        // scope. Bind the credit only once real settings arrive.
+                                        val previous = verifiedFreshScope
+                                        if (previous == null) verifiedFreshScope = libraryScope
+                                        else if (previous != libraryScope) freshRevoked = true
+                                    }
                                 }
                                 var retry by remember(key) { mutableIntStateOf(0) }
-                                val entryCheck by androidx.compose.runtime.key(key, libraryScope) {
+                                val entryCheck by androidx.compose.runtime.key(key, libraryScope, freshLaunch) {
                                     produceState(
                                         ChatEntryCheck(if (freshLaunch) ChatEntryAccess.Allowed else ChatEntryAccess.Checking),
                                         retry,
                                     ) {
-                                        // Only the initial fresh, currently visible route claims this path.
-                                        // Returning to that same ID later goes through normal ownership checks.
+                                        // Only a locally generated route can present a fresh ticket.
+                                        // A restored or reopened ID goes through normal ownership checks.
                                         if (freshLaunch) return@produceState
                                         value = ChatEntryCheck(ChatEntryAccess.Checking)
                                         var wallpaperAssistantId: Uuid? = null
                                         val access = checkChatEntryAccess(
                                             onError = { Log.w(TAG, "Chat entry access check failed: ${it.javaClass.simpleName}") },
                                         ) {
-                                            val ready = settingsStore.settingsFlow.first { !it.init }
-                                            val owner = conversationRepo.getAssistantIdOfConversation(Uuid.parse(key.id))
-                                            val allowed = owner == null || ready.isInLibrary(owner, bot = false)
-                                            if (allowed) {
-                                                wallpaperAssistantId = owner
-                                                    ?: ready.withAssistantInLibrary(botMode = false).getCurrentAssistant().id
+                                            coroutineScope {
+                                                // Both reads can start under the splash. Never hydrate
+                                                // or render the historic chat before its owner is verified.
+                                                val ownerLookup = async {
+                                                    conversationRepo.getAssistantIdOfConversation(Uuid.parse(key.id))
+                                                }
+                                                val ready = settingsStore.settingsFlow.first { !it.init }
+                                                val owner = ownerLookup.await()
+                                                val allowed = owner == null || ready.isInLibrary(owner, bot = false)
+                                                if (allowed) {
+                                                    wallpaperAssistantId = owner
+                                                        ?: ready.withAssistantInLibrary(botMode = false).getCurrentAssistant().id
+                                                }
+                                                allowed
                                             }
-                                            allowed
                                         }
                                         value = ChatEntryCheck(access, wallpaperAssistantId.takeIf { access == ChatEntryAccess.Allowed })
                                     }
@@ -633,13 +665,17 @@ class RouteActivity : FragmentActivity() {
                                     freshLaunch = freshLaunch,
                                     entryWallpaperAssistantId = entryCheck.wallpaperAssistantId,
                                 ) else {
-                                    // If the splash hits its bounded deadline, the entry must
-                                    // still paint something instead of showing the bare window.
                                     ChatEntryPlaceholder(
                                         access = entryCheck.access,
                                         onRetry = { retry++ },
                                         onHome = {
                                             if (backStack.lastOrNull() == key) resetStackTo(backStack, Screen.Home)
+                                        },
+                                        onBack = {
+                                            if (backStack.lastOrNull() == key) {
+                                                if (backStack.size > 1) backStack.removeLastOrNull()
+                                                else resetStackTo(backStack, Screen.Home)
+                                            }
                                         },
                                     )
                                 }
@@ -1196,16 +1232,30 @@ class RouteActivity : FragmentActivity() {
 }
 
 @Composable
-private fun ChatEntryPlaceholder(access: ChatEntryAccess, onRetry: () -> Unit, onHome: () -> Unit) {
+private fun ChatEntryPlaceholder(
+    access: ChatEntryAccess,
+    onRetry: () -> Unit,
+    onHome: () -> Unit,
+    onBack: () -> Unit,
+) {
+    if (access == ChatEntryAccess.Checking) {
+        // The normal themed window is already drawn by AppRoutes. Keep navigation
+        // available without a second loading animation or showing unverified chat data.
+        Box(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 12.dp)) {
+            FilledTonalIconButton(onClick = onBack) {
+                Icon(HugeIcons.ArrowLeft01, contentDescription = stringResource(R.string.back))
+            }
+        }
+        return
+    }
+
     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            if (access == ChatEntryAccess.Checking) CircularProgressIndicator()
             Text(
                 stringResource(when (access) {
-                    ChatEntryAccess.Checking -> R.string.chat_entry_opening
                     ChatEntryAccess.Unavailable -> R.string.chat_entry_unavailable
                     else -> R.string.chat_entry_retryable
                 }),
@@ -1232,7 +1282,16 @@ sealed interface Screen : NavKey {
         val nodeId: String? = null,
         val isTemporary: Boolean = false,
         val messageId: String? = null,
-    ) : Screen
+    ) : Screen {
+        // Never restored from the saved back stack, copied by data-class copy(), or
+        // accepted from an Intent. Only our newly generated routes receive a ticket.
+        @Transient
+        private var freshEntryCredit: FreshLaunchChatCredit? = null
+
+        internal fun markFreshEntry(): Chat = apply { freshEntryCredit = FreshLaunchChatCredit(id) }
+
+        internal fun claimFreshEntry(): Boolean = freshEntryCredit?.claim(id) == true
+    }
 
     @Serializable
     data class ShareHandler(val text: String, val streamUri: String? = null) : Screen

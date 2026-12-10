@@ -60,4 +60,12 @@ class StartupSplashGateTest {
         listOf("https://wallpaper.test/image", "http://wallpaper.test/image", "not-a-path")
             .forEach { assertFalse(isLocalStartupWallpaper(it)) }
     }
+
+    @Test
+    fun verifiedHistoryWallpaperCanPrepareBeforeMessageHydration() {
+        assertTrue(shouldPrepareStartupWallpaper(true, true, false, wallpaperOwnerVerified = true))
+        assertFalse(shouldPrepareStartupWallpaper(true, false, false, wallpaperOwnerVerified = true))
+        assertFalse(shouldPrepareStartupWallpaper(true, true, false, wallpaperOwnerVerified = false))
+    }
+
 }

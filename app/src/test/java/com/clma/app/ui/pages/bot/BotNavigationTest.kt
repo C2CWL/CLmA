@@ -5,9 +5,12 @@ import com.clma.app.Screen
 import com.clma.app.data.datastore.Settings
 import com.clma.app.data.model.Assistant
 import com.clma.app.data.model.AssistantLibrary
+import kotlinx.serialization.json.Json
 import kotlin.uuid.Uuid
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BotNavigationTest {
@@ -37,4 +40,28 @@ class BotNavigationTest {
         )
         assertSame(stack, libraryGuardedStack(stack, settings, emptyMap()) { error("already guarded") })
     }
+
+    @Test
+    fun freshRootSkipsTheLookupOnlyOnceAndNeverTrustsTheLink() {
+        val stack = initialRootStack(listOf("new", "linked"), "linked", freshChatId = "new")
+        val fresh = stack[0] as Screen.Chat
+        val linked = stack[1] as Screen.Chat
+        assertFalse(linked.claimFreshEntry())
+        assertTrue(fresh.claimFreshEntry())
+        assertFalse(fresh.claimFreshEntry())
+        val coincident = initialRootStack(listOf("linked"), "linked", freshChatId = "linked")
+        assertFalse((coincident.single() as Screen.Chat).claimFreshEntry())
+    }
+
+    @Test
+    fun freshRouteCreditDoesNotSurviveCopyOrSavedState() {
+        val fresh = Screen.Chat("new", text = "prefill", isTemporary = true).markFreshEntry()
+        val saved = Json.encodeToString(Screen.Chat.serializer(), fresh)
+        val restored = Json.decodeFromString(Screen.Chat.serializer(), saved)
+        assertEquals(fresh, restored)
+        assertFalse(restored.claimFreshEntry())
+        assertFalse(fresh.copy().claimFreshEntry())
+        assertTrue(fresh.claimFreshEntry())
+    }
+
 }
