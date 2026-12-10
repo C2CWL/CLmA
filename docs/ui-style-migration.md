@@ -72,3 +72,7 @@ Both prompt editors use the shared sheet shell, a selection-aware Miuix text fie
 ### Manual chat compression form
 
 The target-token and additional-context fields use filled Miuix inputs. Keep the numeric keyboard, `k` unit, default target, validation and submit/cancel behavior. The recent-message count uses a selection-aware Miuix number input with the shared parser and error styling; other callers of the legacy numeric controls are unchanged.
+
+### Chat actions and composer controls
+
+Message actions use Miuix text and Foundation icons and separators inside the existing sheet engine. The chat composer uses shared secondary actions for canceling a pending interjection and saving the full-screen editor. This does not change the composer text field, input/window engine, gestures, or message action callbacks.

@@ -50,7 +50,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
@@ -125,6 +124,7 @@ import me.rerere.hugeicons.stroke.Fullscreen
 import me.rerere.hugeicons.stroke.Zap
 import com.clma.app.R
 import com.clma.app.ui.components.ui.AppDropdownMenu
+import com.clma.app.ui.components.ui.DialogSecondaryButton
 import com.clma.app.data.datastore.ChatLayout
 import com.clma.app.data.datastore.Settings
 import com.clma.app.data.datastore.findProvider
@@ -474,8 +474,9 @@ fun ChatInput(
                             onRetry = { onStartVoiceMode?.invoke() },
                             onToggleProgress = onToggleVoiceProgress,
                         )
-                        androidx.compose.material3.HorizontalDivider(
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                        Spacer(
+                            Modifier.fillMaxWidth().height(1.dp)
+                                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                         )
                     }
                     if (state.messageContent.isNotEmpty()) {
@@ -493,7 +494,7 @@ fun ChatInput(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Spacer(Modifier.width(8.dp))
-                            TextButton(onClick = onCancelInterject) {
+                            DialogSecondaryButton(onClick = onCancelInterject) {
                                 Text(stringResource(R.string.chat_interject_cancel))
                             }
                         }
@@ -1434,10 +1435,7 @@ private fun FullScreenEditor(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Row {
-                        TextButton(
-                            onClick = {
-                                onDone()
-                            }) {
+                        DialogSecondaryButton(onClick = onDone) {
                             Text(stringResource(R.string.chat_page_save))
                         }
                     }
