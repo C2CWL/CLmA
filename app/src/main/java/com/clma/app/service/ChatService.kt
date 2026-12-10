@@ -302,17 +302,51 @@ internal fun boundedCompactionOutputBody(bodies: List<CustomBody>, limit: Int): 
 internal class CompactionOutputTruncated(reason: String?) :
     IllegalStateException("Compression model reached its output limit ($reason)")
 
-/** Reject explicit provider truncation/refusal before it can enter map/reduce or storage. */
+private val COMPACTION_OUTPUT_LIMIT_REASONS = setOf(
+    "length",
+    "max_tokens",
+    "max_output_tokens",
+    "incomplete:max_output_tokens",
+)
+
+private val COMPACTION_HARD_FAILURE_REASONS = setOf(
+    "model_length",
+    "model_context_window_exceeded",
+    "incomplete",
+    "content_filter",
+    "safety",
+    "blocked",
+    "refusal",
+    "failed",
+    "cancelled",
+    "tool_calls",
+    "tool_use",
+    "pause_turn",
+)
+
+/**
+ * Keep any usable summary text even when a provider reports an output limit: some gateways
+ * quantize token usage to 256-token steps and emit a length reason for a complete summary.
+ * Reject only hard refusals/tool turns and empty output-limit responses.
+ */
 internal fun TextGenerationResult.requireCompleteCompactionText(): String {
     val reason = finishReason?.trim()?.lowercase()
-    when (if (reason == "incomplete:max_output_tokens") reason else reason?.substringBefore(':')) {
-        "length", "max_tokens", "max_output_tokens", "incomplete:max_output_tokens" ->
-            throw CompactionOutputTruncated(finishReason)
-        "model_length", "model_context_window_exceeded", "incomplete", "content_filter", "safety",
-        "blocked", "refusal", "failed", "cancelled",
-        "tool_calls", "tool_use", "pause_turn" -> error("Compression model did not finish the summary ($finishReason)")
+    val normalizedReason = if (reason?.startsWith("incomplete:max_output_tokens") == true) {
+        "incomplete:max_output_tokens"
+    } else {
+        reason?.substringBefore(':')
     }
-    return message.toText().trim().ifBlank { error("Failed to generate compressed summary") }
+    if (normalizedReason in COMPACTION_HARD_FAILURE_REASONS) {
+        error("Compression model did not finish the summary ($finishReason)")
+    }
+    val text = message.toText().trim()
+    if (text.isBlank()) {
+        if (normalizedReason in COMPACTION_OUTPUT_LIMIT_REASONS) {
+            throw CompactionOutputTruncated(finishReason)
+        }
+        error("Failed to generate compressed summary")
+    }
+    return text
 }
 
 /** A chat compaction trigger must not override the summary model's declared window. */
