@@ -13,7 +13,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.clma.app.R
-import com.clma.app.data.botmode.connections.BotXResearch
+import com.clma.app.data.ai.tools.RetiredChatToolIds
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -25,7 +25,7 @@ internal data class BotXSource(val url: String, val title: String, val meta: Str
 private val xSourceUrl = Regex("""https://x\.com/(?:[A-Za-z0-9_]{1,15}(?:/status/[0-9]{1,20})?|i/web/status/[0-9]{1,20})""")
 
 internal fun botXSources(tool: String, output: JsonElement?): List<BotXSource> {
-    if (tool !in BotXResearch.names) return emptyList()
+    if (tool !in RetiredChatToolIds.xSourceNames) return emptyList()
     val entries = (output as? JsonObject)?.get("sources") as? JsonArray ?: return emptyList()
     return entries.filterIsInstance<JsonObject>().take(10).mapNotNull { entry ->
         fun field(key: String) = (entry[key] as? JsonPrimitive)?.contentOrNull.orEmpty()

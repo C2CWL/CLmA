@@ -11,4 +11,5 @@
     <string name="bot_batch_timeout">Timed out</string>
     <string name="bot_batch_empty">Empty reply</string>
     <string name="bot_batch_model_error">Failed</string>
+    <string name="historical_batch_plan">%1$d tasks</string>
 </resources>

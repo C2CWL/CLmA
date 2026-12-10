@@ -17,7 +17,7 @@ import javax.mail.internet.AddressException
 internal object BotConnectionTools {
     const val MAIL_LIST = "bot_email_list"
     const val MAIL_READ = "bot_email_read"
-    const val MAIL_SEND = "bot_email_send"
+    const val MAIL_SEND = com.clma.app.data.ai.tools.RetiredChatToolIds.EMAIL_SEND
 
     val names = setOf(MAIL_LIST, MAIL_READ, MAIL_SEND) + BotXResearch.names
 

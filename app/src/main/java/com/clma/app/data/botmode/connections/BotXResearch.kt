@@ -12,7 +12,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 
 internal object BotXResearch {
-    val names = listOf("x_search", "x_user_posts", "x_post", "x_profile")
+    val names = com.clma.app.data.ai.tools.RetiredChatToolIds.xSourceNames
     private val api = "https://api.x.com/2/".toHttpUrl()
     private val handlePattern = Regex("[A-Za-z0-9_]{1,15}")
     private val idPattern = Regex("[0-9]{1,20}")

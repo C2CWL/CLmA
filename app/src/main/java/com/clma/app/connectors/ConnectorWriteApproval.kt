@@ -1,5 +1,6 @@
 package com.clma.app.connectors
 
+import com.clma.app.data.ai.tools.RetiredChatToolIds
 import com.clma.ai.core.Tool
 import com.clma.ai.ui.UIMessagePart
 import java.util.concurrent.ConcurrentHashMap
@@ -18,7 +19,7 @@ object ConnectorWriteApproval {
      * user one call at a time, never by Auto mode, a chat-wide grant or an unattended run.
      */
     val WRITE_TOOL_NAMES: Set<String> = setOf(
-        com.clma.app.data.botmode.connections.BotConnectionTools.MAIL_SEND,
+        RetiredChatToolIds.EMAIL_SEND,
     ) + com.clma.app.data.botmode.BotMainTools.WRITE_TOOL_NAMES
     private data class Call(val conversationId: String, val toolCallId: String)
     private data class Consent(val name: String, val args: JsonElement)

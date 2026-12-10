@@ -6,14 +6,11 @@ package com.clma.app.ui.components.message
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -26,30 +23,28 @@ import com.clma.ai.ui.ToolApprovalState
 import com.clma.ai.ui.UIMessagePart
 import com.clma.app.R
 import com.clma.app.data.datastore.HistoricalDisplaySettings
-import com.clma.app.data.botmode.BotBatchTool
+import com.clma.app.data.ai.tools.HistoricalBatchRecord
 import com.clma.app.utils.JsonInstant
 import kotlinx.serialization.json.decodeFromJsonElement
 import com.clma.app.data.datastore.SettingsStore
 import org.koin.compose.koinInject
 import kotlin.uuid.Uuid
 
-internal val LocalBotToolConversation = staticCompositionLocalOf<Uuid?> { null }
+internal val LocalHistoricalToolConversation = staticCompositionLocalOf<Uuid?> { null }
 
 @Composable
-internal fun BotConfirmedToolCard(
+internal fun HistoricalToolCard(
     tool: UIMessagePart.Tool,
     conversationId: Uuid,
-    loading: Boolean,
-    onDecision: ((Boolean) -> Unit)?,
 ) {
     val input = remember(tool.input) { tool.inputAsJson() }
     val batch = remember(input, tool.toolName) {
-        if (tool.toolName == BotBatchTool.NAME) BotBatchTool.parse(input) else null
+        if (tool.toolName == HistoricalBatchRecord.NAME) HistoricalBatchRecord.parse(input) else null
     }
     val change = remember(input, tool.toolName) {
         if (tool.toolName == HistoricalDisplaySettings.NAME) HistoricalDisplaySettings.parse(input) else null
     }
-    val result = remember(tool.output) { decodeHistoricalToolResult<BotBatchTool.Result>(tool) }
+    val result = remember(tool.output) { decodeHistoricalToolResult<HistoricalBatchRecord.Result>(tool) }
         .takeIf { batch != null }
     val applied = remember(tool.output) { decodeHistoricalToolResult<HistoricalDisplaySettings.Applied>(tool) }
         .takeIf { change != null }
@@ -59,7 +54,7 @@ internal fun BotConfirmedToolCard(
             Text(
                 text = when {
                     batch != null -> stringResource(R.string.bot_batch_title, batch.task)
-                    tool.toolName == BotBatchTool.NAME -> stringResource(R.string.tool_display_name_bot_batch)
+                    tool.toolName == HistoricalBatchRecord.NAME -> stringResource(R.string.tool_display_name_bot_batch)
                     else -> stringResource(R.string.tool_display_name_bot_app_settings)
                 },
                 style = MaterialTheme.typography.titleSmall,
@@ -75,34 +70,22 @@ internal fun BotConfirmedToolCard(
                 ))
             }
             when {
-                applied != null && change != null -> SettingReceipt(tool, conversationId, change, applied)
+                applied != null && change != null -> SettingReceipt(conversationId, change, applied)
                 result != null -> Unit
                 tool.approvalState is ToolApprovalState.Denied ->
                     Text(stringResource(R.string.bot_confirmed_cancelled))
                 !valid -> Text(stringResource(R.string.bot_confirmed_invalid))
                 tool.isExecuted -> Text(stringResource(R.string.bot_confirmed_failed))
-                tool.isPending -> Text(stringResource(R.string.bot_confirmed_waiting))
-                loading -> Text(stringResource(R.string.bot_confirmed_running))
-                else -> Text(stringResource(R.string.bot_confirmed_failed))
-            }
-            if (tool.isPending && onDecision != null) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(enabled = valid, onClick = { onDecision(true) }) {
-                        Text(stringResource(if (batch != null) R.string.bot_batch_run else R.string.bot_setting_confirm))
-                    }
-                    TextButton(onClick = { onDecision(false) }) {
-                        Text(stringResource(R.string.bot_confirmed_cancel))
-                    }
-                }
+                else -> Text(stringResource(R.string.historical_tool_inactive))
             }
         }
     }
 }
 
 @Composable
-private fun BatchDetails(plan: BotBatchTool.Plan, result: BotBatchTool.Result?) {
+private fun BatchDetails(plan: HistoricalBatchRecord.Plan, result: HistoricalBatchRecord.Result?) {
     if (result == null) {
-        Text(stringResource(R.string.bot_batch_plan, plan.items.size, BotBatchTool.PARALLELISM))
+        Text(stringResource(R.string.historical_batch_plan, plan.items.size))
         Text(stringResource(R.string.bot_batch_instructions, plan.instructions))
         plan.items.forEachIndexed { index, item -> Text("${index + 1}. $item") }
         return
@@ -117,9 +100,9 @@ private fun BatchDetails(plan: BotBatchTool.Plan, result: BotBatchTool.Result?) 
     result.items.forEachIndexed { index, item ->
         val status = when (item.failure) {
             null -> R.string.bot_batch_done
-            BotBatchTool.Failure.TIMEOUT -> R.string.bot_batch_timeout
-            BotBatchTool.Failure.EMPTY -> R.string.bot_batch_empty
-            BotBatchTool.Failure.MODEL_ERROR -> R.string.bot_batch_model_error
+            HistoricalBatchRecord.Failure.TIMEOUT -> R.string.bot_batch_timeout
+            HistoricalBatchRecord.Failure.EMPTY -> R.string.bot_batch_empty
+            HistoricalBatchRecord.Failure.MODEL_ERROR -> R.string.bot_batch_model_error
         }
         Text(
             stringResource(R.string.bot_batch_item, index + 1, plan.items.getOrElse(index) { "" }, stringResource(status)),
@@ -131,7 +114,6 @@ private fun BatchDetails(plan: BotBatchTool.Plan, result: BotBatchTool.Result?) 
 
 @Composable
 private fun SettingReceipt(
-    tool: UIMessagePart.Tool,
     conversationId: Uuid,
     change: HistoricalDisplaySettings.Change,
     applied: HistoricalDisplaySettings.Applied,

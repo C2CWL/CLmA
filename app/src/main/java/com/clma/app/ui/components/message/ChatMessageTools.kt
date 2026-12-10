@@ -130,20 +130,8 @@ fun InteractiveToolCard(
     onToolAnswer: ((toolCallId: String, answer: String) -> Unit)? = null,
 ) {
     if (RetiredChatToolIds.requiresHistoricalConfirmation(tool.toolName)) {
-        val conversationId = LocalBotToolConversation.current ?: return
-        BotConfirmedToolCard(
-            tool = tool,
-            conversationId = conversationId,
-            loading = loading,
-            onDecision = onToolApproval?.let { approve ->
-                { accepted ->
-                    approve(
-                        tool.toolCallId, accepted, if (accepted) "" else INTERACTIVE_CANCEL_REASON,
-                        com.clma.app.service.ChatService.ApprovalScope.Once, tool.toolName,
-                    )
-                }
-            },
-        )
+        val conversationId = LocalHistoricalToolConversation.current ?: return
+        HistoricalToolCard(tool = tool, conversationId = conversationId)
         return
     }
     if (tool.isPending && LocalPendingToolDialog.current != null) {
@@ -1367,7 +1355,7 @@ internal fun ToolApprovalForm(
             Text(
                 text = stringResource(
                     when (tool.toolName) {
-                        com.clma.app.data.botmode.connections.BotConnectionTools.MAIL_SEND -> R.string.bot_mail_send_warning
+                        RetiredChatToolIds.EMAIL_SEND -> R.string.bot_mail_send_warning
                         in com.clma.app.data.botmode.BotMainTools.WRITE_TOOL_NAMES -> R.string.bot_main_tool_approval_warning
                         else -> R.string.connector_write_approval_warning
                     },
@@ -1375,7 +1363,7 @@ internal fun ToolApprovalForm(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.error,
             )
-            if (tool.toolName == com.clma.app.data.botmode.connections.BotConnectionTools.MAIL_SEND) {
+            if (tool.toolName == RetiredChatToolIds.EMAIL_SEND) {
                 BotMailApprovalDetails(tool.inputAsJson())
             } else {
                 androidx.compose.foundation.text.selection.SelectionContainer {
@@ -1602,7 +1590,7 @@ fun ToolInteractionDialogHost(
     CompositionLocalProvider(
         LocalPendingToolDialog provides ::reopen,
         LocalAskUserDrafts provides answerDrafts,
-        LocalBotToolConversation provides conversation.id.takeIf { isBotConversation },
+        LocalHistoricalToolConversation provides conversation.id.takeIf { isBotConversation },
     ) {
         Box(Modifier.fillMaxSize()) {
             content()
