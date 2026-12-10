@@ -90,3 +90,5 @@ The composer suggestion list uses a Foundation container and actions with Miuix 
 The expanded editor panel uses a Foundation surface with the Miuix palette. The dialog window remains a compatibility adapter for dismissal, focus, and keyboard/system insets. Panel bounds, draft state and save behavior are unchanged.
 
 The composer send/stop face and tool-button surfaces use Foundation. Existing theme color tokens, dimensions, send and reasoning interactions, and accessibility labels remain unchanged; theme palette bridging is still in place.
+
+The composer model picker trigger uses Foundation with an explicit 48 dp horizontal target and a spoken model name when collapsed. Its height, configurable logo size, expanded name and model-selector behavior remain unchanged.

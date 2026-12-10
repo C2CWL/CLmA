@@ -97,6 +97,8 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -740,15 +742,17 @@ private fun ModelReasoningChip(
     val baseSide = if (modern) InputModelButtonBaseModern else InputModelButtonBaseOther
     val logoSize = clampInputModelIconSizeDp(settings.displaySetting.inputModelIconSizeDp).dp
     val buttonSide = maxOf(baseSide, logoSize)
-    // 点击区：Material 的 Surface 自带 minimumInteractiveComponentSize，布局宽高至少 48dp；
-    // 外层 height() 只把高度限制回按钮高度，宽度仍至少 48dp，所以横向点击区 ≥ 48dp，
-    // 多出来的宽度透明、左右均分。竖向点击范围就是输入栏高度。
-    Surface(
-        onClick = { modelListState.open() },
-        modifier = Modifier.height(buttonSide),
-        shape = CircleShape,
-        color = Color.Transparent,
-        tonalElevation = 0.dp,
+    // Preserve the 48 dp horizontal target without making the compact composer taller.
+    // The padded width is transparent and keeps the logo centered in the collapsed bar.
+    val chooseModelLabel = stringResource(R.string.model_list_select_model)
+    Box(
+        modifier = Modifier.height(buttonSide).widthIn(min = 48.dp)
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClickLabel = chooseModelLabel) { modelListState.open() }
+            .semantics {
+                if (!expanded) contentDescription = fullName ?: chooseModelLabel
+            },
+        contentAlignment = Alignment.Center,
     ) {
         Row(
             modifier = Modifier
