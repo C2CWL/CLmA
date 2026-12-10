@@ -4,6 +4,7 @@ package com.clma.app.data.botmode
 
 import com.clma.ai.core.MessageRole
 import com.clma.ai.ui.UIMessagePart
+import com.clma.app.data.assistant.isBotAssistantId
 import com.clma.app.data.datastore.BotChannel
 import com.clma.app.data.datastore.BotWorkingFolder
 import com.clma.app.data.datastore.Settings
