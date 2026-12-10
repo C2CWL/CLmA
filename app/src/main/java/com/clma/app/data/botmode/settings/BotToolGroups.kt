@@ -6,7 +6,7 @@ package com.clma.app.data.botmode.settings
 import com.clma.ai.core.Tool
 import com.clma.ai.provider.BuiltInTools
 import com.clma.ai.provider.Model
-import com.clma.app.data.botmode.apps.MOUNT_CHAT_MCP
+import com.clma.app.data.ai.tools.RetiredChatToolIds
 import com.clma.app.data.botmode.apps.READ_BOT_APP
 import com.clma.app.data.botmode.apps.SAVE_BOT_APP
 import com.clma.app.data.chatdata.DataCard
@@ -23,7 +23,7 @@ internal enum class BotToolGroup(val key: String) {
 
 private val WEB_TOOLS = setOf("search_web", "scrape_web", "web_fetch", "web_extract")
 private val IMAGE_TOOLS = setOf("generate_image", "edit_image", "show_image", "conversation_image")
-private val APP_TOOLS = setOf(SAVE_BOT_APP, READ_BOT_APP, MOUNT_CHAT_MCP)
+private val APP_TOOLS = setOf(SAVE_BOT_APP, READ_BOT_APP, RetiredChatToolIds.TEMPORARY_MCP)
 
 private fun groupOf(name: String): BotToolGroup? = when {
     name == DataCard.TOOL_NAME -> BotToolGroup.DATA

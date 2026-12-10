@@ -1430,7 +1430,7 @@ internal fun ToolApprovalForm(
                 }
             }
         }
-        if (tool.toolName == com.clma.app.data.botmode.apps.MOUNT_CHAT_MCP) {
+        if (tool.toolName == RetiredChatToolIds.TEMPORARY_MCP) {
             val input = tool.inputAsJson()
             val name = input.getStringContent("name").orEmpty()
             val url = input.getStringContent("url").orEmpty()

@@ -72,20 +72,6 @@ class McpManager(
         install(SSE)
     }
 
-    internal val conversationMcp = com.clma.app.data.botmode.apps.ConversationMcp(
-        HttpClient(OkHttp) {
-            followRedirects = false
-            engine {
-                preconfigured = okHttpClient.newBuilder()
-                    .followRedirects(false)
-                    .followSslRedirects(false)
-                    .build()
-            }
-            install(SSE)
-            install(ContentNegotiation) { json() }
-        },
-    )
-
     internal suspend fun clientForApp(serverId: Uuid, binding: String): Client? {
         val config = settingsStore.settingsFlow.value.mcpServers.firstOrNull { it.id == serverId } ?: return null
         if (!config.commonOptions.enable || config.appBinding() != binding) return null

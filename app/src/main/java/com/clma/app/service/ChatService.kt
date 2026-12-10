@@ -1015,7 +1015,6 @@ class ChatService(
         clearAutoCompactionFailure(conversationId)
         AgentOverlay.clearPending(context, conversationId)
         val session = sessions.remove(conversationId)
-        mcpManager.conversationMcp.clear(conversationId, appScope)
         if (session == null) return
         session.cleanup()
         sessionMutexes.remove(conversationId)

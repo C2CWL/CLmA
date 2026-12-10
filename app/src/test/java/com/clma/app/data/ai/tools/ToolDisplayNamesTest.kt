@@ -1,7 +1,6 @@
 package com.clma.app.data.ai.tools
 
 import com.clma.app.data.botmode.BOT_WIDGET_TOOL
-import com.clma.app.data.botmode.apps.MOUNT_CHAT_MCP
 import com.clma.app.data.botmode.apps.READ_BOT_APP
 import com.clma.app.data.botmode.apps.SAVE_BOT_APP
 import com.clma.app.data.botmode.BotPeerTools
@@ -61,7 +60,7 @@ class ToolDisplayNamesTest {
             "subagent_create", "subagent_update", "subagent_delete",
             "board_list", "board_get", "board_add", "board_claim",
             "board_update", "board_comment", "board_assign", "bot_working_folder",
-            SAVE_BOT_APP, READ_BOT_APP, MOUNT_CHAT_MCP, RetiredChatToolIds.FOLLOW_UP,
+            SAVE_BOT_APP, READ_BOT_APP, RetiredChatToolIds.TEMPORARY_MCP, RetiredChatToolIds.FOLLOW_UP,
             "list_threads", "open_thread", "post_to_thread", "rename_thread", "thread_notes_update",
             "propose_profile_change",
             "bot_batch", "bot_app_settings",

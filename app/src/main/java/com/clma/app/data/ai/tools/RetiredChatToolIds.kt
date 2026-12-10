@@ -5,6 +5,7 @@ internal object RetiredChatToolIds {
     const val WORKING_FOLDER = "bot_working_folder"
     const val BATCH = "bot_batch"
     const val APP_SETTINGS = "bot_app_settings"
+    const val TEMPORARY_MCP = "mcp_mount_conversation"
     const val FOLLOW_UP = "bot_follow_up"
     val assistantWriteNames: Set<String> = setOf(
         "bot_create", "bot_update_prompt", "bot_memory_write", "bot_memory_delete", "bot_update_settings",

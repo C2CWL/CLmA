@@ -11,7 +11,6 @@ import kotlin.uuid.Uuid
 
 internal const val SAVE_BOT_APP = "bot_app_save"
 internal const val READ_BOT_APP = "bot_app_read"
-internal const val MOUNT_CHAT_MCP = "mcp_mount_conversation"
 internal const val LOCAL_APP_CARD = "clma.bot.app"
 internal const val MCP_APP_CARD = "clma.bot.mcp_app"
 
