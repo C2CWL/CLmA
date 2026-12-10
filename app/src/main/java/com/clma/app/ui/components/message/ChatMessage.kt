@@ -376,6 +376,7 @@ fun ChatMessage(
             message = message,
             loading = loading,
             modifier = Modifier.padding(horizontal = 8.dp),
+            photoShown = photoShown,
         )
 
         EditedFilesList(

@@ -2,11 +2,19 @@ package com.clma.app.ui.components.message
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.clma.ai.core.MessageRole
 import com.clma.ai.ui.UIMessage
@@ -47,6 +55,7 @@ internal fun ChatMessageTimeline(
     message: UIMessage,
     loading: Boolean,
     modifier: Modifier = Modifier,
+    photoShown: Boolean = false,
 ) {
     val settings = LocalSettings.current.displaySetting
     val entries = messageTimeline(message, settings.showDateTimeInMessage, settings.showMessageEndTime, loading)
@@ -59,11 +68,34 @@ internal fun ChatMessageTimeline(
                 MessageTimeKind.STARTED -> R.string.chat_message_time_started
                 MessageTimeKind.FINISHED -> R.string.chat_message_time_finished
             }
-            Text(
+            MessageTimeLabel(
                 text = stringResource(label, entry.time.toJavaLocalDateTime().toMessageTimeString()),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                photoShown = photoShown,
             )
         }
+    }
+}
+
+@OptIn(ExperimentalTextApi::class)
+@Composable
+private fun MessageTimeLabel(text: String, photoShown: Boolean) {
+    val style = MaterialTheme.typography.labelSmall
+    if (!photoShown) {
+        Text(text, style = style, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        return
+    }
+
+    // These glyphs sit directly over the wallpaper, whose local brightness can change while
+    // scrolling. Outline the text itself instead of adding a chip or blurring the wallpaper.
+    val ink = style.copy(fontWeight = FontWeight.Medium)
+    val strokeWidth = with(LocalDensity.current) { 2.dp.toPx() }
+    Box {
+        Text(
+            text = text,
+            modifier = Modifier.clearAndSetSemantics {},
+            style = ink.copy(drawStyle = Stroke(width = strokeWidth, join = StrokeJoin.Round)),
+            color = Color.Black,
+        )
+        Text(text, style = ink, color = Color.White)
     }
 }
