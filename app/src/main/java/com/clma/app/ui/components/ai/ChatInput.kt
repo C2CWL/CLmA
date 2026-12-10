@@ -934,17 +934,15 @@ private fun SendButton(
     }
     val buttonModifier = modifier.size(36.dp).testTag("chat_send_button").clip(CircleShape)
     val face: @Composable () -> Unit = {
-        Surface(
-            modifier = Modifier.size(if (LocalModernChatLayout.current) 32.dp else 26.dp),
-            shape = CircleShape,
-            color = containerColor,
-            content = {},
+        Box(
+            Modifier.size(if (LocalModernChatLayout.current) 32.dp else 26.dp)
+                .background(containerColor, CircleShape),
         )
-        Icon(
+        Image(
             imageVector = if (showStop) HugeIcons.Cancel01 else HugeIcons.ArrowUp02,
             contentDescription = stringResource(if (showStop) R.string.stop else R.string.send),
-            tint = contentColor,
-            modifier = Modifier.size(16.dp)
+            colorFilter = ColorFilter.tint(contentColor),
+            modifier = Modifier.size(16.dp),
         )
     }
     if (!empty && onSendWithReasoning != null && reasoningLevels.size > 1) {
@@ -978,18 +976,13 @@ private fun ActionIconButton(
 ) {
     // 现代：工具按钮是 8dp 小圆角方块，不是圆。
     val modern = LocalModernChatLayout.current
-    Surface(
-        onClick = onClick,
-        modifier = Modifier.size(if (modern) 32.dp else 30.dp),
-        shape = if (modern) RoundedCornerShape(ModernSmallCorner) else CircleShape,
-        tonalElevation = 0.dp,
-        color = Color.Transparent,
+    Box(
+        modifier = Modifier.size(if (modern) 32.dp else 30.dp)
+            .clip(if (modern) RoundedCornerShape(ModernSmallCorner) else CircleShape)
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(
-            modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center
-        ) {
-            content()
-        }
+        content()
     }
 }
 
