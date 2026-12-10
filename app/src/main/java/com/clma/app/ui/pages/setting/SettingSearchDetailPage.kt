@@ -37,6 +37,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -46,6 +48,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import com.clma.highlight.LocalCodeHighlighter
 import com.clma.app.R
+import com.clma.app.ui.pages.setting.components.ProviderFilledTextField
 import com.clma.app.ui.components.nav.BackButton
 import com.clma.app.ui.components.richtext.HighlightCodeVisualTransformation
 import com.clma.app.ui.components.ui.FormItem
@@ -261,12 +264,13 @@ private fun SearchTestSection(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedTextField(
+                val fieldLabel = stringResource(R.string.setting_page_search_test_query_hint)
+                ProviderFilledTextField(
+                    label = "",
                     value = query,
                     onValueChange = { query = it },
-                    modifier = Modifier.weight(1f),
-                    placeholder = { Text(stringResource(R.string.setting_page_search_test_query_hint)) },
-                    singleLine = true
+                    modifier = Modifier.weight(1f).semantics { contentDescription = fieldLabel },
+                    placeholder = stringResource(R.string.setting_page_search_test_query_hint),
                 )
 
                 IconButton(
@@ -362,12 +366,15 @@ internal fun TavilyOptions(
             Text(stringResource(R.string.search_detail_api_key))
         }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.search_detail_api_key)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = options.apiKey,
             onValueChange = {
                 onUpdateOptions(options.copy(apiKey = it))
             },
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel }
         )
     }
 
@@ -405,12 +412,15 @@ internal fun ExaOptions(
             Text(stringResource(R.string.search_detail_api_key))
         }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.search_detail_api_key)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = options.apiKey,
             onValueChange = {
                 onUpdateOptions(options.copy(apiKey = it))
             },
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel }
         )
     }
 }
@@ -425,12 +435,15 @@ internal fun ZhipuOptions(
             Text(stringResource(R.string.search_detail_api_key))
         }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.search_detail_api_key)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = options.apiKey,
             onValueChange = {
                 onUpdateOptions(options.copy(apiKey = it))
             },
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel }
         )
     }
 }
@@ -441,10 +454,13 @@ internal fun DoubaoOptions(
     onUpdateOptions: (SearchServiceOptions.DoubaoOptions) -> Unit
 ) {
     FormItem(label = { Text(stringResource(R.string.search_detail_api_key)) }) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.search_detail_api_key)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = options.apiKey,
             onValueChange = { onUpdateOptions(options.copy(apiKey = it)) },
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel }
         )
     }
 
@@ -474,13 +490,16 @@ internal fun SearXNGOptions(
             Text(stringResource(R.string.search_detail_api_url))
         }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.search_detail_api_url)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = options.url,
             onValueChange = {
                 onUpdateOptions(options.withSearchUrl(it))
             },
             supportingText = { Text(stringResource(R.string.searxng_detail_url_note)) },
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel }
         )
     }
 
@@ -489,12 +508,15 @@ internal fun SearXNGOptions(
             Text(stringResource(R.string.search_detail_engines))
         }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.search_detail_engines)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = options.engines,
             onValueChange = {
                 onUpdateOptions(options.copy(engines = it))
             },
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel }
         )
     }
 
@@ -503,12 +525,15 @@ internal fun SearXNGOptions(
             Text(stringResource(R.string.search_detail_language))
         }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.search_detail_language)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = options.language,
             onValueChange = {
                 onUpdateOptions(options.copy(language = it))
             },
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel }
         )
     }
 
@@ -535,19 +560,21 @@ internal fun SearXNGOptions(
         SearXNGAuthMode.NONE -> Unit
         SearXNGAuthMode.BASIC -> {
             FormItem(label = { Text(stringResource(R.string.search_detail_username)) }) {
-                OutlinedTextField(
+                val fieldLabel = stringResource(R.string.search_detail_username)
+                ProviderFilledTextField(
+                    label = "",
                     value = options.username,
                     onValueChange = { onUpdateOptions(options.copy(username = it)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
                 )
             }
             FormItem(label = { Text(stringResource(R.string.search_detail_password)) }) {
-                OutlinedTextField(
+                val fieldLabel = stringResource(R.string.search_detail_password)
+                ProviderFilledTextField(
+                    label = "",
                     value = options.password,
                     onValueChange = { onUpdateOptions(options.copy(password = it)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 )
@@ -555,11 +582,12 @@ internal fun SearXNGOptions(
         }
         SearXNGAuthMode.BEARER -> {
             FormItem(label = { Text(stringResource(R.string.searxng_detail_token)) }) {
-                OutlinedTextField(
+                val fieldLabel = stringResource(R.string.searxng_detail_token)
+                ProviderFilledTextField(
+                    label = "",
                     value = options.bearerToken,
                     onValueChange = { onUpdateOptions(options.copy(bearerToken = it)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     supportingText = { Text(stringResource(R.string.searxng_detail_token_note)) },
@@ -579,12 +607,15 @@ internal fun SearchLinkUpOptions(
             Text(stringResource(R.string.search_detail_api_key))
         }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.search_detail_api_key)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = options.apiKey,
             onValueChange = {
                 onUpdateOptions(options.copy(apiKey = it))
             },
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel }
         )
     }
 
@@ -622,12 +653,15 @@ internal fun BraveOptions(
             Text(stringResource(R.string.search_detail_api_key))
         }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.search_detail_api_key)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = options.apiKey,
             onValueChange = {
                 onUpdateOptions(options.copy(apiKey = it))
             },
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel }
         )
     }
 }
@@ -642,12 +676,15 @@ internal fun SerperOptions(
             Text(stringResource(R.string.search_detail_api_key))
         }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.search_detail_api_key)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = options.apiKey,
             onValueChange = {
                 onUpdateOptions(options.copy(apiKey = it))
             },
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel }
         )
     }
 }
@@ -662,12 +699,15 @@ internal fun MetasoOptions(
             Text(stringResource(R.string.search_detail_api_key))
         }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.search_detail_api_key)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = options.apiKey,
             onValueChange = {
                 onUpdateOptions(options.copy(apiKey = it))
             },
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel }
         )
     }
 }
@@ -682,12 +722,15 @@ internal fun OllamaOptions(
             Text(stringResource(R.string.search_detail_api_key))
         }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.search_detail_api_key)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = options.apiKey,
             onValueChange = {
                 onUpdateOptions(options.copy(apiKey = it))
             },
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel }
         )
     }
 }
@@ -702,12 +745,15 @@ internal fun PerplexityOptions(
             Text(stringResource(R.string.search_detail_api_key))
         }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.search_detail_api_key)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = options.apiKey,
             onValueChange = {
                 onUpdateOptions(options.copy(apiKey = it))
             },
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel }
         )
     }
 
@@ -716,12 +762,15 @@ internal fun PerplexityOptions(
             Text(stringResource(R.string.search_detail_max_tokens))
         }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.search_detail_max_tokens)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = options.maxTokens?.takeIf { it > 0 }?.toString() ?: "",
             onValueChange = { value ->
                 onUpdateOptions(options.copy(maxTokens = value.toIntOrNull()))
             },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
         )
     }
@@ -731,12 +780,15 @@ internal fun PerplexityOptions(
             Text(stringResource(R.string.search_detail_max_tokens_per_page))
         }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.search_detail_max_tokens_per_page)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = options.maxTokensPerPage?.takeIf { it > 0 }?.toString() ?: "",
             onValueChange = { value ->
                 onUpdateOptions(options.copy(maxTokensPerPage = value.toIntOrNull()))
             },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
         )
     }
@@ -752,12 +804,15 @@ internal fun FirecrawlOptions(
             Text(stringResource(R.string.search_detail_api_key))
         }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.search_detail_api_key)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = options.apiKey,
             onValueChange = {
                 onUpdateOptions(options.copy(apiKey = it))
             },
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel }
         )
     }
 }
@@ -772,12 +827,15 @@ internal fun JinaOptions(
             Text(stringResource(R.string.search_detail_api_key))
         }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.search_detail_api_key)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = options.apiKey,
             onValueChange = {
                 onUpdateOptions(options.copy(apiKey = it))
             },
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel }
         )
     }
 
@@ -786,15 +844,16 @@ internal fun JinaOptions(
             Text(stringResource(R.string.search_detail_search_url))
         }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.search_detail_search_url)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = options.searchUrl,
             onValueChange = {
                 onUpdateOptions(options.copy(searchUrl = it.trim()))
             },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = {
-                Text("https://s.jina.ai/")
-            }
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            placeholder = "https://s.jina.ai/"
         )
     }
 
@@ -803,15 +862,16 @@ internal fun JinaOptions(
             Text(stringResource(R.string.search_detail_scrape_url))
         }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.search_detail_scrape_url)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = options.scrapeUrl,
             onValueChange = {
                 onUpdateOptions(options.copy(scrapeUrl = it.trim()))
             },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = {
-                Text("https://r.jina.ai/")
-            }
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            placeholder = "https://r.jina.ai/"
         )
     }
 }
@@ -826,12 +886,15 @@ internal fun BochaOptions(
             Text(stringResource(R.string.search_detail_api_key))
         }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.search_detail_api_key)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = options.apiKey,
             onValueChange = {
                 onUpdateOptions(options.copy(apiKey = it))
             },
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel }
         )
     }
 
@@ -863,12 +926,15 @@ internal fun TinyfishOptions(
             Text(stringResource(R.string.search_detail_api_key))
         }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.search_detail_api_key)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = options.apiKey,
             onValueChange = {
                 onUpdateOptions(options.copy(apiKey = it))
             },
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel }
         )
     }
 }
@@ -883,12 +949,15 @@ internal fun GrokOptions(
             Text(stringResource(R.string.search_detail_api_key))
         }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.search_detail_api_key)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = options.apiKey,
             onValueChange = {
                 onUpdateOptions(options.copy(apiKey = it))
             },
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel }
         )
     }
 
@@ -897,12 +966,15 @@ internal fun GrokOptions(
             Text(stringResource(R.string.search_detail_model))
         }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.search_detail_model)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = options.model,
             onValueChange = {
                 onUpdateOptions(options.copy(model = it))
             },
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel }
         )
     }
 
@@ -911,12 +983,15 @@ internal fun GrokOptions(
             Text(stringResource(R.string.search_detail_custom_url))
         }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.search_detail_custom_url)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = options.customUrl,
             onValueChange = {
                 onUpdateOptions(options.copy(customUrl = it))
             },
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel }
         )
     }
 
@@ -925,13 +1000,16 @@ internal fun GrokOptions(
             Text(stringResource(R.string.search_detail_system_prompt))
         }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.search_detail_system_prompt)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = options.systemPrompt,
             onValueChange = {
                 onUpdateOptions(options.copy(systemPrompt = it))
             },
             minLines = 3,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel }
         )
     }
 }
@@ -946,13 +1024,16 @@ internal fun CustomJsOptions(
             Text(stringResource(R.string.search_detail_name))
         }
     ) {
-        OutlinedTextField(
+        val fieldLabel = stringResource(R.string.search_detail_name)
+        ProviderFilledTextField(
+            label = "",
+            maxLines = Int.MAX_VALUE,
             value = options.name,
             onValueChange = {
                 onUpdateOptions(options.copy(name = it))
             },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text(stringResource(R.string.search_detail_custom_search_placeholder)) }
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel },
+            placeholder = stringResource(R.string.search_detail_custom_search_placeholder)
         )
     }
 
