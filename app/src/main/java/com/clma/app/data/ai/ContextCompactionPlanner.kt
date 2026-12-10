@@ -6,6 +6,8 @@ import com.clma.ai.ui.UIMessage
 import com.clma.ai.ui.UIMessagePart
 import com.clma.app.data.ai.document.DEFAULT_ATTACHMENT_INLINE_LIMIT_KIB
 import com.clma.app.data.ai.tools.ToolExecutionRetryPolicy
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -101,6 +103,53 @@ internal object ContextCompactionPlanner {
 
     /** Bound individual map calls even for models advertising a much larger window. */
     fun mapInputBudgetTokens(inputBudgetTokens: Int): Int = inputBudgetTokens.coerceAtMost(MAX_MAP_INPUT_TOKENS)
+
+    data class FastRequest(val prompt: String, val outputTokens: Int, val selectedEvidence: Boolean)
+
+    /**
+     * Fast mode summarizes once. Try the whole prefix with bounded tool results first; when it
+     * cannot fit, use source-linked evidence selected on-device from the original prefix.
+     * Keep the output reserve intact even if the custom template repeats the source placeholder.
+     */
+    suspend fun summarizeFast(
+        budget: SummaryRequestBudget,
+        previewSources: Sequence<String>,
+        selectEvidence: (Int) -> String,
+        renderPrompt: (source: String, outputTokens: Int) -> String,
+        generate: suspend (FastRequest) -> String,
+    ): String {
+        val request = withContext(Dispatchers.Default) {
+            val sourceLimit = mapInputBudgetTokens(budget.sourceTokens)
+            fun fittingRequest(source: String, selectedEvidence: Boolean): FastRequest? {
+                if (source.isBlank()) return null
+                val prompt = renderPrompt(source, budget.outputTokens)
+                return if (budget.maxOutputFor(prompt) == budget.outputTokens) {
+                    FastRequest(prompt, budget.outputTokens, selectedEvidence)
+                } else null
+            }
+            joinSourcesWithinBudget(previewSources, sourceLimit)
+                ?.let { fittingRequest(it, selectedEvidence = false) }
+                ?: checkNotNull(fittingRequest(selectEvidence(sourceLimit), selectedEvidence = true)) {
+                    "History does not fit in a single compression request. Use a larger-window model or another engine."
+                }
+        }
+        return generate(request)
+    }
+
+    private fun joinSourcesWithinBudget(sources: Sequence<String>, maxTokens: Int): String? {
+        val joined = StringBuilder()
+        val separator = "\n\n"
+        val separatorTokens = estimateTokens(separator)
+        var remaining = maxTokens
+        for (source in sources) {
+            if (source.isBlank()) continue
+            remaining -= estimateTokens(source) + if (joined.isEmpty()) 0 else separatorTokens
+            if (remaining < 0) return null
+            if (joined.isNotEmpty()) joined.append(separator)
+            joined.append(source)
+        }
+        return joined.toString()
+    }
 
     /**
      * Splits source text into request-sized groups. A single long message is split at whitespace

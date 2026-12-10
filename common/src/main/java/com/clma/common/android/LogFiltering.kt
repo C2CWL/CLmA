@@ -19,7 +19,7 @@ internal fun logCategory(tag: String, event: String): LogCategory = when (tag) {
     "MCP", "McpManager" -> LogCategory.MCP
     "PromptCachePrefix" -> LogCategory.GENERATION
     "GenerationDiag" -> when (event) {
-        "compaction", "compaction_decision" -> LogCategory.COMPRESSION
+        "compaction", "compaction_decision", "compaction_request" -> LogCategory.COMPRESSION
         "tool", "tool_result" -> LogCategory.TOOL
         else -> LogCategory.GENERATION
     }

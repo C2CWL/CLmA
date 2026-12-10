@@ -5,6 +5,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,6 +24,7 @@ import com.clma.app.ui.theme.SettingsSegment
 import com.clma.app.ui.theme.SettingsSegmentedRow
 import com.clma.app.ui.theme.SettingsSwitch as Switch
 import androidx.compose.material3.Text
+import me.rerere.hugeicons.stroke.ArrowDown01
 import me.rerere.hugeicons.stroke.ArrowRight01
 import me.rerere.hugeicons.HugeIcons
 import com.clma.app.ui.components.ai.rememberModelListState
@@ -53,6 +55,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.clma.app.ui.components.ui.AppAlertDialog
+import com.clma.app.ui.components.ui.AppDropdownMenu
+import com.clma.app.ui.components.ui.AppMenuEntry
 import com.clma.app.ui.components.ui.DialogPrimaryButton
 import com.clma.app.ui.components.ui.DialogSecondaryButton
 import com.clma.app.R
@@ -181,6 +185,7 @@ private fun AutoCompactionSettingItem(
     vm: SettingVM,
 ) {
     var showCompressPromptEditor by remember { mutableStateOf(false) }
+    var showEngineMenu by remember { mutableStateOf(false) }
     var activeModelRule by remember { mutableStateOf<Model?>(null) }
     val modelRulePicker = rememberModelListState(
         modelId = null,
@@ -300,28 +305,43 @@ private fun AutoCompactionSettingItem(
             },
         )
         item(
+            onClick = { showEngineMenu = true },
             headlineContent = { Text(stringResource(R.string.setting_compaction_engine)) },
             supportingContent = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(stringResource(R.string.setting_compaction_engine_desc))
-                    if (settings.compactionEngine == CompactionEngine.LOCAL) {
-                        Text(stringResource(R.string.setting_compaction_engine_local_desc))
-                    }
-                    SettingsSegmentedRow(modifier = Modifier.fillMaxWidth()) {
-                        val engines = listOf(
-                            CompactionEngine.MODEL to stringResource(R.string.setting_compaction_engine_model),
-                            CompactionEngine.TOMC to "TOMC",
-                            CompactionEngine.HYBRID to stringResource(R.string.setting_compaction_engine_hybrid),
-                            CompactionEngine.LOCAL to stringResource(R.string.setting_compaction_engine_local),
+                val description = when (settings.compactionEngine) {
+                    CompactionEngine.FAST -> R.string.setting_compaction_engine_fast_desc
+                    CompactionEngine.LOCAL -> R.string.setting_compaction_engine_local_desc
+                    else -> R.string.setting_compaction_engine_desc
+                }
+                Text(stringResource(description))
+            },
+            trailingContent = {
+                Box {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = compactionEngineLabel(settings.compactionEngine),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        engines.forEachIndexed { index, (engine, label) ->
-                            SettingsSegment(
-
-                                selected = settings.compactionEngine == engine,
-                                onClick = { vm.updateSettings { it.copy(compactionEngine = engine) } },
-                            ) { Text(label) }
-                        }
+                        Icon(HugeIcons.ArrowDown01, contentDescription = null, modifier = Modifier.size(16.dp))
                     }
+                    AppDropdownMenu(
+                        expanded = showEngineMenu,
+                        onDismissRequest = { showEngineMenu = false },
+                        items = CompactionEngine.entries.map { engine ->
+                            AppMenuEntry(
+                                text = compactionEngineLabel(engine),
+                                selected = settings.compactionEngine == engine,
+                                onClick = {
+                                    showEngineMenu = false
+                                    vm.updateSettings { it.copy(compactionEngine = engine) }
+                                },
+                            )
+                        },
+                    )
                 }
             },
         )
@@ -591,6 +611,15 @@ private fun AutoCompactionSettingItem(
             }
         }
     }
+}
+
+@Composable
+private fun compactionEngineLabel(engine: CompactionEngine): String = when (engine) {
+    CompactionEngine.MODEL -> stringResource(R.string.setting_compaction_engine_model)
+    CompactionEngine.TOMC -> "TOMC"
+    CompactionEngine.HYBRID -> stringResource(R.string.setting_compaction_engine_hybrid)
+    CompactionEngine.LOCAL -> stringResource(R.string.setting_compaction_engine_local)
+    CompactionEngine.FAST -> stringResource(R.string.setting_compaction_engine_fast)
 }
 
 @Suppress("DEPRECATION") // String callback keeps the existing preference editing/commit contract.

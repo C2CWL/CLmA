@@ -72,6 +72,13 @@ internal object GenerationDiagnostics {
         )
     }
 
+    fun fastCompactionRequest(request: ContextCompactionPlanner.FastRequest) = Logging.log(
+        "GenerationDiag",
+        "compaction_request engine=FAST source=${if (request.selectedEvidence) "evidence" else "previews"} " +
+            "estimated_prompt_tokens=${ContextCompactionPlanner.estimateTokens(request.prompt)} " +
+            "output_budget_tokens=${request.outputTokens}",
+    )
+
     fun compaction(
         link: GenerationDiagnosticStep?,
         automatic: Boolean,
