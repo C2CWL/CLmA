@@ -1,0 +1,8 @@
+## CLmA 8.3
+
+- 优化新对话直接打开，移除「正在打开会话」转圈（#669）
+- 移除已退役的 Bot 执行链路，保留经典聊天与历史数据访问（#681）
+
+## Changes
+- Open new chats immediately without the loading spinner. (#669)
+- Remove retired Bot execution while keeping classic chat and history. (#681)
