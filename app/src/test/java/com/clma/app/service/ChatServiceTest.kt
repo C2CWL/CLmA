@@ -35,19 +35,45 @@ import kotlin.uuid.Uuid
 
 class ChatServiceTest {
     @Test
-    fun `compaction rejects partial text when provider reports an incomplete summary`() {
+    fun `compaction keeps nonblank text when provider reports an output limit`() {
         val result = TextGenerationResult(
             id = "summary",
             model = "fake",
             message = UIMessage.user(" summary text "),
         )
-        for (reason in listOf("length", "max_tokens", "MAX_TOKENS", "incomplete:max_output_tokens")) {
+        val outputLimitReasons = listOf(
+            "length",
+            "max_tokens",
+            "MAX_TOKENS",
+            "incomplete:max_output_tokens",
+            "incomplete:max_output_tokens:output",
+        )
+        for (reason in outputLimitReasons) {
+            assertEquals("summary text", result.copy(finishReason = reason).requireCompleteCompactionText())
             assertThrows(CompactionOutputTruncated::class.java) {
-                result.copy(finishReason = reason).requireCompleteCompactionText()
+                result.copy(
+                    finishReason = reason,
+                    message = UIMessage.user("  "),
+                ).requireCompleteCompactionText()
             }
         }
-        assertThrows(IllegalStateException::class.java) {
-            result.copy(finishReason = "incomplete").requireCompleteCompactionText()
+        for (reason in listOf(
+            "model_length",
+            "model_context_window_exceeded",
+            "incomplete",
+            "content_filter",
+            "safety",
+            "blocked",
+            "refusal",
+            "failed",
+            "cancelled",
+            "tool_calls",
+            "tool_use",
+            "pause_turn",
+        )) {
+            assertThrows(IllegalStateException::class.java) {
+                result.copy(finishReason = reason).requireCompleteCompactionText()
+            }
         }
         assertEquals("summary text", result.copy(finishReason = "stop").requireCompleteCompactionText())
         assertEquals("summary text", result.requireCompleteCompactionText())
