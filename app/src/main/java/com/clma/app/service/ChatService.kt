@@ -367,9 +367,9 @@ internal fun resolveCompressionModel(settings: Settings): Model? {
     return resolveConfiguredCompressionModel(settings)
 }
 
-/** All TOMC lanes select evidence from originals; MODEL alone uses only the summary lane. */
+/** Budget for original evidence stored alongside the summary, not for model input. */
 internal fun compactionEvidenceBudget(engine: CompactionEngine, targetTokens: Int): Int? = when (engine) {
-    CompactionEngine.MODEL -> null
+    CompactionEngine.MODEL, CompactionEngine.FAST -> null
     CompactionEngine.TOMC -> targetTokens
     CompactionEngine.HYBRID, CompactionEngine.LOCAL -> targetTokens / 3
 }
@@ -4247,19 +4247,19 @@ class ChatService(
             else conversationRepo.upsertCompaction(compaction)
         }
 
-        // Compile from original messages, not a summary of a summary. Only the active branch's
-        // compressed prefix is read; the retained raw tail is never duplicated in this memory.
-        val evidenceBudget = compactionEvidenceBudget(settings.compactionEngine, targetTokens)
-        val evidence = if (evidenceBudget != null) {
-            withContext(Dispatchers.Default) {
-                val sources = ContextCompactionPresentation.stripDisplayTools(
-                    conversation.currentMessages.take(rawTailStartIndex),
-                )
-                val query = conversation.currentMessages.lastOrNull { it.role == MessageRole.USER }
-                    ?.toText().orEmpty() + "\n" + additionalPrompt
-                session.tomcIndex.compile(sources, query, evidenceBudget)
-            }
-        } else null
+        // Evidence is always selected from this branch's original prefix, not the old summary
+        // or the retained raw tail. Call on Dispatchers.Default (the index is CPU-bound).
+        fun selectSourceEvidence(budget: Int): TomcAgentCompiler.Result {
+            val sources = ContextCompactionPresentation.stripDisplayTools(
+                conversation.currentMessages.take(rawTailStartIndex),
+            )
+            val query = conversation.currentMessages.lastOrNull { it.role == MessageRole.USER }
+                ?.toText().orEmpty() + "\n" + additionalPrompt
+            return session.tomcIndex.compile(sources, query, budget)
+        }
+        val evidence = compactionEvidenceBudget(settings.compactionEngine, targetTokens)?.let { budget ->
+            withContext(Dispatchers.Default) { selectSourceEvidence(budget) }
+        }
         if (settings.compactionEngine == CompactionEngine.TOMC) {
             check(evidence != null && evidence.kept > 0) {
                 "No complete source record fits the TOMC budget. Increase the target tokens."
@@ -4286,6 +4286,7 @@ class ChatService(
             } else compressionModelUnavailableMessage()
         )
         val localCompaction = settings.compactionEngine == CompactionEngine.LOCAL
+        val fastCompaction = settings.compactionEngine == CompactionEngine.FAST
         val provider = model.findProvider(settings.providers)
             ?: throw IllegalStateException("Provider not found")
         // Same defence as handleLlmTurn — refuse to compress against a disabled provider.
@@ -4311,14 +4312,46 @@ class ChatService(
             maxTokens = toolLedgerBudgetTokens,
             enablePrecisionCompaction = settings.enablePrecisionCompaction,
         )
-        // Hybrid reserves part of the prose target for independently selected source evidence.
-        val modelSummaryTargetTokens = (targetTokens.toLong() -
-            (evidence?.text?.let(TomcAgentCompiler::estimate) ?: 0) -
-            ContextCompactionPlanner.estimateTokens(toolDigest) -
-            ContextCompactionPlanner.estimateTokens(rawContextRetentionReport))
-            .coerceIn(1L, if (localCompaction) 1_024L else COMPACTION_MAX_REQUEST_OUTPUT_TOKENS.toLong()).toInt()
         val tomcLedgerEnabled = settings.enableTomcCompactionLedger
         val tomcLedgerMaxChars = (targetTokens / 4).coerceAtLeast(1) * 2
+        val tomcLedger by lazy {
+            if (tomcLedgerEnabled) {
+                val inherited = previousCompaction?.summary?.let { TomcSummaryLedger.parse(it) }.orEmpty()
+                val turns = messagesToCompress.mapIndexed { index, message ->
+                    TomcTurn(index = index + 1, role = message.role.name.lowercase(), text = ContextCompactionPlanner.sourceText(message))
+                }
+                TomcSummaryLedger.render(
+                    TomcSummaryLedger.merge(
+                        inherited,
+                        TomcSummaryLedger.extract(turns).entries,
+                        enablePrecisionCompaction = settings.enablePrecisionCompaction,
+                    ),
+                    tomcLedgerMaxChars,
+                )
+            } else {
+                null
+            }
+        }
+        // Fast mode reserves room for the client-owned header and state ledger as well as the
+        // tool digest, instead of asking the model to generate the whole target on its own.
+        val summarySpace = if (fastCompaction) {
+            val overhead = listOfNotNull(
+                COMPACTION_SUMMARY_HEADER,
+                tomcLedger,
+                toolDigest.takeIf(String::isNotBlank),
+                rawContextRetentionReport.takeIf(String::isNotBlank),
+            ).joinToString("\n\n", postfix = "\n\n")
+            (targetTokens.toLong() - ContextCompactionPlanner.estimateTokens(overhead)).also {
+                check(it > 0) { "The compression target is too small for the retained evidence. Increase the summary target." }
+            }
+        } else {
+            targetTokens.toLong() -
+                (evidence?.text?.let(TomcAgentCompiler::estimate) ?: 0) -
+                ContextCompactionPlanner.estimateTokens(toolDigest) -
+                ContextCompactionPlanner.estimateTokens(rawContextRetentionReport)
+        }
+        val modelSummaryTargetTokens = summarySpace
+            .coerceIn(1L, if (localCompaction) 1_024L else COMPACTION_MAX_REQUEST_OUTPUT_TOKENS.toLong()).toInt()
 
         /**
          * Splits one compression input into two halves, or null when it cannot be split further.
@@ -4361,6 +4394,12 @@ class ChatService(
                     "do not promote plans or failed attempts into completed work.")
             }
 
+            if (fastCompaction) {
+                appendLine()
+                appendLine("The source may contain selected excerpts rather than the full history. " +
+                    "Preserve exact constraints, paths, IDs, and observed outcomes from those excerpts. " +
+                    "Do not infer success or claim a record never existed just because it is absent.")
+            }
             if (tomcLedgerEnabled) {
                 appendLine()
                 appendLine()
@@ -4406,10 +4445,31 @@ class ChatService(
         val compactionParams = compactionTextGenerationParams(model, conversation.id)
         val summaryBudget = ContextCompactionPlanner.summaryRequestBudget(
             compressionContextLength, modelSummaryTargetTokens,
-            summaryPrompt("", modelSummaryTargetTokens, recoveringTruncation = true),
+            summaryPrompt("", modelSummaryTargetTokens, recoveringTruncation = !fastCompaction),
         )
         val mapInputBudgetTokens = ContextCompactionPlanner.mapInputBudgetTokens(summaryBudget.sourceTokens)
             .let { if (localCompaction) it.coerceAtMost(2_048) else it }
+
+        suspend fun generateSummary(prompt: String, allowedOutput: Int): String =
+            withTimeout(COMPACTION_REQUEST_TIMEOUT_MS) {
+                withContext(
+                    Dispatchers.IO + UsageCallContext(
+                        purpose = UsagePurpose.COMPACTION,
+                        conversationId = conversation.id.toString(),
+                    ),
+                ) {
+                    providerHandler.generateText(
+                        providerSetting = provider,
+                        messages = listOf(UIMessage.user(prompt)),
+                        params = compactionParams.copy(
+                            maxTokens = allowedOutput,
+                            customBody = boundedCompactionOutputBody(compactionParams.customBody, allowedOutput),
+                            enableThinking = if (localCompaction) false else null,
+                            releaseLocalModelAfterRequest = localCompaction,
+                        ),
+                    )
+                }
+            }.requireCompleteCompactionText()
 
         // Bound total recovery work even if a gateway keeps reporting a smaller context window.
         val recoveryRequests = AtomicInteger(0)
@@ -4428,25 +4488,7 @@ class ChatService(
             val prompt = summaryPrompt(content, allowedOutput.coerceAtLeast(1), recoveringTruncation)
             val modelText = try {
                 if (allowedOutput <= 0) throw RequestTooLargeException("Compression prompt exceeds the model context window")
-                withTimeout(COMPACTION_REQUEST_TIMEOUT_MS) {
-                    withContext(
-                        UsageCallContext(
-                            purpose = UsagePurpose.COMPACTION,
-                            conversationId = conversation.id.toString(),
-                        ),
-                    ) {
-                        providerHandler.generateText(
-                            providerSetting = provider,
-                            messages = listOf(UIMessage.user(prompt)),
-                            params = compactionParams.copy(
-                                maxTokens = allowedOutput,
-                                customBody = boundedCompactionOutputBody(compactionParams.customBody, allowedOutput),
-                                enableThinking = if (localCompaction) false else null,
-                                releaseLocalModelAfterRequest = localCompaction,
-                            ),
-                        )
-                    }
-                }.requireCompleteCompactionText()
+                generateSummary(prompt, allowedOutput)
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 // The plan sizes this request against the model's *declared* window, but a gateway
@@ -4495,128 +4537,124 @@ class ChatService(
             return if (tomcLedgerEnabled) TomcSummaryLedger.sanitize(modelText) else modelText
         }
 
-        // Ordinary compression is a map pass over a small number of large groups. The full
-        // source is used whenever it fits within a reasonable request count. Providers that omit
-        // context metadata can otherwise turn one large tool result into dozens of tiny serial
-        // requests, so switch to the bounded per-tool preview only for that pathological plan.
-        val fullSources = messagesToCompress.map { message ->
-            val source = ContextCompactionPlanner.sourceText(message)
-            if (tomcLedgerEnabled) TomcSummaryLedger.sanitize(source) else source
-        }
-        val fullSourceGroups = ContextCompactionPlanner.partitionSources(
-            sources = fullSources,
-            maxInputTokens = mapInputBudgetTokens,
-        )
-        var sourceGroups = fullSourceGroups
-        var usingMapPreviews = false
-        if (settings.enablePrecisionCompaction) {
-            val preDrySources = messagesToCompress.map { message ->
-                val source = ContextCompactionPlanner.mapSourceText(
-                    message = message,
-                    enablePrecisionCompaction = true,
-                )
+        suspend fun summarizeWithMapReduce(): String {
+            // Ordinary compression is a map pass over a small number of large groups. The full
+            // source is used whenever it fits within a reasonable request count. Providers that omit
+            // context metadata can otherwise turn one large tool result into dozens of tiny serial
+            // requests, so switch to the bounded per-tool preview only for that pathological plan.
+            val fullSources = messagesToCompress.map { message ->
+                val source = ContextCompactionPlanner.sourceText(message)
                 if (tomcLedgerEnabled) TomcSummaryLedger.sanitize(source) else source
             }
-            sourceGroups = ContextCompactionPlanner.partitionSources(
-                sources = preDrySources,
+            val fullSourceGroups = ContextCompactionPlanner.partitionSources(
+                sources = fullSources,
                 maxInputTokens = mapInputBudgetTokens,
             )
-            usingMapPreviews = true
-        } else if (fullSourceGroups.size > MAX_FULL_CONTEXT_MAP_GROUPS) {
-            val previewSources = messagesToCompress.map(ContextCompactionPlanner::mapSourceText)
-            val previewGroups = ContextCompactionPlanner.partitionSources(
-                sources = previewSources,
-                maxInputTokens = mapInputBudgetTokens,
-            )
-            if (previewGroups.size < fullSourceGroups.size) {
-                sourceGroups = previewGroups
-                usingMapPreviews = true
-            }
-        }
-        check(sourceGroups.isNotEmpty()) { "No usable messages selected for compression" }
-        Log.i(
-            TAG,
-            "Compaction plan: model=${model.modelId}, contextLimit=" +
-                "${compressionContextLength ?: "default"}, inputBudget=$mapInputBudgetTokens, " +
-                "fullGroups=${fullSourceGroups.size}, selectedGroups=${sourceGroups.size}, " +
-                "parallelism=$MAX_PARALLEL_COMPACTION_REQUESTS, mapPreviews=$usingMapPreviews",
-        )
-
-        suspend fun compressGroups(
-            groups: List<List<String>>,
-            requestedTargetTokens: Int,
-        ): List<String> = groups
-            .chunked(if (localCompaction) 1 else MAX_PARALLEL_COMPACTION_REQUESTS)
-            .flatMap { batch ->
-                coroutineScope {
-                    batch.map { group ->
-                        async(Dispatchers.IO) {
-                            compressSources(group, requestedTargetTokens)
-                        }
-                    }.awaitAll()
+            var sourceGroups = fullSourceGroups
+            var usingMapPreviews = false
+            if (settings.enablePrecisionCompaction) {
+                val preDrySources = messagesToCompress.map { message ->
+                    val source = ContextCompactionPlanner.mapSourceText(
+                        message = message,
+                        enablePrecisionCompaction = true,
+                    )
+                    if (tomcLedgerEnabled) TomcSummaryLedger.sanitize(source) else source
                 }
-            }
-
-        var reductionPasses = 0
-        var finalSummary: String? = null
-        while (finalSummary == null) {
-            val passTargetTokens = if (sourceGroups.size == 1) {
-                summaryBudget.outputTokens
-            } else {
-                ContextCompactionPlanner.mapOutputTargetTokens(
-                    finalTargetTokens = ContextCompactionPlanner.intermediateTargetTokens(
-                        finalTargetTokens = modelSummaryTargetTokens,
-                        inputBudgetTokens = mapInputBudgetTokens,
-                    ),
-                    groupCount = sourceGroups.size,
-                    maxPerRequestTokens = summaryBudget.outputTokens,
-                )
-            }
-            Log.i(
-                TAG,
-                "Compaction pass ${reductionPasses + 1}: groups=${sourceGroups.size}, " +
-                    "targetTokens=$passTargetTokens",
-            )
-            val summaries = compressGroups(sourceGroups, passTargetTokens)
-            if (summaries.size == 1) {
-                finalSummary = summaries.single()
-                continue
-            }
-
-            // When multiple intermediate summaries exist, force a reduce pass to synthesize a cohesive narrative
-            // instead of naively joining raw strings.
-            val combinedTokens = ContextCompactionPlanner.estimateTokens(summaries.joinToString("\n\n"))
-            sourceGroups = if (combinedTokens <= mapInputBudgetTokens) {
-                listOf(summaries)
-            } else {
-                ContextCompactionPlanner.partitionSources(
-                    sources = summaries,
+                sourceGroups = ContextCompactionPlanner.partitionSources(
+                    sources = preDrySources,
                     maxInputTokens = mapInputBudgetTokens,
                 )
+                usingMapPreviews = true
+            } else if (fullSourceGroups.size > MAX_FULL_CONTEXT_MAP_GROUPS) {
+                val previewSources = messagesToCompress.map(ContextCompactionPlanner::mapSourceText)
+                val previewGroups = ContextCompactionPlanner.partitionSources(
+                    sources = previewSources,
+                    maxInputTokens = mapInputBudgetTokens,
+                )
+                if (previewGroups.size < fullSourceGroups.size) {
+                    sourceGroups = previewGroups
+                    usingMapPreviews = true
+                }
             }
-            reductionPasses++
-            check(reductionPasses <= 12) {
-                "Compression model did not reduce the conversation enough to merge its summaries"
+            check(sourceGroups.isNotEmpty()) { "No usable messages selected for compression" }
+            Log.i(
+                TAG,
+                "Compaction plan: model=${model.modelId}, contextLimit=" +
+                    "${compressionContextLength ?: "default"}, inputBudget=$mapInputBudgetTokens, " +
+                    "fullGroups=${fullSourceGroups.size}, selectedGroups=${sourceGroups.size}, " +
+                    "parallelism=$MAX_PARALLEL_COMPACTION_REQUESTS, mapPreviews=$usingMapPreviews",
+            )
+
+            suspend fun compressGroups(
+                groups: List<List<String>>,
+                requestedTargetTokens: Int,
+            ): List<String> = groups
+                .chunked(if (localCompaction) 1 else MAX_PARALLEL_COMPACTION_REQUESTS)
+                .flatMap { batch ->
+                    coroutineScope {
+                        batch.map { group ->
+                            async(Dispatchers.IO) {
+                                compressSources(group, requestedTargetTokens)
+                            }
+                        }.awaitAll()
+                    }
+                }
+
+            var reductionPasses = 0
+            while (true) {
+                val passTargetTokens = if (sourceGroups.size == 1) {
+                    summaryBudget.outputTokens
+                } else {
+                    ContextCompactionPlanner.mapOutputTargetTokens(
+                        finalTargetTokens = ContextCompactionPlanner.intermediateTargetTokens(
+                            finalTargetTokens = modelSummaryTargetTokens,
+                            inputBudgetTokens = mapInputBudgetTokens,
+                        ),
+                        groupCount = sourceGroups.size,
+                        maxPerRequestTokens = summaryBudget.outputTokens,
+                    )
+                }
+                Log.i(
+                    TAG,
+                    "Compaction pass ${reductionPasses + 1}: groups=${sourceGroups.size}, " +
+                        "targetTokens=$passTargetTokens",
+                )
+                val summaries = compressGroups(sourceGroups, passTargetTokens)
+                if (summaries.size == 1) return summaries.single()
+
+                // When multiple intermediate summaries exist, force a reduce pass to synthesize a cohesive narrative
+                // instead of naively joining raw strings.
+                val combinedTokens = ContextCompactionPlanner.estimateTokens(summaries.joinToString("\n\n"))
+                sourceGroups = if (combinedTokens <= mapInputBudgetTokens) {
+                    listOf(summaries)
+                } else {
+                    ContextCompactionPlanner.partitionSources(
+                        sources = summaries,
+                        maxInputTokens = mapInputBudgetTokens,
+                    )
+                }
+                reductionPasses++
+                check(reductionPasses <= 12) {
+                    "Compression model did not reduce the conversation enough to merge its summaries"
+                }
             }
         }
 
-        val tomcLedger = if (tomcLedgerEnabled) {
-            val inherited = previousCompaction?.summary?.let { TomcSummaryLedger.parse(it) }.orEmpty()
-            val turns = messagesToCompress.mapIndexed { index, message ->
-                TomcTurn(index = index + 1, role = message.role.name.lowercase(), text = ContextCompactionPlanner.sourceText(message))
-            }
-            TomcSummaryLedger.render(
-                TomcSummaryLedger.merge(
-                    inherited,
-                    TomcSummaryLedger.extract(turns).entries,
-                    enablePrecisionCompaction = settings.enablePrecisionCompaction,
-                ),
-                tomcLedgerMaxChars,
+        val summaryText = if (fastCompaction) {
+            ContextCompactionPlanner.summarizeFast(
+                budget = summaryBudget,
+                previewSources = messagesToCompress.asSequence().map { message ->
+                    val source = ContextCompactionPlanner.mapSourceText(message, settings.enablePrecisionCompaction)
+                    if (tomcLedgerEnabled) TomcSummaryLedger.sanitize(source) else source
+                },
+                selectEvidence = { budget -> selectSourceEvidence(budget).takeIf { it.kept > 0 }?.text.orEmpty() },
+                renderPrompt = { source, output -> summaryPrompt(source, output, recoveringTruncation = false) },
+                generate = { request ->
+                    GenerationDiagnostics.fastCompactionRequest(request)
+                    generateSummary(request.prompt, request.outputTokens)
+                },
             )
-        } else {
-            null
-        }
-        val summaryText = checkNotNull(finalSummary) { "Empty model compaction summary" }
+        } else summarizeWithMapReduce()
         val formattedSummary = if (summaryText.startsWith(COMPACTION_SUMMARY_HEADER)) {
             summaryText
         } else {
@@ -4644,6 +4682,11 @@ class ChatService(
             createdAt = Instant.now(),
             sourcePrefixFingerprint = fingerprint,
         )
+        if (fastCompaction) {
+            check(ContextCompactionPlanner.estimateTokens(compaction.summary) <= targetTokens) {
+                "The fast summary exceeded its target. Increase the summary target or choose another engine."
+            }
+        }
         store(compaction)
         compaction to completedCompactionEngine(settings.compactionEngine, evidence?.kept?.let { it > 0 } == true)
     }

@@ -93,8 +93,8 @@ import org.koin.core.component.get
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.uuid.Uuid
 
-/** MODEL preserves existing installations; local and hybrid are explicit opt-ins. */
-enum class CompactionEngine { MODEL, TOMC, HYBRID, LOCAL }
+/** MODEL remains the default; other engines are selected explicitly. */
+enum class CompactionEngine { MODEL, TOMC, HYBRID, LOCAL, FAST }
 
 enum class AutoCompactionThresholdMode {
     PERCENT,
