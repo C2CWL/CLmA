@@ -1,6 +1,6 @@
 package com.clma.app.data.db.dao
 
-import com.clma.app.data.botmode.AssistantScope
+import com.clma.app.data.assistant.AssistantScope
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy

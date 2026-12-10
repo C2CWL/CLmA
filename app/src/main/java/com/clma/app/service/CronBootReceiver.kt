@@ -1,5 +1,6 @@
 package com.clma.app.service
 
+import com.clma.app.data.db.entity.RETIRED_EVENT_SCHEDULE_TYPE
 import android.app.AlarmManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -15,7 +16,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import com.clma.app.data.botmode.routine.RoutineRunDelivery
 import com.clma.app.data.model.isBot
 import com.clma.app.data.datastore.SettingsStore
 import com.clma.app.data.db.entity.ScheduledJobRunEntity
@@ -91,7 +91,7 @@ class CronBootReceiver : BroadcastReceiver(), KoinComponent {
         val stranded = runRepo.getStranded(stalenessMs = cutoff).filter { run ->
             val job = repo.getById(run.jobId)
             job == null || (job.assistantId !in archivedBotIds &&
-                job.scheduleType != com.clma.app.data.botmode.BotRoutineTrigger.SCHEDULE_TYPE)
+                job.scheduleType != RETIRED_EVENT_SCHEDULE_TYPE)
         }
         if (stranded.isEmpty()) return
 
@@ -143,7 +143,7 @@ class CronBootReceiver : BroadcastReceiver(), KoinComponent {
         val bots = settings.assistants.filter { it.isBot }.mapTo(hashSetOf()) { it.id.toString() }
         val defaultZone = customTz?.let { runCatching { java.time.ZoneId.of(it) }.getOrNull() } ?: java.time.ZoneId.systemDefault()
         for (job in repo.getEnabled()) {
-            if (job.scheduleType == com.clma.app.data.botmode.BotRoutineTrigger.SCHEDULE_TYPE ||
+            if (job.scheduleType == RETIRED_EVENT_SCHEDULE_TYPE ||
                 job.assistantId in bots
             ) continue
             // Compute catchup plan based on the job's last fire vs now.
@@ -157,7 +157,7 @@ class CronBootReceiver : BroadcastReceiver(), KoinComponent {
                     .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
                     .setInputData(Data.Builder()
                         .putString(CronJobWorker.KEY_JOB_ID, job.id)
-                        .putBoolean(RoutineRunDelivery.CATCHUP, true)
+                        .putBoolean(CronJobWorker.KEY_CATCHUP, true)
                         // Once shares its original slot with the regular fallback; cron
                         // catchups each own their planned recovery time, not the next tick.
                         .putLong(

@@ -34,6 +34,8 @@ class CronJobWorker(
         const val KEY_JOB_ID = "cron_job_id"
         const val KEY_MANUAL = "cron_job_manual"
         const val KEY_SCHEDULED_AT_MS = "cron_job_scheduled_at_ms"
+        // Existing WorkManager requests use this historical wire key.
+        const val KEY_CATCHUP = "bot_catchup"
         /** Bot routines: resume the parked run of this conversation id. */
         const val KEY_RESUME_CONVERSATION = "bot_routine_resume_conversation"
         /** Bot routines: give up on the parked run of this conversation id. */

@@ -4,7 +4,6 @@ import com.clma.ai.core.MessageRole
 import com.clma.ai.ui.UIMessage
 import com.clma.ai.ui.UIMessagePart
 import com.clma.app.data.ai.compaction.PrecisionObservationMask
-import com.clma.app.data.botmode.BotCostPolicy
 import com.clma.app.data.model.Assistant
 import com.clma.app.data.model.AssistantLibrary
 import org.junit.Assert.assertEquals
@@ -21,8 +20,8 @@ class BotPreSendEstimateTest {
     private val imageBytes = mb / 3 * 4 + 4
     private val fileSize: (String) -> Long? = { mb }
     private val bot = Assistant(library = AssistantLibrary.BOT)
-    private val botImageBatch = BotCostPolicy.imageAgingBatch(bot)
-    private val botMaskBatch = BotCostPolicy.observationMaskBatch(bot)
+    private val botImageBatch = ConversationGenerationPolicy.imageAgingBatch(bot)
+    private val botMaskBatch = ConversationGenerationPolicy.observationMaskBatch(bot)
 
     private fun userImage(n: Int) = UIMessage(
         role = MessageRole.USER,
@@ -72,8 +71,8 @@ class BotPreSendEstimateTest {
         assertEquals(4, botImageBatch)
         assertEquals(8, botMaskBatch)
         // Image ageing is batched for every assistant; only observation masking stays per-item.
-        assertEquals(BotCostPolicy.IMAGE_AGING_BATCH, BotCostPolicy.imageAgingBatch(Assistant()))
-        assertEquals(1, BotCostPolicy.observationMaskBatch(Assistant()))
+        assertEquals(ConversationGenerationPolicy.IMAGE_AGING_BATCH, ConversationGenerationPolicy.imageAgingBatch(Assistant()))
+        assertEquals(1, ConversationGenerationPolicy.observationMaskBatch(Assistant()))
     }
 
     @Test

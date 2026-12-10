@@ -3,8 +3,7 @@ package com.clma.app.connectors
 import com.clma.ai.core.Tool
 import com.clma.ai.ui.UIMessagePart
 import com.clma.app.data.ai.tools.ToolExecutionRetryPolicy
-import com.clma.app.data.botmode.BotMainTools
-import com.clma.app.data.botmode.connections.BotConnectionTools
+import com.clma.app.data.ai.tools.RetiredChatToolIds
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -38,6 +37,15 @@ class ConnectorWriteApprovalTest {
     }
 
     @Test
+    fun `historic write records still require single use consent`() {
+        assertEquals(
+            setOf("bot_email_send", "bot_create", "bot_update_prompt", "bot_memory_write", "bot_memory_delete", "bot_update_settings"),
+            ConnectorWriteApproval.WRITE_TOOL_NAMES,
+        )
+        assertFalse(ConnectorWriteApproval.requiresApproval("bot_list"))
+    }
+
+    @Test
     fun `persisted approved state is not a capability`() = runBlocking {
         ConnectorWriteApproval.WRITE_TOOL_NAMES.forEach { name ->
             assertDenied(ConnectorWriteApproval.execute(guardedTool(name), args, conversation, call, true, false))
@@ -59,18 +67,18 @@ class ConnectorWriteApprovalTest {
 
     @Test
     fun `changing arguments or tool consumes but never broadens consent`() = runBlocking {
-        val tool = guardedTool(BotConnectionTools.MAIL_SEND)
+        val tool = guardedTool(RetiredChatToolIds.EMAIL_SEND)
         ConnectorWriteApproval.approveOnce(conversation, call, tool.name, args)
         assertDenied(ConnectorWriteApproval.execute(tool, changed, conversation, call, true, false))
         assertDenied(ConnectorWriteApproval.execute(tool, args, conversation, call, true, false))
         ConnectorWriteApproval.approveOnce(conversation, call, tool.name, args)
-        assertDenied(ConnectorWriteApproval.execute(guardedTool(BotMainTools.WRITE_TOOL_NAMES.first()), args, conversation, call, true, false))
+        assertDenied(ConnectorWriteApproval.execute(guardedTool(RetiredChatToolIds.assistantWriteNames.first()), args, conversation, call, true, false))
         assertDenied(ConnectorWriteApproval.execute(tool, args, conversation, call, true, false))
     }
 
     @Test
     fun `consent is bound to its conversation and call id`() = runBlocking {
-        val tool = guardedTool(BotConnectionTools.MAIL_SEND)
+        val tool = guardedTool(RetiredChatToolIds.EMAIL_SEND)
         ConnectorWriteApproval.approveOnce(conversation, call, tool.name, args)
         assertDenied(ConnectorWriteApproval.execute(tool, args, "other-$conversation", call, true, false))
         assertDenied(ConnectorWriteApproval.execute(tool, args, conversation, "other-$call", true, false))
@@ -80,7 +88,7 @@ class ConnectorWriteApprovalTest {
 
     @Test
     fun `auto and headless execution cannot spend interactive consent`() = runBlocking {
-        val tool = guardedTool(BotConnectionTools.MAIL_SEND)
+        val tool = guardedTool(RetiredChatToolIds.EMAIL_SEND)
         listOf(false to false, true to true).forEach { (approved, headless) ->
             ConnectorWriteApproval.approveOnce(conversation, call, tool.name, args)
             assertDenied(ConnectorWriteApproval.execute(tool, args, conversation, call, approved, headless))
@@ -90,9 +98,9 @@ class ConnectorWriteApprovalTest {
 
     @Test
     fun `a grant matches exact arguments and is single use inside the execution context`() = runBlocking {
-        val name = BotConnectionTools.MAIL_SEND
+        val name = RetiredChatToolIds.EMAIL_SEND
         val tool = Tool(name = name, description = "Grant boundary", execute = {
-            assertFalse(ConnectorWriteApproval.isGranted(BotMainTools.WRITE_TOOL_NAMES.first(), it))
+            assertFalse(ConnectorWriteApproval.isGranted(RetiredChatToolIds.assistantWriteNames.first(), it))
             assertFalse(ConnectorWriteApproval.isGranted(name, changed))
             assertTrue(ConnectorWriteApproval.isGranted(name, it))
             assertFalse(ConnectorWriteApproval.isGranted(name, it))
@@ -105,7 +113,7 @@ class ConnectorWriteApprovalTest {
 
     @Test
     fun `concurrent children cannot consume the same grant twice`() = runBlocking {
-        val name = BotConnectionTools.MAIL_SEND
+        val name = RetiredChatToolIds.EMAIL_SEND
         val tool = Tool(name = name, description = "Concurrent grant boundary", execute = { input ->
             val winners = coroutineScope {
                 (1..16).map { async(Dispatchers.Default) { ConnectorWriteApproval.isGranted(name, input) } }.awaitAll()

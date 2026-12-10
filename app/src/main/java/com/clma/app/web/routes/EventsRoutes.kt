@@ -1,7 +1,7 @@
 package com.clma.app.web.routes
-import com.clma.app.data.botmode.isInActiveLibrary
-import com.clma.app.data.botmode.activeLibraryIsBot
-import com.clma.app.data.botmode.withAssistantInLibrary
+import com.clma.app.data.assistant.isInActiveLibrary
+import com.clma.app.data.assistant.activeLibraryIsBot
+import com.clma.app.data.assistant.withAssistantInLibrary
 
 
 import io.ktor.server.routing.Route

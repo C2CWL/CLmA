@@ -1,5 +1,6 @@
 package com.clma.app.connectors
 
+import com.clma.app.data.ai.tools.RetiredChatToolIds
 import com.clma.ai.core.Tool
 import com.clma.ai.ui.UIMessagePart
 import java.util.concurrent.ConcurrentHashMap
@@ -14,12 +15,12 @@ import kotlinx.serialization.json.JsonElement
 object ConnectorWriteApproval {
     /**
      * Connector writes plus the Bot-mode main assistant's bot-management writes
-     * ([com.clma.app.data.botmode.BotMainTools.WRITE_TOOL_NAMES]): both must be approved by the
+     * ([RetiredChatToolIds.assistantWriteNames]): both must be approved by the
      * user one call at a time, never by Auto mode, a chat-wide grant or an unattended run.
      */
     val WRITE_TOOL_NAMES: Set<String> = setOf(
-        com.clma.app.data.botmode.connections.BotConnectionTools.MAIL_SEND,
-    ) + com.clma.app.data.botmode.BotMainTools.WRITE_TOOL_NAMES
+        RetiredChatToolIds.EMAIL_SEND,
+    ) + RetiredChatToolIds.assistantWriteNames
     private data class Call(val conversationId: String, val toolCallId: String)
     private data class Consent(val name: String, val args: JsonElement)
     private val consents = ConcurrentHashMap<Call, Consent>()

@@ -1,7 +1,7 @@
 package com.clma.app.ui.pages.search
 
-import com.clma.app.data.botmode.AssistantScope
-import com.clma.app.data.botmode.activeLibraryScope
+import com.clma.app.data.assistant.AssistantScope
+import com.clma.app.data.assistant.activeLibraryScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue

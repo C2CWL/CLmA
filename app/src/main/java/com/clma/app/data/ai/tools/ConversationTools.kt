@@ -1,6 +1,6 @@
 package com.clma.app.data.ai.tools
 
-import com.clma.app.data.botmode.AssistantScope
+import com.clma.app.data.assistant.AssistantScope
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull

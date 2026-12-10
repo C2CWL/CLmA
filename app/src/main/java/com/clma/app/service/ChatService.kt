@@ -1,5 +1,6 @@
 package com.clma.app.service
 
+import com.clma.app.data.ai.tools.RetiredChatToolIds
 import android.app.Application
 import android.app.PendingIntent
 import android.content.Context
@@ -114,11 +115,9 @@ import com.clma.app.data.ai.transformers.ThinkTagTransformer
 import com.clma.app.data.ai.transformers.TimeReminderTransformer
 import com.clma.app.data.ai.transformers.VideoAttachmentTransformer
 import com.clma.app.data.ai.transformers.WorkspaceReminderTransformer
-import com.clma.app.data.botmode.BOT_WORKING_FOLDER_TOOL
-import com.clma.app.data.botmode.BotConfirmedChatTools
-import com.clma.app.data.botmode.isInActiveLibrary
-import com.clma.app.data.botmode.libraryScopeOf
-import com.clma.app.data.botmode.withAssistantInLibrary
+import com.clma.app.data.assistant.isInActiveLibrary
+import com.clma.app.data.assistant.libraryScopeOf
+import com.clma.app.data.assistant.withAssistantInLibrary
 import com.clma.app.data.ai.automaticCompactionPolicy
 import com.clma.app.data.datastore.CompactionEngine
 import com.clma.app.data.datastore.DEFAULT_AUTO_MODEL_ID
@@ -1016,7 +1015,6 @@ class ChatService(
         clearAutoCompactionFailure(conversationId)
         AgentOverlay.clearPending(context, conversationId)
         val session = sessions.remove(conversationId)
-        mcpManager.conversationMcp.clear(conversationId, appScope)
         if (session == null) return
         session.cleanup()
         sessionMutexes.remove(conversationId)
@@ -1732,7 +1730,7 @@ class ChatService(
         // cancellable mutation block: a rapid second tap would otherwise cancel the first job
         // and silently drop the in-memory grant while the user believes they granted it.
         if (approved && toolName != null && scope == ApprovalScope.ChatScope &&
-            !BotConfirmedChatTools.contains(toolName) &&
+            !RetiredChatToolIds.requiresHistoricalConfirmation(toolName) &&
             !com.clma.app.connectors.ConnectorWriteApproval.requiresApproval(toolName)
         ) {
             appScope.launch(NonCancellable) {
@@ -1777,7 +1775,7 @@ class ChatService(
                         // Ignore double taps and stale approvals for completed or inactive tools.
                         val pendingCall = PendingToolInteractions.pendingTools(conversation.currentMessages)
                             .firstOrNull { it.toolCallId == toolCallId } ?: return@withLock
-                        if (BotConfirmedChatTools.contains(pendingCall.toolName)) return@withLock
+                        if (RetiredChatToolIds.requiresHistoricalConfirmation(pendingCall.toolName)) return@withLock
                         if (com.clma.app.connectors.ConnectorWriteApproval.requiresApproval(pendingCall.toolName)) {
                             if (answer != null || (approved && scope != ApprovalScope.Once) ||
                                 com.clma.app.data.ai.tools.HeadlessConversations.isHeadless(conversationId)
@@ -1930,10 +1928,10 @@ class ChatService(
                 val settings = settingsStore.settingsFlow.first()
                 val assistant = AssistantResolver.forConversation(settings, conversation.assistantId).assistant
                 val toolName = toolPart.toolName
-                if (toolName == BOT_WORKING_FOLDER_TOOL) {
+                if (toolName == RetiredChatToolIds.WORKING_FOLDER) {
                     return RerunToolResult.Failure("working_folder_read_requires_new_call")
                 }
-                if (BotConfirmedChatTools.contains(toolName)) {
+                if (RetiredChatToolIds.requiresHistoricalConfirmation(toolName)) {
                     return RerunToolResult.Failure(context.getString(R.string.bot_confirmed_approval_required))
                 }
                 val model = resolveGenerationModel(settings, conversation)

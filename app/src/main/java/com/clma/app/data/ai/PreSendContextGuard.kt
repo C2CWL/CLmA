@@ -11,7 +11,6 @@ import com.clma.ai.util.MediaLimits
 import com.clma.app.data.ai.document.DEFAULT_ATTACHMENT_INLINE_LIMIT_KIB
 import com.clma.app.data.ai.document.exceedsAttachmentInlineLimit
 import com.clma.app.data.ai.transformers.DocumentAsPromptTransformer
-import com.clma.app.data.botmode.BotCostPolicy
 import kotlinx.datetime.LocalDateTime
 
 /** What to do with a new user turn before its request goes out. */
@@ -98,7 +97,7 @@ object PreSendContextGuard {
      * returns the size of a `file:` URL, or null when unknown.
      *
      * [imageAgingBatch] must be the batch the generation loop uses for this conversation
-     * ([com.clma.app.data.botmode.BotCostPolicy.imageAgingBatch]). The default matches it;
+     * ([com.clma.app.data.ai.ConversationGenerationPolicy.imageAgingBatch]). The default matches it;
      * counting with a smaller batch would miss images the request still sends.
      *
      * Tool outputs are counted in full (before the observation mask and the tool-result budget),
@@ -106,7 +105,7 @@ object PreSendContextGuard {
      */
     fun estimateRequestBytes(
         messages: List<UIMessage>,
-        imageAgingBatch: Int = BotCostPolicy.IMAGE_AGING_BATCH,
+        imageAgingBatch: Int = ConversationGenerationPolicy.IMAGE_AGING_BATCH,
         fileSize: (String) -> Long?,
     ): Long = estimateRequestBytes(messages, imageAgingBatch, DEFAULT_ATTACHMENT_INLINE_LIMIT_KIB, fileSize)
 
@@ -262,7 +261,7 @@ object PreSendContextGuard {
         fileSize: ((String) -> Long?)? = null,
         maxRequestBytes: Long = defaultMaxRequestBytes(),
         // Request-only image ageing batch of this conversation; defaults to the loop's batch.
-        imageAgingBatch: Int = BotCostPolicy.IMAGE_AGING_BATCH,
+        imageAgingBatch: Int = ConversationGenerationPolicy.IMAGE_AGING_BATCH,
         inlineLimitKiB: Int = DEFAULT_ATTACHMENT_INLINE_LIMIT_KIB,
         onThresholdEstimate: ((Int, TokenUsage?) -> Unit)? = null,
     ): PreSendContextDecision {

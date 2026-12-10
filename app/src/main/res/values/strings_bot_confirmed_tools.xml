@@ -7,4 +7,5 @@
     <string name="bot_confirmed_failed">The operation did not complete.</string>
     <string name="bot_confirmed_running">Running</string>
     <string name="bot_confirmed_approval_required">Ask the Bot for a new proposal to confirm this action again.</string>
+    <string name="historical_tool_inactive">This archived tool call can no longer run</string>
 </resources>

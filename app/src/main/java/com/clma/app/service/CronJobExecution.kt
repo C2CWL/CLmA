@@ -1,5 +1,6 @@
 package com.clma.app.service
 
+import com.clma.app.data.db.entity.RETIRED_EVENT_SCHEDULE_TYPE
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -29,8 +30,6 @@ import com.clma.ai.ui.UIMessagePart
 import com.clma.app.R
 import com.clma.app.RouteActivity
 import com.clma.app.data.agentrun.AgentRunKind
-import com.clma.app.data.botmode.BotRoutineTrigger
-import com.clma.app.data.botmode.routine.RoutineRunDelivery
 import com.clma.app.data.model.isBot
 import com.clma.app.data.agentrun.AgentRunRepository
 import com.clma.app.data.agentrun.AgentRunStatus
@@ -213,7 +212,7 @@ internal class CronJobExecution(
 
         val deliveryJob = repo.getById(jobId) ?: return Result.success()
         if (isRetiredJob(deliveryJob)) return Result.success()
-        val isCatchup = inputData.getBoolean(RoutineRunDelivery.CATCHUP, false)
+        val isCatchup = inputData.getBoolean(CronJobWorker.KEY_CATCHUP, false)
         val recoveryRevision = inputData.getString(CRON_RECOVERY_REVISION)
         val rearmRecovery = recoveryRevision == null || inputData.getBoolean(CRON_RECOVERY_FINAL, true)
         if (!CronJobRunningTracker.start(jobId)) {
@@ -448,7 +447,7 @@ internal class CronJobExecution(
     }
 
     private suspend fun isRetiredJob(job: ScheduledJobEntity): Boolean {
-        if (job.scheduleType == BotRoutineTrigger.SCHEDULE_TYPE) return true
+        if (job.scheduleType == RETIRED_EVENT_SCHEDULE_TYPE) return true
         val id = runCatching { Uuid.parse(job.assistantId) }.getOrNull() ?: return false
         val settings = settingsStore.settingsFlow.first { !it.init }
         return AssistantResolver.byId(settings, id)?.isBot == true

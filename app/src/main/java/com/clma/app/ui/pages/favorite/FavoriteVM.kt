@@ -8,8 +8,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import com.clma.app.data.botmode.activeLibraryIsBot
-import com.clma.app.data.botmode.isBotAssistantId
+import com.clma.app.data.assistant.activeLibraryIsBot
+import com.clma.app.data.assistant.isBotAssistantId
 import com.clma.app.data.datastore.SettingsStore
 import com.clma.app.data.db.entity.FavoriteEntity
 import com.clma.app.data.repository.ConversationRepository

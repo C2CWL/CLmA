@@ -11,7 +11,6 @@ import com.clma.ai.provider.TextGenerationResult
 import com.clma.ai.ui.StreamChunk
 import com.clma.ai.ui.UIMessage
 import com.clma.app.data.ai.GenerationSummary
-import com.clma.app.data.botmode.doctor.BotTurnTrace
 import com.clma.common.android.DiagnosticRedactor
 import com.clma.common.android.LogLevel
 import com.clma.common.android.Logging
@@ -49,7 +48,7 @@ internal class UsageRecordingProvider<T : ProviderSetting>(
         params: TextGenerationParams,
     ): TextGenerationResult {
         val startedAt = System.currentTimeMillis()
-        val trace = currentCoroutineContext()[BotTurnTrace]
+        val trace = currentCoroutineContext()[ConversationTurnTrace]
         val traceStart = trace?.start()
         val diagnostics = ModelCallDiagnostics(providerSetting, messages, params)
         val result = try {
@@ -120,7 +119,7 @@ internal class UsageRecordingProvider<T : ProviderSetting>(
     ): Flow<StreamChunk> {
         val startedAt = System.currentTimeMillis()
         val context = currentUsageCallContext() ?: UsageCallContext()
-        val trace = currentCoroutineContext()[BotTurnTrace]
+        val trace = currentCoroutineContext()[ConversationTurnTrace]
         val traceStart = trace?.start()
         val diagnostics = ModelCallDiagnostics(providerSetting, messages, params)
         val source = try {
@@ -200,7 +199,7 @@ internal class UsageRecordingProvider<T : ProviderSetting>(
         )
     }
 
-    private fun BotTurnTrace.finishModel(
+    private fun ConversationTurnTrace.finishModel(
         params: TextGenerationParams,
         start: Long,
         at: Long,

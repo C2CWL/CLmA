@@ -4,7 +4,6 @@ import com.clma.ai.core.MessageRole
 import com.clma.ai.ui.UIMessage
 import com.clma.ai.ui.UIMessagePart
 import com.clma.app.data.ai.tools.conversationImageRef
-import com.clma.app.data.botmode.BotCostPolicy
 
 /**
  * Images in this many of the most recent user turns (the one being sent plus the three before
@@ -31,7 +30,7 @@ fun List<UIMessage>.ageOldUserImages(
     batch: Int = 1,
 ): List<UIMessage> {
     fun UIMessage.isUserTurn() = role == MessageRole.USER && !isSynthetic
-    val aged = BotCostPolicy.batchedAgedCount(
+    val aged = ConversationGenerationPolicy.batchedAgedCount(
         total = count { it.isUserTurn() },
         keep = keepLastTurns,
         batch = batch,

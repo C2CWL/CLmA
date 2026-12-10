@@ -5,7 +5,6 @@ import com.clma.ai.core.TokenUsage
 import com.clma.ai.provider.Model
 import com.clma.ai.ui.UIMessage
 import com.clma.ai.ui.UIMessagePart
-import com.clma.app.data.botmode.BotCostPolicy
 import kotlinx.datetime.LocalDateTime
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -185,7 +184,7 @@ class PreSendContextGuardTest {
         // The default batch is the one every assistant now sends with, so the estimate must
         // age exactly what that batch ages — not the one-at-a-time window.
         val bytes = PreSendContextGuard.estimateRequestBytes(turns) { mb }
-        val aged = turns.ageOldUserImages(batch = BotCostPolicy.IMAGE_AGING_BATCH)
+        val aged = turns.ageOldUserImages(batch = ConversationGenerationPolicy.IMAGE_AGING_BATCH)
         val kept = aged.count { message -> message.parts.any { it is UIMessagePart.Image } }
         val expected = kept * (mb / 3 * 4 + 4) +
             aged.sumOf { message ->

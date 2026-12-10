@@ -1,6 +1,6 @@
 package com.clma.app.ui.pages.setting
 
-import com.clma.app.data.botmode.isInActiveLibrary
+import com.clma.app.data.assistant.isInActiveLibrary
 import android.content.Context
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box

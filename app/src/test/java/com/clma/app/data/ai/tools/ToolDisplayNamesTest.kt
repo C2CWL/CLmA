@@ -1,14 +1,5 @@
 package com.clma.app.data.ai.tools
 
-import com.clma.app.data.botmode.BOT_WIDGET_TOOL
-import com.clma.app.data.botmode.apps.MOUNT_CHAT_MCP
-import com.clma.app.data.botmode.apps.READ_BOT_APP
-import com.clma.app.data.botmode.apps.SAVE_BOT_APP
-import com.clma.app.data.botmode.BotPeerTools
-import com.clma.app.data.botmode.connections.BotConnectionTools
-import com.clma.app.data.botmode.connections.BotXResearch
-import com.clma.app.data.botmode.inbox.BOT_FOLLOW_UP_TOOL
-import com.clma.app.data.botmode.memory.BotMemoryTools
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -58,18 +49,19 @@ class ToolDisplayNamesTest {
         val names = listOf(
             "browser_open", "browser_eval_js", "browser_done", "request_secret",
             "generate_image", "edit_image", "generate_video", "data_show",
-            "send_voice_note", BOT_WIDGET_TOOL,
+            "send_voice_note", "show_widget",
             "subagent_create", "subagent_update", "subagent_delete",
             "board_list", "board_get", "board_add", "board_claim",
             "board_update", "board_comment", "board_assign", "bot_working_folder",
-            SAVE_BOT_APP, READ_BOT_APP, MOUNT_CHAT_MCP, BOT_FOLLOW_UP_TOOL,
+            "bot_app_save", "bot_app_read", RetiredChatToolIds.TEMPORARY_MCP, RetiredChatToolIds.FOLLOW_UP,
             "list_threads", "open_thread", "post_to_thread", "rename_thread", "thread_notes_update",
             "propose_profile_change",
             "bot_batch", "bot_app_settings",
-            BotConnectionTools.MAIL_LIST, BotConnectionTools.MAIL_READ, BotConnectionTools.MAIL_SEND,
+            "bot_email_list", "bot_email_read", RetiredChatToolIds.EMAIL_SEND,
             "wait_until", "list_waits", "cancel_wait",
             "propose_bot_skill", "list_bot_skills", "read_bot_skill", "report_bot_skill_step",
-        ) + BotMemoryTools.NAMES + BotXResearch.names + BotPeerTools.NAMES
+        ) + listOf("memory_update", "memory_read_topic", "memory_list_topics", "memory_log") +
+            RetiredChatToolIds.xSourceNames + RetiredChatToolIds.peerNames
         assertEquals(emptyList<String>(), names.filter { ToolDisplayNames.resFor(it) == null })
     }
 

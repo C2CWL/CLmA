@@ -26,7 +26,7 @@ records the attribution. The original file headers are collected below.
 // Copyright 2026 Milind Soni and OpenMausBot contributors, Apache License 2.0 (third_party/openmausbot/LICENSE). Modified: ported to Kotlin and changed for CLmA.
 ```
 
-### `app/src/main/java/com/clma/app/data/botmode/settings/BotModelFallback.kt`
+### `app/src/main/java/com/clma/app/data/datastore/PreferencesStore.kt (historical conversation model filter)`
 
 ```text
 // Adapted from OpenMausBot (https://github.com/milind-soni/OpenMausBot), server/thread-model.ts, server/automatic-recovery.ts, server/image-generation.ts

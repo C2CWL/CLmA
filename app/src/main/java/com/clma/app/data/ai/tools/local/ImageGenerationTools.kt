@@ -23,9 +23,9 @@ import com.clma.ai.provider.ProviderManager
 import com.clma.ai.ui.ImageAspectRatio
 import com.clma.ai.ui.ImageGenerationItem
 import com.clma.ai.ui.UIMessagePart
-import com.clma.app.data.botmode.settings.availableBotImageBackup
-import com.clma.app.data.botmode.settings.isBotStartupRefusal
-import com.clma.app.data.botmode.settings.isEnabledModel
+import com.clma.app.data.ai.availableImageBackup
+import com.clma.app.data.ai.isModelStartupRefusal
+import com.clma.app.data.ai.isEnabledModel
 import com.clma.app.data.datastore.Settings
 import com.clma.app.data.datastore.SettingsStore
 import com.clma.ai.provider.Model
@@ -247,7 +247,7 @@ private suspend fun runImageTool(
     val backup = if (sourcePaths == null &&
         (requestedModel.isNullOrBlank() || primary?.id == settings.imageGenerationModelId)
     ) {
-        settings.availableBotImageBackup(imageBackupId(settings), primary?.id)
+        settings.availableImageBackup(imageBackupId(settings), primary?.id)
     } else null
     val model = primary?.takeIf { backup == null || settings.isEnabledModel(it) } ?: backup
     if (model == null) {
@@ -320,7 +320,7 @@ private suspend fun runImageTool(
         try {
             save(model, originalItems ?: requestImages(model))
         } catch (e: Exception) {
-            if (backup == null || model.id == backup.id || outputStarted || !e.isBotStartupRefusal(image = true)) {
+            if (backup == null || model.id == backup.id || outputStarted || !e.isModelStartupRefusal(image = true)) {
                 throw e
             }
             usedModel = backup

@@ -1,7 +1,7 @@
 package com.clma.app.automation
 
-import com.clma.app.data.botmode.activeLibraryIsBot
-import com.clma.app.data.botmode.withAssistantInLibrary
+import com.clma.app.data.assistant.activeLibraryIsBot
+import com.clma.app.data.assistant.withAssistantInLibrary
 import android.content.Context
 import android.content.Intent
 import android.util.Log

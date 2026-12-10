@@ -111,7 +111,7 @@ import com.clma.app.R
 import com.clma.app.costguards.TokenBudgetTracker
 import com.clma.app.data.usage.TurnFooter
 import com.clma.app.data.datastore.ChatLayout
-import com.clma.app.data.botmode.withAssistantInLibrary
+import com.clma.app.data.assistant.withAssistantInLibrary
 import com.clma.app.data.datastore.Settings
 import com.clma.app.data.datastore.effectiveChatLayout
 import com.clma.app.data.ai.AssistantResolver

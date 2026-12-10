@@ -30,7 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.clma.app.R
-import com.clma.app.data.botmode.activeLibraryScope
+import com.clma.app.data.assistant.activeLibraryScope
 import com.clma.app.ui.context.LocalSettings
 import androidx.compose.runtime.key
 import com.clma.app.data.db.entity.ContextOperationLogEntity

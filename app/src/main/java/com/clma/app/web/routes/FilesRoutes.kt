@@ -1,7 +1,7 @@
 package com.clma.app.web.routes
 
 import android.content.Context
-import com.clma.app.data.botmode.activeLibraryScope
+import com.clma.app.data.assistant.activeLibraryScope
 import com.clma.app.data.datastore.SettingsStore
 import com.clma.app.data.repository.ConversationRepository
 import kotlinx.coroutines.flow.first

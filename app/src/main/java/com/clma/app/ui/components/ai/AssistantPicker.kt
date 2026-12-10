@@ -1,6 +1,6 @@
 package com.clma.app.ui.components.ai
 
-import com.clma.app.data.botmode.classicAssistants
+import com.clma.app.data.assistant.classicAssistants
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues

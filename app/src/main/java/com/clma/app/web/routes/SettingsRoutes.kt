@@ -1,5 +1,5 @@
 package com.clma.app.web.routes
-import com.clma.app.data.botmode.isInActiveLibrary
+import com.clma.app.data.assistant.isInActiveLibrary
 
 
 import io.ktor.http.HttpStatusCode

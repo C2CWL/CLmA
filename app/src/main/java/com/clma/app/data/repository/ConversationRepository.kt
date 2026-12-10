@@ -1,6 +1,6 @@
 package com.clma.app.data.repository
 
-import com.clma.app.data.botmode.AssistantScope
+import com.clma.app.data.assistant.AssistantScope
 import android.database.sqlite.SQLiteBlobTooBigException
 import android.util.Log
 import androidx.paging.Pager

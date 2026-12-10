@@ -108,8 +108,7 @@ object HeadlessConversations {
     /**
      * Mark a Bot routine run: fully headless like [mark] (ordinary tools auto-approve), but a
      * tool that needs a human is parked as Pending instead of refused, so the run can stop,
-     * notify the user and resume once they answer the approval card. See
-     * [com.clma.app.data.botmode.BotRoutineApprovals].
+     * notify the user and resume once they answer the approval card.
      */
     fun markParkable(conversationId: Uuid) {
         ids.add(conversationId)

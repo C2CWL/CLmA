@@ -1,9 +1,9 @@
 package com.clma.app.costguards
 
-import com.clma.app.data.botmode.activeLibraryIsBot
-import com.clma.app.data.botmode.isInLibrary
-import com.clma.app.data.botmode.isBotAssistantId
-import com.clma.app.data.botmode.withAssistantInLibrary
+import com.clma.app.data.assistant.activeLibraryIsBot
+import com.clma.app.data.assistant.isInLibrary
+import com.clma.app.data.assistant.isBotAssistantId
+import com.clma.app.data.assistant.withAssistantInLibrary
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull

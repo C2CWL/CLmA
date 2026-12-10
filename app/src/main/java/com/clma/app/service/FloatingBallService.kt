@@ -31,8 +31,8 @@ import com.clma.app.AppScope
 import com.clma.app.diagnostics.FunctionalDiagnostics
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.combine
-import com.clma.app.data.botmode.activeLibraryScope
-import com.clma.app.data.botmode.isInActiveLibrary
+import com.clma.app.data.assistant.activeLibraryScope
+import com.clma.app.data.assistant.isInActiveLibrary
 import org.koin.core.context.GlobalContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

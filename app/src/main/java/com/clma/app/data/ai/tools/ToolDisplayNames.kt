@@ -49,7 +49,7 @@ object ToolDisplayNames {
         "bot_app_save" to Res(R.string.tool_display_name_bot_app_save, R.string.tool_display_desc_bot_app_save),
         "bot_app_read" to Res(R.string.tool_display_name_bot_app_read, R.string.tool_display_desc_bot_app_read),
         "mcp_mount_conversation" to Res(R.string.tool_display_name_mcp_mount_conversation, R.string.tool_display_desc_mcp_mount_conversation),
-        com.clma.app.data.botmode.BOT_WORKING_FOLDER_TOOL to Res(
+        RetiredChatToolIds.WORKING_FOLDER to Res(
             R.string.tool_display_name_bot_working_folder, R.string.tool_display_desc_bot_working_folder,
         ),
         "bot_follow_up" to Res(R.string.tool_display_name_bot_follow_up, R.string.tool_display_desc_bot_follow_up),

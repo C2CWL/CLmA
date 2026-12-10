@@ -2,7 +2,7 @@ package com.clma.app.ui.pages.assistant
 
 import com.clma.app.data.repository.memoryScopeId
 
-import com.clma.app.data.botmode.canDeleteAssistant
+import com.clma.app.data.assistant.canDeleteAssistant
 import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope

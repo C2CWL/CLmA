@@ -1,5 +1,6 @@
 package com.clma.app.data.ai
 
+import com.clma.app.data.ai.tools.PeerToolPolicy
 import android.content.Context
 import android.content.Intent
 import android.os.Handler
@@ -55,9 +56,7 @@ import com.clma.app.data.ai.transformers.onGenerationFinish
 import com.clma.app.data.ai.transformers.supportsVideoTranscription
 import com.clma.app.data.ai.transformers.transforms
 import com.clma.app.data.ai.transformers.visualTransforms
-import com.clma.app.data.botmode.BotCostPolicy
-import com.clma.app.data.botmode.doctor.BotTurnTrace
-import com.clma.app.data.botmode.settings.BotToolBudgets
+import com.clma.app.data.usage.ConversationTurnTrace
 import com.clma.app.data.datastore.NetworkSetting
 import com.clma.app.data.datastore.Settings
 import com.clma.app.data.datastore.findModelById
@@ -545,7 +544,7 @@ internal fun List<UIMessage>.ageOldToolImages(batch: Int = 1): List<UIMessage> {
     }
     // [batch] > 1 (Bot cost-saving): age in steps so the request prefix only changes once per
     // batch of new screenshots; 1 keeps the classic "newest N verbatim" sliding window.
-    val aged = BotCostPolicy.batchedAgedCount(
+    val aged = ConversationGenerationPolicy.batchedAgedCount(
         total = count { it.hasToolImage() },
         keep = IMAGE_KEEP_LAST_N_TOOL_RESULTS,
         batch = batch,
@@ -1035,7 +1034,7 @@ class GenerationLoop(
         }
 
         val trace = conversationId?.takeIf { assistant.isBot && recordBotTrace && previewRequest == null }?.let {
-            BotTurnTrace(context, assistant.id.toString(), it.toString())
+            ConversationTurnTrace(context, assistant.id.toString(), it.toString())
         }
         val traceInputIds = trace?.let { messages.mapTo(hashSetOf()) { message -> message.id } }
         val traceResponseIds = trace?.let { linkedSetOf<String>() }
@@ -1236,11 +1235,6 @@ class GenerationLoop(
                         SubAgentCompletionNotice.format(it, null)
                     }
                     videoBridge?.prepareStep(messages, toolsInternal)
-                    if (previewRequest == null && assistant.isBot && conversationId != null && !finalSummaryStep) {
-                        BotToolBudgets.record(
-                            BotToolBudgets.Key(assistant.id, conversationId, model.id), assistant, model, toolsInternal,
-                        )
-                    }
                     val repeatReminder = queuedRepeatReminders.maxByOrNull { it.ordinal }
                     var checkedBudget = false
                     var replacement: List<UIMessage>? = null
@@ -1511,9 +1505,9 @@ class GenerationLoop(
                     val hardlineReason = com.clma.app.data.ai.tools
                         .HardlineCommandGuard.checkTool(tool.toolName, tool.input, allowSshPower = true)
                     val peerTurn = conversationId?.let {
-                        com.clma.app.data.botmode.BotPeerToolPolicy.isPeer(it)
+                        PeerToolPolicy.isPeer(it)
                     } == true
-                    val peerDenied = peerTurn && (!com.clma.app.data.botmode.BotPeerToolPolicy.allows(tool.toolName) ||
+                    val peerDenied = peerTurn && (!PeerToolPolicy.allows(tool.toolName) ||
                         toolDef != null && (enforceBotApproval || toolDef.needsApproval(tool.inputAsJson())) &&
                         !isToolAutoApproved(tool.toolName))
                     val transformed = when {
@@ -1678,8 +1672,8 @@ class GenerationLoop(
                     )
                     return@forEach
                 }
-                if (conversationId?.let { com.clma.app.data.botmode.BotPeerToolPolicy.isPeer(it) } == true &&
-                    !com.clma.app.data.botmode.BotPeerToolPolicy.allows(tool.toolName)
+                if (conversationId?.let { PeerToolPolicy.isPeer(it) } == true &&
+                    !PeerToolPolicy.allows(tool.toolName)
                 ) {
                     executedTools += tool.copy(output = listOf(UIMessagePart.Text(
                         "{\"error\":\"peer_tool_denied\"}"
@@ -2133,7 +2127,7 @@ class GenerationLoop(
                                 hasOutputReader = toolsInternal.any { it.name == "tool_output_read" },
                                 // Bot cost-saving fills in a default budget when the
                                 // bot has none; classic assistants keep their own value.
-                                maxTokens = BotCostPolicy.effectiveAssistant(assistant).toolResultMaxTokens,
+                                maxTokens = ConversationGenerationPolicy.effectiveAssistant(assistant).toolResultMaxTokens,
                             )
                             Logging.log("GenerationDiag", "tool_result step=$stepIndex duration_ms=$toolDurationMs truncated=$truncated")
                             executedTools += markedTool.copy(
@@ -2374,7 +2368,7 @@ class GenerationLoop(
         requestTokenBudget: RequestTokenBudget,
         requestBudgetCheck: (suspend (List<UIMessage>, RequestTokenEstimate, Long) -> Boolean)?,
         previewRequest: (suspend (List<UIMessage>, RequestTokenEstimate) -> Unit)?,
-        trace: BotTurnTrace?,
+        trace: ConversationTurnTrace?,
         // 每个 stream chunk 到达时检查是否有待处理的用户插话（见 generateText 的同名参数）。
         hasPendingSteer: () -> Boolean = { false },
         onTurnOutput: () -> Unit,
@@ -2485,8 +2479,8 @@ class GenerationLoop(
             // 前置合成消息的版本, 只对尾部原文限流。
             addAll(
                 messages.limitContextPreservingLeadingSynthetic(assistant.contextMessageLimit)
-                    .ageOldToolImages(batch = BotCostPolicy.imageAgingBatch(assistant))
-                    .ageOldUserImages(batch = BotCostPolicy.imageAgingBatch(assistant))
+                    .ageOldToolImages(batch = ConversationGenerationPolicy.imageAgingBatch(assistant))
+                    .ageOldUserImages(batch = ConversationGenerationPolicy.imageAgingBatch(assistant))
             )
             // Cross-model continuation: when the previous model's generation failed
             // mid-stream and routing switched to this model, append a synthetic user
@@ -2600,10 +2594,10 @@ class GenerationLoop(
                     }
                 }
                 // Bot cost-saving: a stable per-conversation prompt_cache_key, official OpenAI
-                // host only (see BotCostPolicy.promptCacheKey). A user-supplied one wins.
-                BotCostPolicy.promptCacheKey(assistant, provider, conversationId)?.let { key ->
-                    if (none { it.key == BotCostPolicy.PROMPT_CACHE_KEY_FIELD }) {
-                        add(CustomBody(BotCostPolicy.PROMPT_CACHE_KEY_FIELD, JsonPrimitive(key)))
+                // host only (see ConversationGenerationPolicy.promptCacheKey). A user-supplied one wins.
+                ConversationGenerationPolicy.promptCacheKey(assistant, provider, conversationId)?.let { key ->
+                    if (none { it.key == ConversationGenerationPolicy.PROMPT_CACHE_KEY_FIELD }) {
+                        add(CustomBody(ConversationGenerationPolicy.PROMPT_CACHE_KEY_FIELD, JsonPrimitive(key)))
                     }
                 }
             },

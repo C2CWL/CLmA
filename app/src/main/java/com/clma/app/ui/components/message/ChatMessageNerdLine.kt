@@ -32,7 +32,6 @@ import dev.chrisbanes.haze.blur.HazeColorEffect
 import dev.chrisbanes.haze.blur.hazeBlur
 import com.clma.ai.ui.UIMessage
 import com.clma.app.R
-import com.clma.app.ui.pages.bot.BotTraceDialog
 import com.clma.ai.ui.UIMessagePart
 import com.clma.app.data.ai.ContextCompactionPresentation
 import com.clma.app.data.usage.TurnFooter
@@ -66,7 +65,7 @@ fun ChatMessageNerdLine(
     val showTrace = traceBotId != null && settings.showTokenUsage && turnFooter?.running == false
     var traceOpen by remember(traceBotId, message.id) { mutableStateOf(false) }
     if (showTrace && traceOpen && traceBotId != null) {
-        BotTraceDialog(traceBotId, messageId = message.id.toString()) { traceOpen = false }
+        ChatTurnTraceDialog(traceBotId, messageId = message.id.toString()) { traceOpen = false }
     }
 
     // Modern layout: compact chip (+ optional popover). Show finish time even when token usage

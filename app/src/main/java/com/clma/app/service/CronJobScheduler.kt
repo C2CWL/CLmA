@@ -1,5 +1,6 @@
 package com.clma.app.service
 
+import com.clma.app.data.db.entity.RETIRED_EVENT_SCHEDULE_TYPE
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
@@ -38,7 +39,7 @@ class CronJobScheduler(
     private val wm get() = WorkManager.getInstance(context)
 
     suspend fun schedule(job: ScheduledJobEntity, fromWorker: Boolean = false, recovery: Boolean = false) {
-        if (job.scheduleType == com.clma.app.data.botmode.BotRoutineTrigger.SCHEDULE_TYPE || isBotAssistant(job)) {
+        if (job.scheduleType == RETIRED_EVENT_SCHEDULE_TYPE || isBotAssistant(job)) {
             cancel(job.id)
             return
         }
@@ -101,7 +102,7 @@ class CronJobScheduler(
      */
     suspend fun triggerNow(jobId: String) {
         val job = repo.getById(jobId) ?: return
-        if (job.scheduleType == com.clma.app.data.botmode.BotRoutineTrigger.SCHEDULE_TYPE || isBotAssistant(job)) return
+        if (job.scheduleType == RETIRED_EVENT_SCHEDULE_TYPE || isBotAssistant(job)) return
         val req = OneTimeWorkRequestBuilder<CronJobWorker>()
             .setInitialDelay(0L, TimeUnit.MILLISECONDS)
             .setInputData(Data.Builder()

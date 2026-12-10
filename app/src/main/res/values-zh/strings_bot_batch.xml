@@ -11,4 +11,5 @@
     <string name="bot_batch_timeout">超时</string>
     <string name="bot_batch_empty">没有收到结果</string>
     <string name="bot_batch_model_error">失败</string>
+    <string name="historical_batch_plan">%1$d 个任务</string>
 </resources>

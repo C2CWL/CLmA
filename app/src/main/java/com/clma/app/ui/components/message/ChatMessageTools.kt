@@ -1,7 +1,7 @@
 package com.clma.app.ui.components.message
 
-import com.clma.app.data.botmode.settings.canGrantForBot
 
+import com.clma.app.data.ai.tools.RetiredChatToolIds
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -98,7 +98,6 @@ import com.clma.app.data.ai.tools.ToolApprovalPolicy
 import com.clma.app.data.datastore.ToolCallStyle
 import com.clma.app.data.secrets.AgentSecretsStore
 import com.clma.app.ui.components.message.tools.ToolUIContext
-import com.clma.app.ui.pages.chat.botmode.LocalBotModeEnabled
 import com.clma.app.ui.components.message.tools.ToolUIRegistry
 import com.clma.app.ui.components.message.tools.ToolResultImage
 import com.clma.app.ui.components.richtext.MarkdownBlock
@@ -130,21 +129,9 @@ fun InteractiveToolCard(
     onToolApproval: ((toolCallId: String, approved: Boolean, reason: String, scope: com.clma.app.service.ChatService.ApprovalScope, toolName: String) -> Unit)? = null,
     onToolAnswer: ((toolCallId: String, answer: String) -> Unit)? = null,
 ) {
-    if (com.clma.app.data.botmode.BotConfirmedChatTools.contains(tool.toolName)) {
-        val conversationId = LocalBotToolConversation.current ?: return
-        BotConfirmedToolCard(
-            tool = tool,
-            conversationId = conversationId,
-            loading = loading,
-            onDecision = onToolApproval?.let { approve ->
-                { accepted ->
-                    approve(
-                        tool.toolCallId, accepted, if (accepted) "" else INTERACTIVE_CANCEL_REASON,
-                        com.clma.app.service.ChatService.ApprovalScope.Once, tool.toolName,
-                    )
-                }
-            },
-        )
+    if (RetiredChatToolIds.requiresHistoricalConfirmation(tool.toolName)) {
+        val conversationId = LocalHistoricalToolConversation.current ?: return
+        HistoricalToolCard(tool = tool, conversationId = conversationId)
         return
     }
     if (tool.isPending && LocalPendingToolDialog.current != null) {
@@ -347,31 +334,7 @@ fun ChainOfThoughtScope.ChatMessageToolStep(
         },
         extra = if (isPending && onToolApproval != null) {
             {
-                if (LocalBotModeEnabled.current) {
-                    // Bot mode: an approval card right in the conversation flow.
-                    androidx.compose.material3.Surface(
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.35f),
-                        border = androidx.compose.foundation.BorderStroke(
-                            1.dp,
-                            MaterialTheme.colorScheme.tertiary.copy(alpha = 0.6f),
-                        ),
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.bot_approval_card_title),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.tertiary,
-                            )
-                            ToolApprovalForm(tool, onToolApproval, botLabels = true)
-                        }
-                    }
-                } else {
-                    PendingToolButton(tool)
-                }
+                PendingToolButton(tool)
             }
         } else {
             null
@@ -1360,8 +1323,6 @@ private fun ApprovalButton(
 internal fun ToolApprovalForm(
     tool: UIMessagePart.Tool,
     onToolApproval: (String, Boolean, String, com.clma.app.service.ChatService.ApprovalScope, String) -> Unit,
-    /** Bot mode wording: "Just this once" / "Remember for this chat" (same scopes). */
-    botLabels: Boolean = false,
 ) {
     var showDenyDialog by remember(tool.toolCallId) { mutableStateOf(false) }
     // Per-form in-flight flag to debounce double-taps. Without this, two rapid
@@ -1394,15 +1355,15 @@ internal fun ToolApprovalForm(
             Text(
                 text = stringResource(
                     when (tool.toolName) {
-                        com.clma.app.data.botmode.connections.BotConnectionTools.MAIL_SEND -> R.string.bot_mail_send_warning
-                        in com.clma.app.data.botmode.BotMainTools.WRITE_TOOL_NAMES -> R.string.bot_main_tool_approval_warning
+                        RetiredChatToolIds.EMAIL_SEND -> R.string.bot_mail_send_warning
+                        in RetiredChatToolIds.assistantWriteNames -> R.string.bot_main_tool_approval_warning
                         else -> R.string.connector_write_approval_warning
                     },
                 ),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.error,
             )
-            if (tool.toolName == com.clma.app.data.botmode.connections.BotConnectionTools.MAIL_SEND) {
+            if (tool.toolName == RetiredChatToolIds.EMAIL_SEND) {
                 BotMailApprovalDetails(tool.inputAsJson())
             } else {
                 androidx.compose.foundation.text.selection.SelectionContainer {
@@ -1413,7 +1374,7 @@ internal fun ToolApprovalForm(
                 }
             }
         }
-        if (tool.toolName == com.clma.app.data.botmode.inbox.BOT_FOLLOW_UP_TOOL) {
+        if (tool.toolName == RetiredChatToolIds.FOLLOW_UP) {
             val args = tool.inputAsJson() as? kotlinx.serialization.json.JsonObject
             Text(stringResource(
                 R.string.bot_inbox_waiting_detail,
@@ -1469,7 +1430,7 @@ internal fun ToolApprovalForm(
                 }
             }
         }
-        if (tool.toolName == com.clma.app.data.botmode.apps.MOUNT_CHAT_MCP) {
+        if (tool.toolName == RetiredChatToolIds.TEMPORARY_MCP) {
             val input = tool.inputAsJson()
             val name = input.getStringContent("name").orEmpty()
             val url = input.getStringContent("url").orEmpty()
@@ -1517,9 +1478,7 @@ internal fun ToolApprovalForm(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             ApprovalButton(
-                label = stringResource(
-                    if (botLabels) R.string.bot_approval_once else R.string.chat_message_tool_approve_once,
-                ),
+                label = stringResource(R.string.chat_message_tool_approve_once),
                 icon = HugeIcons.Tick01,
                 enabled = !inFlight,
                 onClick = {
@@ -1533,23 +1492,17 @@ internal fun ToolApprovalForm(
                     }
                 },
             )
-            if (!com.clma.app.connectors.ConnectorWriteApproval.requiresApproval(tool.toolName) &&
-                (!botLabels || tool.canGrantForBot())
-            ) {
+            if (!com.clma.app.connectors.ConnectorWriteApproval.requiresApproval(tool.toolName)) {
                 ApprovalButton(
-                    label = stringResource(
-                        if (botLabels) R.string.bot_settings_allow_for_bot else R.string.chat_message_tool_allow_chat,
-                    ),
+                    label = stringResource(R.string.chat_message_tool_allow_chat),
                     emoji = "💬",
                     enabled = !inFlight,
                     onClick = {
                         if (!inFlight) {
-                            // A refused save leaves this card pending and available for another choice.
-                            if (!botLabels) inFlight = true
+                            inFlight = true
                             onToolApproval(
                                 tool.toolCallId, true, "",
-                                if (botLabels) com.clma.app.service.ChatService.ApprovalScope.BotScope
-                                else com.clma.app.service.ChatService.ApprovalScope.ChatScope,
+                                com.clma.app.service.ChatService.ApprovalScope.ChatScope,
                                 tool.toolName,
                             )
                         }
@@ -1607,13 +1560,12 @@ fun ToolInteractionDialogHost(
     conversation: com.clma.app.data.model.Conversation,
     onToolApproval: ((String, Boolean, String, com.clma.app.service.ChatService.ApprovalScope, String) -> Unit)?,
     onToolAnswer: ((String, String) -> Unit)?,
-    botModeEnabled: Boolean = false,
     isBotConversation: Boolean = false,
     reminderBottomPadding: Dp = 0.dp,
     content: @Composable () -> Unit,
 ) {
     val pending = PendingToolInteractions.pendingTools(conversation.currentMessages).filter {
-        if (com.clma.app.data.botmode.BotConfirmedChatTools.contains(it.toolName)) false
+        if (RetiredChatToolIds.requiresHistoricalConfirmation(it.toolName)) false
         else if (it.isInteractiveInputTool()) onToolAnswer != null else onToolApproval != null
     }
     // Dialogs can leave composition when parked. Keep ordinary answer drafts above
@@ -1636,14 +1588,13 @@ fun ToolInteractionDialogHost(
         ?: pending.firstOrNull { it.toolCallId !in deferred }
     val parked = pending.firstOrNull { it.toolCallId in deferred }
     CompositionLocalProvider(
-        LocalPendingToolDialog provides if (botModeEnabled) null else ::reopen,
+        LocalPendingToolDialog provides ::reopen,
         LocalAskUserDrafts provides answerDrafts,
-        LocalBotModeEnabled provides botModeEnabled,
-        LocalBotToolConversation provides conversation.id.takeIf { isBotConversation },
+        LocalHistoricalToolConversation provides conversation.id.takeIf { isBotConversation },
     ) {
         Box(Modifier.fillMaxSize()) {
             content()
-            if (!botModeEnabled && active == null && parked != null) {
+            if (active == null && parked != null) {
                 PendingInteractionReminder(
                     needsInput = parked.isInteractiveInputTool(),
                     onOpen = { reopen(parked.toolCallId) },
@@ -1654,7 +1605,7 @@ fun ToolInteractionDialogHost(
             }
         }
     }
-    if (!botModeEnabled && active != null) key(conversation.id, active.toolCallId) {
+    if (active != null) key(conversation.id, active.toolCallId) {
         val close = {
             deferred = ArrayList(pending.map { it.toolCallId }.filter {
                 it == active.toolCallId || it in deferred

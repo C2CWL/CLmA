@@ -1,8 +1,7 @@
 package com.clma.app.data.datastore
 
 import com.clma.app.data.ai.document.DEFAULT_ATTACHMENT_INLINE_LIMIT_KIB
-import com.clma.app.data.botmode.settings.resolveBotChatModel
-import com.clma.app.data.botmode.withAssistantInLibrary
+import com.clma.app.data.assistant.withAssistantInLibrary
 
 import android.content.Context
 import android.util.Log
@@ -38,11 +37,11 @@ import kotlinx.serialization.json.decodeFromJsonElement
 import com.clma.ai.core.MessageRole
 import com.clma.ai.core.ReasoningLevel
 import com.clma.ai.provider.Model
+import com.clma.ai.provider.ModelType
+import com.clma.app.data.ai.isEnabledModel
 import com.clma.ai.provider.ProviderSetting
 import com.clma.ai.provider.reportedContextLength
 import com.clma.ai.registry.ContextWindowCatalog
-import com.clma.app.data.botmode.queue.ChannelResponder
-import com.clma.app.data.botmode.queue.DEFAULT_CHANNEL_TIMEOUT_MINUTES
 import com.clma.app.AppScope
 import com.clma.app.data.ai.privacy.CloudTextMaskingRules
 import com.clma.app.data.ai.AssistantResolver
@@ -973,17 +972,15 @@ class SettingsStore(
      * The revision stamped here is taken from memory, not from [settings]. A restore or a
      * caller holding an older copy must still land above any snapshot already emitted.
      */
-    private suspend fun updateInternal(settings: Settings, botSettingWrite: Boolean = false) {
+    private suspend fun updateInternal(settings: Settings) {
         if (settings.init) {
             Log.w(TAG, "Cannot update dummy settings")
             return
         }
         val previous = settingsFlow.value
-        val display = if (botSettingWrite) settings.displaySetting else {
-            com.clma.app.data.botmode.BotAppSettingsTool.dropStaleReceipts(
-                previous.displaySetting, settings.displaySetting,
-            )
-        }
+        val display = HistoricalDisplaySettings.dropStaleReceipts(
+            previous.displaySetting, settings.displaySetting,
+        )
         val stamped = settings.copy(
             displaySetting = display.copy(botModeEnabled = false),
             settingsRevision = previous.settingsRevision + 1,
@@ -1006,16 +1003,12 @@ class SettingsStore(
      *  class of bug with worse stakes. */
     private val transformLock = kotlinx.coroutines.sync.Mutex()
 
-    suspend fun update(fn: (Settings) -> Settings) = updateTransform(false, fn)
-
-    internal suspend fun updateFromBotSettingCard(fn: (Settings) -> Settings) = updateTransform(true, fn)
-
-    private suspend fun updateTransform(botSettingWrite: Boolean, fn: (Settings) -> Settings) {
+    suspend fun update(fn: (Settings) -> Settings) {
         if (awaitLoadedSettings() == null) return
         transformLock.withLock {
             val current = settingsFlow.value
             if (current.init) return@withLock
-            updateInternal(fn(current), botSettingWrite)
+            updateInternal(fn(current))
         }
     }
 
@@ -1422,6 +1415,11 @@ data class BotWorkingFolder(val uri: String, val name: String)
 @Serializable
 data class BotChannelTopic(val id: Uuid = Uuid.random(), val title: String)
 
+/** Values retained for existing settings backups; there is no active channel routing. */
+@Serializable
+@SerialName("com.clma.app.data.botmode.queue.ChannelResponder")
+enum class ChannelResponder { EVERYONE, LEAD, AUTO }
+
 @Serializable
 data class BotChannel(
     val id: Uuid = Uuid.random(),
@@ -1436,7 +1434,7 @@ data class BotChannel(
     val goalUpdatedAtMs: Long = 0,
     val responder: ChannelResponder = ChannelResponder.EVERYONE,
     val leadAssistantId: Uuid? = null,
-    val turnTimeoutMinutes: Int = DEFAULT_CHANNEL_TIMEOUT_MINUTES,
+    val turnTimeoutMinutes: Int = 5,
 )
 
 @Serializable
@@ -1491,7 +1489,7 @@ data class DisplaySetting(
     val drawerOpeningMode: DrawerOpeningMode = DrawerOpeningMode.OVERLAY,
     val showModelIcon: Boolean = true,
     val showModelName: Boolean = true,
-    val botSettingReceipts: Map<String, com.clma.app.data.botmode.BotSettingReceipt> = emptyMap(),
+    val botSettingReceipts: Map<String, HistoricalSettingReceipt> = emptyMap(),
     val showDateTimeInMessage: Boolean = false,
     /**
      * When [showDateTimeInMessage] is on: prefer `finishedAt` (completion / interrupt time)
@@ -1579,7 +1577,7 @@ data class DisplaySetting(
      * Null until Bot mode first sets up its library.
      */
     val botMainAssistantId: Uuid? = null,
-    val botPlaces: List<com.clma.app.data.botmode.BotPlace> = emptyList(),
+    val botPlaces: List<ArchivedPlace> = emptyList(),
 )
 
 @Serializable
@@ -1643,9 +1641,13 @@ fun Settings.resolveChatModel(conversationChatModelId: Uuid?, assistantId: Uuid?
     val assistant = assistantId
         ?.let { AssistantResolver.forConversation(this, it).assistant }
         ?: getCurrentAssistant()
-    if (assistant.isBot) return resolveBotChatModel(this, assistant, conversationChatModelId)
-    return listOfNotNull(conversationChatModelId, assistant.chatModelId, chatModelId)
-        .firstNotNullOfOrNull { providers.findModelById(it) }
+    val candidates = listOfNotNull(conversationChatModelId, assistant.chatModelId, chatModelId)
+    // Existing conversations owned by the retired library kept a stricter provider filter.
+    // Adapted from OpenMausBot's server/thread-model.ts; Copyright 2026 Milind Soni and
+    // OpenMausBot contributors, Apache 2.0 (third_party/openmausbot/LICENSE).
+    return if (assistant.isBot) candidates.firstNotNullOfOrNull { id ->
+        findModelById(id)?.takeIf { it.type == ModelType.CHAT && isEnabledModel(it) }
+    } else candidates.firstNotNullOfOrNull { providers.findModelById(it) }
 }
 
 private const val FALLBACK_CONTEXT_COMPACTION_TARGET_TOKENS = 16_000

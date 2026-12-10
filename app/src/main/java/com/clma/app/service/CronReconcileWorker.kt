@@ -13,7 +13,6 @@ import androidx.work.WorkManager
 import androidx.work.WorkQuery
 import androidx.work.WorkerParameters
 import androidx.work.await
-import com.clma.app.data.botmode.routine.RoutineRunDelivery
 import com.clma.app.data.datastore.SettingsStore
 import com.clma.app.data.db.entity.ScheduledJobEntity
 import com.clma.app.data.db.entity.ScheduledJobRunEntity
@@ -155,7 +154,7 @@ class CronReconcileWorker(context: Context, params: WorkerParameters) : Coroutin
                 .setInputData(Data.Builder()
                     .putString(CronJobWorker.KEY_JOB_ID, job.id)
                     .putLong(CronJobWorker.KEY_SCHEDULED_AT_MS, slot)
-                    .putBoolean(RoutineRunDelivery.CATCHUP, true)
+                    .putBoolean(CronJobWorker.KEY_CATCHUP, true)
                     .putString(CRON_RECOVERY_REVISION, revision)
                     .putBoolean(CRON_RECOVERY_FINAL, index == slots.lastIndex)
                     .build())
