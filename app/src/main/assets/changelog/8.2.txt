@@ -1,0 +1,8 @@
+## CLmA 8.2
+
+- 新增可选的快速上下文压缩引擎，单次请求生成摘要并保留原始历史与工具证据（#666）
+- 新增可选的 OpenAI 原生 Compact，通过 Responses API 压缩并回放完整窗口（#667）
+
+## Changes
+- Add opt-in fast compaction with one summary request and retained history (#666)
+- Add opt-in OpenAI native Compact via Responses API (#667)
