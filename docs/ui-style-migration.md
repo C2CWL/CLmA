@@ -84,3 +84,5 @@ The expanded chat editor uses the Foundation state-based text field with Miuix t
 The inline chat field now also uses the Foundation state-based input. Keep the composer transition layout, focus notification, five-line cap, completion suggestions, quick-message slot, bot suggestion, long-paste receiver, and Enter-to-send rule. Keyboard and transition behavior still need real-device verification; this does not migrate remaining outer surfaces and the dialog engine.
 
 The editing-state banner uses the Miuix palette and Foundation controls, with a labelled 48 dp cancel target. Cancel keeps the existing edit-reset callback; the composer input, focus, and send paths do not change in this batch.
+
+The composer suggestion list uses a Foundation container and actions with Miuix text and color roles. The list height, stable keys, text truncation and completion replacement behavior are preserved.
