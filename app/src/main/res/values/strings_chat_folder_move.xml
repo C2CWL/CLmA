@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="chat_page_move_to_folder_failed">Could not move chats. Try again.</string>
+</resources>

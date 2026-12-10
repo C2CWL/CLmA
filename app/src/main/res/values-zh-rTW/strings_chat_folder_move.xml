@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="chat_page_move_to_folder_failed">移動聊天失敗，請重試。</string>
+</resources>
