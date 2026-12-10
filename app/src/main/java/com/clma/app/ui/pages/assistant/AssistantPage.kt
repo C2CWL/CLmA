@@ -1,6 +1,6 @@
 package com.clma.app.ui.pages.assistant
 
-import com.clma.app.data.botmode.classicAssistants
+import com.clma.app.data.assistant.classicAssistants
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Copy01
 import me.rerere.hugeicons.stroke.Add01

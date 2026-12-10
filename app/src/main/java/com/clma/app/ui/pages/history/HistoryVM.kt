@@ -1,7 +1,7 @@
 package com.clma.app.ui.pages.history
 
-import com.clma.app.data.botmode.activeLibraryIsBot
-import com.clma.app.data.botmode.inLibrary
+import com.clma.app.data.assistant.activeLibraryIsBot
+import com.clma.app.data.assistant.inLibrary
 import kotlinx.coroutines.flow.combine
 import android.util.Log
 import androidx.lifecycle.ViewModel

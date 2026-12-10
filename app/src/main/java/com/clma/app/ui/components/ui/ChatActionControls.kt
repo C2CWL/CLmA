@@ -1,4 +1,4 @@
-package com.clma.app.ui.pages.bot
+package com.clma.app.ui.components.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,7 +19,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.DpSize
@@ -27,7 +26,6 @@ import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Button as MiuixButton
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Checkbox as MiuixCheckbox
 import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.basic.TextField as MiuixTextField
@@ -40,7 +38,7 @@ import top.yukonga.miuix.kmp.window.WindowListPopup
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun BotDialog(
+internal fun ChatActionDialog(
     onDismissRequest: () -> Unit,
     title: String? = null,
     confirmButton: @Composable () -> Unit,
@@ -71,7 +69,7 @@ internal fun BotDialog(
 }
 
 @Composable
-internal fun BotButton(
+internal fun ChatActionButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
@@ -93,7 +91,7 @@ internal fun BotButton(
 // Keep the existing draft state, input filters and password transformation at the call sites.
 @Suppress("DEPRECATION")
 @Composable
-internal fun BotTextField(
+internal fun ChatActionTextField(
     value: String,
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -151,7 +149,7 @@ internal fun BotTextField(
 }
 
 @Composable
-internal fun BotFilterButton(
+internal fun ChatActionFilterButton(
     selected: Boolean,
     onClick: () -> Unit,
     label: @Composable () -> Unit,
@@ -178,20 +176,7 @@ internal fun BotFilterButton(
 }
 
 @Composable
-internal fun BotCheckbox(
-    checked: Boolean,
-    onCheckedChange: ((Boolean) -> Unit)?,
-    enabled: Boolean = true,
-) {
-    MiuixCheckbox(
-        state = ToggleableState(checked),
-        onClick = onCheckedChange?.let { change -> { change(!checked) } },
-        enabled = enabled,
-    )
-}
-
-@Composable
-internal fun BotMenu(
+internal fun ChatActionMenu(
     expanded: Boolean,
     onDismissRequest: () -> Unit,
     content: @Composable () -> Unit,
@@ -202,7 +187,7 @@ internal fun BotMenu(
 }
 
 @Composable
-internal fun BotMenuItem(
+internal fun ChatActionMenuItem(
     text: @Composable () -> Unit,
     enabled: Boolean = true,
     onClick: () -> Unit,

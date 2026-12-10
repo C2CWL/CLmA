@@ -1,6 +1,6 @@
 package com.clma.app.data.db.fts
 
-import com.clma.app.data.botmode.AssistantScope
+import com.clma.app.data.assistant.AssistantScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.clma.ai.ui.UIMessage

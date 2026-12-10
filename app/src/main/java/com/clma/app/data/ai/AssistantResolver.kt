@@ -1,7 +1,7 @@
 package com.clma.app.data.ai
 
-import com.clma.app.data.botmode.classicAssistants
-import com.clma.app.data.botmode.isBotAssistantId
+import com.clma.app.data.assistant.classicAssistants
+import com.clma.app.data.assistant.isBotAssistantId
 import com.clma.app.data.ai.tools.LocalToolOption
 import com.clma.app.data.datastore.Settings
 import com.clma.app.data.model.Assistant

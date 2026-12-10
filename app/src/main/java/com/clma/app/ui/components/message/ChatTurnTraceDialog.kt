@@ -1,7 +1,7 @@
 // Adapted from OpenMausBot (https://github.com/milind-soni/OpenMausBot), src/components/usage/TraceWaterfall.tsx, src/components/usage/TraceView.tsx,
 // Copyright 2026 Milind Soni and OpenMausBot contributors, Apache License 2.0
 // (third_party/openmausbot/LICENSE). Modified: ported to Kotlin and changed for CLmA.
-package com.clma.app.ui.pages.bot
+package com.clma.app.ui.components.message
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -24,9 +24,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.clma.app.R
+import com.clma.app.ui.components.ui.ChatActionButton
+import com.clma.app.ui.components.ui.ChatActionDialog
 import com.clma.app.data.ai.tools.ToolDisplayNames
-import com.clma.app.data.botmode.doctor.BotTraceRun
-import com.clma.app.data.botmode.doctor.BotTurnTrace
+import com.clma.app.data.usage.ConversationTraceRun
+import com.clma.app.data.usage.ConversationTurnTrace
 import java.text.DateFormat
 import java.text.NumberFormat
 import java.util.Currency
@@ -36,17 +38,17 @@ import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
-internal fun BotTraceDialog(
+internal fun ChatTurnTraceDialog(
     botId: String,
     conversationId: String? = null,
     messageId: String? = null,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
-    var runs by remember(botId, conversationId, messageId) { mutableStateOf<List<BotTraceRun>?>(null) }
-    var selected by remember(botId, conversationId, messageId) { mutableStateOf<BotTraceRun?>(null) }
+    var runs by remember(botId, conversationId, messageId) { mutableStateOf<List<ConversationTraceRun>?>(null) }
+    var selected by remember(botId, conversationId, messageId) { mutableStateOf<ConversationTraceRun?>(null) }
     LaunchedEffect(context, botId, conversationId, messageId) {
-        val matches = BotTurnTrace.list(context, botId).filter {
+        val matches = ConversationTurnTrace.list(context, botId).filter {
             (conversationId == null || it.conversationId == conversationId) &&
                 (messageId == null || messageId in it.messageIds)
         }
@@ -81,7 +83,7 @@ internal fun BotTraceDialog(
             TraceAction(stringResource(R.string.bot_doctor_runs)) { selected = null }
         }
     }
-    BotDialog(
+    ChatActionDialog(
         onDismissRequest = onDismiss,
         title = title,
         text = text,
@@ -92,11 +94,11 @@ internal fun BotTraceDialog(
 
 @Composable
 private fun TraceAction(label: String, onClick: () -> Unit) {
-    BotButton(onClick = onClick) { MiuixText(label) }
+    ChatActionButton(onClick = onClick) { MiuixText(label) }
 }
 
 @Composable
-private fun TraceWaterfall(run: BotTraceRun) {
+private fun TraceWaterfall(run: ConversationTraceRun) {
     val horizon = run.spans.maxOfOrNull { it.offsetMs + it.durationMs }?.coerceAtLeast(1) ?: 1
     val priceFormat = remember {
         NumberFormat.getCurrencyInstance().apply {

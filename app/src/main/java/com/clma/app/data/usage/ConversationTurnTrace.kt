@@ -1,7 +1,7 @@
 // Adapted from OpenMausBot (https://github.com/milind-soni/OpenMausBot), server/usage-trace/spans.ts, server/usage-trace/recorder.ts,
 // Copyright 2026 Milind Soni and OpenMausBot contributors, Apache License 2.0
 // (third_party/openmausbot/LICENSE). Modified: ported to Kotlin and changed for CLmA.
-package com.clma.app.data.botmode.doctor
+package com.clma.app.data.usage
 
 import android.content.Context
 import android.os.SystemClock
@@ -17,7 +17,7 @@ import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 
 @Serializable
-internal data class BotTraceSpan(
+internal data class ConversationTraceSpan(
     val name: String,
     val model: Boolean,
     val offsetMs: Long,
@@ -30,26 +30,26 @@ internal data class BotTraceSpan(
 )
 
 @Serializable
-internal data class BotTraceRun(
+internal data class ConversationTraceRun(
     val startedAt: Long,
     val conversationId: String,
-    val spans: List<BotTraceSpan>,
+    val spans: List<ConversationTraceSpan>,
     val messageIds: Set<String> = emptySet(),
 )
 
-internal class BotTurnTrace(
+internal class ConversationTurnTrace(
     private val context: Context,
     private val botId: String,
     private val conversationId: String,
 ) : AbstractCoroutineContextElement(Key) {
-    companion object Key : CoroutineContext.Key<BotTurnTrace> {
+    companion object Key : CoroutineContext.Key<ConversationTurnTrace> {
         private const val RETAINED_RUNS = 50
         private val diskLock = Any()
 
         private fun directory(context: Context, botId: String): File =
             File(context.noBackupFilesDir, "bot-turn-traces/$botId")
 
-        suspend fun list(context: Context, botId: String): List<BotTraceRun> =
+        suspend fun list(context: Context, botId: String): List<ConversationTraceRun> =
             withContext(Dispatchers.IO) {
                 synchronized(diskLock) {
                     directory(context, botId).listFiles().orEmpty()
@@ -57,7 +57,7 @@ internal class BotTurnTrace(
                         .sortedByDescending { it.name }
                         .take(RETAINED_RUNS)
                         .mapNotNull { file ->
-                            runCatching { Json.decodeFromString<BotTraceRun>(file.readText()) }.getOrNull()
+                            runCatching { Json.decodeFromString<ConversationTraceRun>(file.readText()) }.getOrNull()
                         }
                 }
             }
@@ -65,7 +65,7 @@ internal class BotTurnTrace(
 
     private val startedAt = System.currentTimeMillis()
     private val origin = SystemClock.elapsedRealtime()
-    private val spans = mutableListOf<BotTraceSpan>()
+    private val spans = mutableListOf<ConversationTraceSpan>()
 
     fun start(): Long = SystemClock.elapsedRealtime()
 
@@ -79,7 +79,7 @@ internal class BotTurnTrace(
         costUsd: Double? = null,
         estimated: Boolean = false,
     ) {
-        val span = BotTraceSpan(
+        val span = ConversationTraceSpan(
             name, model, start - origin, SystemClock.elapsedRealtime() - start,
             interrupted, inputTokens, outputTokens, costUsd, estimated,
         )
@@ -99,7 +99,7 @@ internal class BotTurnTrace(
                     val file = AtomicFile(File(directory, "$startedAt-${UUID.randomUUID()}.json"))
                     val stream = file.startWrite()
                     try {
-                        stream.write(Json.encodeToString(BotTraceRun(startedAt, conversationId, entries, messageIds)).toByteArray())
+                        stream.write(Json.encodeToString(ConversationTraceRun(startedAt, conversationId, entries, messageIds)).toByteArray())
                         file.finishWrite(stream)
                     } catch (failure: Throwable) {
                         file.failWrite(stream)
@@ -111,7 +111,7 @@ internal class BotTurnTrace(
                         .drop(RETAINED_RUNS)
                         .forEach { it.delete() }
                 }
-            }.onFailure { android.util.Log.w("BotTurnTrace", "Could not save run trace", it) }
+            }.onFailure { android.util.Log.w("ConversationTurnTrace", "Could not save run trace", it) }
         }
     }
 }

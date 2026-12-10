@@ -1,6 +1,6 @@
 package com.clma.app.ui.pages.setting
 
-import com.clma.app.data.botmode.classicAssistants
+import com.clma.app.data.assistant.classicAssistants
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.widget.Toast

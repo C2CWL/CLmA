@@ -2,7 +2,7 @@ package com.clma.app.data.ai.tools.local
 
 import com.clma.app.data.botmode.BotRoutineTrigger
 
-import com.clma.app.data.botmode.AssistantScope
+import com.clma.app.data.assistant.AssistantScope
 import kotlin.uuid.Uuid
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject

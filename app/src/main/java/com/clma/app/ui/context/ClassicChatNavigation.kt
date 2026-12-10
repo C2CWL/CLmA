@@ -1,8 +1,8 @@
-package com.clma.app.ui.pages.bot
+package com.clma.app.ui.context
 
 import androidx.navigation3.runtime.NavKey
 import com.clma.app.Screen
-import com.clma.app.data.botmode.isBotAssistantId
+import com.clma.app.data.assistant.isBotAssistantId
 import com.clma.app.data.datastore.Settings
 import kotlin.uuid.Uuid
 

@@ -1,6 +1,6 @@
 package com.clma.app.ui.pages.chat
 
-import com.clma.app.data.botmode.classicAssistants
+import com.clma.app.data.assistant.classicAssistants
 import com.clma.app.ui.motion.Motion
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.fadeOut

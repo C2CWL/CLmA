@@ -1,6 +1,6 @@
 package com.clma.app.ui.pages.share.handler
 
-import com.clma.app.data.botmode.activeLibraryAssistants
+import com.clma.app.data.assistant.activeLibraryAssistants
 import kotlin.uuid.Uuid
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box

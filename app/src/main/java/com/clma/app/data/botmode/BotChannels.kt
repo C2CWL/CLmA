@@ -1,5 +1,7 @@
 package com.clma.app.data.botmode
 
+import com.clma.app.data.assistant.botAssistants
+
 import com.clma.app.data.datastore.BotChannel
 import com.clma.app.data.datastore.DisplaySetting
 import com.clma.app.data.datastore.Settings

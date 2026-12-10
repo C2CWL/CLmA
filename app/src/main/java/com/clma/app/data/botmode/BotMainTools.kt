@@ -1,5 +1,8 @@
 package com.clma.app.data.botmode
 
+import com.clma.app.data.assistant.botAssistants
+import com.clma.app.data.assistant.mainBot
+
 import com.clma.ai.core.InputSchema
 import com.clma.ai.core.Tool
 import com.clma.ai.provider.ModelType

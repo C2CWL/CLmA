@@ -1,7 +1,7 @@
 package com.clma.app.web.routes
-import com.clma.app.data.botmode.isInActiveLibrary
-import com.clma.app.data.botmode.activeLibraryIsBot
-import com.clma.app.data.botmode.withAssistantInLibrary
+import com.clma.app.data.assistant.isInActiveLibrary
+import com.clma.app.data.assistant.activeLibraryIsBot
+import com.clma.app.data.assistant.withAssistantInLibrary
 import kotlinx.coroutines.flow.takeWhile
 
 import io.ktor.http.HttpStatusCode
@@ -20,7 +20,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import com.clma.app.data.ai.AssistantResolver
-import com.clma.app.data.botmode.activeLibraryScope
+import com.clma.app.data.assistant.activeLibraryScope
 import com.clma.app.data.datastore.SettingsStore
 import com.clma.app.data.repository.ConversationRepository
 import com.clma.app.data.repository.FolderRepository

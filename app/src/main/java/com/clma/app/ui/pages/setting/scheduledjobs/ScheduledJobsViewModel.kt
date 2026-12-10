@@ -8,8 +8,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import com.clma.app.data.botmode.BotRoutineTrigger
-import com.clma.app.data.botmode.libraryScope
-import com.clma.app.data.botmode.activeLibraryIsBot
+import com.clma.app.data.assistant.libraryScope
+import com.clma.app.data.assistant.activeLibraryIsBot
 import com.clma.app.data.datastore.SettingsStore
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext

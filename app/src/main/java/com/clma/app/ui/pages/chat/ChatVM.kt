@@ -1,7 +1,7 @@
 package com.clma.app.ui.pages.chat
 
 import kotlinx.coroutines.flow.first
-import com.clma.app.data.botmode.isBotAssistantId
+import com.clma.app.data.assistant.isBotAssistantId
 import com.clma.app.data.model.isBot
 import android.app.Application
 import android.content.Context

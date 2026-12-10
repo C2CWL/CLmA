@@ -38,11 +38,11 @@ import com.clma.app.data.botmode.data.BotDataSql
 import com.clma.app.data.botmode.data.BotDataTable
 import com.clma.app.data.model.Conversation
 import com.clma.app.ui.context.LocalSettings
-import com.clma.app.ui.pages.bot.BotButton
-import com.clma.app.ui.pages.bot.BotFilterButton
-import com.clma.app.ui.pages.bot.BotMenu
-import com.clma.app.ui.pages.bot.BotMenuItem
-import com.clma.app.ui.pages.bot.BotTextField
+import com.clma.app.ui.components.ui.ChatActionButton
+import com.clma.app.ui.components.ui.ChatActionFilterButton
+import com.clma.app.ui.components.ui.ChatActionMenu
+import com.clma.app.ui.components.ui.ChatActionMenuItem
+import com.clma.app.ui.components.ui.ChatActionTextField
 import com.clma.app.ui.theme.LocalChatFontFamily
 import com.clma.app.ui.theme.rememberChatFontFamily
 import kotlinx.coroutines.CancellationException
@@ -195,14 +195,14 @@ private fun BotDataWorkbench(
                             stringResource(R.string.bot_data_title), Modifier.weight(1f),
                             style = MaterialTheme.typography.titleLarge, fontFamily = fontFamily,
                         )
-                        BotButton(onClick = dismiss) { MiuixText(stringResource(R.string.bot_data_close), fontFamily = fontFamily) }
+                        ChatActionButton(onClick = dismiss) { MiuixText(stringResource(R.string.bot_data_close), fontFamily = fontFamily) }
                     }
                     Row(
                         Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         if (botId != null) {
-                            BotButton(
+                            ChatActionButton(
                                 enabled = running == null && !transferring && !loadingImports,
                                 onClick = {
                                     if (imports.size >= BotDataFiles.IMPORT_LIMIT) failure = importLimit
@@ -228,11 +228,11 @@ private fun BotDataWorkbench(
                         )
                         if (filtered != null) {
                             Box {
-                                BotButton(enabled = !transferring, onClick = { exportMenu = true }) {
+                                ChatActionButton(enabled = !transferring, onClick = { exportMenu = true }) {
                                     MiuixText(stringResource(R.string.bot_data_export), fontFamily = fontFamily)
                                 }
-                                BotMenu(exportMenu, { exportMenu = false }) {
-                                    BotMenuItem(
+                                ChatActionMenu(exportMenu, { exportMenu = false }) {
+                                    ChatActionMenuItem(
                                         text = { MiuixText(stringResource(R.string.bot_data_save_csv), fontFamily = fontFamily) },
                                         onClick = {
                                             exportMenu = false
@@ -242,7 +242,7 @@ private fun BotDataWorkbench(
                                             }
                                         },
                                     )
-                                    BotMenuItem(
+                                    ChatActionMenuItem(
                                         text = { MiuixText(shareTitle, fontFamily = fontFamily) },
                                         onClick = {
                                             exportMenu = false
@@ -261,7 +261,7 @@ private fun BotDataWorkbench(
                                             }
                                         },
                                     )
-                                    BotMenuItem(
+                                    ChatActionMenuItem(
                                         text = { MiuixText(stringResource(R.string.bot_data_copy_markdown), fontFamily = fontFamily) },
                                         onClick = {
                                             exportMenu = false
@@ -280,12 +280,12 @@ private fun BotDataWorkbench(
                         MiuixText(stringResource(if (loadingImports || transferring) R.string.bot_data_loading else R.string.bot_data_empty), fontFamily = fontFamily)
                     } else {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            BotFilterButton(!chart, { chart = false }, { MiuixText(stringResource(R.string.bot_data_table), fontFamily = fontFamily) })
-                            BotFilterButton(chart, { chart = true }, { MiuixText(stringResource(R.string.bot_data_chart), fontFamily = fontFamily) })
-                            BotFilterButton(showSql, { showSql = !showSql }, { MiuixText(stringResource(R.string.bot_data_sql), fontFamily = fontFamily) })
+                            ChatActionFilterButton(!chart, { chart = false }, { MiuixText(stringResource(R.string.bot_data_table), fontFamily = fontFamily) })
+                            ChatActionFilterButton(chart, { chart = true }, { MiuixText(stringResource(R.string.bot_data_chart), fontFamily = fontFamily) })
+                            ChatActionFilterButton(showSql, { showSql = !showSql }, { MiuixText(stringResource(R.string.bot_data_sql), fontFamily = fontFamily) })
                         }
                         if (showSql) {
-                            BotTextField(
+                            ChatActionTextField(
                                 value = sql,
                                 onValueChange = { sql = it.take(8_000) },
                                 label = stringResource(R.string.bot_data_sql),
@@ -295,7 +295,7 @@ private fun BotDataWorkbench(
                                 maxLines = 3,
                             )
                             Row {
-                                BotButton(
+                                ChatActionButton(
                                     enabled = running == null && !loadingImports && !transferring && sql.isNotBlank(),
                                     onClick = {
                                         val statement = sql
@@ -318,17 +318,17 @@ private fun BotDataWorkbench(
                                     },
                                 ) { MiuixText(stringResource(R.string.bot_data_run), fontFamily = fontFamily) }
                                 if (running != null) {
-                                    BotButton(onClick = { running?.cancel() }) {
+                                    ChatActionButton(onClick = { running?.cancel() }) {
                                         MiuixText(stringResource(R.string.bot_data_cancel), fontFamily = fontFamily)
                                     }
                                 } else if (result != null) {
-                                    BotButton(onClick = { result = null; failure = null }) {
+                                    ChatActionButton(onClick = { result = null; failure = null }) {
                                         MiuixText(stringResource(R.string.bot_data_reset), fontFamily = fontFamily)
                                     }
                                 }
                             }
                         }
-                        BotTextField(
+                        ChatActionTextField(
                             value = filter,
                             onValueChange = { filter = it },
                             label = stringResource(R.string.bot_data_filter),
@@ -363,13 +363,13 @@ internal fun BotDataPicker(
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        BotButton(enabled = enabled, onClick = { expanded = true }) {
+        ChatActionButton(enabled = enabled, onClick = { expanded = true }) {
             MiuixText("$label · ${options[current]}", Modifier.widthIn(max = 190.dp), fontFamily = fontFamily, maxLines = 1,
                 overflow = TextOverflow.Ellipsis)
         }
-        BotMenu(expanded, { expanded = false }) {
+        ChatActionMenu(expanded, { expanded = false }) {
             options.forEachIndexed { index, option ->
-                BotMenuItem(
+                ChatActionMenuItem(
                     text = { MiuixText(option, fontFamily = fontFamily) },
                     onClick = { expanded = false; onSelect(index) },
                 )

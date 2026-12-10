@@ -27,8 +27,8 @@ import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import com.clma.app.R
-import com.clma.app.data.botmode.isBotAssistantId
-import com.clma.app.data.botmode.isInLibrary
+import com.clma.app.data.assistant.isBotAssistantId
+import com.clma.app.data.assistant.isInLibrary
 import com.clma.app.data.datastore.SettingsStore
 import com.clma.app.data.model.Conversation
 import com.clma.app.data.model.Folder

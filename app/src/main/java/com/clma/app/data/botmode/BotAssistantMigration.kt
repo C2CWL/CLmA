@@ -1,5 +1,6 @@
 package com.clma.app.data.botmode
 
+import com.clma.app.data.assistant.withAssistantInLibrary
 import com.clma.app.data.datastore.Settings
 import com.clma.app.data.model.Assistant
 import java.util.Locale

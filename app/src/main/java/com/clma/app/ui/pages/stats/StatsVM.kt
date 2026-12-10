@@ -1,6 +1,6 @@
 package com.clma.app.ui.pages.stats
 
-import com.clma.app.data.botmode.activeLibraryScope
+import com.clma.app.data.assistant.activeLibraryScope
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope

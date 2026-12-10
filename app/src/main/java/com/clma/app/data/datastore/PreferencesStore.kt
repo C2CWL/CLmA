@@ -2,7 +2,7 @@ package com.clma.app.data.datastore
 
 import com.clma.app.data.ai.document.DEFAULT_ATTACHMENT_INLINE_LIMIT_KIB
 import com.clma.app.data.botmode.settings.resolveBotChatModel
-import com.clma.app.data.botmode.withAssistantInLibrary
+import com.clma.app.data.assistant.withAssistantInLibrary
 
 import android.content.Context
 import android.util.Log

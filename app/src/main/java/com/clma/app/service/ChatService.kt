@@ -116,9 +116,9 @@ import com.clma.app.data.ai.transformers.VideoAttachmentTransformer
 import com.clma.app.data.ai.transformers.WorkspaceReminderTransformer
 import com.clma.app.data.botmode.BOT_WORKING_FOLDER_TOOL
 import com.clma.app.data.botmode.BotConfirmedChatTools
-import com.clma.app.data.botmode.isInActiveLibrary
-import com.clma.app.data.botmode.libraryScopeOf
-import com.clma.app.data.botmode.withAssistantInLibrary
+import com.clma.app.data.assistant.isInActiveLibrary
+import com.clma.app.data.assistant.libraryScopeOf
+import com.clma.app.data.assistant.withAssistantInLibrary
 import com.clma.app.data.ai.automaticCompactionPolicy
 import com.clma.app.data.datastore.CompactionEngine
 import com.clma.app.data.datastore.DEFAULT_AUTO_MODEL_ID

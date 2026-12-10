@@ -2,7 +2,7 @@ package com.clma.app.data.ai.tools
 
 import com.clma.app.data.repository.memoryScopeId
 
-import com.clma.app.data.botmode.libraryScopeOf
+import com.clma.app.data.assistant.libraryScopeOf
 import com.clma.app.data.plugins.PluginRepository
 import android.util.Log
 import kotlinx.serialization.json.Json

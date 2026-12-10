@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.combine
-import com.clma.app.data.botmode.activeLibraryScope
+import com.clma.app.data.assistant.activeLibraryScope
 import com.clma.app.data.datastore.SettingsStore
 import com.clma.app.workflow.model.WorkflowRunStatus
 import kotlinx.coroutines.launch

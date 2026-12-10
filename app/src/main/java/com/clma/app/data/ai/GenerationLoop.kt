@@ -56,7 +56,7 @@ import com.clma.app.data.ai.transformers.supportsVideoTranscription
 import com.clma.app.data.ai.transformers.transforms
 import com.clma.app.data.ai.transformers.visualTransforms
 import com.clma.app.data.botmode.BotCostPolicy
-import com.clma.app.data.botmode.doctor.BotTurnTrace
+import com.clma.app.data.usage.ConversationTurnTrace
 import com.clma.app.data.botmode.settings.BotToolBudgets
 import com.clma.app.data.datastore.NetworkSetting
 import com.clma.app.data.datastore.Settings
@@ -1035,7 +1035,7 @@ class GenerationLoop(
         }
 
         val trace = conversationId?.takeIf { assistant.isBot && recordBotTrace && previewRequest == null }?.let {
-            BotTurnTrace(context, assistant.id.toString(), it.toString())
+            ConversationTurnTrace(context, assistant.id.toString(), it.toString())
         }
         val traceInputIds = trace?.let { messages.mapTo(hashSetOf()) { message -> message.id } }
         val traceResponseIds = trace?.let { linkedSetOf<String>() }
@@ -2374,7 +2374,7 @@ class GenerationLoop(
         requestTokenBudget: RequestTokenBudget,
         requestBudgetCheck: (suspend (List<UIMessage>, RequestTokenEstimate, Long) -> Boolean)?,
         previewRequest: (suspend (List<UIMessage>, RequestTokenEstimate) -> Unit)?,
-        trace: BotTurnTrace?,
+        trace: ConversationTurnTrace?,
         // 每个 stream chunk 到达时检查是否有待处理的用户插话（见 generateText 的同名参数）。
         hasPendingSteer: () -> Boolean = { false },
         onTurnOutput: () -> Unit,

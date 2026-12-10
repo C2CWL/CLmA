@@ -2,7 +2,7 @@ package com.clma.app.data.datastore
 
 import com.clma.app.data.botmode.botUnreadConversationId
 import com.clma.app.data.botmode.botUnreadCount
-import com.clma.app.data.botmode.botsForContactList
+import com.clma.app.data.assistant.botsForContactList
 import com.clma.app.data.botmode.botsHiddenForManage
 import com.clma.app.data.botmode.withBotHidden
 import com.clma.app.data.botmode.withBotPinned

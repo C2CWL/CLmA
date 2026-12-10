@@ -1,5 +1,7 @@
 package com.clma.app.data.botmode
 
+import com.clma.app.data.assistant.classicAssistants
+import com.clma.app.data.assistant.botAssistants
 import com.clma.ai.core.Tool
 import com.clma.ai.ui.UIMessagePart
 import com.clma.app.connectors.ConnectorWriteApproval

@@ -1,5 +1,15 @@
 package com.clma.app.data.botmode
 
+import com.clma.app.data.assistant.isBotAssistantId
+import com.clma.app.data.assistant.activeLibraryIsBot
+import com.clma.app.data.assistant.isInActiveLibrary
+import com.clma.app.data.assistant.inLibrary
+import com.clma.app.data.assistant.AssistantScope
+import com.clma.app.data.assistant.libraryScope
+import com.clma.app.data.assistant.activeLibraryScope
+import com.clma.app.data.assistant.libraryScopeOf
+import com.clma.app.data.assistant.activeLibraryAssistants
+
 import com.clma.app.data.datastore.DisplaySetting
 import com.clma.app.data.datastore.Settings
 import com.clma.app.data.model.Assistant

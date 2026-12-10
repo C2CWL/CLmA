@@ -1,5 +1,8 @@
 package com.clma.app.data.botmode
 
+import com.clma.app.data.assistant.botAssistants
+import com.clma.app.data.assistant.mainBot
+
 import com.clma.app.data.datastore.BotUnreadEntry
 import com.clma.app.data.datastore.DisplaySetting
 import com.clma.app.data.datastore.Settings
@@ -7,39 +10,6 @@ import com.clma.app.data.model.Assistant
 import com.clma.app.data.model.AssistantLibrary
 import com.clma.app.data.model.isBot
 import kotlin.uuid.Uuid
-
-/**
- * Bot-mode contact list helpers. Assistants stay the source of truth; pin/hide/unread live on
- * [DisplaySetting] so classic mode and assistant detail pages stay untouched.
- */
-fun DisplaySetting.isBotModeEnabled(): Boolean = botModeEnabled
-
-/** Classic-mode library: every assistant that is not a bot (all pre-existing data). */
-fun Settings.classicAssistants(): List<Assistant> = assistants.filter { !it.isBot }
-
-/** Bot-mode library. */
-fun Settings.botAssistants(): List<Assistant> = assistants.filter { it.isBot }
-
-/** The current main bot, if the pointer still points at a bot. */
-fun Settings.mainBot(): Assistant? =
-    displaySetting.botMainAssistantId?.let { id -> assistants.find { it.id == id && it.isBot } }
-
-fun Settings.isMainBot(assistantId: Uuid): Boolean = mainBot()?.id == assistantId
-
-/**
- * Bot list order: the main bot first (always shown, even if it was hidden), then pinned bots in
- * pin order, then the rest. Only the Bot library is listed.
- */
-fun Settings.botsForContactList(): List<Assistant> {
-    val main = mainBot()
-    val hidden = displaySetting.botHiddenAssistantIds.toSet()
-    val pinnedOrder = displaySetting.botPinnedAssistantIds
-    val pinnedSet = pinnedOrder.toSet()
-    val visible = botAssistants().filter { it.id !in hidden && it.id != main?.id }
-    val pinned = pinnedOrder.mapNotNull { id -> visible.find { it.id == id } }
-    val rest = visible.filter { it.id !in pinnedSet }
-    return listOfNotNull(main) + pinned + rest
-}
 
 /**
  * Make sure the Bot library is usable: the first time Bot mode runs it creates the main bot;
@@ -70,19 +40,10 @@ fun Settings.withMainBot(assistantId: Uuid): Settings {
     )
 }
 
+fun Settings.isMainBot(assistantId: Uuid): Boolean = mainBot()?.id == assistantId
+
 /** The current main bot may not be deleted; replace it first. */
 fun Settings.canDeleteAssistant(assistantId: Uuid): Boolean = !isMainBot(assistantId)
-
-/**
- * The current assistant must belong to the active library. Returns settings whose
- * [Settings.assistantId] is in the right library (unchanged when it already is).
- */
-fun Settings.withAssistantInLibrary(botMode: Boolean): Settings {
-    val current = assistants.find { it.id == assistantId }
-    if (current != null && current.isBot == botMode) return this
-    val target = if (botMode) mainBot() ?: botAssistants().firstOrNull() else classicAssistants().firstOrNull()
-    return if (target == null) this else copy(assistantId = target.id)
-}
 
 /** Hidden bots that can be restored from Bot manage / settings. */
 fun Settings.botsHiddenForManage(): List<Assistant> {
