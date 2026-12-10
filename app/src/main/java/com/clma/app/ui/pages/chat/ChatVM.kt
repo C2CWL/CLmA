@@ -90,6 +90,7 @@ class ChatVM(
     private val filesManager: FilesManager,
     private val favoriteRepository: FavoriteRepository,
     private val usageLedger: UsageLedger,
+    freshLaunch: Boolean = false,
 ) : ViewModel() {
     private val _conversationId: Uuid = Uuid.parse(id)
     val conversation: StateFlow<Conversation> = chatService.getConversationFlow(_conversationId)
@@ -217,7 +218,7 @@ class ChatVM(
 
         // 初始化对话
         viewModelScope.launch {
-            chatService.initializeConversation(_conversationId, isTemporary = isTemporary)
+            chatService.initializeConversation(_conversationId, isTemporary = isTemporary, freshLaunch = freshLaunch)
             initialConversationLoaded = true
             if (!isTemporary) {
                 // 记住对话ID, 方便下次启动恢复。库隔离：只记经典会话，Bot 会话不会被恢复到经典聊天页。
@@ -231,7 +232,7 @@ class ChatVM(
         if (!isTemporary) {
 
             // 恢复上次未发送的草稿 (只恢复文本; 附件不猜)
-            drafts.get(_conversationId).takeIf { it.isNotBlank() }?.let(inputState::setMessageText)
+            if (!freshLaunch) drafts.get(_conversationId).takeIf { it.isNotBlank() }?.let(inputState::setMessageText)
 
             // 边打边存: collectLatest + delay 即防抖, 避免每键一次 IO。
             // 编辑历史消息时不写草稿, 否则会把别人的消息当成草稿存下来。

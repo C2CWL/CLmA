@@ -10,10 +10,11 @@ fun initialRootStack(
     chatIds: List<String>,
     deepLinkConversationId: String?,
     useHomeAsStartPage: Boolean = false,
+    freshChatId: String? = null,
 ): List<NavKey> = if (useHomeAsStartPage && deepLinkConversationId == null) {
     listOf(Screen.Home)
 } else {
-    chatIds.map { Screen.Chat(it) }
+    chatIds.map { id -> Screen.Chat(id).let { if (id == freshChatId && id != deepLinkConversationId) it.markFreshEntry() else it } }
 }
 
 fun resetStackTo(stack: MutableList<NavKey>, screen: NavKey) {

@@ -1149,9 +1149,12 @@ class ChatService(
         conversationId: Uuid,
         isTemporary: Boolean = false,
         selectAssistant: Boolean = true,
+        freshLaunch: Boolean = false,
     ) {
         val session = getOrCreateSession(conversationId) // 确保 session 存在
-        val conversation = conversationRepo.getConversationById(conversationId)
+        // Only the route which generated this ID may skip disk hydration. Restored
+        // routes, explicit IDs and all other callers retain the normal lookup.
+        val conversation = if (freshLaunch) null else conversationRepo.getConversationById(conversationId)
         if (conversation != null) {
             // Never replace a live in-memory conversation with the on-disk snapshot.
             //
