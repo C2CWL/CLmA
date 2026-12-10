@@ -1356,7 +1356,7 @@ internal fun ToolApprovalForm(
                 text = stringResource(
                     when (tool.toolName) {
                         RetiredChatToolIds.EMAIL_SEND -> R.string.bot_mail_send_warning
-                        in com.clma.app.data.botmode.BotMainTools.WRITE_TOOL_NAMES -> R.string.bot_main_tool_approval_warning
+                        in RetiredChatToolIds.assistantWriteNames -> R.string.bot_main_tool_approval_warning
                         else -> R.string.connector_write_approval_warning
                     },
                 ),
@@ -1374,7 +1374,7 @@ internal fun ToolApprovalForm(
                 }
             }
         }
-        if (tool.toolName == com.clma.app.data.botmode.inbox.BOT_FOLLOW_UP_TOOL) {
+        if (tool.toolName == RetiredChatToolIds.FOLLOW_UP) {
             val args = tool.inputAsJson() as? kotlinx.serialization.json.JsonObject
             Text(stringResource(
                 R.string.bot_inbox_waiting_detail,

@@ -27,7 +27,7 @@ fun peerTurnAnswerText(answer: String?, messages: List<UIMessage>): String =
 
 /** Peer text is data, never an approval or a replacement for the person's instructions. */
 object BotPeerTools {
-    val NAMES = setOf("peer_bot_list", "ask_bot", "delegate_bot", "start_thread", "coordinate_bots", "peer_task_get", "peer_task_cancel")
+    val NAMES = com.clma.app.data.ai.tools.RetiredChatToolIds.peerNames
     const val PROMPT = """Use peer_bot_list to discover Bot-library peers. ask_bot waits for an answer;
         delegate_bot queues work, then use peer_task_get with wait=true to retrieve it.
         start_thread returns a persistent thread_id; ask_bot/delegate_bot may reuse it.
@@ -109,14 +109,4 @@ object BotPeerTools {
             },
         )
     }
-}
-
-/** An explicit read-only lane, not the headless auto-approval tool surface. */
-object BotPeerToolPolicy {
-    private val conversations = java.util.concurrent.ConcurrentHashMap.newKeySet<kotlin.uuid.Uuid>()
-    private val READ_ONLY = setOf("get_time_info", "search_web", "scrape_web", "web_extract")
-    fun mark(id: kotlin.uuid.Uuid) { conversations.add(id) }
-    fun clear(id: kotlin.uuid.Uuid) { conversations.remove(id) }
-    fun isPeer(id: kotlin.uuid.Uuid): Boolean = id in conversations
-    fun allows(name: String): Boolean = name in BotPeerTools.NAMES || name in READ_ONLY
 }

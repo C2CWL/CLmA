@@ -3,10 +3,10 @@
 // (third_party/openmausbot/LICENSE). Modified: ported to Kotlin and changed for CLmA.
 package com.clma.app.data.botmode.threads
 
+import com.clma.app.data.ai.tools.PeerToolPolicy
 import com.clma.app.data.model.isBot
 import com.clma.ai.ui.UIMessage
 import com.clma.app.data.ai.tools.HeadlessConversations
-import com.clma.app.data.botmode.BotPeerToolPolicy
 import com.clma.app.data.botmode.channelConversationId
 import com.clma.app.data.botmode.hasPendingApproval
 import com.clma.app.data.botmode.isDailyBriefTopic
@@ -56,7 +56,7 @@ internal class BotThreads(
 
     fun eligible(conversation: Conversation): Boolean =
         conversation.isBotThread() && !isDailyBriefTopic(conversation.id) &&
-            !HeadlessConversations.isHeadless(conversation.id) && !BotPeerToolPolicy.isPeer(conversation.id) &&
+            !HeadlessConversations.isHeadless(conversation.id) && !PeerToolPolicy.isPeer(conversation.id) &&
             settings().displaySetting.botChannels.none {
                 channelConversationId(it.id, conversation.assistantId) == conversation.id
             }

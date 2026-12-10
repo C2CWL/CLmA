@@ -7,7 +7,6 @@ import com.clma.app.data.botmode.apps.SAVE_BOT_APP
 import com.clma.app.data.botmode.BotPeerTools
 import com.clma.app.data.botmode.connections.BotConnectionTools
 import com.clma.app.data.botmode.connections.BotXResearch
-import com.clma.app.data.botmode.inbox.BOT_FOLLOW_UP_TOOL
 import com.clma.app.data.botmode.memory.BotMemoryTools
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -62,7 +61,7 @@ class ToolDisplayNamesTest {
             "subagent_create", "subagent_update", "subagent_delete",
             "board_list", "board_get", "board_add", "board_claim",
             "board_update", "board_comment", "board_assign", "bot_working_folder",
-            SAVE_BOT_APP, READ_BOT_APP, MOUNT_CHAT_MCP, BOT_FOLLOW_UP_TOOL,
+            SAVE_BOT_APP, READ_BOT_APP, MOUNT_CHAT_MCP, RetiredChatToolIds.FOLLOW_UP,
             "list_threads", "open_thread", "post_to_thread", "rename_thread", "thread_notes_update",
             "propose_profile_change",
             "bot_batch", "bot_app_settings",

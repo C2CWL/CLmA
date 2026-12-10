@@ -1,5 +1,6 @@
 package com.clma.app.data.ai
 
+import com.clma.app.data.ai.tools.PeerToolPolicy
 import android.content.Context
 import android.content.Intent
 import android.os.Handler
@@ -1504,9 +1505,9 @@ class GenerationLoop(
                     val hardlineReason = com.clma.app.data.ai.tools
                         .HardlineCommandGuard.checkTool(tool.toolName, tool.input, allowSshPower = true)
                     val peerTurn = conversationId?.let {
-                        com.clma.app.data.botmode.BotPeerToolPolicy.isPeer(it)
+                        PeerToolPolicy.isPeer(it)
                     } == true
-                    val peerDenied = peerTurn && (!com.clma.app.data.botmode.BotPeerToolPolicy.allows(tool.toolName) ||
+                    val peerDenied = peerTurn && (!PeerToolPolicy.allows(tool.toolName) ||
                         toolDef != null && (enforceBotApproval || toolDef.needsApproval(tool.inputAsJson())) &&
                         !isToolAutoApproved(tool.toolName))
                     val transformed = when {
@@ -1671,8 +1672,8 @@ class GenerationLoop(
                     )
                     return@forEach
                 }
-                if (conversationId?.let { com.clma.app.data.botmode.BotPeerToolPolicy.isPeer(it) } == true &&
-                    !com.clma.app.data.botmode.BotPeerToolPolicy.allows(tool.toolName)
+                if (conversationId?.let { PeerToolPolicy.isPeer(it) } == true &&
+                    !PeerToolPolicy.allows(tool.toolName)
                 ) {
                     executedTools += tool.copy(output = listOf(UIMessagePart.Text(
                         "{\"error\":\"peer_tool_denied\"}"

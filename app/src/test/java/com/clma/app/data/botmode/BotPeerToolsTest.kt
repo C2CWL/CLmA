@@ -32,23 +32,6 @@ class BotPeerToolsTest {
         assertEquals("", peerTurnAnswerText("   ", emptyList()))
     }
 
-    @Test fun `peer policy is deny by default including MCP shell and generic recursion`() {
-        listOf("get_time_info", "search_web", "scrape_web", "web_extract").forEach {
-            assertTrue(BotPeerToolPolicy.allows(it))
-        }
-        BotPeerTools.NAMES.forEach { assertTrue(BotPeerToolPolicy.allows(it)) }
-        listOf("mcp__GitHub__create_issue", "ssh_exec_saved", "termux_run_command",
-            "subagent_dispatch", "mission_dispatch", "tool_open", "workspace_shell", "web_fetch",
-            "memory_write", "request_secret", "ask_user", "unknown_future_tool").forEach {
-            assertFalse(it, BotPeerToolPolicy.allows(it))
-        }
-        val id = Uuid.random()
-        BotPeerToolPolicy.mark(id)
-        try { assertTrue(BotPeerToolPolicy.isPeer(id)) }
-        finally { BotPeerToolPolicy.clear(id) }
-        assertFalse(BotPeerToolPolicy.isPeer(id))
-    }
-
     @Test fun `real tool dispatch rechecks authority and returns correlated task and thread`() = runTest {
         val store = object : PeerStore {
             var state = PeerSnapshot()
