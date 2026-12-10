@@ -73,7 +73,6 @@ import androidx.compose.material3.SwipeToDismissBox
 import com.clma.app.ui.theme.SettingsSwitch as Switch
 import com.clma.app.ui.theme.SettingsScrollingTab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import com.clma.app.ui.theme.SettingsTopBar
 import com.clma.app.ui.theme.SettingsDesign
 import androidx.compose.material3.SheetValue
@@ -755,9 +754,10 @@ private fun ModelList(
             if (!selectionMode) {
                 item {
                     Column(Modifier.fillMaxWidth()) {
-                        TextButton(onClick = { refreshModels() }, enabled = !catalog.loading) {
-                            Text(stringResource(if (catalog.loading) R.string.provider_catalog_refreshing else R.string.provider_catalog_refresh))
-                        }
+                        ProviderFormAction(
+                            text = stringResource(if (catalog.loading) R.string.provider_catalog_refreshing else R.string.provider_catalog_refresh),
+                            onClick = { refreshModels() }, enabled = !catalog.loading,
+                        )
                         if (failed) Text(
                             stringResource(if (modelList.isEmpty()) R.string.provider_catalog_refresh_failed else R.string.provider_catalog_refresh_kept),
                             style = MaterialTheme.typography.bodySmall,
@@ -1278,22 +1278,20 @@ private fun AddModelButton(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                     ) {
-                        TextButton(
+                        ProviderFormAction(
+                            text = stringResource(R.string.cancel),
                             onClick = {
                                 dialogState.dismiss()
                             },
-                        ) {
-                            Text(stringResource(R.string.cancel))
-                        }
-                        TextButton(
+                        )
+                        ProviderFormAction(
+                            text = stringResource(R.string.setting_provider_page_add),
                             onClick = {
                                 if (modelState.modelId.isNotBlank() && modelState.displayName.isNotBlank()) {
                                     dialogState.confirm()
                                 }
                             },
-                        ) {
-                            Text(stringResource(R.string.setting_provider_page_add))
-                        }
+                        )
                     }
                 }
             }
@@ -1359,20 +1357,17 @@ private fun ModelPicker(
                         modifier = Modifier.weight(1f),
                     )
                     if (visibleModels.isNotEmpty()) {
-                        TextButton(
+                        ProviderFormAction(
+                            text = if (unselectedCount > 0) {
+                                stringResource(R.string.setting_provider_page_select_all, unselectedCount)
+                            } else {
+                                stringResource(R.string.setting_provider_page_deselect_models)
+                            },
                             onClick = {
                                 if (unselectedCount > 0) onAllModelSelected(visibleModels)
                                 else onAllModelDeselected(visibleModels)
                             },
-                        ) {
-                            Text(
-                                if (unselectedCount > 0) {
-                                    stringResource(R.string.setting_provider_page_select_all, unselectedCount)
-                                } else {
-                                    stringResource(R.string.setting_provider_page_deselect_models)
-                                }
-                            )
-                        }
+                        )
                     }
                 }
                 MiuixInlineSearchBar(
@@ -1399,9 +1394,10 @@ private fun ModelPicker(
                             modifier = Modifier.weight(1f),
                         )
                         if (!catalogLoading) {
-                            TextButton(onClick = onRefreshCatalog) {
-                                Text(stringResource(R.string.provider_catalog_refresh))
-                            }
+                            ProviderFormAction(
+                                text = stringResource(R.string.provider_catalog_refresh),
+                                onClick = onRefreshCatalog,
+                            )
                         }
                     }
                 }
@@ -1762,9 +1758,10 @@ fun ModalAbilitySelector(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
-                TextButton(onClick = { onUpdateAbilities(abilities + ModelAbility.TOOL) }) {
-                    Text(stringResource(R.string.setting_provider_page_abilities_assume_tool))
-                }
+                ProviderFormAction(
+                    text = stringResource(R.string.setting_provider_page_abilities_assume_tool),
+                    onClick = { onUpdateAbilities(abilities + ModelAbility.TOOL) },
+                )
             }
         }
     } else if (!registryKnowsModel) {
@@ -1852,22 +1849,20 @@ private fun ModelCard(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                     ) {
-                        TextButton(
+                        ProviderFormAction(
+                            text = stringResource(R.string.cancel),
                             onClick = {
                                 dialogState.dismiss()
                             },
-                        ) {
-                            Text(stringResource(R.string.cancel))
-                        }
-                        TextButton(
+                        )
+                        ProviderFormAction(
+                            text = stringResource(R.string.confirm),
                             onClick = {
                                 if (editingModel.displayName.isNotBlank()) {
                                     dialogState.confirm()
                                 }
                             },
-                        ) {
-                            Text(stringResource(R.string.confirm))
-                        }
+                        )
                     }
                 }
             }
@@ -2316,23 +2311,21 @@ private fun ProviderOverrideSettings(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                     ) {
-                        TextButton(
+                        ProviderFormAction(
+                            text = stringResource(R.string.cancel),
                             onClick = {
                                 showProviderConfig = false
                                 editingProvider = null
                             },
-                        ) {
-                            Text(stringResource(R.string.cancel))
-                        }
-                        TextButton(
+                        )
+                        ProviderFormAction(
+                            text = stringResource(R.string.setting_provider_page_save),
                             onClick = {
                                 onUpdateProviderOverride(internalProvider.copyProvider(name = internalProvider.name.trim()))
                                 showProviderConfig = false
                                 editingProvider = null
                             },
-                        ) {
-                            Text(stringResource(R.string.setting_provider_page_save))
-                        }
+                        )
                     }
                 }
             }
