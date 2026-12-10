@@ -50,8 +50,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
@@ -1109,7 +1107,9 @@ private fun TextInputRow(
 
         val hint = rememberChatInputHint()
 
-        TextField(
+        val colors = MiuixTheme.colorScheme
+        val inputStyle = MiuixTheme.textStyles.main
+        BasicTextField(
             state = state.textContent,
             modifier = Modifier
                 .fillMaxWidth()
@@ -1139,28 +1139,8 @@ private fun TextInputRow(
                     isFocused = it.isFocused
                     onFocusChanged(it.isFocused)
                 },
-            shape = MaterialTheme.shapes.largeIncreased,
-            placeholder = {
-                if (botReplySuggestion == null) {
-                    Text(
-                        text = stringResource(hint),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                } else {
-                    Text(
-                        text = botReplySuggestion,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.clickable(
-                            onClickLabel = stringResource(R.string.bot_reply_use),
-                        ) {
-                            if (state.isEmpty() && !state.isEditing()) state.setMessageText(botReplySuggestion)
-                        },
-                    )
-                }
-            },
+            textStyle = inputStyle.copy(color = colors.onSurface),
+            cursorBrush = SolidColor(colors.primary),
             lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 5),
             keyboardOptions = KeyboardOptions(
                 capitalization = KeyboardCapitalization.Sentences,
@@ -1177,17 +1157,51 @@ private fun TextInputRow(
                     }
                 }
             } else null,
-            colors = TextFieldDefaults.colors().copy(
-                unfocusedIndicatorColor = Color.Transparent,
-                focusedIndicatorColor = Color.Transparent,
-                focusedContainerColor = Color.Transparent,
-                unfocusedContainerColor = Color.Transparent,
-            ),
-            leadingIcon = if (quickMessages.isNotEmpty()) {
-                {
-                    QuickMessageButton(quickMessages = quickMessages, state = state)
+            decorator = { innerTextField ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (quickMessages.isNotEmpty()) {
+                        QuickMessageButton(quickMessages = quickMessages, state = state)
+                    }
+                    Box(
+                        modifier = Modifier.weight(1f).padding(
+                            start = if (quickMessages.isEmpty()) 16.dp else 4.dp,
+                            top = 16.dp,
+                            end = 16.dp,
+                            bottom = 16.dp,
+                        ),
+                        propagateMinConstraints = true,
+                    ) {
+                        if (state.textContent.text.isEmpty()) {
+                            if (botReplySuggestion == null) {
+                                Text(
+                                    text = stringResource(hint),
+                                    style = inputStyle,
+                                    color = colors.onSurfaceVariantSummary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            } else {
+                                Text(
+                                    text = botReplySuggestion,
+                                    style = inputStyle,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    color = colors.onSurfaceVariantSummary,
+                                    modifier = Modifier.clickable(
+                                        onClickLabel = stringResource(R.string.bot_reply_use),
+                                    ) {
+                                        if (state.isEmpty() && !state.isEditing()) state.setMessageText(botReplySuggestion)
+                                    },
+                                )
+                            }
+                        }
+                        innerTextField()
+                    }
                 }
-            } else null,
+            },
         )
     }
 }

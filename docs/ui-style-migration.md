@@ -80,3 +80,5 @@ Message actions use Miuix text and Foundation icons and separators inside the ex
 The composer's quick-message popup uses the shared Miuix-styled menu rows and a Foundation trigger with a 48 dp target and localized spoken label. Menu anchoring, preview truncation and draft insertion are retained. The existing popup positioning and motion adapter are unchanged.
 
 The expanded chat editor uses the Foundation state-based text field with Miuix typography and colors. It keeps the same draft `TextFieldState`, IME padding and long-paste attachment receiver. The inline field and full-screen dialog window remain on the existing adapters.
+
+The inline chat field now also uses the Foundation state-based input. Keep the composer transition layout, focus notification, five-line cap, completion suggestions, quick-message slot, bot suggestion, long-paste receiver, and Enter-to-send rule. Keyboard and transition behavior still need real-device verification; this does not migrate remaining outer surfaces and the dialog engine.
