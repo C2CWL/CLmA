@@ -94,3 +94,5 @@ The composer send/stop face and tool-button surfaces use Foundation. Existing th
 The composer model picker trigger uses Foundation with an explicit 48 dp horizontal target and a spoken model name when collapsed. Its height, configurable logo size, expanded name and model-selector behavior remain unchanged.
 
 The main composer panel uses Foundation for fill and rim. Its layout, haze ordering, opacity controls, positioning callback and theme content-color adapter are preserved. The transparent outer surface still handles pointer shielding and has not been changed.
+
+The select-and-copy sheet uses Miuix text roles and a labeled Foundation close control. Copy-all, native text selection, and the existing lock against drag dismissal are unchanged.

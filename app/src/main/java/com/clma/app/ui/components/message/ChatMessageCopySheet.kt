@@ -1,6 +1,9 @@
 package com.clma.app.ui.components.message
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,11 +13,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import com.clma.app.ui.components.ui.AppBottomSheet
 import androidx.compose.material3.Text
 import com.clma.app.ui.components.ui.DialogSecondaryButton
@@ -23,8 +25,12 @@ import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEach
@@ -35,6 +41,7 @@ import me.rerere.hugeicons.stroke.Cancel01
 import me.rerere.hugeicons.stroke.Copy01
 import com.clma.app.R
 import com.clma.app.utils.copyMessageToClipboard
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 fun ChatMessageCopySheet(
@@ -42,6 +49,8 @@ fun ChatMessageCopySheet(
     onDismissRequest: () -> Unit
 ) {
     val context = LocalContext.current
+    val colors = MiuixTheme.colorScheme
+    val styles = MiuixTheme.textStyles
     AppBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
@@ -60,17 +69,26 @@ fun ChatMessageCopySheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(
-                    onClick = {
-                        onDismissRequest()
-                    }
+                Box(
+                    modifier = Modifier.size(48.dp).clip(CircleShape)
+                        .clickable(role = Role.Button, onClick = onDismissRequest),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Icon(HugeIcons.Cancel01, null)
+                    Image(
+                        imageVector = HugeIcons.Cancel01,
+                        contentDescription = stringResource(R.string.cancel),
+                        modifier = Modifier.size(24.dp),
+                        colorFilter = ColorFilter.tint(colors.onSurfaceContainerHigh),
+                    )
                 }
 
                 Text(
                     text = stringResource(R.string.select_and_copy),
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = styles.main,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.onSurfaceContainerHigh,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
                 )
 
                 DialogSecondaryButton(
@@ -104,8 +122,8 @@ fun ChatMessageCopySheet(
                 ) {
                     Text(
                         text = stringResource(R.string.no_text_content_to_copy),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                        style = styles.body2,
+                        color = colors.onSurfaceVariantSummary,
                         textAlign = TextAlign.Center
                     )
                 }
@@ -120,7 +138,8 @@ fun ChatMessageCopySheet(
                         textParts.fastForEach { textPart ->
                             Text(
                                 text = textPart.text,
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = styles.body2,
+                                color = colors.onSurfaceContainerHigh,
                             )
                         }
                     }
