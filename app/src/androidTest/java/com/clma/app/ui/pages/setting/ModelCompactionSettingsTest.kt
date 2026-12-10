@@ -2,7 +2,8 @@ package com.clma.app.ui.pages.setting
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -29,9 +30,9 @@ class ModelCompactionSettingsTest {
             }
         }
         compose.onNodeWithText(context.getString(R.string.model_compaction_use_preset, 120)).performClick()
-        compose.onNode(hasSetTextAction() and hasText(context.getString(R.string.model_compaction_trigger)))
+        compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("model-compaction-trigger")), useUnmergedTree = true)
             .performTextReplacement("180")
-        compose.onNode(hasSetTextAction() and hasText(context.getString(R.string.model_compaction_target)))
+        compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("model-compaction-target")), useUnmergedTree = true)
             .performTextReplacement("80")
         compose.onNodeWithText(context.getString(R.string.common_save)).performClick()
 
