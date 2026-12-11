@@ -20,6 +20,23 @@ mixed changes. Pure documentation changes still report the gate without building
 an APK. Path-filtered checks such as Android 14 regressions are not global required
 checks. ChenIME's PR-specific job name keeps it distinct from its push workflow.
 
+## Metadata-only release PRs
+
+Each required check treats a same-repository `chore/release-*` PR as lightweight
+only after validating its merge tree against the base. The version code must
+increase by one; only the literal version fields and, for CLmA/ChenIME, the new
+notes file for that exact version may differ. The required job still runs and
+reports a result; only its full Gradle work is skipped. Any extra source, build
+configuration or related file changes keep the original full CI. The branch
+name alone never qualifies a PR. The validator runs from the base tree; if it
+is unavailable (e.g. the rollout PR itself), CI takes the normal path.
+
+Matching release-branch pushes do not repeat the full build. Separate debug or
+check-only workflows may also skip an already merged one-commit metadata bump;
+the formal APK workflow and artifact on the default branch still run normally.
+The Korea script continues to wait for the same workflow names and required
+checks, and to fetch the unsigned artifact for the actual merged SHA.
+
 ## Korea release script
 
 [release-pr-gates.patch](../../scripts/release/korea/release-pr-gates.patch) is the shared migration for the

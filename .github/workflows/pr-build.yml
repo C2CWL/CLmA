@@ -18,11 +18,23 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       docs-only: ${{ steps.scope.outputs.docs-only }}
+      release-only: ${{ steps.release-scope.outputs.release-only }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 2
           persist-credentials: false
+      - name: Classify metadata-only version bump
+        id: release-scope
+        run: |
+          # Use the validator from the base/previous tree, not a PR's edited copy.
+          if git show HEAD^1:.github/scripts/release_scope.py > "$RUNNER_TEMP/release-scope.py" 2>/dev/null; then
+            python3 "$RUNNER_TEMP/release-scope.py" clma
+          else
+            echo 'release-only=false' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Test release validation
+        run: python3 -B -m unittest discover -s scripts/release -p test_release_scope.py
       - name: Check the changes introduced by the PR merge commit
         id: scope
         shell: bash
@@ -41,7 +53,7 @@ jobs:
 
   assemble:
     needs: pr-scope
-    if: needs.pr-scope.outputs.docs-only == 'false'
+    if: needs.pr-scope.outputs.docs-only == 'false' && needs.pr-scope.outputs.release-only == 'false'
     uses: ./.github/workflows/build.yml
 
   pr-gate:
@@ -51,16 +63,18 @@ jobs:
     needs: [pr-scope, assemble]
     runs-on: ubuntu-latest
     steps:
-      - name: Require a successful build or a classified docs-only change
+      - name: Require a build, or a verified lightweight change
         env:
           SCOPE: ${{ needs.pr-scope.result }}
           DOCS_ONLY: ${{ needs.pr-scope.outputs.docs-only }}
+          RELEASE_ONLY: ${{ needs.pr-scope.outputs.release-only }}
           BUILD: ${{ needs.assemble.result }}
         run: |
           if [[ "$SCOPE" == success ]] &&
-             { [[ "$DOCS_ONLY" == true && "$BUILD" == skipped ]] ||
-               [[ "$DOCS_ONLY" == false && "$BUILD" == success ]]; }; then
+             [[ "$RELEASE_ONLY" == true || "$RELEASE_ONLY" == false ]] &&
+             { { [[ "$DOCS_ONLY" == true || "$RELEASE_ONLY" == true ]] && [[ "$BUILD" == skipped ]]; } ||
+               [[ "$DOCS_ONLY" == false && "$RELEASE_ONLY" == false && "$BUILD" == success ]]; }; then
             exit 0
           fi
-          echo "::error::PR validation did not pass (scope=$SCOPE, docs-only=$DOCS_ONLY, build=$BUILD)"
+          echo "::error::PR validation did not pass (scope=$SCOPE, docs-only=$DOCS_ONLY, release-only=$RELEASE_ONLY, build=$BUILD)"
           exit 1
