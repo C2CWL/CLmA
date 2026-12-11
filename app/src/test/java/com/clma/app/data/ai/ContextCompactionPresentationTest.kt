@@ -17,6 +17,20 @@ import kotlin.uuid.Uuid
 
 class ContextCompactionPresentationTest {
     @Test
+    fun `successful cards preserve the actual online count and legacy cards do not invent one`() {
+        val conversation = Conversation(
+            assistantId = Uuid.random(),
+            messageNodes = listOf(MessageNode(messages = listOf(UIMessage.user("older context")))),
+        )
+        val compaction = sampleCompaction(conversation)
+        for (count in listOf(null, 0, 1, 4)) {
+            val card = ContextCompactionPresentation.createTool(compaction, onlineRounds = count)
+            val args = kotlinx.serialization.json.Json.parseToJsonElement(card.input).jsonObject
+            assertEquals(count, args["onlineRounds"]?.jsonPrimitive?.intOrNull)
+        }
+    }
+
+    @Test
     fun `display-only compaction tool is retained in chat but removed from request view`() {
         val assistant = UIMessage.assistant("tool completed")
         val conversation = Conversation(

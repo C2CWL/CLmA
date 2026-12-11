@@ -69,8 +69,19 @@ private fun ContextCompactionDiagnosticText(args: JsonObject?, fallback: String)
         ?.let { reason -> CompactionReason.entries.firstOrNull { it.name == reason } }
     val outcome = (args?.get("outcomeReason") as? JsonPrimitive)?.content
         ?.let { reason -> CompactionOutcomeReason.entries.firstOrNull { it.name == reason } }
+    val method = when (engine) {
+        CompactionEngine.MODEL -> R.string.context_compaction_method_model
+        CompactionEngine.TOMC -> R.string.context_compaction_method_tomc
+        CompactionEngine.HYBRID -> R.string.context_compaction_method_hybrid
+        CompactionEngine.LOCAL -> R.string.context_compaction_method_local
+        CompactionEngine.FAST -> R.string.context_compaction_method_fast
+        CompactionEngine.NATIVE -> R.string.context_compaction_method_native
+        null -> null
+    }
+    val onlineRounds = (args?.get("onlineRounds") as? JsonPrimitive)?.intOrNull
+        ?.takeIf { it > 0 }
     val engineText = when {
-        engine != null -> stringResource(R.string.context_compaction_engine_used, engine.name)
+        method != null -> stringResource(R.string.context_compaction_engine_used, stringResource(method))
         status == "skipped" -> stringResource(R.string.context_compaction_no_engine)
         else -> null
     }
@@ -104,6 +115,9 @@ private fun ContextCompactionDiagnosticText(args: JsonObject?, fallback: String)
         val style = MaterialTheme.typography.labelSmall
         val meta = listOfNotNull(engineText, triggerText).joinToString(" · ")
         if (meta.isNotEmpty()) Text(text = meta, style = style)
+        if (status == "success" && onlineRounds != null) {
+            Text(text = stringResource(R.string.context_compaction_online_rounds, onlineRounds), style = style)
+        }
         Text(text = estimates, style = style)
         outcomeText?.let { Text(text = stringResource(it), style = style) }
     }

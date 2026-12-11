@@ -18,4 +18,11 @@
     <string name="context_compaction_fallback_model">混合模式没有可放下的引用，仅使用了模型。</string>
     <string name="context_compaction_estimates">预估输入：%1$d → %2$d Token</string>
     <string name="context_compaction_skipped_unchanged">已跳过，预估输入未变（约 %1$d Token）</string>
+    <string name="context_compaction_method_model">模型摘要（需要时分段摘要再合并）</string>
+    <string name="context_compaction_method_tomc">TOMC（本地摘取原文，不调用模型）</string>
+    <string name="context_compaction_method_hybrid">TOMC + 在线（原文摘录＋模型摘要）</string>
+    <string name="context_compaction_method_local">TOMC + 本地（原文摘录＋本地模型摘要）</string>
+    <string name="context_compaction_method_fast">快速摘要（单次模型调用）</string>
+    <string name="context_compaction_method_native">OpenAI 原生 Compact</string>
+    <string name="context_compaction_online_rounds">本次分 %1$d 次完成在线压缩</string>
 </resources>
