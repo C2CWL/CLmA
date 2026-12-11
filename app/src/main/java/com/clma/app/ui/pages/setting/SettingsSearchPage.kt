@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,10 +59,15 @@ fun SettingsSearchPage(vm: SettingVM = koinViewModel()) = SettingsChrome {
     val pageColor = settingsPageContainerColor()
     val title = stringResource(R.string.settings_search_page_title)
     val focusRequester = remember { FocusRequester() }
-    var query by remember { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
+    var requestedInitialFocus by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        focusRequester.requestFocus()
+        // Returning from a result (or restoring the app) must not reopen the keyboard.
+        if (!requestedInitialFocus) {
+            requestedInitialFocus = true
+            focusRequester.requestFocus()
+        }
     }
 
     // User-created content that does not live in Settings.
@@ -147,7 +153,7 @@ fun SettingsSearchPage(vm: SettingVM = koinViewModel()) = SettingsChrome {
                                     val descriptionRes = (result as? SettingsSearchEntry)?.descriptionRes
                                     val subtitle = (result as? SettingsSearchDynamicEntry)?.subtitle
                                     item(
-                                        onClick = { navController.navigate(result.route) },
+                                        onClick = { navController.navigate(result.route) { launchSingleTop = true } },
                                         overlineContent = {
                                             val group = stringResource(result.groupRes)
                                             val crumbs = result.breadcrumbRes.map { stringResource(it) }
