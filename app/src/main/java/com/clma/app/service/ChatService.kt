@@ -4213,10 +4213,14 @@ class ChatService(
             link, isAuto, triggerReason, before, null, 0, "start",
             configuredEngine = settings.compactionEngine,
         )
+        // Map batches can call the model concurrently. Keep this counter scoped to this
+        // operation and count completed backend summaries, not the planned number of chunks.
+        val onlineRounds = AtomicInteger()
         val (result, usedEngine) = try {
             generateAndStoreCompactionImpl(
                 session, conversation, settings, chatModel, source, previousCompaction,
                 rawTailStartIndex, additionalPrompt, targetTokens, isAuto, beforeTokens, replacedTokens,
+                onlineRounds,
             )
         } catch (e: Exception) {
             val cancelled = e is CancellationException && e !is TimeoutCancellationException
@@ -4251,6 +4255,7 @@ class ChatService(
         )
         val tool = ContextCompactionPresentation.createTool(
             result, before, after, triggerReason, settings.compactionEngine, usedEngine, fallbackReason,
+            onlineRounds = onlineRounds.get(),
         )
         attachCompactionStatus(session, tool)
         GeneratedCompaction(result, tool)
@@ -4302,6 +4307,7 @@ class ChatService(
         isAuto: Boolean,
         beforeTokens: Long,
         replacedTokens: Long,
+        onlineRounds: AtomicInteger,
     ): Pair<ConversationCompaction, CompactionEngine> = withTimeout(COMPACTION_TOTAL_TIMEOUT_MS) {
         require(messagesToCompress.isNotEmpty()) { "No messages selected for compression" }
         require(rawTailStartIndex in 1..conversation.messageNodes.size) {
@@ -4358,6 +4364,7 @@ class ChatService(
                     providerManager.getProviderByType(provider).compactResponses(provider, history, params)
                 }
             }
+            onlineRounds.incrementAndGet()
             val compaction = ConversationCompaction(
                 conversationId = conversation.id,
                 summary = context.getString(R.string.context_compaction_native_saved),
@@ -4427,6 +4434,7 @@ class ChatService(
         }
 
         val providerHandler = providerManager.getProviderByType(provider)
+        val usesOnlineProvider = provider !is com.clma.ai.provider.ProviderSetting.LlamaCppLocal
         val compressionContextLength = compactionContextLength(settings, model)
         val rawContextRetentionReport = ContextCompactionPlanner.rawContextRetentionReport(
             conversation.currentMessages.drop(rawTailStartIndex)
@@ -4596,7 +4604,9 @@ class ChatService(
                         ),
                     )
                 }
-            }.requireCompleteCompactionText()
+            }.requireCompleteCompactionText().also {
+                if (usesOnlineProvider) onlineRounds.incrementAndGet()
+            }
 
         // Bound total recovery work even if a gateway keeps reporting a smaller context window.
         val recoveryRequests = AtomicInteger(0)

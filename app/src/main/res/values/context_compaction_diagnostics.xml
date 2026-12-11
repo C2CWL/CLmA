@@ -18,4 +18,11 @@
     <string name="context_compaction_fallback_model">Hybrid: no source record fit; only the model ran.</string>
     <string name="context_compaction_estimates">Estimated input: %1$d → %2$d tokens</string>
     <string name="context_compaction_skipped_unchanged">Skipped; estimated input unchanged (~%1$d tokens)</string>
+    <string name="context_compaction_method_model">Model summary (split and merge when needed)</string>
+    <string name="context_compaction_method_tomc">TOMC (on-device excerpt selection; no model)</string>
+    <string name="context_compaction_method_hybrid">TOMC + online (source excerpts and model summary)</string>
+    <string name="context_compaction_method_local">TOMC + local (source excerpts and on-device model summary)</string>
+    <string name="context_compaction_method_fast">Fast summary (one model call)</string>
+    <string name="context_compaction_method_native">OpenAI native Compact</string>
+    <string name="context_compaction_online_rounds">This compaction completed %1$d online model calls</string>
 </resources>
