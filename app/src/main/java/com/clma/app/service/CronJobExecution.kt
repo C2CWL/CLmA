@@ -8,6 +8,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.util.Log
+import com.clma.app.data.ai.ScheduledJobModelPins
+import com.clma.app.data.ai.scheduledJobModel
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.work.Data
@@ -389,14 +391,20 @@ internal class CronJobExecution(
         val assistantUuid = runCatching { Uuid.parse(job.assistantId) }.getOrNull()
             ?: return Triple("failed", "bad_assistant_id:${job.assistantId}", null)
 
+        val modelId = job.modelId
+        val model = modelId?.let { settingsStore.settingsFlow.first().scheduledJobModel(it) }
+        if (modelId != null && model == null) {
+            return Triple("failed", applicationContext.getString(com.clma.app.R.string.scheduled_job_model_unavailable), null)
+        }
         val conv = Conversation.ofId(
             id = Uuid.random(),
             assistantId = assistantUuid,
             newConversation = true,
-        ).copy(title = "[Scheduled] ${job.name}")
+        ).copy(title = "[Scheduled] ${job.name}", chatModelId = model?.id)
         conversationRepo.insertConversation(conv)
-        chatService.initializeConversation(conv.id)
+        chatService.initializeConversation(conv.id, selectAssistant = false)
         HeadlessConversations.mark(conv.id)
+        if (modelId != null) ScheduledJobModelPins.add(conv.id, modelId)
         try {
             val task = buildString {
                 append(CRON_DELIVERY_DIRECTIVE)
@@ -410,6 +418,11 @@ internal class CronJobExecution(
                 flow = chatService.getGenerationJobStateFlow(conv.id),
                 timeoutMs = 15L * 60_000L,
             )
+            if (completed && modelId != null) {
+                chatService.errors.value.lastOrNull { it.conversationId == conv.id }?.let {
+                    return Triple("failed", it.error.message, conv.id)
+                }
+            }
             return finishRunLlm(completed, conv.id) {
                 runCatching { chatService.stopGeneration(conv.id) }
                     .onFailure { Log.w(TAG, "runLlm: stopGeneration failed after timeout for ${job.id}", it) }
@@ -417,6 +430,7 @@ internal class CronJobExecution(
         } catch (t: Throwable) {
             return Triple("failed", "${t::class.simpleName}: ${t.message.orEmpty()}", conv.id)
         } finally {
+            ScheduledJobModelPins.remove(conv.id)
             HeadlessConversations.unmark(conv.id)
         }
     }

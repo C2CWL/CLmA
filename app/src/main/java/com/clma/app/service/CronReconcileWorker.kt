@@ -15,6 +15,7 @@ import androidx.work.WorkerParameters
 import androidx.work.await
 import com.clma.app.data.datastore.SettingsStore
 import com.clma.app.data.db.entity.ScheduledJobEntity
+import com.clma.app.data.db.entity.sameScheduleState
 import com.clma.app.data.db.entity.ScheduledJobRunEntity
 import com.clma.app.data.model.isBot
 import com.clma.app.data.repository.ScheduledJobRepository
@@ -65,7 +66,7 @@ class CronReconcileWorker(context: Context, params: WorkerParameters) : Coroutin
     private suspend fun reconcile(job: ScheduledJobEntity, now: Long, zone: ZoneId) {
         val overdue = job.reconciliationCursor()?.let { now - it > CRON_RECOVERY_DELIVERY_GRACE_MS } == true
         if (isCronJobRunning(job.id) || hasPendingDelivery(job.id, overdue)) return
-        if (repo.getById(job.id) != job) return
+        if (!job.sameScheduleState(repo.getById(job.id))) return
         val cursor = job.reconciliationCursor()
         val prior = cursor?.let { runs.getForSlot(job.id, it) }
         // The presence of a claim is enough to prevent a repeat, whether or not
@@ -100,7 +101,7 @@ class CronReconcileWorker(context: Context, params: WorkerParameters) : Coroutin
         val eligible = if (prior != null && job.catchup == "fire_once") emptyList() else
             dueCronRecoverySlots(job, now, zone).filter { slot -> runs.getForSlot(job.id, slot) == null }
         if (eligible.isNotEmpty()) {
-            if (repo.getById(job.id) != job || isCronJobRunning(job.id)) return
+            if (!job.sameScheduleState(repo.getById(job.id)) || isCronJobRunning(job.id)) return
             enqueue(job, eligible)
             return
         }

@@ -50,4 +50,10 @@ data class ScheduledJobEntity(
     val catchup: String = "fire_once",              // "skip" | "fire_once" | "fire_all"
     val description: String? = null,                // optional, ≤500 chars
     val tags: String? = null,                       // optional comma-joined ids
+    /** Configured chat model UUID. Null follows the assistant’s normal model selection. */
+    val modelId: String? = null,
 )
+
+/** A model edit does not invalidate or rearm an already scheduled delivery. */
+internal fun ScheduledJobEntity.sameScheduleState(other: ScheduledJobEntity?): Boolean =
+    other != null && this == other.copy(modelId = modelId)

@@ -950,7 +950,10 @@ class LocalTools(
         }
         if (options.contains(LocalToolOption.CronJobs)) {
             tools.add(com.clma.app.data.ai.tools.local.scheduleJobTool(scheduledJobRepository, cronJobScheduler, callerId, scope,
-                knownToolNamesProvider = { tools.map { it.name } }))
+                knownToolNamesProvider = { tools.map { it.name } }, settingsStore = settingsStore))
+            if (!options.contains(LocalToolOption.ModelControl)) {
+                tools.add(com.clma.app.data.ai.model.modelListTool(settingsStore))
+            }
             tools.add(com.clma.app.data.ai.tools.local.listJobsTool(scheduledJobRepository, scope))
             tools.add(com.clma.app.data.ai.tools.local.deleteJobTool(scheduledJobRepository, scheduledJobRunRepository, cronJobScheduler, scope))
             tools.add(com.clma.app.data.ai.tools.local.pauseJobTool(scheduledJobRepository, cronJobScheduler, scope))

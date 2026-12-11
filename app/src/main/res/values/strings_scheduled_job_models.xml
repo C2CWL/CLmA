@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scheduled_job_create">New job</string>
+    <string name="scheduled_job_save">Save</string>
+    <string name="scheduled_job_name">Job name</string>
+    <string name="scheduled_job_prompt">What should the job do?</string>
+    <string name="scheduled_job_daily">Repeat daily</string>
+    <string name="scheduled_job_future_time">Choose a future date and time.</string>
+    <string name="scheduled_job_assistant">Assistant: %1$s</string>
+    <string name="scheduled_job_model_value">Run with: %1$s</string>
+    <string name="scheduled_job_model_edit">Change job model</string>
+    <string name="scheduled_job_model_default">Use assistant default</string>
+    <string name="scheduled_job_model_unavailable">Selected model unavailable. Choose another in Scheduled Jobs.</string>
+    <string name="scheduled_job_save_failed">Could not save the change. Check your settings and try again.</string>
+</resources>

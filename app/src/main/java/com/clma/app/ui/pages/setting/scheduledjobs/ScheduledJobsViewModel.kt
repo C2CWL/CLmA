@@ -2,6 +2,11 @@ package com.clma.app.ui.pages.setting.scheduledjobs
 
 import com.clma.app.data.db.entity.RETIRED_EVENT_SCHEDULE_TYPE
 import androidx.lifecycle.ViewModel
+import com.clma.app.data.ai.scheduledJobModel
+import com.clma.app.data.assistant.classicAssistants
+import com.clma.app.data.db.entity.ScheduledJobEntity
+import com.clma.app.data.datastore.Settings
+import kotlin.uuid.Uuid
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
@@ -13,7 +18,6 @@ import com.clma.app.data.assistant.activeLibraryIsBot
 import com.clma.app.data.datastore.SettingsStore
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.clma.app.data.db.entity.ScheduledJobEntity
 import com.clma.app.data.db.entity.ScheduledJobRunEntity
 import com.clma.app.data.repository.ScheduledJobRepository
 import com.clma.app.data.repository.ScheduledJobRunRepository
@@ -46,9 +50,45 @@ class ScheduledJobsViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             val job = get(id) ?: return@launch
             val updated = job.copy(enabled = enabled)
-            repository.update(updated)
+            if (!repository.setEnabled(id, enabled)) return@launch
             if (enabled) scheduler.schedule(updated) else scheduler.cancel(id)
         }
+    }
+
+    internal suspend fun create(draft: ScheduledJobDraft): Boolean = withContext(Dispatchers.IO) {
+        val settings = settingsStore.settingsFlow.value
+        if (settings.activeLibraryIsBot()) return@withContext false
+        val assistant = settings.scheduledJobAssistant() ?: return@withContext false
+        val now = System.currentTimeMillis()
+        val timing = draft.timing(now) ?: return@withContext false
+        if (draft.name.trim().isEmpty() || draft.name.length > 80 ||
+            draft.prompt.isBlank() || draft.prompt.length > 4000 ||
+            (draft.modelId != null && settings.scheduledJobModel(draft.modelId) == null)
+        ) return@withContext false
+        val job = ScheduledJobEntity(
+            id = Uuid.random().toString(),
+            name = draft.name.trim(),
+            prompt = draft.prompt.trim(),
+            assistantId = assistant.id.toString(),
+            scheduleType = if (draft.daily) "cron" else "once",
+            atUnixMs = timing.atUnixMs,
+            cronExpression = timing.cronExpression,
+            createdAtMs = now,
+            modelId = draft.modelId,
+        )
+        repository.upsert(job)
+        // Once persisted, the scheduler's recovery can also arm this job after interruption.
+        scheduler.schedule(job)
+        true
+    }
+
+    suspend fun replaceModel(id: String, modelId: String?): Boolean = withContext(Dispatchers.IO) {
+        val job = get(id) ?: return@withContext false
+        if (job.mode != "llm" ||
+            (modelId != null && settingsStore.settingsFlow.value.scheduledJobModel(modelId) == null)
+        ) return@withContext false
+        // Do not replace scheduled deliveries, reset counters or touch completed runs.
+        repository.setModel(job.id, modelId)
     }
 
     fun delete(id: String, onDone: () -> Unit = {}) {
@@ -81,3 +121,8 @@ class ScheduledJobsViewModel(
 
     enum class RunNowOutcome { Fired, NotFound, Disabled }
 }
+
+internal fun Settings.scheduledJobAssistant() =
+    classicAssistants().let { assistants ->
+        assistants.firstOrNull { it.id == assistantId } ?: assistants.firstOrNull()
+    }

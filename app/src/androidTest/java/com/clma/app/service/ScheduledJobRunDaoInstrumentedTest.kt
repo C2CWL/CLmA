@@ -7,6 +7,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.clma.app.data.db.AppDatabase
 import com.clma.app.data.db.dao.ScheduledJobRunDao
 import com.clma.app.data.db.entity.ScheduledJobRunEntity
+import com.clma.app.data.db.entity.ScheduledJobEntity
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -67,6 +68,29 @@ class ScheduledJobRunDaoInstrumentedTest {
 
         assertEquals("replay", dao.getForSlot("job", 100L)?.id)
         assertNull(dao.getForSlot("job", 300L))
+    }
+
+    @Test
+    fun replacingModelPreservesScheduleAndSurvivesConcurrentRecovery() = runBlocking {
+        val jobs = db.scheduledJobDao()
+        val job = ScheduledJobEntity(
+            id = "job", name = "Daily task", prompt = "Summarize", assistantId = "assistant",
+            scheduleType = "cron", cronExpression = "@daily", createdAtMs = 100,
+            nextRunAtMs = 1000, runsSoFar = 4,
+        )
+        jobs.upsert(job)
+        assertEquals(1, jobs.setModel(job.id, "next-model"))
+        assertEquals(job.copy(modelId = "next-model"), jobs.getById(job.id))
+        val advanced = job.copy(nextRunAtMs = 2000, runsSoFar = 5)
+        assertEquals(true, jobs.updateIfUnchanged(job, advanced))
+        assertEquals(advanced.copy(modelId = "next-model"), jobs.getById(job.id))
+        assertEquals(true, jobs.updateIfSameScheduleType(advanced.copy(nextRunAtMs = 3000)))
+        assertEquals("next-model", jobs.getById(job.id)?.modelId)
+        assertEquals(1, jobs.setModel(job.id, null))
+        assertEquals(advanced.copy(nextRunAtMs = 3000), jobs.getById(job.id))
+        jobs.upsert(job.copy(id = "direct", mode = "direct"))
+        assertEquals(0, jobs.setModel("direct", "next-model"))
+        assertNull(jobs.getById("direct")?.modelId)
     }
 
     private fun row(

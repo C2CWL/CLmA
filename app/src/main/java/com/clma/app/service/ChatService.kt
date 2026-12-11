@@ -120,6 +120,8 @@ import com.clma.app.data.assistant.libraryScopeOf
 import com.clma.app.data.assistant.withAssistantInLibrary
 import com.clma.app.data.ai.automaticCompactionPolicy
 import com.clma.app.data.datastore.CompactionEngine
+import com.clma.app.data.ai.ScheduledJobModelPins
+import com.clma.app.data.ai.scheduledJobModel
 import com.clma.app.data.datastore.DEFAULT_AUTO_MODEL_ID
 import com.clma.app.data.datastore.Settings
 import com.clma.app.data.datastore.SettingsStore
@@ -2569,8 +2571,12 @@ class ChatService(
         ).assistant
         if (assistant.isBot) error(context.getString(R.string.bot_mode_retired))
         val settings = storedSettings
+        val scheduledModelId = ScheduledJobModelPins[conversationId]
         val (model, resolvedProvider) = runCatching {
-            val model = resolveGenerationModel(
+            val model = if (scheduledModelId != null) {
+                settings.scheduledJobModel(scheduledModelId)
+                    ?: error(context.getString(R.string.scheduled_job_model_unavailable))
+            } else resolveGenerationModel(
                 settings, initialConversation, overrideModelId,
             )
                 ?: throw IllegalStateException(
@@ -3063,7 +3069,7 @@ class ChatService(
         // next user turn because routing only overrides this single attempt.
         // The autoModelRouting setting gates the whole path, including cooldown.
         if (
-            settings.autoModelRouting &&
+            scheduledModelId == null && settings.autoModelRouting &&
             messageRange == null &&
             generationFailure != null &&
             generationFailure !is CancellationException &&
