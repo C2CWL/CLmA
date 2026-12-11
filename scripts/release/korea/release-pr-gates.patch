@@ -56,33 +56,85 @@
          repo="C2CWL/Camera", branch="main", gradle="app/build.gradle.kts", pkg="app.grapheneos.camera",
          suffix="", source="artifact", workflow="release-build.yml", artifact="camera-unsigned",
          member=r"\.apk$",
-@@ -310,7 +317,24 @@
+@@ -310,7 +317,76 @@
 
  # ---------------- build waiting ----------------
 
 -def find_run(cfg, sha, event="push", wait_s=900):
-+def merge_bump_pr(cfg, num, branch):
++def merge_bump_pr(cfg, num, branch, merge_timeout_s=3600):
 +    repo = cfg["repo"]
-+    pr = gh_api(f"repos/{repo}/pulls/{num}")
-+    if (pr["base"]["ref"] != cfg["branch"] or pr["head"]["ref"] != branch
-+            or (pr["head"].get("repo") or {}).get("full_name") != repo):
-+        die(f"unexpected base or head for release PR #{num}")
++    path = f"repos/{repo}/pulls/{num}"
++    url = f"https://github.com/{repo}/pull/{num}"
++
++    def read_pr(expected_head=None):
++        pr = gh_api(path)
++        head_repo = pr["head"].get("repo") or {}
++        if (pr["base"]["ref"] != cfg["branch"] or pr["head"]["ref"] != branch
++                or head_repo.get("full_name") != repo):
++            die(f"unexpected base or head for release PR #{num}: {url}")
++        if expected_head is not None and pr["head"]["sha"] != expected_head:
++            die(f"release PR #{num} head changed; review before resuming: {url}")
++        if pr["state"] == "closed" and not pr.get("merged"):
++            die(f"release PR #{num} was closed without merging: {url}")
++        return pr
++
++    pr = read_pr()
 +    head = pr["head"]["sha"]
 +    pr_build = dict(cfg, workflow=cfg["pr_workflow"], build_events=["pull_request"])
 +    log(f"waiting for {pr_build['workflow']} on release PR #{num} ({head[:9]})")
 +    rid = find_run(pr_build, head, event="pull_request", pr_number=num, head_branch=branch)
 +    wait_run(pr_build, rid, timeout_s=10800)
-+    # No bypass or manual step. The required check is also enforced by GitHub.
-+    # The existing release build still takes its artifact from the merged SHA.
-+    run(["gh", "pr", "merge", str(num), "-R", repo, "--squash", "--delete-branch",
-+         "--match-head-commit", head])
++
++    # A successful workflow is not proof that every default-branch rule is ready.
++    pr = read_pr(head)
++    if not pr.get("merged") and not pr.get("auto_merge"):
++        cmd = ["gh", "pr", "merge", str(num), "-R", repo, "--squash", "--auto", "--delete-branch",
++               "--match-head-commit", head]
++        request = run(cmd, check=False)
++        if request.returncode != 0:
++            pr = read_pr(head)
++            if not pr.get("merged") and not pr.get("auto_merge"):
++                # gh may choose an immediate merge for an UNSTABLE PR. If the
++                # server blocks that attempt, explicitly request the native queue.
++                mutation = """mutation($pr:ID!, $head:GitObjectID!) {
++                    enablePullRequestAutoMerge(input:{pullRequestId:$pr, expectedHeadOid:$head, mergeMethod:SQUASH}) {
++                        clientMutationId
++                    }
++                }"""
++                result = run(["gh", "api", "graphql", "-f", f"query={mutation}", "-f", f"pr={pr['node_id']}",
++                              "-f", f"head={head}"], check=False)
++                if result.returncode != 0:
++                    pr = read_pr(head)
++                    if not pr.get("merged") and not pr.get("auto_merge"):
++                        die(f"could not enable auto-merge for release PR #{num}: {url}")
++
++    log(f"waiting for GitHub to merge release PR #{num}: {url}")
++    started = time.monotonic()
++    last_status = None
++    last_beat = None
++    while True:
++        pr = read_pr(head)
++        if pr.get("merged") and pr.get("merge_commit_sha"):
++            return pr["merge_commit_sha"]
++        elapsed = int(time.monotonic() - started)
++        status = pr.get("mergeable_state") or "unknown"
++        armed = bool(pr.get("auto_merge"))
++        if not pr.get("merged") and not armed and elapsed >= 60:
++            die(f"auto-merge is not enabled for release PR #{num}; review before resuming: {url}")
++        if (status, armed) != last_status or elapsed // 300 != last_beat:
++            log(f"PR #{num} not merged yet: mergeable_state={status}, auto_merge={armed}, elapsed={elapsed}s")
++            last_status, last_beat = (status, armed), elapsed // 300
++        if elapsed >= merge_timeout_s:
++            die(f"PR #{num} not merged after {merge_timeout_s // 60} min; check required CI or rules; "
++                f"auto-merge may still be queued: {url}")
++        time.sleep(20)
 +
 +
 +def find_run(cfg, sha, event="push", wait_s=900, pr_number=None, head_branch=None):
      t0 = time.time()
      last_beat = -1
      while True:
-@@ -319,6 +343,16 @@
+@@ -319,6 +395,16 @@
          for ev in events:
              d = gh_api(f"repos/{cfg['repo']}/actions/workflows/{cfg['workflow']}/runs?head_sha={sha}&event={ev}&per_page=5")
              runs.extend(d.get("workflow_runs", []))
@@ -99,20 +151,30 @@
          ok = [r for r in runs if r.get("conclusion") == "success"]
          runs = ok or runs
          if runs:
-@@ -601,6 +635,7 @@
+@@ -600,7 +686,8 @@
+         prs = gh_api(f"repos/{repo}/pulls?state=all&head={repo.split('/')[0]}:{v['branch']}&per_page=5")
          pr = prs[0] if prs else None
          if DRY:
-             log(f"[dry-run] would {'reuse PR #'+str(pr['number']) if pr else 'create branch '+v['branch']+' + PR'}: '{v['pr_title']}' -> squash merge --delete-branch")
-+            log(f"[dry-run] would wait for {cfg['pr_workflow']} on the bump PR before merging")
+-            log(f"[dry-run] would {'reuse PR #'+str(pr['number']) if pr else 'create branch '+v['branch']+' + PR'}: '{v['pr_title']}' -> squash merge --delete-branch")
++            log(f"[dry-run] would {'reuse PR #'+str(pr['number']) if pr else 'create branch '+v['branch']+' + PR'}: '{v['pr_title']}' -> squash via GitHub Auto-merge")
++            log(f"[dry-run] would wait for {cfg['pr_workflow']} on the bump PR, then use GitHub Auto-merge and confirm the merged SHA")
          else:
              if pr and pr.get("merged_at"):
                  sha = gh_api(f"repos/{repo}/pulls/{pr['number']}")["merge_commit_sha"]
-@@ -625,7 +660,7 @@
+@@ -625,15 +712,7 @@
                  else:
                      num = pr["number"]
                      log(f"reusing open PR #{num}")
 -                run(["gh", "pr", "merge", str(num), "-R", repo, "--squash", "--delete-branch"])
-+                merge_bump_pr(cfg, num, v["branch"])
-                 for _ in range(30):
-                     d = gh_api(f"repos/{repo}/pulls/{num}")
-                     if d.get("merged") and d.get("merge_commit_sha"):
+-                for _ in range(30):
+-                    d = gh_api(f"repos/{repo}/pulls/{num}")
+-                    if d.get("merged") and d.get("merge_commit_sha"):
+-                        sha = d["merge_commit_sha"]
+-                        break
+-                    time.sleep(5)
+-                if not sha:
+-                    die(f"PR #{num} did not merge")
++                sha = merge_bump_pr(cfg, num, v["branch"])
+                 log(f"merged PR #{num} -> {sha}")
+     elif not resume_sign:
+         sha = tsha or gh_api(f"repos/{repo}/commits/{br}")["sha"]
