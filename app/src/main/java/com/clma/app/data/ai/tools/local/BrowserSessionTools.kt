@@ -6,6 +6,7 @@ import com.clma.ai.core.Tool
 import com.clma.ai.ui.UIMessagePart
 import com.clma.app.browser.*
 import com.clma.app.data.ai.tools.ToolInvocationContext
+import com.clma.app.R
 import com.clma.app.data.datastore.SettingsStore
 import com.clma.app.data.model.isBot
 import com.clma.app.data.secrets.AgentSecretsStore
@@ -198,7 +199,7 @@ internal fun browserUpgradeTool(name: String, context: Context, settings: Settin
             "browser_download" -> BrowserArtifacts.download(context, settings, session, str("url").orEmpty())
             "browser_download_status" -> BrowserArtifacts.status(session, str("job_id").orEmpty())
             "browser_download_cancel" -> BrowserArtifacts.cancel(session, str("job_id").orEmpty())
-            "browser_site_status", "browser_site_clear", "browser_cookie_import", "browser_cookie_export" -> browserSiteOperation(name, p, vault)
+            "browser_site_status", "browser_site_clear", "browser_cookie_import", "browser_cookie_export" -> browserSiteOperation(name, p, vault, context)
             else -> if (tab == null) browserError("tab_not_found_or_not_owned") else when (name) {
                 "browser_tab_select" -> { BrowserSessions.select(tab); tabInfo(tab) }
                 "browser_tab_close" -> { BrowserSessions.close(tab); buildJsonObject { put("success", true) } }
@@ -217,7 +218,7 @@ internal fun browserUpgradeTool(name: String, context: Context, settings: Settin
     },
 )
 
-private suspend fun browserSiteOperation(name: String, p: JsonObject, vault: AgentSecretsStore): JsonObject = withContext(Dispatchers.Main) {
+private suspend fun browserSiteOperation(name: String, p: JsonObject, vault: AgentSecretsStore, context: Context): JsonObject = withContext(Dispatchers.Main) {
     val url = p["url"]?.jsonPrimitive?.content.orEmpty()
     requireBrowserUrl(url)
     val uri = java.net.URI(url)
@@ -237,7 +238,7 @@ private suspend fun browserSiteOperation(name: String, p: JsonObject, vault: Age
             require(vault.isValidName(secret) && !vault.has(secret))
             val value = cookies.getCookie(url)
             if (value.isNullOrEmpty()) browserError("no_site_cookies") else {
-                check(vault.set(secret, value))
+                check(vault.set(secret, value, context.getString(R.string.secret_purpose_browser_cookie, uri.host ?: secret)))
                 buildJsonObject { put("success", true); put("cookie_secret", secret); put("format", "request_cookie_header_not_full_backup") }
             }
         }

@@ -3246,6 +3246,7 @@ HARDLINE protections still apply: rm -rf /, mkfs, shutdown / reboot, dd to block
   <string name="secret_purpose_label">Purpose</string>
   <string name="secret_purpose_hint">Describe what this is for. Do not include the password, token, or key.</string>
   <string name="secret_purpose_generated">Locally generated password or token</string>
+  <string name="secret_purpose_browser_cookie">Browser cookies for %1$s</string>
   <string name="secret_purpose_ssh_capture">Captured from SSH on %1$s</string>
   <string name="setting_secrets_page_purpose_unknown">No purpose set</string>
   <string name="setting_secrets_page_created">Created %1$s</string>

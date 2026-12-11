@@ -2946,6 +2946,7 @@ HARDLINE 保护仍然生效：rm -rf /、mkfs、shutdown / reboot、向块设备
   <string name="secret_purpose_label">用途说明</string>
   <string name="secret_purpose_hint">写明用途，不要填写密码、令牌或密钥内容。</string>
   <string name="secret_purpose_generated">本机生成的密码或令牌</string>
+  <string name="secret_purpose_browser_cookie">%1$s 的浏览器 Cookie</string>
   <string name="secret_purpose_ssh_capture">通过 SSH 从 %1$s 保存</string>
   <string name="setting_secrets_page_purpose_unknown">未填写用途</string>
   <string name="setting_secrets_page_created">创建于 %1$s</string>
