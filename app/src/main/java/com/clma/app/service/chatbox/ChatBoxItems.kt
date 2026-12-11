@@ -4,6 +4,7 @@ import com.clma.ai.core.MessageRole
 import com.clma.ai.ui.ToolApprovalState
 import com.clma.ai.ui.UIMessage
 import com.clma.ai.ui.UIMessagePart
+import com.clma.app.data.ai.tools.local.secretPurpose
 import com.clma.app.utils.JsonInstant
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -34,6 +35,7 @@ sealed interface ChatBoxItem {
         val isAnswered: Boolean,
         val isDenied: Boolean,
         val storedName: String? = null,
+        val suggestedPurpose: String? = null,
     ) : ChatBoxItem
 }
 
@@ -104,6 +106,7 @@ object ChatBoxItems {
                                 isAnswered = isAnswered,
                                 isDenied = isDenied,
                                 storedName = storedName,
+                                suggestedPurpose = args?.secretPurpose(),
                             )
                         } else {
                             out += ChatBoxItem.ToolChip(part.toolName, part.isExecuted)

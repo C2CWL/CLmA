@@ -93,6 +93,8 @@ jobs:
             'com.clma.app.data.db.LocalDatabasePrivacyContractTest#encryptedMigrationPreservesCommittedWalAndDifferentInstallRestore'
             'com.clma.app.data.db.LocalDatabasePrivacyContractTest#portableSnapshotPreservesSearchBranchesAndAttachmentReferences'
             'com.clma.app.data.secrets.SecretStoresEncryptionTest#agentWritesCiphertextAndReadsLegacyEntries'
+            'com.clma.app.data.secrets.SecretStoresEncryptionTest#agentPurposeCanBeEditedWithoutRewritingTheSecret'
+            'com.clma.app.data.secrets.SecretStoresEncryptionTest#agentPurposeSurvivesBackupAndIsRemovedWithItsEntry'
             'com.clma.app.data.secrets.SecretStoresEncryptionTest#workflowWritesCiphertextAndReadsLegacyEntries'
             'com.clma.app.data.secrets.SecretStoresEncryptionTest#skillWritesCiphertextAndReadsLegacyIvNamespace'
             'com.clma.app.data.sync.BackupManagerTest#localSafetySnapshotIsEncryptedAndRestoresAfterManagerReopen'

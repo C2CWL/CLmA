@@ -2,6 +2,7 @@ package com.clma.app.data.sync
 
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -20,6 +21,7 @@ class SecretsBackupCryptoTest {
                 value = "sk-secret-123",
                 createdAt = 1000L,
                 updatedAt = 2000L,
+                purpose = "WebDAV backup access",
             )
         ),
         workflowSecrets = listOf(
@@ -51,9 +53,7 @@ class SecretsBackupCryptoTest {
         assertEquals(1.toByte(), encrypted[4])
 
         val decrypted = SecretsBackupCrypto.decrypt(encrypted, password, json)
-        assertEquals(samplePayload.agentSecrets.size, decrypted.agentSecrets.size)
-        assertEquals(samplePayload.agentSecrets[0].name, decrypted.agentSecrets[0].name)
-        assertEquals(samplePayload.agentSecrets[0].value, decrypted.agentSecrets[0].value)
+        assertEquals(samplePayload.agentSecrets, decrypted.agentSecrets)
         assertEquals(samplePayload.workflowSecrets.size, decrypted.workflowSecrets.size)
         assertEquals(samplePayload.workflowSecrets[0].name, decrypted.workflowSecrets[0].name)
         assertEquals(samplePayload.workflowSecrets[0].value, decrypted.workflowSecrets[0].value)
@@ -61,6 +61,17 @@ class SecretsBackupCryptoTest {
         assertEquals(samplePayload.skillSecrets[0].skillName, decrypted.skillSecrets[0].skillName)
         assertEquals(samplePayload.skillSecrets[0].secretName, decrypted.skillSecrets[0].secretName)
         assertEquals(samplePayload.skillSecrets[0].value, decrypted.skillSecrets[0].value)
+    }
+
+    @Test
+    fun `legacy backup payload has no purpose`() {
+        val payload = json.decodeFromString(
+            SecretsBackupPayload.serializer(),
+            """{"agentSecrets":[{"name":"test_key","value":"test-value","createdAt":1000}]}""",
+        )
+        val item = payload.agentSecrets.single()
+        assertNull(item.purpose)
+        assertEquals("test-value", item.value)
     }
 
     @Test

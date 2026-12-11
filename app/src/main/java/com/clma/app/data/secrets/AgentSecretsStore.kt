@@ -1,18 +1,31 @@
 package com.clma.app.data.secrets
 
 import android.content.Context
-import com.clma.app.data.sync.AgentSecretBackupItem
 import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Log
 import androidx.core.content.edit
+import com.clma.app.data.sync.AgentSecretBackupItem
 import java.nio.charset.StandardCharsets
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+
+internal const val SECRET_PURPOSE_MAX_LENGTH = 160
+
+internal fun normalizeSecretPurpose(purpose: String?): String? =
+    purpose?.trim()?.take(SECRET_PURPOSE_MAX_LENGTH)?.trimEnd()?.takeIf { it.isNotEmpty() }
+
+/** Names and non-secret metadata; the credential is never included. */
+data class SecretEntry(
+    val name: String,
+    val createdAt: Long?,
+    val updatedAt: Long?,
+    val purpose: String?,
+)
 
 /**
  * Agent-scoped encrypted secret vault.
@@ -27,18 +40,6 @@ import javax.crypto.spec.GCMParameterSpec
  * sharedpref deny-by-default rules. New writes require working Keystore encryption;
  * legacy obfuscated entries remain readable for recovery.
  */
-/**
- * One vault entry: the name plus when it was first written and last overwritten.
- *
- * Timestamps are best effort — entries created before this was introduced have `null`
- * values and the UI shows them as "unknown" instead of inventing a date.
- */
-data class SecretEntry(
-    val name: String,
-    val createdAt: Long?,
-    val updatedAt: Long?,
-)
-
 class AgentSecretsStore(context: Context) {
 
     private val prefs: SharedPreferences =
@@ -46,9 +47,21 @@ class AgentSecretsStore(context: Context) {
 
     fun isValidName(name: String): Boolean = NAME_PATTERN.matches(name)
 
-    @Synchronized
-    fun set(name: String, value: String): Boolean {
-        if (!isValidName(name)) return false
+    fun set(name: String, value: String, purpose: String): Boolean =
+        write(name, value, purpose, onlyIfAbsent = false)
+
+    /** Never replace an existing entry, even across instances sharing the vault. */
+    fun setIfAbsent(name: String, value: String, purpose: String): Boolean =
+        write(name, value, purpose, onlyIfAbsent = true)
+
+    private fun write(
+        name: String,
+        value: String,
+        purpose: String,
+        onlyIfAbsent: Boolean,
+    ): Boolean = synchronized(writeLock) {
+        if (!isValidName(name) || (onlyIfAbsent && has(name))) return false
+        val label = normalizeSecretPurpose(purpose) ?: return false
         val (encrypted, iv) = try {
             encrypt(value)
         } catch (_: Exception) {
@@ -60,16 +73,23 @@ class AgentSecretsStore(context: Context) {
         prefs.edit {
             putString(secretKey(name), encrypted)
             putString(ivKey(name), iv)
+            putString(purposeKey(name), label)
             // Keep the original creation time on overwrite; always refresh "last modified".
             if (isNew) putLong(createdKey(name), now)
             putLong(updatedKey(name), now)
         }
-        return true
+        true
     }
 
-    /** Atomic against other model captures; never replace an existing entry. */
-    @Synchronized
-    fun setIfAbsent(name: String, value: String): Boolean = !has(name) && set(name, value)
+    fun purpose(name: String): String? = prefs.getString(purposeKey(name), null)
+
+    /** Update metadata without reading the credential or changing its write timestamp. */
+    fun setPurpose(name: String, purpose: String): Boolean = synchronized(writeLock) {
+        if (!has(name)) return false
+        val label = normalizeSecretPurpose(purpose) ?: return false
+        prefs.edit { putString(purposeKey(name), label) }
+        true
+    }
 
     fun get(name: String): String? {
         val encrypted = prefs.getString(secretKey(name), null) ?: return null
@@ -77,10 +97,11 @@ class AgentSecretsStore(context: Context) {
         return decrypt(encrypted, iv)
     }
 
-    fun remove(name: String) {
+    fun remove(name: String) = synchronized(writeLock) {
         prefs.edit {
             remove(secretKey(name))
             remove(ivKey(name))
+            remove(purposeKey(name))
             remove(createdKey(name))
             remove(updatedKey(name))
         }
@@ -95,7 +116,7 @@ class AgentSecretsStore(context: Context) {
             .sorted()
 
     /**
-     * Names + timestamps, newest first. Entries without a recorded creation time (written by a
+     * Metadata, newest first. Entries without a recorded creation time (written by a
      * build older than the timestamp feature) sort last so the list stays stable for them.
      */
     fun entries(): List<SecretEntry> =
@@ -108,6 +129,7 @@ class AgentSecretsStore(context: Context) {
                     name = name,
                     createdAt = timestamp(createdKey(name)),
                     updatedAt = timestamp(updatedKey(name)),
+                    purpose = purpose(name),
                 )
             }
             .sortedWith(
@@ -117,7 +139,7 @@ class AgentSecretsStore(context: Context) {
 
     fun has(name: String): Boolean = prefs.contains(secretKey(name))
 
-    fun exportAll(): List<AgentSecretBackupItem> =
+    fun exportAll(): List<AgentSecretBackupItem> = synchronized(writeLock) {
         list().mapNotNull { name ->
             val value = get(name) ?: return@mapNotNull null
             AgentSecretBackupItem(
@@ -125,10 +147,12 @@ class AgentSecretsStore(context: Context) {
                 value = value,
                 createdAt = timestamp(createdKey(name)),
                 updatedAt = timestamp(updatedKey(name)),
+                purpose = purpose(name),
             )
         }
+    }
 
-    fun importAll(items: List<AgentSecretBackupItem>) {
+    fun importAll(items: List<AgentSecretBackupItem>) = synchronized(writeLock) {
         items.forEach { item ->
             if (!isValidName(item.name)) return@forEach
             val (encrypted, iv) = encrypt(item.value)
@@ -138,6 +162,8 @@ class AgentSecretsStore(context: Context) {
             prefs.edit {
                 putString(secretKey(item.name), encrypted)
                 putString(ivKey(item.name), iv)
+                // A legacy backup has no purpose; do not attach the replaced secret's label.
+                putString(purposeKey(item.name), normalizeSecretPurpose(item.purpose))
                 putLong(createdKey(item.name), created)
                 putLong(updatedKey(item.name), updated)
             }
@@ -194,6 +220,7 @@ class AgentSecretsStore(context: Context) {
 
     private fun secretKey(name: String): String = "$SECRET_PREFIX$name"
     private fun ivKey(name: String): String = "$IV_PREFIX$name"
+    private fun purposeKey(name: String): String = "$PURPOSE_PREFIX$name"
     private fun createdKey(name: String): String = "$CREATED_PREFIX$name"
     private fun updatedKey(name: String): String = "$UPDATED_PREFIX$name"
 
@@ -207,6 +234,7 @@ class AgentSecretsStore(context: Context) {
         private const val TAG = "AgentSecretsStore"
         private const val SECRET_PREFIX = "ag_secret_"
         private const val IV_PREFIX = "ag_iv_"
+        private const val PURPOSE_PREFIX = "ag_purpose_"
         private const val CREATED_PREFIX = "ag_created_"
         private const val UPDATED_PREFIX = "ag_updated_"
         private const val KEY_ALIAS = "agent_secrets_master"
@@ -214,6 +242,7 @@ class AgentSecretsStore(context: Context) {
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val GCM_TAG_BITS = 128
         private const val FALLBACK_IV_MARKER = "plain"
+        private val writeLock = Any()
         private val NAME_PATTERN = Regex("""[A-Za-z0-9_]{1,64}""")
     }
 }

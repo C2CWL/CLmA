@@ -16,7 +16,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -50,6 +52,7 @@ import com.clma.app.ui.components.ui.DialogPrimaryButton
 import com.clma.app.ui.components.ui.DialogSecondaryButton
 import com.clma.app.R
 import com.clma.app.data.secrets.AgentSecretsStore
+import com.clma.app.data.secrets.SECRET_PURPOSE_MAX_LENGTH
 import com.clma.app.data.secrets.SecretEntry
 import com.clma.app.ui.components.nav.BackButton
 import com.clma.app.ui.components.ui.CardGroup
@@ -113,6 +116,7 @@ fun SettingSecretsPage() {
 
     val deletedMessage = stringResource(R.string.setting_secrets_page_deleted)
     val savedMessage = stringResource(R.string.setting_secrets_page_saved)
+    val duplicateMessage = stringResource(R.string.setting_secrets_page_name_exists)
     val saveFailedMessage = stringResource(R.string.setting_secrets_page_save_failed)
     val copiedMessage = stringResource(R.string.setting_secrets_page_copied)
     val authTitle = stringResource(R.string.setting_secrets_page_auth_title)
@@ -257,6 +261,11 @@ fun SettingSecretsPage() {
                             supportingContent = {
                                 Column {
                                     Text(
+                                        text = secretPurposeSummary(entry),
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
                                         text = secretTimeSummary(entry),
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
@@ -321,7 +330,14 @@ fun SettingSecretsPage() {
             Column(Modifier.navigationBarsPadding()) {
                 ListItem(
                     headlineContent = { Text(name) },
-                    supportingContent = { entry?.let { Text(secretTimeSummary(it)) } },
+                    supportingContent = {
+                        entry?.let {
+                            Column {
+                                Text(secretPurposeSummary(it))
+                                Text(secretTimeSummary(it))
+                            }
+                        }
+                    },
                 )
                 ListItem(
                     modifier = Modifier.clickable {
@@ -365,15 +381,17 @@ fun SettingSecretsPage() {
     if (showCreate) {
         SecretEditorDialog(
             existingName = null,
+            initialPurpose = "",
             isValidName = secretsStore::isValidName,
             onDismiss = { showCreate = false },
-            onSave = { name, value ->
-                if (secretsStore.set(name, value)) {
+            onSave = { name, value, purpose ->
+                if (secretsStore.setIfAbsent(name, value, purpose)) {
                     reload()
                     showCreate = false
                     toaster.show(savedMessage, ToastType.Success)
                 } else {
-                    toaster.show(saveFailedMessage, ToastType.Error)
+                    val message = if (secretsStore.has(name)) duplicateMessage else saveFailedMessage
+                    toaster.show(message, ToastType.Error)
                 }
             },
         )
@@ -382,10 +400,16 @@ fun SettingSecretsPage() {
     editName?.let { name ->
         SecretEditorDialog(
             existingName = name,
+            initialPurpose = secretsStore.purpose(name).orEmpty(),
             isValidName = secretsStore::isValidName,
             onDismiss = { editName = null },
-            onSave = { _, value ->
-                if (secretsStore.set(name, value)) {
+            onSave = { _, value, purpose ->
+                val saved = if (value.isEmpty()) {
+                    secretsStore.setPurpose(name, purpose)
+                } else {
+                    secretsStore.set(name, value, purpose)
+                }
+                if (saved) {
                     reload()
                     editName = null
                     hideRevealed()
@@ -428,21 +452,22 @@ fun SettingSecretsPage() {
 }
 
 /**
- * Create a new secret, or overwrite the value of [existingName] (the name is immutable there and
- * the old value is never shown, so "edit" means "re-enter").
+ * Edit the purpose without revealing the current value. A non-empty replacement rotates it.
  */
 @Composable
 private fun SecretEditorDialog(
     existingName: String?,
+    initialPurpose: String,
     isValidName: (String) -> Boolean,
     onDismiss: () -> Unit,
-    onSave: (name: String, value: String) -> Unit,
+    onSave: (name: String, value: String, purpose: String) -> Unit,
 ) {
     val editing = existingName != null
     var name by remember(existingName) { mutableStateOf(existingName.orEmpty()) }
     var value by remember(existingName) { mutableStateOf("") }
+    var purpose by remember(existingName) { mutableStateOf(initialPurpose) }
     val nameOk = isValidName(name)
-    val canSave = (editing || nameOk) && value.isNotBlank()
+    val canSave = nameOk && purpose.isNotBlank() && (value.isNotBlank() || (editing && value.isEmpty()))
 
     AppAlertDialog(
         onDismissRequest = onDismiss,
@@ -453,7 +478,10 @@ private fun SecretEditorDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it.trim() },
@@ -473,6 +501,14 @@ private fun SecretEditorDialog(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
+                    value = purpose,
+                    onValueChange = { purpose = it.take(SECRET_PURPOSE_MAX_LENGTH) },
+                    label = { Text(stringResource(R.string.secret_purpose_label)) },
+                    supportingText = { Text(stringResource(R.string.secret_purpose_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
                     value = value,
                     onValueChange = { value = it },
                     label = { Text(stringResource(R.string.setting_secrets_page_field_value)) },
@@ -488,7 +524,7 @@ private fun SecretEditorDialog(
             }
         },
         confirmButton = {
-            DialogPrimaryButton(onClick = { onSave(name, value) }, enabled = canSave) {
+            DialogPrimaryButton(onClick = { onSave(name, value, purpose) }, enabled = canSave) {
                 Text(stringResource(R.string.setting_ssh_page_save))
             }
         },
@@ -499,6 +535,10 @@ private fun SecretEditorDialog(
         },
     )
 }
+
+@Composable
+private fun secretPurposeSummary(entry: SecretEntry): String =
+    entry.purpose ?: stringResource(R.string.setting_secrets_page_purpose_unknown)
 
 @Composable
 private fun secretTimeSummary(entry: SecretEntry): String {

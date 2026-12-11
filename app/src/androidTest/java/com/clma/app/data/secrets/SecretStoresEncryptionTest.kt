@@ -13,6 +13,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -45,10 +46,47 @@ class SecretStoresEncryptionTest {
         val prefs = context.getSharedPreferences(AgentSecretsStore.PREFS_NAME, Context.MODE_PRIVATE)
         seedLegacy(prefs, "ag_secret_probe", "ag_iv_probe", "plain")
         assertEquals(value, store.get("probe"))
-        assertTrue(store.set("probe", value))
+        assertNull(store.purpose("probe"))
+        assertTrue(store.set("probe", value, "  Backup password  "))
         assertEncrypted(prefs, "ag_secret_probe", "ag_iv_probe", "plain")
+        assertEquals("Backup password", AgentSecretsStore(context).entries().single().purpose)
         assertEquals(value, AgentSecretsStore(context).get("probe"))
-        assertFalse(store.set("invalid name", "replacement"))
+        assertFalse(store.set("invalid name", "replacement", "Backup password"))
+        assertEquals(value, store.get("probe"))
+    }
+
+    @Test fun agentPurposeCanBeEditedWithoutRewritingTheSecret() {
+        val store = AgentSecretsStore(context)
+        val prefs = context.getSharedPreferences(AgentSecretsStore.PREFS_NAME, Context.MODE_PRIVATE)
+        seedLegacy(prefs, "ag_secret_probe", "ag_iv_probe", "plain")
+        val before = store.entries().single()
+        val originalValue = prefs.getString("ag_secret_probe", null)
+
+        assertFalse(store.setPurpose("missing", "Unused"))
+        assertFalse(store.set("probe", "replacement", " "))
+        assertTrue(store.setPurpose("probe", "Backup password"))
+        assertEquals(before.copy(purpose = "Backup password"), store.entries().single())
+        assertEquals(originalValue, prefs.getString("ag_secret_probe", null))
+        assertEquals("plain", prefs.getString("ag_iv_probe", null))
+        assertEquals(value, store.get("probe"))
+    }
+
+    @Test fun agentPurposeSurvivesBackupAndIsRemovedWithItsEntry() {
+        val store = AgentSecretsStore(context)
+        assertTrue(store.setIfAbsent("probe", value, "Backup password"))
+        assertFalse(AgentSecretsStore(context).setIfAbsent("probe", "replacement", "Wrong label"))
+        assertEquals(value, store.get("probe"))
+        val item = store.exportAll().single()
+        assertEquals("Backup password", item.purpose)
+
+        store.remove("probe")
+        assertNull(store.purpose("probe"))
+        assertTrue(store.entries().isEmpty())
+        store.importAll(listOf(item))
+        assertEquals(item, AgentSecretsStore(context).exportAll().single())
+
+        store.importAll(listOf(item.copy(purpose = null)))
+        assertNull(store.entries().single().purpose)
         assertEquals(value, store.get("probe"))
     }
 

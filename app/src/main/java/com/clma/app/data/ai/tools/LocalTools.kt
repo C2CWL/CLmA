@@ -819,7 +819,7 @@ class LocalTools(
         if (options.contains(LocalToolOption.Secrets)) {
             tools.add(requestSecretTool())
             tools.add(secretListTool(agentSecretsStore))
-            tools.add(secretGenerateTool(agentSecretsStore))
+            tools.add(secretGenerateTool(context, agentSecretsStore))
             tools.add(secretShowTool(agentSecretsStore))
             tools.add(secretDeleteTool(agentSecretsStore))
         }

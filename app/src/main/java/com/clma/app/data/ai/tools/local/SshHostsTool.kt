@@ -13,6 +13,7 @@ import kotlinx.serialization.json.put
 import com.clma.ai.core.InputSchema
 import com.clma.ai.core.Tool
 import com.clma.ai.ui.UIMessagePart
+import com.clma.app.R
 import com.clma.app.data.db.entity.SshHostEntity
 import com.clma.app.data.repository.SshHostRepository
 import com.clma.app.data.secrets.AgentSecretsStore
@@ -232,6 +233,7 @@ fun sshExecSavedTool(
         stdin_secret with a vault name from request_secret — never put the password in stdin.
         Use stdout_secret to capture sensitive stdout into a NEW vault entry without exposing
         stdout/stderr to the model, including on failure. Ordinary output is unchanged.
+        When using stdout_secret, supply a non-sensitive stdout_secret_purpose.
         For destructive or system-level commands you should explicitly confirm with the user
         before invoking.
     """.trimIndent().replace("\n", " "),
@@ -252,6 +254,7 @@ fun sshExecSavedTool(
                     put("type", "string")
                     put("description", "Capture complete successful stdout directly into a NEW vault entry; no stdout/stderr is returned, even on failure. No background or overwrite. Output only the secret, no labels. Bytes including trailing newlines are preserved. Use secret_show for the local result card.")
                 })
+                putSecretPurpose("stdout_secret_purpose")
                 put("background", buildJsonObject {
                     put("type", "boolean")
                     put("description", "If true, launch detached (nohup). Default false. Incompatible with stdin/stdin_secret.")
@@ -309,7 +312,12 @@ fun sshExecSavedTool(
         val payload = runCancellableSshOp(timeoutSec * 1000L) { sessionRef ->
             execOneShot(context, h.host, h.port, h.user, auth, effectiveCommand, timeoutSec * 1000, sessionRef, stdin)
         }
-        listOf(UIMessagePart.Text(captureSecretOutput(payload, outputSecret, secrets::setIfAbsent).toString()))
+        val result = captureSecretOutput(payload, outputSecret) { key, value ->
+            val purpose = p.secretPurpose("stdout_secret_purpose")
+                ?: context.getString(R.string.secret_purpose_ssh_capture, name)
+            secrets.setIfAbsent(key, value, purpose)
+        }
+        listOf(UIMessagePart.Text(result.toString()))
     },
 )
 

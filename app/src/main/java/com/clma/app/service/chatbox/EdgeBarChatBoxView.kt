@@ -24,6 +24,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.text.Editable
+import android.text.InputFilter
 import android.text.InputType
 import android.text.TextUtils
 import android.text.TextWatcher
@@ -52,6 +53,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.clma.app.R
 import com.clma.app.data.secrets.AgentSecretsStore
+import com.clma.app.data.secrets.SECRET_PURPOSE_MAX_LENGTH
 import com.clma.app.service.ChatService
 import com.clma.app.service.EdgeBarLook
 import com.clma.app.service.taskcard.TaskCardPhase
@@ -911,6 +913,19 @@ internal class EdgeBarChatBoxView(
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
         }
 
+        private val purposeInput = EditText(context).apply {
+            setPadding(dp(10), dp(7), dp(10), dp(7))
+            setTextColor(palette.inputText)
+            setHintTextColor(palette.hint)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setHint(R.string.secret_purpose_label)
+            setSingleLine(true)
+            filters = arrayOf(InputFilter.LengthFilter(SECRET_PURPOSE_MAX_LENGTH))
+            background = rounded(palette.inputBg, dp(8).toFloat()).apply {
+                setStroke(dp(1), palette.inputBorder)
+            }
+        }
+
         // Value EditText
         private val valueInput = EditText(context).apply {
             setPadding(dp(10), dp(7), dp(10), dp(7))
@@ -1058,6 +1073,18 @@ internal class EdgeBarChatBoxView(
             ).apply { topMargin = dp(4) }
             formInputs.addView(hintLabel, hintLp)
 
+            val purposeLp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(8) }
+            formInputs.addView(purposeInput, purposeLp)
+            formInputs.addView(TextView(context).apply {
+                setPadding(dp(2), dp(3), dp(2), 0)
+                setText(R.string.secret_purpose_hint)
+                setTextColor(palette.subtitle)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+            })
+
             val valLp = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -1129,6 +1156,7 @@ internal class EdgeBarChatBoxView(
                 }
                 override fun afterTextChanged(s: Editable?) {}
             }
+            purposeInput.addTextChangedListener(watcher)
             valueInput.addTextChangedListener(watcher)
             confirmInput.addTextChangedListener(watcher)
 
@@ -1170,6 +1198,7 @@ internal class EdgeBarChatBoxView(
                 val nameValid = store.isValidName(item.secretName)
                 val vText = valueInput.text?.toString().orEmpty()
                 val cText = confirmInput.text?.toString().orEmpty()
+                val purpose = purposeInput.text?.toString().orEmpty()
 
                 when {
                     !nameValid -> showError("Invalid vault name")
@@ -1177,7 +1206,7 @@ internal class EdgeBarChatBoxView(
                     !isPrivateKey && vText != cText -> showError("Values do not match")
                     else -> {
                         inFlight = true
-                        val ok = store.set(item.secretName, vText)
+                        val ok = store.set(item.secretName, vText, purpose)
                         clearPlaintext()
                         if (!ok) {
                             inFlight = false
@@ -1223,7 +1252,8 @@ internal class EdgeBarChatBoxView(
             val nameValid = store.isValidName(item.secretName)
             val vText = valueInput.text?.toString().orEmpty()
             val cText = confirmInput.text?.toString().orEmpty()
-            val enabled = !inFlight && nameValid && vText.isNotEmpty() && (isPrivateKey || cText.isNotEmpty())
+            val enabled = !inFlight && nameValid && !purposeInput.text.isNullOrBlank() &&
+                vText.isNotEmpty() && (isPrivateKey || cText.isNotEmpty())
             storeBtn.isEnabled = enabled
             storeBtn.alpha = if (enabled) 1.0f else 0.5f
             cancelBtn.isEnabled = !inFlight
@@ -1233,6 +1263,7 @@ internal class EdgeBarChatBoxView(
         fun bind(item: ChatBoxItem.RequestSecretCard) {
             currentItem = item
             if (item.isDenied || item.isAnswered) {
+                purposeInput.setText("")
                 clearPlaintext()
                 inFlight = false
                 formView.visibility = View.GONE
@@ -1268,8 +1299,10 @@ internal class EdgeBarChatBoxView(
             waitingText.visibility = View.GONE
             formInputs.visibility = View.VISIBLE
 
+            val store = AgentSecretsStore(context)
             if (boundToolCallId != item.toolCallId) {
                 boundToolCallId = item.toolCallId
+                purposeInput.setText(item.suggestedPurpose ?: store.purpose(item.secretName).orEmpty())
                 valueInput.setText("")
                 confirmInput.setText("")
                 showPlain = false
@@ -1279,7 +1312,6 @@ internal class EdgeBarChatBoxView(
                 toggleShowBtn.setText(R.string.chat_message_tool_request_secret_show)
             }
 
-            val store = AgentSecretsStore(context)
             val isPrivateKey = item.kind == "private_key"
             val nameValid = store.isValidName(item.secretName)
             val existsAlready = nameValid && store.has(item.secretName)
