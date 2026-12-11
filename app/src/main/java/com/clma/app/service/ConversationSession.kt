@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.clma.app.data.ai.HandoffDraft
 import com.clma.app.data.ai.RequestTokenBudget
 import com.clma.app.data.ai.compaction.tomc.TomcConversationIndex
 import com.clma.app.data.model.Conversation
@@ -38,6 +39,7 @@ class ConversationSession(
     internal var temporaryCompaction: ConversationCompaction? = null
 
     internal val tomcIndex = TomcConversationIndex()
+    internal val handoffDraft = MutableStateFlow<HandoffDraft?>(null)
 
     private var requestBudgetModelId: Uuid? = null
     private var requestTokenBudget = RequestTokenBudget()

@@ -70,37 +70,6 @@ fun progressUpdate(goal: String, done: String, inProgress: String, next: String,
     return ProgressUpdate.Accepted(progress)
 }
 
-/**
- * What a handoff is allowed to start a new conversation from.
- *
- * The progress card is deliberately not an input. Copying it across would make the card the
- * authority for the new conversation, which it is not: the model writes [body] at handoff time
- * and that text alone becomes the new conversation's first message.
- */
-sealed interface HandoffRequest {
-    data class Accepted(val title: String, val body: String) : HandoffRequest
-    data object RejectedEmpty : HandoffRequest
-    data class RejectedTooLong(val length: Int) : HandoffRequest
-}
-
-object HandoffLimits {
-    const val MAX_BODY_CHARS = 6000
-    const val MAX_TITLE_CHARS = 40
-}
-
-fun handoffRequest(title: String?, body: String): HandoffRequest {
-    val text = body.trim()
-    if (text.isEmpty()) return HandoffRequest.RejectedEmpty
-    if (text.length > HandoffLimits.MAX_BODY_CHARS) return HandoffRequest.RejectedTooLong(text.length)
-    val cleanedTitle = title?.trim()?.lineSequence()?.firstOrNull()?.trim().orEmpty()
-        .take(HandoffLimits.MAX_TITLE_CHARS)
-    return HandoffRequest.Accepted(
-        title = cleanedTitle.ifEmpty { text.lineSequence().first().trim().take(HandoffLimits.MAX_TITLE_CHARS) },
-        body = text,
-    )
-}
-
-
 /** System-prompt text for the volatile section. The card is the model's notes, not evidence. */
 fun conversationProgressPrompt(body: String): String = buildString {
     appendLine("【会话进度卡片（模型自己的笔记，不是事实证据）】")

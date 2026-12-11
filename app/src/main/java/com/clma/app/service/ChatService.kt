@@ -48,6 +48,8 @@ import com.clma.app.data.ai.CompactionQuality
 import com.clma.app.data.ai.ContextBudgetPlanner
 import com.clma.app.data.ai.ContextCompactionPlanner
 import com.clma.app.data.ai.ContextCompactionPresentation
+import com.clma.app.data.ai.ConversationHandoff
+import com.clma.app.data.ai.HandoffDraft
 import com.clma.app.data.ai.ContextCompactionView
 import com.clma.app.data.ai.GenerationChunk
 import com.clma.app.data.ai.CompactionOutcomeReason
@@ -83,6 +85,8 @@ import com.clma.app.data.ai.tools.ColdMemoryRules
 import com.clma.app.data.ai.tools.ColdMemoryWriteResult
 import com.clma.app.data.ai.tools.CompactionToolResult
 import com.clma.app.data.ai.tools.HeadlessConversations
+import com.clma.app.data.ai.tools.buildHandoffTool
+import com.clma.app.data.ai.tools.buildProgressTool
 import com.clma.app.data.ai.tools.InvalidMcpServerNamesException
 import com.clma.app.data.ai.tools.LocalToolOption
 import com.clma.app.data.ai.tools.LocalToolPalette
@@ -2088,37 +2092,78 @@ class ChatService(
             )
     }
 
-    private suspend fun handoffConversationFromTool(
-        conversationId: Uuid,
-        assistantId: Uuid,
-        title: String?,
-        body: String,
-    ): String = when (val request = com.clma.app.data.ai.tools.handoffRequest(title, body)) {
-        is com.clma.app.data.ai.tools.HandoffRequest.Accepted -> {
-            val newId = Uuid.random()
-            val conversation = com.clma.app.data.model.Conversation.ofId(
-                id = newId,
-                assistantId = assistantId,
-                messages = listOf(
-                    com.clma.ai.ui.UIMessage.user(request.body).toMessageNode(),
-                ),
-            ).copy(title = request.title)
-            // A handoff is a new conversation of this assistant, not a sub-agent child.
-            // parentConversationId is what the drawer uses to nest a conversation under its
-            // parent, so leaving it unset keeps the new chat in the normal list. Only
-            // subagent_dispatch sets the parent link.
-            conversationRepo.insertConversation(conversation)
-            com.clma.app.data.ai.tools.handoffResultJson(
-                ok = true, conversationId = newId.toString(), note = "",
-            )
+    /** Independent, text-only request. No assistant tools, raw transcript, or memory injection. */
+    internal suspend fun generateHandoffDraft(source: Conversation, focus: String): HandoffDraft {
+        val settings = settingsStore.settingsFlow.first { !it.init }
+        val model = resolveGenerationModel(settings, source)
+            ?: error(context.getString(R.string.chat_handoff_model_unavailable))
+        val provider = model.findProvider(settings.providers)?.takeIf { it.enabled }
+            ?: error(context.getString(R.string.chat_handoff_model_unavailable))
+        val handler = providerManager.getProviderByType(provider)
+        val stored = storedCompaction(source)
+        val evidence = withContext(Dispatchers.Default) { ConversationHandoff.evidence(source, stored) }
+        val contextLength = compactionContextLength(settings, model)
+
+        suspend fun writeDraft(smaller: Boolean): String {
+            val request = withContext(Dispatchers.Default) { evidence.request(contextLength, focus, smaller) }
+            val result = withTimeoutOrNull(90_000L) {
+                withContext(Dispatchers.IO + UsageCallContext(UsagePurpose.HANDOFF, conversationId = source.id.toString())) {
+                    handler.generateText(
+                        providerSetting = provider,
+                        messages = request.messages,
+                        params = TextGenerationParams(
+                            model = model.copy(tools = emptySet()),
+                            maxTokens = request.maxOutputTokens,
+                            customHeaders = model.customHeaders,
+                            textToolCallParsing = false,
+                        ),
+                    )
+                }
+            } ?: error(context.getString(R.string.chat_handoff_failed))
+            return result.requireCompleteCompactionText()
         }
-        com.clma.app.data.ai.tools.HandoffRequest.RejectedEmpty ->
-            com.clma.app.data.ai.tools.handoffResultJson(false, "", "empty handoff body")
-        is com.clma.app.data.ai.tools.HandoffRequest.RejectedTooLong ->
-            com.clma.app.data.ai.tools.handoffResultJson(
-                false, "",
-                "handoff body exceeds ${com.clma.app.data.ai.tools.HandoffLimits.MAX_BODY_CHARS} characters",
-            )
+
+        val text = try {
+            writeDraft(smaller = false)
+        } catch (e: Exception) {
+            if (e is CancellationException || !(e.isContextLimitError() || e.isRequestTooLarge())) throw e
+            // Some gateways advertise larger windows than they accept. Retry only once with
+            // fewer excerpts; never work around it by forwarding the unbounded old transcript.
+            writeDraft(smaller = true)
+        }
+        return checkNotNull(ConversationHandoff.generatedDraft(null, text)) { context.getString(R.string.chat_handoff_failed) }
+    }
+
+    internal fun handoffDrafts(conversationId: Uuid): StateFlow<HandoffDraft?> =
+        getOrCreateSession(conversationId).handoffDraft.asStateFlow()
+
+    internal fun dismissHandoffDraft(conversationId: Uuid, draft: HandoffDraft) {
+        sessions[conversationId]?.handoffDraft?.compareAndSet(draft, null)
+    }
+
+    private fun canOfferHandoff(conversation: Conversation): Boolean =
+        ConversationHandoff.canOfferDraft(conversation, HeadlessConversations.isHeadless(conversation.id))
+
+    private fun handoffTool(conversationId: Uuid): Tool = buildHandoffTool { draft ->
+        getOrCreateSession(conversationId).handoffDraft.value = draft
+    }
+
+    /** Called only by the chat UI after user confirmation. The body is an unsent composer draft. */
+    internal suspend fun createHandoffConversation(source: Conversation, draft: HandoffDraft, workspaceId: Uuid?): Uuid {
+        check(canOfferHandoff(source))
+        val settings = settingsStore.settingsFlow.first { !it.init }
+        val assistant = checkNotNull(AssistantResolver.byId(settings, source.assistantId)) {
+            context.getString(R.string.chat_handoff_assistant_unavailable)
+        }
+        val newChat = ConversationHandoff.newConversation(
+            source, draft, keepWorkspaceCwd = workspaceId != null && assistant.workspaceId == workspaceId,
+        )
+        // Keep DB creation and composer seeding together if the UI disappears after confirmation.
+        withContext(NonCancellable + Dispatchers.IO) {
+            conversationRepo.insertConversation(newChat, updateSearchIndex = false)
+            com.clma.app.data.chat.ChatDrafts(context).save(newChat.id, draft.body)
+        }
+        return newChat.id
     }
 
     private suspend fun assembleChatModeToolSurface(
@@ -2198,19 +2243,11 @@ class ChatService(
                 )
             }
             if (settings.enableConversationProgress) {
-                addAll(
-                    ChatModeTools.filterTools(
-                        com.clma.app.data.ai.tools.buildProgressTools(
-                            onUpdateProgress = { goal, done, inProgress, next, facts ->
-                                updateProgressFromTool(conversationId, goal, done, inProgress, next, facts)
-                            },
-                            onHandoff = { title, body ->
-                                handoffConversationFromTool(conversationId, surfaceAssistant.id, title, body)
-                            },
-                        )
-                    )
-                )
+                add(buildProgressTool { goal, done, inProgress, next, facts ->
+                    updateProgressFromTool(conversationId, goal, done, inProgress, next, facts)
+                })
             }
+            if (canOfferHandoff(conversation)) add(handoffTool(conversationId))
         }
         // Final allowlist pass (belt-and-suspenders) so a future assembly addition cannot leak.
         val allowed = ChatModeTools.filterTools(fixedTools)
@@ -2395,17 +2432,11 @@ class ChatService(
                 )
             }
             if (settings.enableConversationProgress) {
-                addAll(
-                    com.clma.app.data.ai.tools.buildProgressTools(
-                        onUpdateProgress = { goal, done, inProgress, next, facts ->
-                            updateProgressFromTool(conversationId, goal, done, inProgress, next, facts)
-                        },
-                        onHandoff = { title, body ->
-                            handoffConversationFromTool(conversationId, conversation.assistantId, title, body)
-                        },
-                    )
-                )
+                add(buildProgressTool { goal, done, inProgress, next, facts ->
+                    updateProgressFromTool(conversationId, goal, done, inProgress, next, facts)
+                })
             }
+            if (canOfferHandoff(conversation)) add(handoffTool(conversationId))
         }
 
         val allMcpTools = when {

@@ -14,6 +14,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -40,6 +41,8 @@ import com.clma.ai.ui.UIMessagePart
 import com.clma.ai.ui.isEmptyInputMessage
 import com.clma.app.R
 import com.clma.app.data.ai.AssistantResolver
+import com.clma.app.data.ai.ConversationHandoff
+import com.clma.app.data.ai.HandoffDraft
 import com.clma.app.data.ai.tools.SearchMode
 import com.clma.app.data.ai.tools.withSearchMode
 import com.clma.app.data.datastore.Settings
@@ -65,6 +68,7 @@ import com.clma.app.ui.hooks.writeStringPreference
 import com.clma.app.ui.hooks.ChatInputState
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.collect
 import com.clma.app.data.chat.ChatDrafts
 import java.util.Locale
 import kotlin.uuid.Uuid
@@ -110,6 +114,13 @@ class ChatVM(
 
     /** 未发送的输入按对话持久化; VM 随对话销毁, 只有落到 prefs 才不会丢。 */
     private val drafts = ChatDrafts(context)
+
+    internal var handoffState by mutableStateOf<HandoffUiState?>(null)
+        private set
+    private var handoffJob: Job? = null
+    private var handoffSource: Conversation? = null
+    private var handoffWorkspaceId: Uuid? = null
+    private var handoffFocus = ""
 
     /**
      * 已暂存但尚未被模型消费的插话；用于提供一次撤销入口。
@@ -222,6 +233,19 @@ class ChatVM(
                 val settings = settingsStore.settingsFlow.first { !it.init }
                 if (!settings.isBotAssistantId(chatService.getConversationFlow(_conversationId).value.assistantId)) {
                     context.writeStringPreference("lastConversationId", _conversationId.toString())
+                }
+            }
+        }
+
+        if (!isTemporary) {
+            viewModelScope.launch {
+                chatService.handoffDrafts(_conversationId).collect { draft ->
+                    if (draft == null) return@collect
+                    if (handoffState == null) {
+                        captureHandoffSource("")
+                        handoffState = HandoffUiState.Review(draft)
+                    }
+                    chatService.dismissHandoffDraft(_conversationId, draft)
                 }
             }
         }
@@ -452,6 +476,77 @@ class ChatVM(
             targetTokens = targetTokens,
             keepRecentMessages = keepRecentMessages,
         )
+    }
+
+    internal val canStartHandoff: Boolean
+        get() = initialConversationLoaded && conversation.value.messageNodes.isNotEmpty() &&
+            ConversationHandoff.canOfferDraft(conversation.value, isHeadless = false)
+
+    /** Only standalone, explicit requests bypass the regular send path. Never intercept edits or attachments. */
+    internal fun tryStartHandoff(parts: List<UIMessagePart>): Boolean {
+        val text = (parts.singleOrNull() as? UIMessagePart.Text)?.text ?: return false
+        val focus = ConversationHandoff.requestedFocus(text) ?: return false
+        if (!canStartHandoff) {
+            chatService.addError(IllegalStateException(context.getString(R.string.chat_handoff_unavailable)), _conversationId)
+        } else {
+            startHandoff(focus)
+        }
+        return true
+    }
+
+    internal fun startHandoff(focus: String = "") {
+        if (!canStartHandoff || handoffState != null) return
+        captureHandoffSource(focus)
+        generateHandoff()
+    }
+
+    private fun captureHandoffSource(focus: String) {
+        val source = conversation.value
+        handoffSource = source
+        handoffWorkspaceId = AssistantResolver.byId(settings.value, source.assistantId)?.workspaceId
+        handoffFocus = focus
+    }
+
+    internal fun generateHandoff() {
+        if (handoffState != null && handoffState != HandoffUiState.Failed) return
+        val source = handoffSource ?: return
+        handoffState = HandoffUiState.Preparing
+        handoffJob = viewModelScope.launch {
+            try {
+                handoffState = HandoffUiState.Review(chatService.generateHandoffDraft(source, handoffFocus))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                handoffState = HandoffUiState.Failed
+            }
+        }
+    }
+
+    internal fun confirmHandoff(body: String) {
+        val review = handoffState as? HandoffUiState.Review ?: return
+        if (review.saving) return
+        val source = handoffSource ?: return
+        val draft = ConversationHandoff.draft(review.draft.title, body) ?: return
+        handoffState = review.copy(draft = draft, saving = true, saveFailed = false)
+        handoffJob = viewModelScope.launch {
+            try {
+                handoffState = HandoffUiState.Created(chatService.createHandoffConversation(source, draft, handoffWorkspaceId))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                handoffState = HandoffUiState.Review(draft, saveFailed = true)
+            }
+        }
+    }
+
+    internal fun closeHandoff() {
+        if ((handoffState as? HandoffUiState.Review)?.saving == true) return
+        handoffJob?.cancel()
+        handoffJob = null
+        handoffSource = null
+        handoffWorkspaceId = null
+        handoffFocus = ""
+        handoffState = null
     }
 
     /** 「压缩后继续」 chip: compress the history, then resume the turn (see ChatService). */
