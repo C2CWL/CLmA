@@ -1419,6 +1419,15 @@ internal fun ToolApprovalForm(
                     }
                 }
             } else if (mode == "llm") {
+                Text(
+                    stringResource(
+                        R.string.scheduled_job_model_value,
+                        com.clma.app.ui.pages.setting.scheduledjobs.scheduledJobModelText(
+                            jobInput.getStringContent("model_id"),
+                        ),
+                    ),
+                    style = MaterialTheme.typography.labelMedium,
+                )
                 val prompt = jobInput.getStringContent("prompt").orEmpty()
                 if (prompt.isNotEmpty()) {
                     val truncatedPrompt = if (prompt.length > 200) prompt.take(200) + "…" else prompt

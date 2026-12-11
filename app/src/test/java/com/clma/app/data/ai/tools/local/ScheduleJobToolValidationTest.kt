@@ -25,6 +25,26 @@ class ScheduleJobToolValidationTest {
     }
 
     @Test
+    fun `llm accepts a model UUID but rejects names and malformed arguments`() {
+        val id = JsonPrimitive("8d1ca412-c048-4d3d-8e4b-001460d6f79e")
+        assertNull(ScheduleJobValidator.validate(JsonObject(base() + ("model_id" to id)), knownTools))
+        val malformed = listOf(JsonPrimitive("gpt-test"), JsonPrimitive(123), JsonObject(emptyMap()))
+        for (value in malformed) {
+            assertEquals("bad_model_id",
+                ScheduleJobValidator.validate(JsonObject(base() + ("model_id" to value)), knownTools)?.code)
+        }
+    }
+
+    @Test
+    fun `direct jobs cannot pin a model`() {
+        val input = JsonObject(base() + mapOf(
+            "mode" to JsonPrimitive("direct"),
+            "model_id" to JsonPrimitive("8d1ca412-c048-4d3d-8e4b-001460d6f79e"),
+        ))
+        assertEquals("bad_model_id", ScheduleJobValidator.validate(input, knownTools)?.code)
+    }
+
+    @Test
     fun `valid llm cron job passes`() {
         val r = ScheduleJobValidator.validate(base(), knownTools)
         assertNull(r)

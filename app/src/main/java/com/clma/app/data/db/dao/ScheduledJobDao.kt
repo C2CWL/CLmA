@@ -9,6 +9,7 @@ import androidx.room.Transaction
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 import com.clma.app.data.db.entity.ScheduledJobEntity
+import com.clma.app.data.db.entity.sameScheduleState
 
 @Dao
 interface ScheduledJobDao {
@@ -33,16 +34,25 @@ interface ScheduledJobDao {
     /** A stale timed worker must not overwrite a routine whose trigger type changed. */
     @Transaction
     suspend fun updateIfSameScheduleType(job: ScheduledJobEntity): Boolean {
-        if (getById(job.id)?.scheduleType != job.scheduleType) return false
-        update(job)
+        val current = getById(job.id) ?: return false
+        if (current.scheduleType != job.scheduleType) return false
+        // A running task can finish after the user switches its model.
+        update(job.copy(modelId = current.modelId))
         return true
     }
+
+    @Query("UPDATE scheduled_jobs SET modelId = :modelId WHERE id = :id AND mode = 'llm' AND scheduleType != 'event'")
+    suspend fun setModel(id: String, modelId: String?): Int
+
+    @Query("UPDATE scheduled_jobs SET enabled = :enabled WHERE id = :id AND scheduleType != 'event'")
+    suspend fun setEnabled(id: String, enabled: Boolean): Int
 
     /** Recovery must not replace a concurrent edit, pause, or live cursor advance. */
     @Transaction
     suspend fun updateIfUnchanged(expected: ScheduledJobEntity, updated: ScheduledJobEntity): Boolean {
-        if (getById(expected.id) != expected) return false
-        update(updated)
+        val current = getById(expected.id) ?: return false
+        if (!expected.sameScheduleState(current)) return false
+        update(updated.copy(modelId = current.modelId))
         return true
     }
 

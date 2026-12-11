@@ -66,6 +66,7 @@ fun ScheduledJobDetailScreen(
     var job by remember { mutableStateOf<ScheduledJobEntity?>(null) }
     var history by remember { mutableStateOf<List<ScheduledJobRunEntity>>(emptyList()) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showModel by remember(jobId) { mutableStateOf(false) }
 
     LaunchedEffect(jobId) {
         job = vm.get(jobId)
@@ -93,6 +94,19 @@ fun ScheduledJobDetailScreen(
             }
         }
         return
+    }
+
+    if (showModel) {
+        ScheduledJobReplaceModelDialog(
+            current = current.modelId,
+            save = { id ->
+                if (vm.replaceModel(current.id, id)) {
+                    job = vm.get(current.id)
+                    true
+                } else false
+            },
+            onDismiss = { showModel = false },
+        )
     }
 
     if (showDeleteConfirm) {
@@ -221,6 +235,14 @@ fun ScheduledJobDetailScreen(
             }
             item {
                 SectionHeader(stringResource(R.string.setting_page_scheduled_jobs_section_what_runs))
+                if (current.mode == "llm") {
+                    TextButton(onClick = { showModel = true }) {
+                        Text(stringResource(
+                            R.string.scheduled_job_model_value,
+                            scheduledJobModelText(current.modelId),
+                        ))
+                    }
+                }
                 Text(modeLabel(current))
                 if (current.mode == "llm") {
                     current.prompt?.takeIf { it.isNotBlank() }?.let {

@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
+import com.clma.app.ui.context.LocalSettings
+import com.clma.app.data.assistant.activeLibraryIsBot
 import com.clma.app.ui.theme.SettingsTopBar
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
@@ -54,6 +56,11 @@ fun ScheduledJobsScreen(vm: ScheduledJobsViewModel = koinViewModel()) {
     val nav = LocalNavController.current
     val jobs by vm.jobs.collectAsStateWithLifecycle()
     var showHowItWorks by remember { mutableStateOf(false) }
+    var showCreate by remember { mutableStateOf(false) }
+    val settings = LocalSettings.current
+    if (showCreate) {
+        ScheduledJobCreateDialog(vm, onDismiss = { showCreate = false })
+    }
 
     if (showHowItWorks) {
         AppAlertDialog(
@@ -73,8 +80,12 @@ fun ScheduledJobsScreen(vm: ScheduledJobsViewModel = koinViewModel()) {
             SettingsTopBar(
                 title = { Text(stringResource(R.string.setting_page_scheduled_jobs)) },
                 navigationIcon = { BackButton() },
-
-
+                actions = {
+                    TextButton(
+                        onClick = { showCreate = true },
+                        enabled = !settings.activeLibraryIsBot() && settings.scheduledJobAssistant() != null,
+                    ) { Text(stringResource(R.string.scheduled_job_create)) }
+                },
             )
         },
 

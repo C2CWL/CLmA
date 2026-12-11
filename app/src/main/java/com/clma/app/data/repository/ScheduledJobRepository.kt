@@ -12,7 +12,8 @@ class ScheduledJobRepository(
     suspend fun getById(id: String): ScheduledJobEntity? = dao.getById(id)
     suspend fun getEnabled(): List<ScheduledJobEntity> = dao.getEnabled()
     suspend fun upsert(job: ScheduledJobEntity) = dao.upsert(job)
-    suspend fun update(job: ScheduledJobEntity) = dao.update(job)
+    suspend fun setModel(id: String, modelId: String?): Boolean = dao.setModel(id, modelId) == 1
+    suspend fun setEnabled(id: String, enabled: Boolean): Boolean = dao.setEnabled(id, enabled) == 1
     suspend fun updateIfSameScheduleType(job: ScheduledJobEntity): Boolean = dao.updateIfSameScheduleType(job)
     suspend fun updateIfUnchanged(expected: ScheduledJobEntity, updated: ScheduledJobEntity): Boolean =
         dao.updateIfUnchanged(expected, updated)

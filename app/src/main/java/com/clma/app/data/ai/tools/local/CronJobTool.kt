@@ -3,6 +3,9 @@ package com.clma.app.data.ai.tools.local
 
 import com.clma.app.data.db.entity.RETIRED_EVENT_SCHEDULE_TYPE
 import com.clma.app.data.assistant.AssistantScope
+import com.clma.app.data.ai.scheduledJobModel
+import com.clma.app.data.datastore.SettingsStore
+import kotlinx.serialization.json.JsonNull
 import kotlin.uuid.Uuid
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -57,6 +60,11 @@ object ScheduleJobValidator {
         val scheduleType = (input["schedule_type"] as? JsonPrimitive)?.contentOrNull
         if (scheduleType != "once" && scheduleType != "cron")
             return ValidationError("bad_schedule_type", "schedule_type must be 'once' or 'cron'")
+
+        val model = input["model_id"]
+        if (model != null && model != JsonNull &&
+            (mode != "llm" || model !is JsonPrimitive || !model.isString || Uuid.parseOrNull(model.content) == null)
+        ) return ValidationError("bad_model_id", "model_id must be a configured chat model UUID and is only valid in llm mode")
 
         // Mode-specific
         val prompt = (input["prompt"] as? JsonPrimitive)?.contentOrNull
@@ -178,6 +186,7 @@ private fun jobToJson(j: ScheduledJobEntity): JsonObject = buildJsonObject {
     put("created_at_ms", j.createdAtMs)
     j.lastRunAtMs?.let { put("last_run_at_ms", it) }
     j.nextRunAtMs?.let { put("next_run_at_ms", it) }
+    j.modelId?.let { put("model_id", it) }
 }
 
 fun scheduleJobTool(
@@ -186,6 +195,7 @@ fun scheduleJobTool(
     callerId: String,
     scope: () -> AssistantScope,
     knownToolNamesProvider: () -> List<String>,
+    settingsStore: SettingsStore,
 ): Tool = Tool(
     name = "schedule_job",
     description = """
@@ -199,6 +209,11 @@ fun scheduleJobTool(
         8am', 'screenshot every hour'). Free, fast, predictable.
         Pick 'llm' when the action requires reasoning ('if battery is low, message me',
         'summarize last hour of notifications').
+
+        For 'llm', pass model_id to pin an enabled chat model using the model's UUID
+        (the 'id' from model_list, not its API model name). Omit it to follow the assistant's
+        default. Users can review the choice before approval and change it later in Scheduled Jobs.
+        Do not pass a model for 'direct'.
 
         Cron examples: '0 9 * * MON-FRI' (weekdays 9am), '*/15 * * * *' (every 15 min),
         '@every 2h' (every 2h), '@daily' (midnight), '0 0 1 * *' (first of every month).
@@ -220,6 +235,10 @@ fun scheduleJobTool(
                 put("assistant_id", buildJsonObject { put("type","string") })
                 put("mode", buildJsonObject { put("type","string"); put("enum", buildJsonArray { add("llm"); add("direct") }) })
                 put("prompt", buildJsonObject { put("type","string") })
+                put("model_id", buildJsonObject {
+                    put("type", "string")
+                    put("description", "Optional enabled chat model UUID from model_list; llm mode only.")
+                })
                 put("actions", buildJsonObject {
                     put("type","array")
                     put("items", buildJsonObject {
@@ -255,6 +274,11 @@ fun scheduleJobTool(
         if (!scope().allows(assistantId)) {
             return@Tool textPart(errEnvelope("not_found", "Assistant not found"))
         }
+        val requestedModel = (obj["model_id"] as? JsonPrimitive)?.contentOrNull
+        val model = requestedModel?.let { settingsStore.settingsFlow.value.scheduledJobModel(it) }
+        if (requestedModel != null && model == null) {
+            return@Tool textPart(errEnvelope("model_unavailable", "Choose an enabled chat model UUID from model_list."))
+        }
         val tagsCsv = (obj["tags"] as? kotlinx.serialization.json.JsonArray)
             ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }?.joinToString(",")
         val nowMs = System.currentTimeMillis()
@@ -276,6 +300,7 @@ fun scheduleJobTool(
             prompt = (obj["prompt"] as? JsonPrimitive)?.contentOrNull,
             actionsJson = (obj["actions"] as? kotlinx.serialization.json.JsonArray)?.toString(),
             tags = tagsCsv,
+            modelId = model?.id?.toString(),
             enabled = true,
             createdAtMs = nowMs,
         )
@@ -350,7 +375,7 @@ fun pauseJobTool(repo: ScheduledJobRepository, scheduler: CronJobScheduler, scop
             ?: return@Tool textPart(errEnvelope("missing_id", "id is required"))
         val job = repo.getById(id)?.takeIf { it.scheduleType != RETIRED_EVENT_SCHEDULE_TYPE && scope().allows(it.assistantId) }
             ?: return@Tool textPart(errEnvelope("not_found", "no job with id '$id'"))
-        repo.update(job.copy(enabled = false))
+        if (!repo.setEnabled(job.id, false)) return@Tool textPart(errEnvelope("not_found", "Job no longer exists"))
         scheduler.cancel(id)
         textPart(buildJsonObject { put("success", true); put("id", id) }.toString())
     },
@@ -371,7 +396,7 @@ fun resumeJobTool(repo: ScheduledJobRepository, scheduler: CronJobScheduler, sco
         val job = repo.getById(id)?.takeIf { it.scheduleType != RETIRED_EVENT_SCHEDULE_TYPE && scope().allows(it.assistantId) }
             ?: return@Tool textPart(errEnvelope("not_found", "no job with id '$id'"))
         val updated = job.copy(enabled = true)
-        repo.update(updated)
+        if (!repo.setEnabled(job.id, true)) return@Tool textPart(errEnvelope("not_found", "Job no longer exists"))
         scheduler.schedule(updated)
         textPart(buildJsonObject { put("success", true); put("id", id) }.toString())
     },

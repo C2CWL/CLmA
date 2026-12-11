@@ -13,6 +13,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import com.clma.app.data.datastore.SettingsStore
 import com.clma.app.data.db.entity.ScheduledJobEntity
+import com.clma.app.data.db.entity.sameScheduleState
 import com.clma.app.data.model.isBot
 import com.clma.app.data.repository.ScheduledJobRepository
 import kotlinx.coroutines.flow.first
@@ -53,14 +54,14 @@ class CronJobScheduler(
         }
         val updated = job.copy(nextRunAtMs = nextRun)
         if (!persistSchedule(job, updated, recovery)) return
-        if (recovery && repo.getById(job.id) != updated) return
+        if (recovery && !updated.sameScheduleState(repo.getById(job.id))) return
         enqueueRegular(job.id, nextRun, fromWorker, recovery)
     }
 
     // Recovery preserves an already-computed future slot instead of recomputing it and
     // never cancels an existing delivery. The normal create/edit flow retains REPLACE.
     internal suspend fun rearmPersistedForRecovery(job: ScheduledJobEntity, slot: Long) {
-        if (repo.getById(job.id) != job || isBotAssistant(job)) return
+        if (!job.sameScheduleState(repo.getById(job.id)) || isBotAssistant(job)) return
         enqueueRegular(job.id, slot, fromWorker = false, recovery = true)
     }
 

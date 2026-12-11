@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scheduled_job_create">新建任务</string>
+    <string name="scheduled_job_save">保存</string>
+    <string name="scheduled_job_name">任务名称</string>
+    <string name="scheduled_job_prompt">让任务做什么？</string>
+    <string name="scheduled_job_daily">每天重复</string>
+    <string name="scheduled_job_future_time">请选择将来的日期和时间。</string>
+    <string name="scheduled_job_assistant">助手：%1$s</string>
+    <string name="scheduled_job_model_value">执行模型：%1$s</string>
+    <string name="scheduled_job_model_edit">更换执行模型</string>
+    <string name="scheduled_job_model_default">跟随助手默认模型</string>
+    <string name="scheduled_job_model_unavailable">所选模型已不可用，请在定时任务中更换。</string>
+    <string name="scheduled_job_save_failed">保存失败，请检查设置后重试。</string>
+</resources>
