@@ -40,6 +40,7 @@ object UsagePurposeGroups {
         UsagePurpose.TITLE.name,
         UsagePurpose.SUGGESTION.name,
         UsagePurpose.COMPACTION.name,
+        UsagePurpose.HANDOFF.name,
         UsagePurpose.MEMORY_EXTRACT.name,
         UsagePurpose.TRANSLATION.name,
         UsagePurpose.SKILL_TEST.name,

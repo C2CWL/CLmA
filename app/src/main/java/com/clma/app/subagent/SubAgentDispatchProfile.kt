@@ -95,9 +95,12 @@ object SubAgentDispatchProfileRules {
             "applies, and a generic ask to be thorough, work faster, or use another tool is " +
             "NOT such a request. Otherwise never call subagent_dispatch or mission_dispatch."
 
+    private const val HANDOFF_BOUNDARY = " Continuing in a new ordinary chat (交接到新对话) is not delegation. " +
+        "Use the handoff draft or tell the user how to open it; never use dispatch as a fallback."
+
     /** Shared by the runtime policy and both dispatch schemas. */
     fun dispatchGuidance(profile: SubAgentDispatchProfile): String {
-        if (!allowsProactiveDispatch(profile)) return NEVER_GUIDANCE
+        if (!allowsProactiveDispatch(profile)) return NEVER_GUIDANCE + HANDOFF_BOUNDARY
         val posture = when (caps(profile).descriptionTone) {
             DescriptionTone.NEVER -> return NEVER_GUIDANCE
             DescriptionTone.ASSIST ->
@@ -116,7 +119,7 @@ object SubAgentDispatchProfileRules {
                     "even one useful independent subtask; dispatch independent parts in parallel. " +
                     "Keep planning, integration, and final verification in the parent."
         }
-        return "Sub-agent dispatch: $posture " +
+        return "Sub-agent dispatch: $posture" + HANDOFF_BOUNDARY + " " +
             "Act on this selection, not merely describe a delegation plan. Trivial replies and " +
             "inseparable tasks may stay inline. Do not duplicate a child's work, create busywork, " +
             "or run concurrent edits to the same files. Before dispatch, assign a non-overlapping " +

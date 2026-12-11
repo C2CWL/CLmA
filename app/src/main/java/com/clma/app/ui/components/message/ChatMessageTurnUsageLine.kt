@@ -276,6 +276,7 @@ private fun usagePurposeLabel(purpose: String): Int = when (purpose) {
     UsagePurpose.MAIN.name -> R.string.chat_message_usage_purpose_main
     UsagePurpose.TOOL_LOOP.name -> R.string.chat_message_usage_purpose_tool_loop
     UsagePurpose.COMPACTION.name -> R.string.chat_message_usage_purpose_compaction
+    UsagePurpose.HANDOFF.name -> R.string.chat_message_usage_purpose_handoff
     UsagePurpose.MEMORY_EXTRACT.name -> R.string.chat_message_usage_purpose_memory_extract
     UsagePurpose.SUBAGENT.name -> R.string.chat_message_usage_purpose_subagent
     UsagePurpose.CRON.name -> R.string.chat_message_usage_purpose_cron

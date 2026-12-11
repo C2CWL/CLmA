@@ -541,6 +541,7 @@ private fun usagePurposeLabelRes(purpose: String): Int = when (purpose) {
     com.clma.app.data.usage.UsagePurpose.MAIN.name -> R.string.chat_message_usage_purpose_main
     com.clma.app.data.usage.UsagePurpose.TOOL_LOOP.name -> R.string.chat_message_usage_purpose_tool_loop
     com.clma.app.data.usage.UsagePurpose.COMPACTION.name -> R.string.chat_message_usage_purpose_compaction
+    com.clma.app.data.usage.UsagePurpose.HANDOFF.name -> R.string.chat_message_usage_purpose_handoff
     com.clma.app.data.usage.UsagePurpose.MEMORY_EXTRACT.name -> R.string.chat_message_usage_purpose_memory_extract
     com.clma.app.data.usage.UsagePurpose.SUBAGENT.name -> R.string.chat_message_usage_purpose_subagent
     com.clma.app.data.usage.UsagePurpose.CRON.name -> R.string.chat_message_usage_purpose_cron

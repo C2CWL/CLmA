@@ -92,6 +92,7 @@ import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.ArrowDown01
 import me.rerere.hugeicons.stroke.Clock02
 import me.rerere.hugeicons.stroke.ArrowRight01
+import me.rerere.hugeicons.stroke.Share01
 import me.rerere.hugeicons.stroke.Package01
 import me.rerere.hugeicons.stroke.Tick02
 import org.koin.compose.koinInject
@@ -119,6 +120,7 @@ fun ChatConversationSettingsPanel(
     onUpdateConversation: (Conversation) -> Unit,
     onCompressContext: (additionalPrompt: String, targetTokens: Int, keepRecentMessages: Int) -> Deferred<Result<Unit>>,
     onOpenMessageOutline: () -> Unit,
+    onHandoff: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) = SettingsChrome {
     val scope = rememberCoroutineScope()
@@ -268,6 +270,21 @@ fun ChatConversationSettingsPanel(
 
                             modifier = Modifier.clickable { showCompressDialog = true },
                         )
+                        if (onHandoff != null) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(start = 50.dp, end = 12.dp),
+                                color = SettingsDesign.divider(),
+                            )
+                            SettingsActionRow(
+                                icon = HugeIcons.Share01,
+                                title = stringResource(R.string.chat_handoff_title),
+                                subtitle = stringResource(R.string.chat_handoff_desc),
+                                onClick = {
+                                    onDismiss()
+                                    onHandoff()
+                                },
+                            )
+                        }
                     }
 
                     SettingsGroupCard(title = stringResource(R.string.chat_context_operation_log_group)) {

@@ -49,7 +49,7 @@ object ChatModeTools {
         "read_attachment",
         // Context compaction
         "compact_context",
-        // Per-conversation progress card / handoff (settings-gated at assembly)
+        // Optional progress scratchpad and independent interactive handoff draft
         "update_progress",
         "handoff_conversation",
         // Cost / token budget read

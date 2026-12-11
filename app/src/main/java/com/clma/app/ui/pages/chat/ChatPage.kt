@@ -622,6 +622,10 @@ internal fun ChatPageContent(
                             // Settings.dummy() is still standing in for the real settings: nothing
                             // resolves yet, so do nothing (the draft stays) rather than misreport.
                             if (setting.init) return@ChatInput
+                            if (!inputState.isEditing() && vm.tryStartHandoff(inputState.getContents())) {
+                                inputState.clearInput()
+                                return@ChatInput
+                            }
                             if (currentChatModel == null) {
                                 toaster.show(
                                     context.getString(R.string.chat_select_model_first),
@@ -665,6 +669,10 @@ internal fun ChatPageContent(
                             if (!setting.init && currentChatModel != null &&
                                 !inputState.isEditing() && !inputState.isEmpty()
                             ) {
+                                if (vm.tryStartHandoff(inputState.getContents())) {
+                                    inputState.clearInput()
+                                    return@ChatInput
+                                }
                                 vm.handleMessageSend(inputState.getContents(), reasoningOverride = level)
                                 inputState.clearInput()
                                 scope.launch {
@@ -675,9 +683,9 @@ internal fun ChatPageContent(
                         },
                         onInterjectClick = if (setting.displaySetting.enableInterject) {
                             {
-                                // 生成中插话：并入当前回合，而不是排队等本轮结束。
-                                // 竞态下（生成刚好结束）保留草稿并提示，不静默吞掉输入。
-                                if (vm.interjectMessage(inputState.getContents())) {
+                                if (vm.tryStartHandoff(inputState.getContents())) {
+                                    inputState.clearInput()
+                                } else if (vm.interjectMessage(inputState.getContents())) {
                                     inputState.clearInput()
                                     scope.launch {
                                         delay(100.milliseconds)
@@ -1011,10 +1019,26 @@ internal fun ChatPageContent(
                             vm.handleCompressContext(additionalPrompt, targetTokens, keepRecentMessages)
                         },
                         onOpenMessageOutline = { previewMode = true },
+                        onHandoff = if (vm.canStartHandoff) ({ vm.startHandoff() }) else null,
                         modifier = Modifier.padding(top = topBarHeight),
                     )
                 }
             }
+        }
+
+        val handoffState = vm.handoffState
+        if (handoffState is HandoffUiState.Created) {
+            LaunchedEffect(handoffState.id) {
+                vm.closeHandoff()
+                navigateToChatPage(navController, chatId = handoffState.id)
+            }
+        } else if (handoffState != null) {
+            HandoffDialog(
+                state = handoffState,
+                onDismiss = vm::closeHandoff,
+                onRetry = vm::generateHandoff,
+                onCreate = vm::confirmHandoff,
+            )
         }
 
         if (showFilesSheet) {

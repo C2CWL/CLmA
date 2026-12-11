@@ -17,6 +17,9 @@ enum class UsagePurpose {
     /** Model-initiated context compaction summarisation. */
     COMPACTION,
 
+    /** User-requested draft for a fresh conversation. */
+    HANDOFF,
+
     /** Conversation title generation. */
     TITLE,
 
