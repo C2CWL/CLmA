@@ -1,0 +1,66 @@
+name: PR build
+
+on:
+  pull_request:
+    branches: [main, master]
+    types: [opened, reopened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pr-scope:
+    name: Classify PR changes
+    runs-on: ubuntu-latest
+    outputs:
+      docs-only: ${{ steps.scope.outputs.docs-only }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Check the changes introduced by the PR merge commit
+        id: scope
+        shell: bash
+        run: |
+          # The PR tree is compared to its base parent. Disable rename detection
+          # so moving a source file under docs/ cannot hide the source deletion.
+          git diff --no-renames --name-only -z HEAD^1 HEAD > "$RUNNER_TEMP/pr-paths"
+          docs_only=true
+          while IFS= read -r -d '' path; do
+            case "$path" in
+              *.md|docs/*|LICENSE|.gitignore) ;;
+              *) docs_only=false; break ;;
+            esac
+          done < "$RUNNER_TEMP/pr-paths"
+          echo "docs-only=$docs_only" >> "$GITHUB_OUTPUT"
+
+  assemble:
+    needs: pr-scope
+    if: needs.pr-scope.outputs.docs-only == 'false'
+    uses: ./.github/workflows/build.yml
+
+  pr-gate:
+    # Stable PR-only status name for the default-branch ruleset.
+    name: CLmA PR gate
+    if: ${{ always() }}
+    needs: [pr-scope, assemble]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require a successful build or a classified docs-only change
+        env:
+          SCOPE: ${{ needs.pr-scope.result }}
+          DOCS_ONLY: ${{ needs.pr-scope.outputs.docs-only }}
+          BUILD: ${{ needs.assemble.result }}
+        run: |
+          if [[ "$SCOPE" == success ]] &&
+             { [[ "$DOCS_ONLY" == true && "$BUILD" == skipped ]] ||
+               [[ "$DOCS_ONLY" == false && "$BUILD" == success ]]; }; then
+            exit 0
+          fi
+          echo "::error::PR validation did not pass (scope=$SCOPE, docs-only=$DOCS_ONLY, build=$BUILD)"
+          exit 1

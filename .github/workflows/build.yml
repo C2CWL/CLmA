@@ -18,16 +18,7 @@ on:
       - 'docs/**'
       - 'LICENSE'
       - '.gitignore'
-  pull_request:
-    branches:
-      - master
-      - main
-    # Same rule for PRs: a docs-only PR stays mergeable without burning a run.
-    paths-ignore:
-      - '**/*.md'
-      - 'docs/**'
-      - 'LICENSE'
-      - '.gitignore'
+  workflow_call:
   workflow_dispatch:
 
 permissions:
