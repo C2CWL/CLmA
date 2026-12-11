@@ -1,26 +1,42 @@
-# CLmA PR merge gate
+# PR merge and release gates
 
-`CLmA PR gate` is the stable, PR-only check for `main`. Source and mixed changes must
-pass the same APK build and unit tests used by `build.yml`. Documentation-only changes
-still report the gate result without building the APK. A failed or skipped source build
-is not a passing gate. Path-filtered jobs such as Android 14 privacy regressions are not
-global required checks. Existing push and release artifact behavior stays in `build.yml`.
+Enable **Auto-merge** in an individual PR after reviewing it. The repository switch
+alone does not enqueue existing or future PRs. GitHub waits for the required check
+on the target default branch. The rule requires a PR without unconditional bypasses.
+Up-to-date-branch enforcement is off to avoid rebuilding unrelated PRs on every merge.
 
-## Enable in this order
+| Project | Branch | Required GitHub Actions check | Release bump PR workflow |
+| --- | --- | --- | --- |
+| CLmA | `main` | `CLmA PR gate` | `pr-build.yml` |
+| ByMusic | `main` | `build` | `ci.yml` |
+| Camera | `main` | `build` | `build.yml` |
+| CMyGallery | `main` | `apk` | `release-build.yml` |
+| ChenIME | `develop` | `pr-check / lint-and-test` | `pull-request-ci.yml` |
+| CDyDownloader | `main` | `apk` | `apk.yml` |
+| MycNotes | `main` | `debug` | `android-ci.yml` |
 
-1. Merge the workflow change after its PR runs pass. The new required check must be
-   available before making it mandatory. Existing PRs need a fresh run with the new
-   workflow before attempting to merge them under the rule.
-2. Apply `scripts/release/korea/release-pr-gate.patch` to the live Korea release script
-   after comparing versions and checking that no CLmA release is active. This keeps
-   auto-release working: the bump PR waits for `pr-build.yml`, squash merges only the
-   checked head, then uses the same `build.yml` push artifact from the merged SHA.
-3. Target `refs/heads/main` with an active ruleset requiring the `CLmA PR gate` check
-   from GitHub Actions. Do not add unconditional bypasses. Leave up-to-date-branch
-   enforcement off in this pilot, so independent PRs don't require repeated rebuilds.
-   Allow auto-merge in repository settings; opting in remains a per-PR decision.
+CLmA's PR-only gate requires a successful APK build and unit tests for code and
+mixed changes. Pure documentation changes still report the gate without building
+an APK. Path-filtered checks such as Android 14 regressions are not global required
+checks. ChenIME's PR-specific job name keeps it distinct from its push workflow.
 
-Confirm a docs-only PR skips the APK build but passes the gate. Confirm a normal PR
-waits for the real build, and a failed gate blocks merging. Release dry-run is safe;
-exercise the full release path only on an authorized release. To roll back enforcement,
-disable the ruleset (and disable repository auto-merge if wanted).
+## Korea release script
+
+[release-pr-gates.patch](../../scripts/release/korea/release-pr-gates.patch) is the shared migration for the
+seven projects. Apply it to the original `release.py` in the Korea release script
+directory, not on top of the superseded CLmA-only patch. Compare script versions and
+ensure no release has a project lock before deployment. Existing automations that
+write a default branch must move to PRs before turning on its ruleset.
+
+For a version bump the script waits for the project's PR workflow on the same
+repository/head SHA and merges only that checked head. GitHub independently enforces
+the required check. It then builds or downloads the existing push artifact for the
+**actual merged SHA**, and signs and publishes it as before. No manual merge, early
+publication, or substitution of a PR artifact. The gate and the release build are
+separate; this migration does not switch any project to a lighter test suite.
+
+When GitHub asks to approve workflows on a bot-created PR, review its generated
+content and click **Approve workflows to run**. The maintenance jobs do not bypass
+rules or carry a personal token. A release dry-run does not create or merge a PR.
+To roll back enforcement, disable the branch ruleset and optionally Auto-merge;
+restore the matching script backup only after checking that no release holds its lock.
