@@ -20,6 +20,7 @@ data class AgentSecretBackupItem(
     val value: String,
     val createdAt: Long? = null,
     val updatedAt: Long? = null,
+    val purpose: String? = null,
 )
 
 @Serializable

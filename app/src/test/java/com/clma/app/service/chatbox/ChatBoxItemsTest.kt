@@ -4,6 +4,7 @@ import com.clma.ai.core.MessageRole
 import com.clma.ai.ui.UIMessage
 import com.clma.ai.ui.UIMessagePart
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -56,6 +57,20 @@ class ChatBoxItemsTest {
         val bubble = ChatBoxItems.build(listOf(msg(MessageRole.ASSISTANT, UIMessagePart.Text(long)))).single()
         assertTrue((bubble as ChatBoxItem.Bubble).text.endsWith("END"))
         assertTrue(bubble.text.startsWith("…"))
+    }
+
+    @Test
+    fun `secure input card accepts a purpose separately from its prompt`() {
+        val request = tool("request_secret", done = false)
+        fun card(input: String): ChatBoxItem.RequestSecretCard = ChatBoxItems.build(
+            listOf(msg(MessageRole.ASSISTANT, request.copy(input = input))),
+        ).single() as ChatBoxItem.RequestSecretCard
+
+        val withPurpose = card("""{"name":"vault_key","prompt":"Enter password","purpose":"  WebDAV backups  "}""")
+        assertEquals("Enter password", withPurpose.prompt)
+        assertEquals("WebDAV backups", withPurpose.suggestedPurpose)
+        assertNull(card("""{"name":"vault_key","prompt":"Enter password"}""").suggestedPurpose)
+        assertNull(card("""{"name":"vault_key","purpose":{}}""").suggestedPurpose)
     }
 
     @Test

@@ -1,5 +1,16 @@
 package com.clma.app.data.ai.tools.local
 
+import android.content.Context
+import com.clma.ai.core.InputSchema
+import com.clma.ai.core.Tool
+import com.clma.ai.ui.UIMessagePart
+import com.clma.app.R
+import com.clma.app.data.secrets.AgentSecretsStore
+import com.clma.app.data.secrets.SECRET_PURPOSE_MAX_LENGTH
+import com.clma.app.data.secrets.normalizeSecretPurpose
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -7,10 +18,6 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import com.clma.ai.core.InputSchema
-import com.clma.ai.core.Tool
-import com.clma.ai.ui.UIMessagePart
-import com.clma.app.data.secrets.AgentSecretsStore
 
 /**
  * Agent secret vault tools.
@@ -23,12 +30,24 @@ import com.clma.app.data.secrets.AgentSecretsStore
 
 const val REQUEST_SECRET_TOOL_NAME = "request_secret"
 
+internal fun JsonObject.secretPurpose(field: String = "purpose"): String? =
+    normalizeSecretPurpose((this[field] as? JsonPrimitive)?.takeIf { it.isString }?.content)
+
+internal fun JsonObjectBuilder.putSecretPurpose(field: String = "purpose") {
+    put(field, buildJsonObject {
+        put("type", "string")
+        put("maxLength", SECRET_PURPOSE_MAX_LENGTH)
+        put("description", "Short, non-sensitive description of what the credential is for, e.g. Backups WebDAV password. Never include a credential value.")
+    })
+}
+
 fun requestSecretTool(): Tool = Tool(
     name = REQUEST_SECRET_TOOL_NAME,
     description = """
         Request that the user enter a secret (password, API token, private key, etc.) into a
         local secure input card. The plaintext NEVER enters the conversation or this tool's
-        result — only a name is stored in the on-device vault. Afterwards reference it as
+        result. Supply a non-sensitive purpose for the vault entry, not just a prompt.
+        Afterwards reference the secret name as
         password_secret / private_key_secret / passphrase_secret / stdin_secret on SSH tools
         (and similar *_secret fields elsewhere). Do NOT ask the user to type secrets in chat
         and do NOT put plaintext passwords in tool arguments.
@@ -40,6 +59,7 @@ fun requestSecretTool(): Tool = Tool(
                     put("type", "string")
                     put("description", "Vault key: 1..64 of [A-Za-z0-9_], e.g. webdav_pass or ssh_vps")
                 })
+                putSecretPurpose()
                 put("prompt", buildJsonObject {
                     put("type", "string")
                     put("description", "Short label shown on the secure input card")
@@ -181,24 +201,34 @@ fun resolveSecretRef(store: AgentSecretsStore, refName: String?): Result<String?
 }
 
 /** Generation is local: neither randomness nor the value is supplied by the model. */
-fun secretGenerateTool(store: AgentSecretsStore): Tool = Tool(
+fun secretGenerateTool(context: Context, store: AgentSecretsStore): Tool = Tool(
     name = "secret_generate",
-    description = "Generate a cryptographically random password/token locally into a NEW vault entry. Returns only the name, never plaintext. Use secret_show to offer authenticated local viewing/copying. Does not configure any remote service. Never put model-generated passwords in chat.",
+    description = """
+        Generate a cryptographically random password/token locally into a NEW vault entry.
+        Supply a non-sensitive purpose for the entry. Returns only the name, never plaintext.
+        Use secret_show to offer authenticated local viewing/copying. Does not configure any
+        remote service. Never put model-generated passwords in chat.
+    """.trimIndent().replace("\n", " "),
     parameters = {
         InputSchema.Obj(
             properties = buildJsonObject {
                 put("name", buildJsonObject { put("type", "string"); put("description", "New vault name, [A-Za-z0-9_]{1,64}") })
+                putSecretPurpose()
             },
             required = listOf("name"),
         )
     },
     execute = { input ->
-        val name = input.jsonObject["name"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val args = input.jsonObject
+        val name = args["name"]?.jsonPrimitive?.contentOrNull.orEmpty()
         val error = validateSecretCapture(name, false, store::isValidName, store::has)
         val result = error ?: run {
             val bytes = ByteArray(32).also { java.security.SecureRandom().nextBytes(it) }
             val value = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
-            captureSecretOutput(buildJsonObject { put("exit_code", 0); put("stdout", value) }, name, store::setIfAbsent)
+            val purpose = args.secretPurpose() ?: context.getString(R.string.secret_purpose_generated)
+            captureSecretOutput(buildJsonObject { put("exit_code", 0); put("stdout", value) }, name) { key, secret ->
+                store.setIfAbsent(key, secret, purpose)
+            }
         }
         listOf(UIMessagePart.Text(result.toString()))
     },

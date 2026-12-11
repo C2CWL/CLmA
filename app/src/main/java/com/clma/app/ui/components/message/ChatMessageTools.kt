@@ -95,8 +95,10 @@ import com.clma.app.ui.components.ai.McpServerTag
 import com.clma.app.ui.components.ai.ToolDisplaySupporting
 import com.clma.app.R
 import com.clma.app.data.ai.tools.ToolApprovalPolicy
+import com.clma.app.data.ai.tools.local.secretPurpose
 import com.clma.app.data.datastore.ToolCallStyle
 import com.clma.app.data.secrets.AgentSecretsStore
+import com.clma.app.data.secrets.SECRET_PURPOSE_MAX_LENGTH
 import com.clma.app.ui.components.message.tools.ToolUIContext
 import com.clma.app.ui.components.message.tools.ToolUIRegistry
 import com.clma.app.ui.components.message.tools.ToolResultImage
@@ -1045,6 +1047,7 @@ private fun RequestSecretToolCard(
                     tool = tool,
                     name = name,
                     kind = arguments["kind"]?.jsonPrimitive?.contentOrNull ?: "password",
+                    suggestedPurpose = arguments.secretPurpose(),
                     onToolApproval = onToolApproval,
                     onToolAnswer = onToolAnswer,
                 )
@@ -1064,6 +1067,7 @@ private fun RequestSecretForm(
     tool: UIMessagePart.Tool,
     name: String,
     kind: String,
+    suggestedPurpose: String?,
     onToolApproval: ((toolCallId: String, approved: Boolean, reason: String, scope: com.clma.app.service.ChatService.ApprovalScope, toolName: String) -> Unit)?,
     onToolAnswer: (toolCallId: String, answer: String) -> Unit,
 ) {
@@ -1079,6 +1083,9 @@ private fun RequestSecretForm(
     }
     val existsAlready = remember(tool.toolCallId, name) {
         nameValid && secretsStore.has(name)
+    }
+    var purpose by remember(tool.toolCallId, name, suggestedPurpose) {
+        mutableStateOf((suggestedPurpose ?: secretsStore.purpose(name)).orEmpty())
     }
 
     Text(
@@ -1099,6 +1106,15 @@ private fun RequestSecretForm(
         text = stringResource(R.string.chat_message_tool_request_secret_hint),
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    OutlinedTextField(
+        value = purpose,
+        onValueChange = { purpose = it.take(SECRET_PURPOSE_MAX_LENGTH) },
+        modifier = Modifier.fillMaxWidth(),
+        textStyle = MaterialTheme.typography.bodySmall,
+        singleLine = true,
+        label = { Text(stringResource(R.string.secret_purpose_label)) },
+        supportingText = { Text(stringResource(R.string.secret_purpose_hint)) },
     )
     OutlinedTextField(
         value = value,
@@ -1192,7 +1208,7 @@ private fun RequestSecretForm(
                     !isPrivateKey && value != confirm -> errorText = "Values do not match"
                     else -> {
                         inFlight = true
-                        val ok = secretsStore.set(name, value)
+                        val ok = secretsStore.set(name, value, purpose)
                         value = ""
                         confirm = ""
                         if (!ok) {
@@ -1209,7 +1225,8 @@ private fun RequestSecretForm(
                     }
                 }
             },
-            enabled = !inFlight && nameValid && value.isNotEmpty() && (isPrivateKey || confirm.isNotEmpty()),
+            enabled = !inFlight && nameValid && purpose.isNotBlank() && value.isNotEmpty() &&
+                (isPrivateKey || confirm.isNotEmpty()),
         ) {
             Icon(
                 imageVector = HugeIcons.Tick01,

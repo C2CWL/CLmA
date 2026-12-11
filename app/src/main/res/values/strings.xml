@@ -3243,6 +3243,12 @@ HARDLINE protections still apply: rm -rf /, mkfs, shutdown / reboot, dd to block
   <string name="setting_secrets_page_empty_hint">Secrets are added via the in-chat secure input card (request_secret).</string>
   <string name="setting_secrets_page_value_hidden">Value hidden — stored encrypted on this device only</string>
   <string name="setting_secrets_page_list_count">%1$d entries</string>
+  <string name="secret_purpose_label">Purpose</string>
+  <string name="secret_purpose_hint">Describe what this is for. Do not include the password, token, or key.</string>
+  <string name="secret_purpose_generated">Locally generated password or token</string>
+  <string name="secret_purpose_browser_cookie">Browser cookies for %1$s</string>
+  <string name="secret_purpose_ssh_capture">Captured from SSH on %1$s</string>
+  <string name="setting_secrets_page_purpose_unknown">No purpose set</string>
   <string name="setting_secrets_page_created">Created %1$s</string>
   <string name="setting_secrets_page_time_both">Created %1$s · updated %2$s</string>
   <string name="setting_secrets_page_created_unknown">Creation time unknown</string>
@@ -3250,7 +3256,7 @@ HARDLINE protections still apply: rm -rf /, mkfs, shutdown / reboot, dd to block
   <string name="setting_secrets_page_hide">Hide value</string>
   <string name="setting_secrets_page_copy">Copy value</string>
   <string name="setting_secrets_page_copied">Copied — the clipboard clears in 60s</string>
-  <string name="setting_secrets_page_edit">Replace value</string>
+  <string name="setting_secrets_page_edit">Edit</string>
   <string name="setting_secrets_page_more">More actions</string>
   <string name="setting_secrets_page_add">New secret</string>
   <string name="setting_secrets_page_new_title">New secret</string>
@@ -3259,9 +3265,10 @@ HARDLINE protections still apply: rm -rf /, mkfs, shutdown / reboot, dd to block
   <string name="setting_secrets_page_field_value">Value</string>
   <string name="setting_secrets_page_name_hint">Letters, digits and _ . - only</string>
   <string name="setting_secrets_page_name_invalid">Only letters, digits and _ . - are allowed</string>
-  <string name="setting_secrets_page_value_replace_hint">The current value is never shown; saving overwrites it.</string>
+  <string name="setting_secrets_page_value_replace_hint">Leave blank to keep the current value.</string>
   <string name="setting_secrets_page_saved">Secret saved</string>
-  <string name="setting_secrets_page_save_failed">Secret not saved. Secure encryption is unavailable; the existing value was kept. Try again when the device is unlocked.</string>
+  <string name="setting_secrets_page_name_exists">This name is already in use. Edit the existing entry to change it.</string>
+  <string name="setting_secrets_page_save_failed">Could not save the vault entry. The existing value was not changed.</string>
   <string name="setting_secrets_page_auth_title">Unlock secrets</string>
   <string name="setting_secrets_page_auth_subtitle">Confirm it is you to show or copy a stored value</string>
   <string name="setting_secrets_page_auth_failed">Authentication failed</string>
