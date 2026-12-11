@@ -217,6 +217,8 @@ import com.clma.app.ui.context.libraryGuardedStack
 import com.clma.app.ui.context.routeConversationId
 import com.clma.app.ui.context.isStackResetTo
 import com.clma.app.ui.context.reconcileClassicRootStack
+import com.clma.app.ui.context.removeDuplicateSettingsSearch
+import com.clma.app.ui.context.withoutDuplicateSettingsSearch
 import com.clma.app.ui.context.resetStackTo
 import okhttp3.OkHttpClient
 import org.koin.android.ext.android.inject
@@ -484,6 +486,7 @@ class RouteActivity : FragmentActivity() {
             guardStackLibrary(backStack, settings) { Screen.Chat(Uuid.random().toString()).markFreshEntry() }
         }
         SideEffect {
+            removeDuplicateSettingsSearch(backStack)
             navStack = backStack
             while (pendingIntents.isNotEmpty()) {
                 handleIntent(pendingIntents.removeFirst())
@@ -553,7 +556,8 @@ class RouteActivity : FragmentActivity() {
                         .background(MaterialTheme.colorScheme.background)
                 ) {
                     NavDisplay(
-                        backStack = backStack,
+                        // The first rendered frame can already contain an older saved stack.
+                        backStack = withoutDuplicateSettingsSearch(backStack),
                         entryDecorators = listOf(
                             rememberSaveableStateHolderNavEntryDecorator(),
                             rememberViewModelStoreNavEntryDecorator(),

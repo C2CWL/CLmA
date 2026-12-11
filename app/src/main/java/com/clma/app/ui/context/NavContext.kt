@@ -18,6 +18,11 @@ class Navigator(private val backStack: MutableList<NavKey>) {
             }
         }
 
+        if (screen == Screen.SettingsSearch) {
+            openSettingsSearch(backStack)
+            return
+        }
+
         if (options.launchSingleTop && backStack.lastOrNull() == screen) {
             return
         }
