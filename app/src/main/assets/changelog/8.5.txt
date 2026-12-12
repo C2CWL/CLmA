@@ -1,0 +1,10 @@
+## CLmA 8.5
+
+- 改进定时任务详情、执行模型选择器与日期时间选择器 (#700)
+- 修复聊天中已保存 SSH 的空参数误报，限制同轮重复冲突 (#701)
+- 优化长对话流式保存与发送回显，减少界面卡顿 (#702)
+
+## Changes
+- Reworked scheduled job details, model picker and date/time selection
+- Fixed false empty-argument errors for saved SSH in chat, capped duplicate conflicts
+- Optimized streaming saves and send echo for long chats to reduce UI jank
