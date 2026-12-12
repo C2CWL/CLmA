@@ -333,6 +333,18 @@ private fun ProviderConfigureOpenAI(
             onChange = { onEdit(provider.copy(routing = it)) },
         )
     }
+    // Native OpenAI API already uses this layout automatically. Relays need an explicit
+    // opt-in because forwarding the Responses wire format unchanged is not guaranteed.
+    if (provider.useResponseApi && provider.baseUrl.toHttpUrlOrNull()?.host != "api.openai.com") {
+        ProviderFormCard {
+            ProviderSwitchRow(
+                title = stringResource(R.string.setting_provider_page_native_responses_cache_layout),
+                description = stringResource(R.string.setting_provider_page_native_responses_cache_layout_desc),
+                checked = provider.nativeResponsesCacheLayout,
+                onCheckedChange = { onEdit(provider.copy(nativeResponsesCacheLayout = it)) },
+            )
+        }
+    }
     if (!provider.useResponseApi && provider.baseUrl.toHttpUrlOrNull()?.host != "openrouter.ai") {
         ProviderFormCard {
             ProviderSwitchRow(

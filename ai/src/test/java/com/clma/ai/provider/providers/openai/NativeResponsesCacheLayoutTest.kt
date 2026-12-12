@@ -69,4 +69,37 @@ class NativeResponsesCacheLayoutTest {
         assertFalse(supportsNativeResponsesCacheLayout(official.copy(useResponseApi = false), model.modelId))
         assertFalse(supportsNativeResponsesCacheLayout(official, model.modelId, listOf(CustomBody("model", JsonPrimitive("gpt-6.1")))))
     }
+
+    @Test
+    fun `trusted relay opts into the native layout without changing the cached prefix`() {
+        val relay = official.copy(
+            baseUrl = "https://relay.example:8443/codex/v1",
+            nativeResponsesCacheLayout = true,
+        )
+        assertTrue(supportsNativeResponsesCacheLayout(relay, "gpt-6.3-astra"))
+        val params = TextGenerationParams(model = model, nativeResponsesCacheLayout = true)
+        val first = api.buildRequestBody(relay, history + references("memory v1"), params, stream = true)
+        val next = api.buildRequestBody(
+            relay, history + UIMessage.user("next request") + references("memory v2"), params, stream = true,
+        )
+        val prefix = first.getValue("input").jsonArray
+        assertEquals("developer", prefix.first().jsonObject.getValue("role").jsonPrimitive.content)
+        assertEquals("Trusted policy and assistant instructions", prefix.first().jsonObject.getValue("content").jsonPrimitive.content)
+        assertEquals(prefix.toList(), next.getValue("input").jsonArray.take(prefix.size))
+        assertEquals("memory v1", first.getValue("instructions").jsonPrimitive.content)
+        assertEquals("memory v2", next.getValue("instructions").jsonPrimitive.content)
+    }
+
+    @Test
+    fun `relay opt-in still rejects older models, insecure hosts, and wire overrides`() {
+        val relay = official.copy(
+            baseUrl = "https://relay.example:8443/codex/v1",
+            nativeResponsesCacheLayout = true,
+        )
+        assertFalse(supportsNativeResponsesCacheLayout(relay, "gpt-6.1"))
+        assertFalse(supportsNativeResponsesCacheLayout(relay.copy(useResponseApi = false), model.modelId))
+        assertFalse(supportsNativeResponsesCacheLayout(relay.copy(baseUrl = "http://relay.example:8443/codex/v1"), model.modelId))
+        assertFalse(supportsNativeResponsesCacheLayout(relay, model.modelId, listOf(CustomBody("instructions", JsonPrimitive("override")))))
+        assertFalse(supportsNativeResponsesCacheLayout(official.copy(baseUrl = "https://relay.example/v1"), model.modelId))
+    }
 }

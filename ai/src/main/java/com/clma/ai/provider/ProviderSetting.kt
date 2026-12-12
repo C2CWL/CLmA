@@ -70,6 +70,10 @@ sealed class ProviderSetting {
         var responsesPath: String = "/responses",
         // Opt in only on Chat Completions gateways that preserve trailing system messages.
         var cacheStableReferenceContext: Boolean = false,
+        // Opt in on Responses API relays whose GPT-6.2+ backend treats top-level
+        // instructions as turn-scoped, like the native OpenAI API. The stable system
+        // prompt then becomes the first developer input item so it can be cached.
+        var nativeResponsesCacheLayout: Boolean = false,
     ) : ProviderSetting() {
         override fun addModel(model: Model): ProviderSetting {
             return copy(models = models + model)
