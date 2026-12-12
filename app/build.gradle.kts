@@ -20,6 +20,10 @@ plugins {
 // master pushes and pull requests keep it as the release gate. `./gradlew lint`
 // runs the full report locally.
 val skipLintVital = providers.gradleProperty("skipLintVital").isPresent
+val providerCompatKey = providers.environmentVariable("CLMA_PROVIDER_COMPAT_PUBLIC_KEY").orElse("").get()
+require(providerCompatKey.length <= 256 && providerCompatKey.matches(Regex("[A-Za-z0-9+/=]*"))) {
+    "CLMA_PROVIDER_COMPAT_PUBLIC_KEY must be a Base64 SPKI public key"
+}
 
 android {
     externalNativeBuild {
@@ -42,6 +46,7 @@ android {
         targetSdk = 37
         versionCode = 118
         versionName = "8.3"
+        buildConfigField("String", "PROVIDER_COMPAT_PUBLIC_KEY", "\"$providerCompatKey\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

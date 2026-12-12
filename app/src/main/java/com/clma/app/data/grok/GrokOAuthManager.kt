@@ -10,6 +10,7 @@ import com.clma.app.R
 import com.clma.app.data.ai.oauthRequest
 import com.clma.common.android.LogLevel
 import com.clma.common.android.Logging
+import com.clma.app.data.providercompat.ProviderCompatVersions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -198,7 +199,7 @@ class GrokOAuthManager(
             Request.Builder()
                 .oauthRequest()
                 .url(url)
-                .header("User-Agent", USER_AGENT)
+                .header("User-Agent", clientUserAgent)
                 .header("Accept", "application/json")
                 .post(FormBody.Builder().apply(form).build())
                 .build()
@@ -251,6 +252,7 @@ class GrokOAuthManager(
         const val SCOPE = "openid profile email offline_access grok-cli:access api:access"
         const val DEVICE_CODE_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:device_code"
         const val USER_AGENT = "grok-cli/1.0.52"
+        val clientUserAgent: String get() = ProviderCompatVersions.current?.grok?.let { "grok-cli/$it" } ?: USER_AGENT
     }
 }
 

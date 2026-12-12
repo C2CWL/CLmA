@@ -5,6 +5,7 @@ import com.clma.app.data.ai.logOAuthRefresh
 import com.clma.app.data.ai.oauthRequest
 import com.clma.common.android.Logging
 import com.clma.common.http.await
+import com.clma.app.data.providercompat.ProviderCompatVersions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -405,7 +406,7 @@ private data class GeminiIdentity(
  */
 internal fun Request.Builder.antigravityHeaders(accessToken: String): Request.Builder =
     header("Authorization", "Bearer $accessToken")
-        .header("User-Agent", buildAntigravityUserAgent())
+        .header("User-Agent", buildAntigravityUserAgent(ProviderCompatVersions.current?.antigravity ?: ANTIGRAVITY_VERSION))
 
 /** Builds the pinned Antigravity `User-Agent` header value; see [antigravityHeaders]. */
 internal fun buildAntigravityUserAgent(
@@ -421,8 +422,7 @@ internal fun clientMetadataJson(): JsonObject = buildJsonObject {
     put("pluginType", "GEMINI")
 }
 
-// Pinned to the version in the Antigravity Hub macOS arm64 update manifest. We do not fetch
-// the manifest at runtime, so model discovery does not depend on a separate update endpoint.
+// Built-in fallback; model discovery never waits for the signed compatibility configuration.
 internal const val ANTIGRAVITY_VERSION = "2.32.2"
 internal const val ANTIGRAVITY_OS = "darwin"
 internal const val ANTIGRAVITY_ARCH = "arm64"

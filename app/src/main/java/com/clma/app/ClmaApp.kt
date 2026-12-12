@@ -26,6 +26,7 @@ import com.clma.app.data.files.FileFolders
 import com.clma.app.data.files.FilesManager
 import com.clma.app.data.network.applyAppProxy
 import com.clma.app.data.network.toProxyOrNull
+import com.clma.app.data.providercompat.ProviderCompatVersions
 import com.clma.app.data.repository.WorkspaceRepository
 import com.clma.app.data.sync.BackupManager
 import com.clma.app.data.sync.RestoreFailedException
@@ -119,6 +120,12 @@ class ClmaApp : Application() {
         installProxyAwareNetworkClients()
         observeLocalSnapshots()
         initWorkManager()
+        if (BuildConfig.PROVIDER_COMPAT_PUBLIC_KEY.isNotBlank()) {
+            get<AppScope>().launch(Dispatchers.IO) {
+                ProviderCompatVersions.restore(this@ClmaApp)
+            }
+            ProviderCompatVersions.schedule(this)
+        }
         // Retire the periodic probe persisted by older builds.
         WorkManager.getInstance(this).cancelUniqueWork("telegram_bot_health")
         WorkManager.getInstance(this).cancelUniqueWork("bot-thread-cleanup")

@@ -36,6 +36,7 @@ import com.clma.ai.ui.StreamChunk
 import com.clma.ai.ui.UIMessage
 import com.clma.common.http.await
 import com.clma.app.AppScope
+import com.clma.app.data.providercompat.ProviderCompatVersions
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -51,9 +52,10 @@ class CodexProvider(
     override suspend fun listModels(providerSetting: ProviderSetting.Codex): List<Model> =
         withContext(Dispatchers.IO) {
             val account = repository.acquireAccount()
+            val version = clientVersion
             val request = Request.Builder()
-                .url("$CODEX_API_BASE/models?client_version=$CLIENT_VERSION")
-                .codexHeaders(account)
+                .url("$CODEX_API_BASE/models?client_version=$version")
+                .codexHeaders(account, version)
                 .get()
                 .build()
             val response = client.newCall(request).await()
@@ -133,12 +135,12 @@ class CodexProvider(
         error("Image generation is not supported by the Codex provider")
     }
 
-    private fun Request.Builder.codexHeaders(account: CodexAccount): Request.Builder {
+    private fun Request.Builder.codexHeaders(account: CodexAccount, version: String = clientVersion): Request.Builder {
         return header("Authorization", "Bearer ${account.accessToken}")
             .header("ChatGPT-Account-Id", account.chatgptAccountId)
             .header("OpenAI-Beta", "responses=experimental")
             .header("originator", "codex_cli_rs")
-            .header("User-Agent", CODEX_USER_AGENT)
+            .header("User-Agent", codexUserAgent(version))
     }
 
     // apiKey = the account's own OAuth token, so ResponseAPI's normal "Authorization: Bearer
@@ -190,7 +192,7 @@ class CodexProvider(
                 add(CustomHeader("ChatGPT-Account-Id", account.chatgptAccountId))
                 add(CustomHeader("OpenAI-Beta", "responses=experimental"))
                 add(CustomHeader("originator", "codex_cli_rs"))
-                add(CustomHeader("User-Agent", CODEX_USER_AGENT))
+                add(CustomHeader("User-Agent", codexUserAgent(clientVersion)))
                 if (stream) add(CustomHeader("Accept", "text/event-stream"))
             },
             customBody = params.customBody + listOfNotNull(
@@ -253,8 +255,10 @@ class CodexProvider(
         // just the `client_version` query param on /models. Without a codex-shaped UA the backend
         // resolves the public slug to an unavailable internal engine and returns 404 "Model not
         // found". Mirror the codex CLI's UA format: "<originator>/<version> (<os>; <arch>)".
-        val CODEX_USER_AGENT =
-            "codex_cli_rs/$CLIENT_VERSION (Android ${Build.VERSION.RELEASE}; " +
+        val clientVersion: String get() = ProviderCompatVersions.current?.codex ?: CLIENT_VERSION
+
+        fun codexUserAgent(version: String) =
+            "codex_cli_rs/$version (Android ${Build.VERSION.RELEASE}; " +
                 "${Build.SUPPORTED_ABIS.firstOrNull() ?: "arm64"})"
         const val DEFAULT_INSTRUCTIONS = "You are a helpful assistant."
     }
