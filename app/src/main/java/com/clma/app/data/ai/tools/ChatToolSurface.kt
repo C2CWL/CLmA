@@ -65,7 +65,6 @@ internal fun snakeCase(raw: String): String {
  * the MCP registry), which is exactly why it happens once per turn here rather than per step.
  */
 class ChatToolSurface internal constructor(
-    /** Always-attached tools, in assembly order (search, core local, workspace, cold memory, …). */
     private val fixed: List<Tool>,
     private val catalog: ToolCatalog? = null,
     private val activation: ToolActivationState? = null,
@@ -74,11 +73,13 @@ class ChatToolSurface internal constructor(
      * surface is assembled.
      *
      * Fixed for the whole turn on purpose: the guess must not drift halfway through a turn, and
-     * re-embedding the user on every step would be work for nothing. Explicit activation is the
-     * dynamic half (see [tools]), because a tool the model opened has to be callable right away.
+     * re-embedding the user each step would be work for nothing. Explicit activation is the dynamic
+     * half (see [tools]), because a tool the model opened has to be callable right away.
      */
     rankedNames: List<String> = emptyList(),
 ) {
+    private val sshArguments = SavedSshChatArguments()
+    private val direct = sshArguments.wrap(fixed)
     private val fixedNames = if (activation == null) emptySet() else fixed.mapTo(HashSet()) { it.name }
     private val initialActive = activation?.active().orEmpty().filterNot { it in fixedNames }
     private val retrievedNames = if (rankedNames.isEmpty()) emptySet() else {
@@ -96,27 +97,24 @@ class ChatToolSurface internal constructor(
     /** True when this surface is catalogued (i.e. the assistant opted into the mode). */
     val isProgressive: Boolean get() = catalog != null && activation != null
 
-    /**
-     * Keep the initial retrieved tools for the turn without refilling the budget when one is
-     * explicitly opened. Remove inactive, non-retrieved tools and append genuinely new ones,
-     * leaving the remaining schema order untouched. The DIRECT path still returns the fixed list.
-     */
+    /** Keep the initial retrieved tools for the turn without refilling the budget. */
     fun tools(): List<Tool> {
-        val catalog = this.catalog ?: return fixed
-        val activation = this.activation ?: return fixed
+        val catalog = this.catalog ?: return sshArguments.available(direct)
+        val activation = this.activation ?: return sshArguments.available(direct)
         val tail = synchronized(wireOrder) {
             val wanted = retrievedNames + activation.active().filterNot { it in fixedNames }
             wireOrder.retainAll(wanted)
             wireOrder.addAll(wanted)
             wireOrder.mapNotNull { catalog.entry(it)?.tool }
         }
-        return fixed + catalogTools + tail
+        return sshArguments.available(direct + catalogTools + sshArguments.wrap(tail))
     }
 
     /**
      * The schema of a catalogued-but-not-activated tool, or null when [name] is not catalogued
      * at all. Used by the generation loop to answer a premature call with the real parameters
-     * instead of a bare `tool_not_found`.
+     * instead of a bare tool_not_found (see GenerationLoop).
      */
-    fun schemaForUnloadedTool(name: String): String? = catalog?.schemaJsonFor(name)
+    fun schemaForUnloadedTool(name: String): String? =
+        if (sshArguments.blocked(name)) null else catalog?.schemaJsonFor(name)
 }
