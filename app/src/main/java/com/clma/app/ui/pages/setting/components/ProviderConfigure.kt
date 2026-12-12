@@ -630,6 +630,14 @@ private fun ProviderConfigureGoogle(
 
     if (!provider.vertexAI) {
         ProviderBaseAddressField(provider.baseUrl) { onEdit(provider.copy(baseUrl = it)) }
+        ProviderFormCard {
+            ProviderSwitchRow(
+                title = "Gemini Interactions API",
+                description = stringResource(R.string.setting_provider_page_google_interactions_description),
+                checked = provider.useInteractionsApi,
+                onCheckedChange = { onEdit(provider.copy(useInteractionsApi = it)) },
+            )
+        }
     }
 
     ProviderFormCard {
