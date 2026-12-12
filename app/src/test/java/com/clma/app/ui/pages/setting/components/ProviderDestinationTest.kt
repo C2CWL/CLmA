@@ -21,6 +21,39 @@ class ProviderDestinationTest {
             customBodies = listOf(CustomBody("extra", JsonPrimitive("private"))))),
     )
 
+    @Test fun newProviderRecognizesOfficialOpenAIAndExplicitCodexRoutes() {
+        for (base in listOf(
+            "https://API.OPENAI.com:443/v1/", "https://proxy.example:8443/codex/v1",
+            "https://proxy.example/team/codex/v1/", "https://chatgpt.com/backend-api/codex",
+            "https://proxy.example/backend-api/codex/",
+        )) {
+            assertTrue(base, prefersResponses(base))
+        }
+    }
+
+    @Test fun genericAndOtherRelayRoutesDoNotOptInBasedOnNames() {
+        for (base in listOf(
+            "https://api.openai.com.example/v1", "https://api.openai.com:8443/v1",
+            "https://proxy.example/v1", "https://proxy.example/grok/v1", "https://proxy.example/supergrok/v1",
+            "https://proxy.example/notcodex/v1", "https://proxy.example/codex/v1/other",
+            "https://proxy.example/v1?path=/codex/v1", "not a URL",
+        )) {
+            val draft = prior.copy(name = "ChatGPT", baseUrl = base, useResponseApi = true)
+            assertFalse(base, (draft.withNewProviderProtocol(null) as ProviderSetting.OpenAI).useResponseApi)
+        }
+    }
+
+    @Test fun explicitProtocolWinsAndSavedProvidersAreNotMigrated() {
+        val draft = ProviderSetting.OpenAI(includeHistoryReasoning = false)
+        assertTrue((draft.withNewProviderProtocol(null) as ProviderSetting.OpenAI).useResponseApi)
+        assertEquals(draft, draft.withNewProviderProtocol(false))
+        assertEquals(prior.copy(useResponseApi = true), prior.withNewProviderProtocol(true))
+        val saved = prior.withBaseAddress("https://proxy.example/codex/v1") as ProviderSetting.OpenAI
+        assertFalse(saved.useResponseApi)
+        val other = ProviderSetting.Claude()
+        assertSame(other, other.withNewProviderProtocol(true))
+    }
+
     @Test fun sameCanonicalDestinationKeepsCredentials() {
         val saved = prior.withBaseAddress("https://RELAY.example:443/tenant-a/v1/") as ProviderSetting.OpenAI
         assertEquals(prior.apiKey, saved.apiKey)
