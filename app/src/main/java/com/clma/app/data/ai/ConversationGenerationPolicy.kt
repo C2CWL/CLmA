@@ -8,12 +8,8 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import kotlin.uuid.Uuid
 
 /**
- * Request aging shared by all conversations, with legacy assistant cost settings kept compatible.
- *
- * Everything here applies ONLY to assistants in the Bot library ([Assistant.isBot]) whose
- * [Assistant.botCostSaving] switch is not explicitly `false`. Classic assistants, and a bot whose
- * switch was turned off, see exactly the settings and behaviour they had before: every function
- * returns its input unchanged (or the classic constant) for them.
+ * Request aging and routing shared by all conversations, with legacy bot settings kept compatible.
+ * Image aging and Responses routing also apply to classic assistants.
  *
  * What it changes for a cost-saving bot, and why:
  * - Automatic compaction on, reusing the existing precision compaction (S2 cache hysteresis:
@@ -30,8 +26,7 @@ import kotlin.uuid.Uuid
  *   assistant: a classic chat that sends a screenshot each turn rewrites one old tool message per
  *   request otherwise, and that drops the cached prefix each turn. Observation masking stays
  *   per-item outside cost-saving mode.
- * - A stable `prompt_cache_key` per conversation, only for the official OpenAI API host (it is a
- *   routing hint there for models before GPT-5.6; other OpenAI-compatible hosts never get it).
+ * - Preserve the existing bot cache key on the official OpenAI API for both protocols.
  * - An idle pre-compaction that runs the same automatic compaction the next send would run anyway
  *   (see [idleCompactionDue]), so the user does not wait for it.
  */
@@ -82,8 +77,8 @@ object ConversationGenerationPolicy {
 
     /**
      * Image-ageing batch for [assistant]. Always [IMAGE_AGING_BATCH]: ageing one image per request
-     * rewrites a message inside the cached prefix on every turn. The assistant is unused and kept
-     * so callers share one call site with [observationMaskBatch].
+     * rewrites a message inside the cached prefix on every turn, and that drops the cached prefix each turn.
+     * The assistant is unused and kept so callers share one call site with [observationMaskBatch].
      */
     fun imageAgingBatch(assistant: Assistant?): Int = IMAGE_AGING_BATCH
 
@@ -104,16 +99,18 @@ object ConversationGenerationPolicy {
     }
 
     /**
-     * The `prompt_cache_key` for this request, or null. Only for a cost-saving bot talking to the
-     * official OpenAI API (the field is an OpenAI parameter; a strict OpenAI-compatible gateway
-     * might reject an unknown one). One key per conversation: a bot keeps one long conversation,
-     * and the key must stay stable for its requests to share a cache.
+     * Responses relays may use the body key independently of the X-Session-ID header. Use the
+     * same conversation UUID across turns, tool calls and retries. GenerationLoop gives explicit
+     * custom bodies precedence. Chat Completions keeps its official-host-only bot policy.
      */
     fun promptCacheKey(assistant: Assistant?, provider: ProviderSetting, conversationId: Uuid?): String? {
-        if (!isActive(assistant) || conversationId == null) return null
-        if (provider !is ProviderSetting.OpenAI || !provider.promptCaching) return null
-        if (provider.baseUrl.toHttpUrlOrNull()?.host != OPENAI_API_HOST) return null
-        return "clma-bot:$conversationId"
+        if (conversationId == null || provider !is ProviderSetting.OpenAI || !provider.promptCaching) return null
+        val host = provider.baseUrl.toHttpUrlOrNull()?.host ?: return null
+        return when {
+            isActive(assistant) && host == OPENAI_API_HOST -> "clma-bot:$conversationId"
+            provider.useResponseApi -> conversationId.toString()
+            else -> null
+        }
     }
 
     /**
