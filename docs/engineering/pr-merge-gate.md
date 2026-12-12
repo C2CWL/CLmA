@@ -46,9 +46,16 @@ ensure no release has a project lock before deployment. Existing automations tha
 write a default branch must move to PRs before turning on its ruleset.
 
 For a version bump the script waits for the project's PR workflow on the same
-repository/head SHA and merges only that checked head. GitHub independently enforces
-the required check. It then builds or downloads the existing push artifact for the
-**actual merged SHA**, and signs and publishes it as before. No manual merge, early
+repository/head SHA, then requests GitHub Auto-merge with that head pinned. An
+already-green PR can merge immediately; otherwise GitHub waits for the applicable
+branch checks. The script confirms the PR actually merged and reads back the merge
+SHA. It stops on a changed head, closure, or a one-hour wait timeout, without
+signing or publishing. After a timeout, check the same PR before resuming; the
+GitHub request may still be queued. Immediate merges still request bump-branch
+cleanup; a queued auto-merge does not delete the branch ahead of the merge.
+
+The script then builds or downloads the existing push artifact for the **actual
+merged SHA**, and signs and publishes it as before. No manual merge, early
 publication, or substitution of a PR artifact. The gate and the release build are
 separate; this migration does not switch any project to a lighter test suite.
 
