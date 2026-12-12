@@ -14,8 +14,8 @@ object AgentOverlay {
     val waitingForInput: Boolean
         get() = synchronized(workingConversations) { waitingConversations.values.firstOrNull() == true }
 
-    fun updatePending(context: Context, conversationId: Uuid, messages: List<com.clma.ai.ui.UIMessage>) {
-        val pending = PendingToolInteractions.pendingTools(messages)
+    fun updatePending(context: Context, conversationId: Uuid, nodes: List<com.clma.app.data.model.MessageNode>) {
+        val pending = PendingToolInteractions.pendingFromNodes(nodes)
         synchronized(workingConversations) {
             val before = waitingConversations[conversationId]
             val next = pending.takeIf { it.isNotEmpty() }?.any(PendingToolInteractions::needsInput)

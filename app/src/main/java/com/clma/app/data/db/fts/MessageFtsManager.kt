@@ -1,5 +1,6 @@
 package com.clma.app.data.db.fts
 
+import androidx.room.withTransaction
 import com.clma.app.data.assistant.AssistantScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -60,22 +61,25 @@ class MessageFtsManager(private val database: AppDatabase) {
 
     suspend fun indexConversation(conversation: Conversation) = withContext(Dispatchers.IO) {
         val conversationId = conversation.id.toString()
-        db.execSQL("DELETE FROM message_fts WHERE conversation_id = ?", arrayOf(conversationId))
-        conversation.messageNodes.forEach { node ->
-            node.messages.forEach { message ->
-                val text = message.extractFtsText()
-                if (text.isNotBlank()) {
-                    db.execSQL(
-                        "INSERT INTO message_fts(text, node_id, message_id, conversation_id, title, update_at) VALUES (?, ?, ?, ?, ?, ?)",
-                        arrayOf(
-                            text,
-                            node.id.toString(),
-                            message.id.toString(),
-                            conversationId,
-                            conversation.title,
-                            conversation.updateAt.toEpochMilli().toString(),
+        // One commit per conversation, not one autocommit per historical message.
+        database.withTransaction {
+            db.execSQL("DELETE FROM message_fts WHERE conversation_id = ?", arrayOf(conversationId))
+            conversation.messageNodes.forEach { node ->
+                node.messages.forEach { message ->
+                    val text = message.extractFtsText()
+                    if (text.isNotBlank()) {
+                        db.execSQL(
+                            "INSERT INTO message_fts(text, node_id, message_id, conversation_id, title, update_at) VALUES (?, ?, ?, ?, ?, ?)",
+                            arrayOf(
+                                text,
+                                node.id.toString(),
+                                message.id.toString(),
+                                conversationId,
+                                conversation.title,
+                                conversation.updateAt.toEpochMilli().toString(),
+                            )
                         )
-                    )
+                    }
                 }
             }
         }

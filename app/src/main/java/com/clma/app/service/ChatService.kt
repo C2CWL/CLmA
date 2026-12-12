@@ -1434,7 +1434,7 @@ class ChatService(
                         parts = processedContent,
                     ).toMessageNode(),
                 )
-                saveConversation(conversationId, withUser)
+                saveSubmittedMessage(conversationId, withUser)
                 session.submittingMessage = null
 
                 // Phase 16 — fast-path router. If the assistant has it enabled and the user's
@@ -5001,7 +5001,7 @@ class ChatService(
         // 用户编辑、删除、收藏走 updateConversationState，那里的扫描原样保留。
         if (checkFiles) checkFilesDelete(conversation, session.state.value)
         session.state.value = conversation
-        AgentOverlay.updatePending(context, conversationId, conversation.currentMessages)
+        AgentOverlay.updatePending(context, conversationId, conversation.messageNodes)
     }
 
     fun updateConversationState(conversationId: Uuid, update: (Conversation) -> Conversation) {
@@ -5018,7 +5018,7 @@ class ChatService(
                 next
             }
         }
-        AgentOverlay.updatePending(context, conversationId, session.state.value.currentMessages)
+        AgentOverlay.updatePending(context, conversationId, session.state.value.messageNodes)
     }
 
     /**
@@ -5226,6 +5226,7 @@ class ChatService(
     private suspend fun persistStreamingStateNow(
         conversationId: Uuid,
         updateSearchIndex: Boolean = false,
+        incremental: Boolean = true,
     ) {
         val observedMarker = pendingStreamingPersistence[conversationId] ?: return
         val persisted = runCatching {
@@ -5234,6 +5235,7 @@ class ChatService(
                     conversationId = conversationId,
                     conversation = getConversationFlow(conversationId).value,
                     updateSearchIndex = updateSearchIndex,
+                    incremental = incremental,
                 )
             }
         }.onFailure {
@@ -5256,6 +5258,26 @@ class ChatService(
                 .mapTo(this) { it.id }
         }
         ids.forEach { persistStreamingStateNow(it) }
+    }
+
+    // Publish after the authoritative commit, before rebuilding the derived index. Keep
+    // the mutex through indexing so a later save cannot be indexed out of order.
+    private suspend fun saveSubmittedMessage(id: Uuid, snapshot: Conversation) {
+        if (snapshot.isTemporary) {
+            updateConversation(id, snapshot.copy())
+            return
+        }
+        persistenceMutexFor(id).withLock {
+            if (!persistConversationSnapshot(id, snapshot, updateSearchIndex = false)) return@withLock
+            updateConversation(id, snapshot)
+            try {
+                conversationRepo.indexSavedConversation(snapshot)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                // An index failure must not make a committed send look retryable.
+                Log.w(TAG, "Search indexing failed after message commit for $id", e)
+            }
+        }
     }
 
     suspend fun saveConversation(
@@ -5285,6 +5307,7 @@ class ChatService(
         conversation: Conversation,
         updateSearchIndex: Boolean = true,
         allowEmptySnapshot: Boolean = false,
+        incremental: Boolean = false,
     ): Boolean {
         if (conversation.isTemporary) return false
         if (conversation.id in deletedConversationIds) return false
@@ -5310,6 +5333,11 @@ class ChatService(
 
         if (!exists) {
             conversationRepo.insertConversation(
+                conversation = conversation,
+                updateSearchIndex = updateSearchIndex,
+            )
+        } else if (incremental) {
+            conversationRepo.updateConversationNodes(
                 conversation = conversation,
                 updateSearchIndex = updateSearchIndex,
             )

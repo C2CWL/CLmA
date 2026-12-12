@@ -466,6 +466,10 @@ class ConversationRepository(
         }.toMap()
     }
 
+    internal suspend fun indexSavedConversation(conversation: Conversation) {
+        messageFtsManager.indexConversation(conversation)
+    }
+
     suspend fun insertConversation(
         conversation: Conversation,
         updateSearchIndex: Boolean = true,
@@ -495,6 +499,31 @@ class ConversationRepository(
             // 删除旧的节点，插入新的节点
             messageNodeDAO.deleteByConversation(conversation.id.toString())
             messageNodeDAO.insertAll(entities)
+        }
+        if (updateSearchIndex) {
+            messageFtsManager.indexConversation(conversation)
+        }
+    }
+
+    /**
+     * Streaming snapshots usually change only the last node. Diff against the committed rows so
+     * a long conversation is not deleted and reinserted twice per second while generating.
+     * Callers that may restructure branches keep using [updateConversation] for a full rewrite.
+     */
+    suspend fun updateConversationNodes(
+        conversation: Conversation,
+        updateSearchIndex: Boolean = true,
+    ) {
+        usageLedger.initializeLifetimeUsage()
+        val entities = encodeMessageNodes(conversation.id.toString(), conversation.messageNodes)
+        database.withTransaction {
+            val diff = diffMessageNodes(
+                messageNodeDAO.getNodesOfConversation(conversation.id.toString()),
+                entities,
+            )
+            conversationDAO.update(conversationToConversationEntity(conversation))
+            if (diff.changed.isNotEmpty()) messageNodeDAO.insertAll(diff.changed)
+            diff.removedIds.forEach { messageNodeDAO.deleteById(it) }
         }
         if (updateSearchIndex) {
             messageFtsManager.indexConversation(conversation)
@@ -819,6 +848,24 @@ class ConversationRepository(
             )
         }
     }
+}
+
+internal data class MessageNodeDiff(
+    val changed: List<MessageNodeEntity>,
+    val removedIds: Set<String>,
+)
+
+/** Pure diff used by [ConversationRepository.updateConversationNodes]. */
+internal fun diffMessageNodes(
+    stored: List<MessageNodeEntity>,
+    desired: List<MessageNodeEntity>,
+): MessageNodeDiff {
+    val storedById = stored.associateBy { it.id }
+    val currentIds = desired.mapTo(HashSet(desired.size)) { it.id }
+    return MessageNodeDiff(
+        changed = desired.filter { storedById[it.id] != it },
+        removedIds = storedById.keys.filterNotTo(mutableSetOf()) { it in currentIds },
+    )
 }
 
 private const val CONVERSATION_REPOSITORY_TAG = "ConversationRepository"
