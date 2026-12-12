@@ -2,6 +2,7 @@ package com.clma.app.ui.theme
 
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -89,11 +90,18 @@ internal fun RowScope.SettingsTab(
     onClick: () -> Unit,
     icon: @Composable () -> Unit,
     label: @Composable () -> Unit,
+    showPressOverlay: Boolean = true,
 ) {
     val tint = if (selected) MaterialTheme.colorScheme.primary else SettingsDesign.secondary()
     Column(
         modifier = Modifier.weight(1f).heightIn(min = 52.dp)
-            .selectable(selected = selected, onClick = onClick, role = Role.Tab)
+            .selectable(
+                selected = selected,
+                interactionSource = null,
+                indication = if (showPressOverlay) LocalIndication.current else null,
+                role = Role.Tab,
+                onClick = onClick,
+            )
             .padding(horizontal = 4.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),

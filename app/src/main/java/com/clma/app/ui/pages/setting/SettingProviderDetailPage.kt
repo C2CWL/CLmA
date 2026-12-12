@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.material3.CardDefaults
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -45,6 +46,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.util.fastForEach
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -161,7 +163,6 @@ fun SettingProviderDetailPage(id: Uuid, vm: SettingVM = koinViewModel()) {
     val provider = settings.providers.find { it.id == id } ?: return
     val pager = rememberPagerState { 3 }
     val catalog = remember(provider.id) { ProviderCatalogState() }
-    val scope = rememberCoroutineScope()
     val toaster = LocalToaster.current
     val context = LocalContext.current
 
@@ -290,46 +291,15 @@ fun SettingProviderDetailPage(id: Uuid, vm: SettingVM = koinViewModel()) {
                 }
             )
         },
-        bottomBar = {
-            SettingsTabBar {
-                SettingsTab(
-                    selected = pager.currentPage == 0,
-                    label = { Text(stringResource(id = R.string.setting_provider_page_configuration)) },
-                    icon = { Icon(HugeIcons.Tools, null) },
-                    onClick = {
-                        scope.launch {
-                            pager.animateScrollToPage(0)
-                        }
-                    }
-                )
-                SettingsTab(
-                    selected = pager.currentPage == 1,
-                    label = { Text(stringResource(id = R.string.setting_provider_page_models)) },
-                    icon = { Icon(HugeIcons.Package01, null) },
-                    onClick = {
-                        scope.launch {
-                            pager.animateScrollToPage(1)
-                        }
-                    }
-                )
-                SettingsTab(
-                    selected = pager.currentPage == 2,
-                    label = { Text(stringResource(id = R.string.setting_provider_page_advanced_settings)) },
-                    icon = { Icon(HugeIcons.Settings03, null) },
-                    onClick = {
-                        scope.launch {
-                            pager.animateScrollToPage(2)
-                        }
-                    }
-                )
-            }
-        }
+        bottomBar = { ProviderDetailTabs(pager) }
     ) {
         HorizontalPager(
             state = pager,
             modifier = Modifier
                 .padding(it)
                 .consumeWindowInsets(it)
+                .fillMaxSize()
+                .clipToBounds()
         ) { page ->
             when (page) {
                 0 -> {
@@ -451,6 +421,35 @@ fun SettingProviderDetailPage(id: Uuid, vm: SettingVM = koinViewModel()) {
                     Text(stringResource(R.string.delete))
                 }
             }
+        )
+    }
+}
+
+@Composable
+internal fun ProviderDetailTabs(pager: PagerState) {
+    // Taps are selections, not gestures. Snap to the target without exposing a sliding
+    // intermediate page or a full-cell press overlay; users can still swipe the pager.
+    SettingsTabBar {
+        SettingsTab(
+            selected = pager.currentPage == 0,
+            label = { Text(stringResource(R.string.setting_provider_page_configuration)) },
+            icon = { Icon(HugeIcons.Tools, null) },
+            onClick = { pager.requestScrollToPage(0) },
+            showPressOverlay = false,
+        )
+        SettingsTab(
+            selected = pager.currentPage == 1,
+            label = { Text(stringResource(R.string.setting_provider_page_models)) },
+            icon = { Icon(HugeIcons.Package01, null) },
+            onClick = { pager.requestScrollToPage(1) },
+            showPressOverlay = false,
+        )
+        SettingsTab(
+            selected = pager.currentPage == 2,
+            label = { Text(stringResource(R.string.setting_provider_page_advanced_settings)) },
+            icon = { Icon(HugeIcons.Settings03, null) },
+            onClick = { pager.requestScrollToPage(2) },
+            showPressOverlay = false,
         )
     }
 }
