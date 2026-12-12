@@ -1313,7 +1313,8 @@ mDNS 地址：使用 .local 主机名，同一网络中的其他设备可通过�
   <string name="setting_provider_page_qr_decode_failed">解析二维码失败：%s</string>
   <string name="setting_provider_page_reasoning">推理</string>
   <string name="setting_provider_page_response_api">Response API</string>
-  <string name="setting_provider_page_response_api_warning">Response API是OpenAI新一代API，大部分提供商并不支持，如果你不知道这是什么，不要开启</string>
+  <string name="provider_responses_recommended">OpenAI 官方接口和 Codex 反代建议开启，便于保留多轮工具调用的上下文。如果反代不支持 /responses，请关闭。</string>
+  <string name="setting_provider_page_response_api_warning">通过反代使用 ChatGPT 或 Codex 时，建议先确认支持 /responses 再开启。仅支持 Chat Completions 的服务请保持关闭。</string>
   <string name="setting_provider_page_save">保存</string>
   <string name="setting_provider_page_save_success">保存成功</string>
   <string name="setting_provider_page_scan_error">错误: %s</string>

@@ -14,6 +14,18 @@ internal fun canonicalProviderBase(input: String): HttpUrl? =
         ?.takeIf { it.encodedUsername.isEmpty() && it.encodedPassword.isEmpty() && it.query == null && it.fragment == null }
         ?.let { it.newBuilder().encodedPath(it.encodedPath.trimEnd('/').ifEmpty { "/" }).build() }
 
+// A GPT model name alone does not mean a compatible gateway supports Responses.
+internal fun prefersResponses(baseUrl: String): Boolean {
+    val url = canonicalProviderBase(baseUrl) ?: return false
+    val path = url.encodedPath
+    return (url.isHttps && url.host == "api.openai.com" && url.port == 443 && path == "/v1") ||
+        path.endsWith("/codex/v1") || path.endsWith("/backend-api/codex")
+}
+
+// Only for the Add dialog. Never infer a new protocol on load, import, or edit.
+internal fun ProviderSetting.withNewProviderProtocol(choice: Boolean?): ProviderSetting =
+    if (this is ProviderSetting.OpenAI) copy(useResponseApi = choice ?: prefersResponses(baseUrl)) else this
+
 internal fun ProviderSetting.baseAddress(): String? = when (this) {
     is ProviderSetting.OpenAI -> baseUrl
     is ProviderSetting.Claude -> baseUrl

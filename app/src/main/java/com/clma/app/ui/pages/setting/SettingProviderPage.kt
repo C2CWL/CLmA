@@ -79,6 +79,7 @@ import com.clma.app.ui.context.LocalNavController
 import com.clma.app.ui.context.LocalToaster
 import com.clma.app.ui.hooks.useEditState
 import com.clma.app.ui.pages.setting.components.ProviderConfigure
+import com.clma.app.ui.pages.setting.components.withNewProviderProtocol
 import com.clma.app.ui.theme.CustomColors
 import com.clma.app.utils.ImageUtils
 import com.clma.app.utils.plus
@@ -511,7 +512,7 @@ private fun AddButton(onAdd: (ProviderSetting) -> Unit) {
 
     IconButton(
         onClick = {
-            dialogState.open(ProviderSetting.OpenAI())
+            dialogState.open(ProviderSetting.OpenAI().withNewProviderProtocol(null))
         }
     ) {
         Icon(HugeIcons.Add01, stringResource(R.string.accessibility_add_provider))
@@ -526,12 +527,18 @@ private fun AddButton(onAdd: (ProviderSetting) -> Unit) {
                 Text(stringResource(R.string.setting_provider_page_add_provider))
             },
             text = {
-                dialogState.currentState?.let {
+                dialogState.currentState?.let { current ->
+                    var protocolChoice by remember(current.id) { mutableStateOf<Boolean?>(null) }
                     ProviderConfigure(
-                        provider = it,
+                        provider = current,
                         modifier = Modifier.verticalScroll(rememberScrollState()),
                     ) { newState ->
-                        dialogState.currentState = newState
+                        if (current is ProviderSetting.OpenAI && newState is ProviderSetting.OpenAI &&
+                            current.useResponseApi != newState.useResponseApi
+                        ) {
+                            protocolChoice = newState.useResponseApi
+                        }
+                        dialogState.currentState = newState.withNewProviderProtocol(protocolChoice)
                     }
                 }
             },

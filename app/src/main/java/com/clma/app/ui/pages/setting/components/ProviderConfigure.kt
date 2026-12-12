@@ -254,8 +254,6 @@ private fun ProviderConfigureOpenAI(
     provider: ProviderSetting.OpenAI,
     onEdit: (provider: ProviderSetting.OpenAI) -> Unit
 ) {
-    val toaster = LocalToaster.current
-
     provider.description()
 
     ProviderFilledTextField(
@@ -307,17 +305,15 @@ private fun ProviderConfigureOpenAI(
         )
     }
 
-    val responseAPIWarning = stringResource(R.string.setting_provider_page_response_api_warning)
     ProviderFormCard {
         ProviderSwitchRow(
             title = stringResource(R.string.provider_responses_api_title),
+            description = stringResource(
+                if (prefersResponses(provider.baseUrl)) R.string.provider_responses_recommended
+                else R.string.setting_provider_page_response_api_warning
+            ),
             checked = provider.useResponseApi,
-            onCheckedChange = {
-                onEdit(provider.copy(useResponseApi = it))
-                if (it && provider.baseUrl.toHttpUrlOrNull()?.host != "api.openai.com") {
-                    toaster.show(message = responseAPIWarning, type = ToastType.Warning)
-                }
-            },
+            onCheckedChange = { onEdit(provider.copy(useResponseApi = it)) },
         )
     }
 
@@ -347,12 +343,14 @@ private fun ProviderConfigureOpenAI(
             )
         }
     }
-    ProviderFormCard {
-        ProviderSwitchRow(
-            title = stringResource(R.string.setting_provider_page_include_history_reasoning),
-            checked = provider.includeHistoryReasoning,
-            onCheckedChange = { onEdit(provider.copy(includeHistoryReasoning = it)) },
-        )
+    if (!provider.useResponseApi) {
+        ProviderFormCard {
+            ProviderSwitchRow(
+                title = stringResource(R.string.setting_provider_page_include_history_reasoning),
+                checked = provider.includeHistoryReasoning,
+                onCheckedChange = { onEdit(provider.copy(includeHistoryReasoning = it)) },
+            )
+        }
     }
 }
 
