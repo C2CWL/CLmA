@@ -391,17 +391,24 @@ object Logging {
 
     /** All retained sessions plus memory-only entries. Call off the main thread. */
     fun exportAsText(filter: LogFilter = LogFilter()): String = buildString {
-        synchronized(writeLock) {
-            logDir?.let { dir ->
-                for (index in MAX_ROTATED_FILES downTo 0) {
-                    val file = logFile(dir, index)
-                    if (file.exists()) {
-                        appendLine("# ${file.name} (oldest first)")
-                        DiagnosticRedactor.text(file.readText()).lineSequence()
-                            .filter { it.isNotBlank() && filter.matches(it) }.forEach { appendLine(it) }
+        // Snapshot under the short write lock, then redact outside it. Redaction scans the whole
+        // text with several regexes; doing that while holding writeLock blocks appendToFile()
+        // on the main thread and can trigger an ANR. The snapshot keeps the file set consistent
+        // with concurrent rotation while the expensive work no longer holds the lock.
+        val disk = synchronized(writeLock) {
+            buildList {
+                logDir?.let { dir ->
+                    for (index in MAX_ROTATED_FILES downTo 0) {
+                        val file = logFile(dir, index)
+                        if (file.exists()) add(file.name to file.readText())
                     }
                 }
             }
+        }
+        disk.forEach { (name, text) ->
+            appendLine("# $name (oldest first)")
+            DiagnosticRedactor.text(text).lineSequence()
+                .filter { it.isNotBlank() && filter.matches(it) }.forEach { appendLine(it) }
         }
         appendLine("# In-memory log (newest first; may overlap disk)")
         getRecentLogs().filter(filter::matches).forEach { appendLine(format(it)) }

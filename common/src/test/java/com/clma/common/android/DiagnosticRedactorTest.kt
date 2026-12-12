@@ -61,6 +61,18 @@ class DiagnosticRedactorTest {
     }
 
     @Test
+    fun `fast prechecks leave ordinary log lines untouched`() {
+        val line = "12-12 18:32:45.123 INFO input_tokens=456 token_refresh=success keep-me"
+        assertEquals(line, DiagnosticRedactor.text(line))
+    }
+
+    @Test
+    fun `numeric colon tokens are still masked through the fast precheck`() {
+        val token = "12345678:" + "a".repeat(40)
+        assertFalse(DiagnosticRedactor.text("ticket $token").contains(token))
+    }
+
+    @Test
     fun `typed diagnostic counters and refresh outcomes survive text redaction`() {
         val metrics = "input_tokens=456 cache_hit_tokens=unreported before_estimated_tokens=10000 " +
             "after_estimated_tokens=352 token_refresh=success"

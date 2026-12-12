@@ -56,24 +56,114 @@ object DiagnosticRedactor {
         }.build().toString()
     }
 
-    fun text(value: String): String = sensitiveText(value.replace(urls) { url(it.value) })
+    private val tokenPrefixes = arrayOf(
+        "ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_",
+        "xoxb-", "xoxa-", "xoxp-", "xoxr-", "xoxs-", "AIza", "eyJ",
+    )
 
-    private fun sensitiveText(value: String): String = value
-        .replace(credentials) { "${it.groupValues[1]} $MASK" }
-        .replace(tokenAuthorization) { "${it.groupValues[1]}$MASK" }
-        .replace(apiKey, MASK)
-        .replace(token, MASK)
-        .replace(email, MASK)
-        .replace(phone, MASK)
-        .replace(assignment) {
-            val key = it.groupValues[1].substringBefore('=').trim()
-            val value = it.value.removePrefix(it.groupValues[1])
-            when {
-                key in diagnosticTokenFields && (value.toLongOrNull() != null || value == "null" || value == "unreported") -> it.value
-                key == "token_refresh" && value in refreshOutcomes -> it.value
-                else -> "${it.groupValues[1]}$MASK"
+    fun text(value: String): String {
+        // The URL regex is case sensitive; skip its full scan when no lowercase scheme is present.
+        val withSafeUrls = if (value.contains("http://") || value.contains("https://")) {
+            value.replace(urls) { url(it.value) }
+        } else {
+            value
+        }
+        return sensitiveText(withSafeUrls)
+    }
+
+    private fun sensitiveText(value: String): String {
+        var current = value
+        if (current.contains("Bearer", ignoreCase = true) || current.contains("Basic", ignoreCase = true)) {
+            current = current.replace(credentials) { "${it.groupValues[1]} $MASK" }
+        }
+        if (current.contains("authorization", ignoreCase = true)) {
+            current = current.replace(tokenAuthorization) { "${it.groupValues[1]}$MASK" }
+        }
+        if (current.contains("sk-")) {
+            current = current.replace(apiKey, MASK)
+        }
+        if (hasTokenCandidate(current)) {
+            current = current.replace(token, MASK)
+        }
+        if (current.indexOf('@') >= 0) {
+            current = current.replace(email, MASK)
+        }
+        if (hasPhoneCandidate(current)) {
+            current = current.replace(phone, MASK)
+        }
+        if (current.indexOf('=') >= 0 || current.indexOf(':') >= 0) {
+            current = current.replace(assignment) {
+                val key = it.groupValues[1].substringBefore('=').trim()
+                val maskedValue = it.value.removePrefix(it.groupValues[1])
+                when {
+                    key in diagnosticTokenFields && (maskedValue.toLongOrNull() != null || maskedValue == "null" || maskedValue == "unreported") -> it.value
+                    key == "token_refresh" && maskedValue in refreshOutcomes -> it.value
+                    else -> "${it.groupValues[1]}$MASK"
+                }
             }
         }
+        return current
+    }
+
+    /** Cheap pre-checks: skip regex passes that cannot match, without changing the result. */
+    private fun hasTokenCandidate(value: String): Boolean {
+        if (value.contains("PRIVATE KEY")) return true
+        if (tokenPrefixes.any { value.contains(it) }) return true
+        var digits = 0
+        for (i in value.indices) {
+            val c = value[i]
+            if (c in '0'..'9') {
+                digits++
+                if (digits in 8..12 && i + 1 < value.length && value[i + 1] == ':' && hasLongTail(value, i + 2)) return true
+            } else {
+                digits = 0
+            }
+        }
+        return false
+    }
+
+    private fun hasLongTail(value: String, start: Int): Boolean {
+        var count = 0
+        var i = start
+        while (i < value.length && count < 30) {
+            val c = value[i]
+            if (c in 'A'..'Z' || c in 'a'..'z' || c in '0'..'9' || c == '_' || c == '-') {
+                count++
+                i++
+            } else {
+                break
+            }
+        }
+        return count >= 30
+    }
+
+    private fun hasPhoneCandidate(value: String): Boolean {
+        if (value.indexOf('+') >= 0 || value.indexOf('(') >= 0) return true
+        var consecutiveDigits = 0
+        var separatedDigits = 0
+        var separators = 0
+        for (c in value) {
+            when {
+                c in '0'..'9' -> {
+                    consecutiveDigits++
+                    separatedDigits++
+                    separators = 0
+                    if (consecutiveDigits >= 11 || separatedDigits >= 9) return true
+                }
+                c == ' ' || c == '.' || c == '-' -> {
+                    consecutiveDigits = 0
+                    separators++
+                    if (separators > 1) separatedDigits = 0
+                }
+                else -> {
+                    consecutiveDigits = 0
+                    separatedDigits = 0
+                    separators = 0
+                }
+            }
+        }
+        return false
+    }
 
     /** Fail closed on non-JSON/malformed bodies; regex replacement alone cannot safely parse them. */
     fun body(value: String): String {
