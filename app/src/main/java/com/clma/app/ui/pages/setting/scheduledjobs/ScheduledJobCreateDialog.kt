@@ -1,8 +1,10 @@
 package com.clma.app.ui.pages.setting.scheduledjobs
 
+import android.app.AlertDialog
 import android.app.DatePickerDialog
-import android.app.TimePickerDialog
 import android.text.format.DateFormat
+import android.view.LayoutInflater
+import android.widget.TimePicker
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -45,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import com.clma.app.R
 import com.clma.app.data.ai.scheduledJobModel
 import com.clma.app.ui.context.LocalSettings
+import com.clma.app.ui.theme.LocalDarkMode
 import com.clma.app.ui.theme.SettingsDesign
 import com.clma.app.ui.theme.SettingsDivider
 import com.clma.app.ui.theme.SettingsSwitch
@@ -85,17 +88,34 @@ internal fun ScheduledJobCreateDialog(vm: ScheduledJobsViewModel, onDismiss: () 
     val typography = MiuixTheme.textStyles
     val colors = MiuixTheme.colorScheme
 
+    val dark = LocalDarkMode.current
     activePicker?.let { picker ->
-        DisposableEffect(context, picker) {
+        DisposableEffect(context, picker, dark, is24Hour) {
             val dialog = when (picker) {
                 SchedulePicker.DATE -> DatePickerDialog(context, { _, year, month, day ->
                     date = LocalDate.of(year, month + 1, day)
                 }, date.year, date.monthValue - 1, date.dayOfMonth).apply {
                     datePicker.minDate = System.currentTimeMillis()
                 }
-                SchedulePicker.TIME -> TimePickerDialog(context, { _, hour, minute ->
-                    time = LocalTime.of(hour, minute)
-                }, time.hour, time.minute, DateFormat.is24HourFormat(context))
+                SchedulePicker.TIME -> {
+                    val theme = if (dark) android.R.style.Theme_Material_Dialog_Alert
+                        else android.R.style.Theme_Material_Light_Dialog_Alert
+                    val builder = AlertDialog.Builder(context, theme)
+                    val view = LayoutInflater.from(builder.context)
+                        .inflate(R.layout.scheduled_job_time_picker, null, false)
+                    val numbers = view.findViewById<TimePicker>(R.id.scheduled_job_time_spinner)
+                    numbers.setIs24HourView(is24Hour)
+                    numbers.hour = time.hour
+                    numbers.minute = time.minute
+                    builder.setTitle(R.string.scheduled_job_create_time)
+                        .setView(view)
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .setPositiveButton(android.R.string.ok) { _, _ ->
+                            numbers.clearFocus()
+                            time = LocalTime.of(numbers.hour, numbers.minute)
+                        }
+                        .create()
+                }
             }
             dialog.setOnDismissListener { activePicker = null }
             dialog.show()
@@ -117,6 +137,7 @@ internal fun ScheduledJobCreateDialog(vm: ScheduledJobsViewModel, onDismiss: () 
         TextField(
             state = nameField,
             inputTransformation = nameLimit,
+            textStyle = typography.main.copy(color = colors.onSecondaryContainer),
             label = stringResource(R.string.scheduled_job_name),
             modifier = Modifier.fillMaxWidth(),
             lineLimits = TextFieldLineLimits.SingleLine,
@@ -125,6 +146,7 @@ internal fun ScheduledJobCreateDialog(vm: ScheduledJobsViewModel, onDismiss: () 
         TextField(
             state = promptField,
             inputTransformation = promptLimit,
+            textStyle = typography.main.copy(color = colors.onSecondaryContainer),
             label = stringResource(R.string.scheduled_job_prompt),
             modifier = Modifier.fillMaxWidth(),
             lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 2, maxHeightInLines = 4),
