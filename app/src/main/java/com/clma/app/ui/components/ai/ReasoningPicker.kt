@@ -1,5 +1,6 @@
 package com.clma.app.ui.components.ai
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
@@ -11,6 +12,10 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
@@ -35,10 +40,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,6 +61,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -115,6 +126,7 @@ fun ReasoningButton(
  * An action pill button placed on the chat input bar to quickly inspect and tune thinking depth.
  */
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 fun ReasoningPickerButton(
     reasoningLevel: ReasoningLevel,
     onUpdateReasoningLevel: (ReasoningLevel) -> Unit,
@@ -130,6 +142,25 @@ fun ReasoningPickerButton(
     useFloatingPowerSlider: Boolean = false,
 ) {
     var showPicker by remember { mutableStateOf(false) }
+    var waitingForIme by remember { mutableStateOf(false) }
+    val ime = WindowInsets.ime
+    val imeTarget = WindowInsets.imeAnimationTarget
+    val density = LocalDensity.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    fun isImeMovingComposer(): Boolean = ime.getBottom(density) > 0 || imeTarget.getBottom(density) > 0
+
+    BackHandler(enabled = waitingForIme) { waitingForIme = false }
+    LaunchedEffect(waitingForIme, ime, imeTarget, density) {
+        if (waitingForIme) {
+            showPicker = awaitReasoningComposerAfterIme(
+                imeActive = snapshotFlow { isImeMovingComposer() },
+                currentlyActive = { isImeMovingComposer() },
+                nextFrame = { withFrameNanos { } },
+            )
+            waitingForIme = false
+        }
+    }
     val displayed = nearestSupportedReasoningLevel(reasoningLevel, supportedLevels)
     val displayedLabel = if (useMinimalLabel && displayed == ReasoningLevel.OFF) {
         stringResource(R.string.reasoning_picker_level_minimal)
@@ -158,7 +189,19 @@ fun ReasoningPickerButton(
     val button: @Composable (Modifier) -> Unit = { buttonModifier ->
         ToggleSurface(
             checked = displayed.isEnabled || useMinimalLabel,
-            onClick = { showPicker = true },
+            onClick = {
+                if (!waitingForIme && !showPicker) {
+                    if (useFloatingPowerSlider && isImeMovingComposer()) {
+                        // The focusable popup would hide the IME itself, moving the anchor
+                        // after its entrance. Dismiss first and let the composer settle.
+                        waitingForIme = true
+                        focusManager.clearFocus(force = true)
+                        keyboard?.hide()
+                    } else {
+                        showPicker = true
+                    }
+                }
+            },
             modifier = (if (onlyIcon) buttonModifier.size(if (modern) 32.dp else 30.dp) else buttonModifier)
                 .semantics { stateDescription = displayedLabel },
             shape = when {
