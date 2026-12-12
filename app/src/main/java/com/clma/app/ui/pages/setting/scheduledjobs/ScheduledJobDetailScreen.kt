@@ -3,14 +3,17 @@ package com.clma.app.ui.pages.setting.scheduledjobs
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import com.clma.app.ui.theme.SettingsTopBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -26,11 +29,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
@@ -48,6 +55,9 @@ import com.clma.app.data.db.entity.ScheduledJobRunEntity
 import com.clma.app.ui.components.nav.BackButton
 import com.clma.app.ui.context.LocalNavController
 import com.clma.app.ui.theme.CustomColors
+import com.clma.app.ui.theme.SettingsDesign
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.clma.app.utils.base64Encode
 import com.clma.app.utils.formatRelativeAgo
 import com.clma.app.utils.plus
@@ -63,14 +73,17 @@ fun ScheduledJobDetailScreen(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    var job by remember { mutableStateOf<ScheduledJobEntity?>(null) }
-    var history by remember { mutableStateOf<List<ScheduledJobRunEntity>>(emptyList()) }
-    var showDeleteConfirm by remember { mutableStateOf(false) }
+    var job by remember(jobId) { mutableStateOf<ScheduledJobEntity?>(null) }
+    var loaded by remember(jobId) { mutableStateOf(false) }
+    var history by remember(jobId) { mutableStateOf<List<ScheduledJobRunEntity>>(emptyList()) }
+    var showDeleteConfirm by remember(jobId) { mutableStateOf(false) }
+    var launching by remember(jobId) { mutableStateOf(false) }
     var showModel by remember(jobId) { mutableStateOf(false) }
 
     LaunchedEffect(jobId) {
         job = vm.get(jobId)
         history = vm.history(jobId)
+        loaded = true
     }
 
     val current = job
@@ -86,8 +99,8 @@ fun ScheduledJobDetailScreen(
             containerColor = CustomColors.topBarColors.containerColor,
         ) { padding ->
             Column(modifier = Modifier.padding(padding).fillMaxSize()) {
-                Text(
-                    text = stringResource(R.string.setting_page_scheduled_jobs_empty),
+                if (loaded) Text(
+                    text = stringResource(R.string.scheduled_job_ui_missing),
                     modifier = Modifier.padding(16.dp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -141,54 +154,50 @@ fun ScheduledJobDetailScreen(
 
             )
         },
-        // Sticky bottom bar so Run-now / Edit / Delete stay reachable as history grows.
         bottomBar = {
-            androidx.compose.material3.Surface(
-                tonalElevation = 3.dp,
-                color = CustomColors.topBarColors.containerColor,
-            ) {
+            Column(Modifier.fillMaxWidth().background(SettingsDesign.card()).navigationBarsPadding()) {
+                com.clma.app.ui.theme.SettingsDivider()
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                 ) {
-                    androidx.compose.material3.Button(onClick = {
+                    DialogPrimaryButton(modifier = Modifier.weight(1f), enabled = !launching, onClick = {
+                        launching = true
                         scope.launch {
-                            val outcome = vm.runNow(current.id)
-                            history = vm.history(current.id)
-                            job = vm.get(current.id)
-                            val msgRes = when (outcome) {
-                                ScheduledJobsViewModel.RunNowOutcome.Fired ->
-                                    R.string.setting_page_scheduled_jobs_run_now_fired
-                                ScheduledJobsViewModel.RunNowOutcome.Disabled ->
-                                    R.string.setting_page_scheduled_jobs_run_now_disabled
-                                ScheduledJobsViewModel.RunNowOutcome.NotFound ->
-                                    R.string.setting_page_scheduled_jobs_run_now_not_found
+                            try {
+                                val outcome = vm.runNow(current.id)
+                                history = vm.history(current.id)
+                                job = vm.get(current.id)
+                                val msgRes = when (outcome) {
+                                    ScheduledJobsViewModel.RunNowOutcome.Fired ->
+                                        R.string.setting_page_scheduled_jobs_run_now_fired
+                                    ScheduledJobsViewModel.RunNowOutcome.Disabled ->
+                                        R.string.setting_page_scheduled_jobs_run_now_disabled
+                                    ScheduledJobsViewModel.RunNowOutcome.NotFound ->
+                                        R.string.setting_page_scheduled_jobs_run_now_not_found
+                                }
+                                launching = false
+                                snackbarHostState.showSnackbar(ctx.getString(msgRes))
+                            } finally {
+                                launching = false
                             }
-                            snackbarHostState.showSnackbar(ctx.getString(msgRes))
                         }
                     }) {
-                        Text(stringResource(R.string.setting_page_scheduled_jobs_run_now))
+                        Text(stringResource(R.string.setting_page_scheduled_jobs_run_now), textAlign = TextAlign.Center)
                     }
-                    TextButton(onClick = {
+                    DialogSecondaryButton(modifier = Modifier.weight(1f), onClick = {
                         nav.navigate(
                             Screen.Chat(
                                 id = kotlin.uuid.Uuid.random().toString(),
-                                text = ctx.getString(
-                                    R.string.setting_page_scheduled_jobs_edit_prefill,
-                                    current.name,
-                                ).base64Encode(),
+                                text = ctx.getString(R.string.setting_page_scheduled_jobs_edit_prefill, current.name).base64Encode(),
                             )
                         )
                     }) {
-                        Text(stringResource(R.string.setting_page_scheduled_jobs_edit))
+                        Text(stringResource(R.string.setting_page_scheduled_jobs_edit), textAlign = TextAlign.Center)
                     }
                     TextButton(onClick = { showDeleteConfirm = true }) {
-                        Text(
-                            stringResource(R.string.setting_page_scheduled_jobs_delete),
-                            color = MaterialTheme.colorScheme.error,
-                        )
+                        Text(stringResource(R.string.setting_page_scheduled_jobs_delete), color = MiuixTheme.colorScheme.error)
                     }
                 }
             }
@@ -199,119 +208,119 @@ fun ScheduledJobDetailScreen(
     ) { innerPadding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = innerPadding + PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+            contentPadding = innerPadding + PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            current.description?.takeIf { it.isNotBlank() }?.let { desc ->
-                item {
-                    SectionHeader(stringResource(R.string.setting_page_scheduled_jobs_section_description))
-                    Text(desc, style = MaterialTheme.typography.bodyMedium)
+            if (current.mode == "llm") {
+                item("model") {
+                    ScheduledJobModelEntry(current.modelId) { showModel = true }
                 }
             }
-            item {
-                SectionHeader(stringResource(R.string.setting_page_scheduled_jobs_section_schedule))
-                Text(summariseSchedule(current))
-                current.timezone?.takeIf { it.isNotBlank() }?.let {
-                    Text(
-                        stringResource(R.string.setting_page_scheduled_jobs_schedule_tz, it),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                current.startAtUnixMs?.let {
-                    Text(
-                        stringResource(R.string.setting_page_scheduled_jobs_schedule_starts, formatAbsoluteForDetail(it)),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                current.endAtUnixMs?.let {
-                    Text(
-                        stringResource(R.string.setting_page_scheduled_jobs_schedule_ends, formatAbsoluteForDetail(it)),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+            item("schedule") {
+                JobDetailCard(stringResource(R.string.setting_page_scheduled_jobs_section_schedule)) {
+                    val active = current.enabled
+                    val ended = !active && current.scheduleType == "once" && current.lastRunAtMs != null
+                    JobStatus(stringResource(when {
+                        active -> R.string.scheduled_job_ui_active
+                        ended -> R.string.scheduled_job_ui_ended
+                        else -> R.string.scheduled_job_ui_paused
+                    }), accent = active)
+                    MiuixText(summariseSchedule(current), style = MiuixTheme.textStyles.headline2)
+                    current.timezone?.takeIf(String::isNotBlank)?.let {
+                        Metadata(stringResource(R.string.setting_page_scheduled_jobs_schedule_tz, it))
+                    }
+                    current.startAtUnixMs?.let {
+                        Metadata(stringResource(R.string.setting_page_scheduled_jobs_schedule_starts, formatAbsoluteForDetail(it, current.timezone)))
+                    }
+                    current.endAtUnixMs?.let {
+                        Metadata(stringResource(R.string.setting_page_scheduled_jobs_schedule_ends, formatAbsoluteForDetail(it, current.timezone)))
+                    }
                 }
             }
-            item {
-                SectionHeader(stringResource(R.string.setting_page_scheduled_jobs_section_what_runs))
-                if (current.mode == "llm") {
-                    TextButton(onClick = { showModel = true }) {
-                        Text(stringResource(
-                            R.string.scheduled_job_model_value,
-                            scheduledJobModelText(current.modelId),
-                        ))
-                    }
+            current.description?.takeIf(String::isNotBlank)?.let { description ->
+                item("description") {
+                    JobDetailCard(stringResource(R.string.setting_page_scheduled_jobs_section_description)) { MiuixText(description) }
                 }
-                Text(modeLabel(current))
-                if (current.mode == "llm") {
-                    current.prompt?.takeIf { it.isNotBlank() }?.let {
-                        Text(
-                            text = it,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier
-                                .padding(top = 6.dp)
-                                .fillMaxWidth()
-                                .background(
-                                    MaterialTheme.colorScheme.surfaceVariant,
-                                    RoundedCornerShape(8.dp),
-                                )
-                                .padding(8.dp),
-                        )
-                    }
-                } else {
-                    val actions = remember(current.actionsJson) { parseActions(current.actionsJson) }
-                    if (actions.isEmpty()) {
-                        Text(
-                            stringResource(R.string.setting_page_scheduled_jobs_no_actions),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+            }
+            item("payload") {
+                JobDetailCard(stringResource(R.string.setting_page_scheduled_jobs_section_what_runs)) {
+                    JobStatus(modeLabel(current))
+                    if (current.mode == "llm") {
+                        current.prompt?.takeIf(String::isNotBlank)?.let {
+                            MiuixText(it, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                .background(MiuixTheme.colorScheme.surfaceVariant).padding(12.dp),
+                                style = MiuixTheme.textStyles.body2)
+                        }
                     } else {
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.padding(top = 6.dp),
-                        ) {
-                            actions.forEachIndexed { idx, a -> ActionRow(idx + 1, a) }
-                        }
+                        val actions = remember(current.actionsJson) { parseActions(current.actionsJson) }
+                        if (actions.isEmpty()) Metadata(stringResource(R.string.setting_page_scheduled_jobs_no_actions))
+                        else actions.forEachIndexed { idx, action -> ActionRow(idx + 1, action) }
                     }
                 }
             }
-            item {
-                SectionHeader(stringResource(R.string.setting_page_scheduled_jobs_section_stats))
-                StatsBlock(current)
+            item("stats") {
+                JobDetailCard(stringResource(R.string.setting_page_scheduled_jobs_section_stats)) { StatsBlock(current) }
             }
-            item {
-                SectionHeader(stringResource(R.string.setting_page_scheduled_jobs_section_history))
+            item("history-title") {
                 if (history.isEmpty()) {
-                    Text(stringResource(R.string.setting_page_scheduled_jobs_history_empty))
-                } else {
-                    val rel = relativeStrings()
-                    val nowMs by rememberTickingNowMs()
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        for (r in history) {
-                            val ago = formatRelativeAgo(r.startedAtMs, nowMs, rel)
-                            val line = "$ago — ${r.outcome}" +
-                                (r.errorMessage?.let { " — ${it.take(60)}" } ?: "")
-                            Text(line, style = MaterialTheme.typography.bodySmall)
-                        }
+                    JobDetailCard(stringResource(R.string.setting_page_scheduled_jobs_section_history)) {
+                        Metadata(stringResource(R.string.setting_page_scheduled_jobs_history_empty))
                     }
+                } else {
+                    SectionHeader(stringResource(R.string.setting_page_scheduled_jobs_section_history), Modifier.padding(horizontal = 5.dp))
                 }
             }
-            // Run now / Edit / Delete moved to the Scaffold's bottomBar so they stay
-            // pinned and visible regardless of how long the history grows.
+            items(history, key = { "history:${it.id}" }) { run ->
+                JobDetailCard {
+                    val outcome = when (run.outcome) {
+                        "success" -> if (run.finishedAtMs == null) R.string.scheduled_job_ui_run_running else R.string.scheduled_job_ui_run_success
+                        "failed" -> R.string.scheduled_job_ui_run_failed
+                        "timed_out" -> R.string.scheduled_job_ui_run_timeout
+                        "skipped_catchup", "concurrent_skip" -> R.string.scheduled_job_ui_run_skipped
+                        "process_killed_replay" -> R.string.scheduled_job_ui_run_replayed
+                        else -> R.string.scheduled_job_ui_run_unknown
+                    }
+                    JobStatus(stringResource(outcome), accent = run.outcome == "success",
+                        danger = run.outcome == "failed" || run.outcome == "timed_out")
+                    Metadata(formatAbsoluteForDetail(run.startedAtMs, current.timezone))
+                    run.errorMessage?.takeIf(String::isNotBlank)?.let { Metadata(it.take(60)) }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun SectionHeader(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(bottom = 4.dp),
-    )
+private fun JobDetailCard(title: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(SettingsDesign.CardShape).background(SettingsDesign.card()).padding(15.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (title != null) SectionHeader(title)
+        content()
+    }
+}
+
+@Composable
+private fun SectionHeader(text: String, modifier: Modifier = Modifier) {
+    MiuixText(text, style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.SemiBold),
+        color = SettingsDesign.secondary(), modifier = modifier.semantics { heading() })
+}
+
+@Composable
+private fun Metadata(text: String) {
+    MiuixText(text, style = MiuixTheme.textStyles.footnote1, color = SettingsDesign.secondary())
+}
+
+@Composable
+private fun JobStatus(text: String, accent: Boolean = false, danger: Boolean = false) {
+    val colors = MiuixTheme.colorScheme
+    val ink = when {
+        danger -> colors.error
+        accent -> colors.primary
+        else -> SettingsDesign.secondary()
+    }
+    MiuixText(text, color = ink, style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.SemiBold),
+        modifier = Modifier.background(ink.copy(alpha = .14f), RoundedCornerShape(8.dp))
+            .padding(horizontal = 8.dp, vertical = 4.dp))
 }
 
 private data class ParsedAction(val tool: String, val argsBlock: String)
@@ -341,8 +350,8 @@ private fun ActionRow(index: Int, action: ParsedAction) {
         modifier = Modifier
             .fillMaxWidth()
             .background(
-                MaterialTheme.colorScheme.surfaceVariant,
-                RoundedCornerShape(8.dp),
+                MiuixTheme.colorScheme.surfaceVariant,
+                RoundedCornerShape(10.dp),
             )
             .padding(8.dp),
     ) {
@@ -383,33 +392,29 @@ private fun ActionRow(index: Int, action: ParsedAction) {
 private fun StatsBlock(job: ScheduledJobEntity) {
     val rel = relativeStrings()
     val nowMs by rememberTickingNowMs()
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        val lastRun = job.lastRunAtMs?.let {
-            stringResource(
-                R.string.setting_page_scheduled_jobs_stat_last_run,
-                formatRelativeAgo(it, nowMs, rel),
-            )
-        } ?: stringResource(R.string.setting_page_scheduled_jobs_stat_last_run_never)
-        Text(lastRun, style = MaterialTheme.typography.bodySmall)
+    val next = job.nextRunAtMs?.let { formatAbsoluteForDetail(it, job.timezone) }
+        ?: stringResource(R.string.scheduled_job_ui_unscheduled)
+    val previous = job.lastRunAtMs?.let { formatRelativeAgo(it, nowMs, rel) }
+        ?: stringResource(R.string.scheduled_job_ui_never)
+    val runs = job.maxRuns?.let { "${job.runsSoFar} / $it" } ?: job.runsSoFar.toString()
+    StatsValue(stringResource(R.string.scheduled_job_ui_next), next, emphasized = true)
+    StatsValue(stringResource(R.string.scheduled_job_ui_previous), previous)
+    StatsValue(stringResource(R.string.scheduled_job_ui_runs), runs)
+    if (job.scheduleType == "cron") {
+        Metadata(stringResource(R.string.setting_page_scheduled_jobs_stat_catchup, job.catchup))
+    }
+}
 
-        val nextRun = job.nextRunAtMs?.let {
-            stringResource(
-                R.string.setting_page_scheduled_jobs_stat_next_run,
-                formatAbsoluteForDetail(it),
-            )
-        } ?: stringResource(R.string.setting_page_scheduled_jobs_stat_next_run_unscheduled)
-        Text(nextRun, style = MaterialTheme.typography.bodySmall)
-
-        val runs = job.maxRuns?.let {
-            stringResource(R.string.setting_page_scheduled_jobs_stat_runs_capped, job.runsSoFar, it)
-        } ?: stringResource(R.string.setting_page_scheduled_jobs_stat_runs, job.runsSoFar)
-        Text(runs, style = MaterialTheme.typography.bodySmall)
-
-        if (job.scheduleType == "cron") {
-            Text(
-                stringResource(R.string.setting_page_scheduled_jobs_stat_catchup, job.catchup),
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
+@Composable
+private fun StatsValue(label: String, value: String, emphasized: Boolean = false) {
+    Column(
+        Modifier.fillMaxWidth().heightIn(min = 42.dp).background(
+            MiuixTheme.colorScheme.surfaceVariant, RoundedCornerShape(10.dp)
+        ).padding(horizontal = 11.dp, vertical = 7.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Metadata(label)
+        MiuixText(value, style = MiuixTheme.textStyles.body2,
+            color = if (emphasized) MiuixTheme.colorScheme.primary else SettingsDesign.primary())
     }
 }
