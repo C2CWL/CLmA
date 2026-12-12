@@ -18,7 +18,7 @@ internal class StreamingUiGate<T : Any>(
     fun onNext(value: T, now: Long): T? {
         val previous = pending ?: published
         if (previous == value) return null
-        if (previous == null || !appendOnly(previous, value) || now - publishedAt >= windowMs) {
+        if (previous == null || now - publishedAt >= windowMs || !appendOnly(previous, value)) {
             pending = null
             published = value
             publishedAt = now

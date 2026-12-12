@@ -5,6 +5,7 @@ import com.clma.ai.ui.ToolApprovalState
 import com.clma.ai.ui.UIMessage
 import com.clma.ai.ui.UIMessagePart
 import com.clma.app.data.ai.tools.ToolApprovalPolicy
+import com.clma.app.data.model.MessageNode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -68,6 +69,28 @@ class PendingToolInteractionsTest {
         assertEquals(listOf(pending), PendingToolInteractions.pendingTools(listOf(
             UIMessage(role = MessageRole.ASSISTANT, parts = listOf(pending)),
         )))
+    }
+
+    @Test
+    fun `node selection reads only the current turn and the selected branch`() {
+        val current = tool("ssh_exec_saved")
+        val nodes = listOf(
+            MessageNode(messages = listOf(UIMessage(
+                role = MessageRole.ASSISTANT, parts = listOf(tool("old")),
+            ))),
+            MessageNode(messages = listOf(UIMessage(
+                role = MessageRole.USER, parts = listOf(UIMessagePart.Text("next")),
+            ))),
+            MessageNode(
+                messages = listOf(
+                    UIMessage(role = MessageRole.ASSISTANT, parts = listOf(tool("stale_branch"))),
+                    UIMessage(role = MessageRole.ASSISTANT, parts = listOf(current)),
+                ),
+                selectIndex = 1,
+            ),
+        )
+        assertEquals(listOf(current), PendingToolInteractions.pendingFromNodes(nodes))
+        assertTrue(PendingToolInteractions.pendingFromNodes(emptyList()).isEmpty())
     }
 
     @Test

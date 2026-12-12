@@ -10,7 +10,8 @@ internal fun isAppendOnlyStreamingUpdate(old: Conversation, new: Conversation): 
     return old.messageNodes.indices.all { i ->
         val a = old.messageNodes[i]
         val b = new.messageNodes[i]
-        a.copy(messages = b.messages) == b && a.messages.size == b.messages.size &&
+        // Immutable nodes are shared across chunks. Avoid a copy per historical node.
+        a === b || a.copy(messages = b.messages) == b && a.messages.size == b.messages.size &&
             a.messages.indices.all { j ->
                 val before = a.messages[j]
                 val after = b.messages[j]
