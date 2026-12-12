@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setting_provider_page_google_interactions_description">Use Interactions for chat. Off uses GenerateContent. Attachments and Google server tools are not supported in this mode.</string>
+</resources>

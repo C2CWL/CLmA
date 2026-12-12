@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setting_provider_page_google_interactions_description">聊天使用 Interactions；关闭时使用 GenerateContent。此模式暂不支持附件和 Google 服务端工具。</string>
+</resources>

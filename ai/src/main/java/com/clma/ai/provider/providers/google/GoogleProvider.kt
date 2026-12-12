@@ -125,6 +125,25 @@ val CODE_ASSIST_SAFETY_CATEGORIES =
 
 class GoogleProvider(private val client: OkHttpClient, context: Context? = null) : Provider<ProviderSetting.Google> {
     private val keyRoulette = if (context != null) KeyRoulette.lru(context) else KeyRoulette.default()
+    private val interactions = GeminiInteractionsTransport(client)
+
+    private suspend fun interactionsRequest(
+        setting: ProviderSetting.Google,
+        params: TextGenerationParams,
+        messages: List<UIMessage>,
+        stream: Boolean,
+    ): Request {
+        val url = buildUrl(setting.copy(baseUrl = setting.baseUrl.trimEnd('/')), "interactions")
+        return transformRequest(
+            setting,
+            Request.Builder()
+                .url(url)
+                .headers(setting.mergeCustomHeaders(params.customHeaders))
+                .header("Api-Revision", "2026-05-20")
+                .post(buildInteractionsBody(messages, params, stream).toJsonRequestBody())
+                .build(),
+        )
+    }
     private val serviceAccountTokenProvider by lazy {
         ServiceAccountTokenProvider(client)
     }
@@ -219,6 +238,11 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
         messages: List<UIMessage>,
         params: TextGenerationParams,
     ): TextGenerationResult = withContext(Dispatchers.IO) {
+        if (providerSetting.useInteractionsApi && !providerSetting.vertexAI) {
+            return@withContext interactions.generate(
+                interactionsRequest(providerSetting, params, messages, false), params,
+            )
+        }
         val requestBody = buildCompletionRequestBody(messages, params)
 
         val url = buildUrl(
@@ -270,7 +294,9 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
         providerSetting: ProviderSetting.Google,
         messages: List<UIMessage>,
         params: TextGenerationParams,
-    ): Flow<StreamChunk> = callbackFlow {
+    ): Flow<StreamChunk> = if (providerSetting.useInteractionsApi && !providerSetting.vertexAI) {
+        interactions.stream(params) { interactionsRequest(providerSetting, params, messages, true) }
+    } else callbackFlow {
         val requestBody = buildCompletionRequestBody(messages, params)
 
         val url = buildUrl(
