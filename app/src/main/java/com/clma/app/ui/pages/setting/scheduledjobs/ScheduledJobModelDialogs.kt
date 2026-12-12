@@ -15,12 +15,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.clma.app.R
+import com.clma.app.data.ai.scheduledJobModelLabel
 import com.clma.app.ui.components.ui.AppAlertDialog
 import com.clma.app.ui.components.ui.DialogPrimaryButton
 import com.clma.app.ui.components.ui.DialogSecondaryButton
+import com.clma.app.ui.context.LocalSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+// Also used by the scheduled-task tool card to show the existing runtime selection.
+@Composable
+internal fun scheduledJobModelText(modelId: String?): String = if (modelId == null) {
+    stringResource(R.string.scheduled_job_model_default)
+} else {
+    LocalSettings.current.scheduledJobModelLabel(modelId)
+        ?: stringResource(R.string.scheduled_job_model_unavailable)
+}
 
 @Composable
 internal fun ScheduledJobSavingDialog(
