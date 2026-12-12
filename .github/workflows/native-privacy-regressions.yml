@@ -122,6 +122,7 @@ jobs:
             'com.clma.app.data.sync.BackupManagerTest#portableBackupReadsProtectedSettingsWithoutCopyingTheirStorageFile'
             'com.clma.app.data.sync.ProtectedPendingRestoreTest#keystoreProtectedMetadataCanBeRestoredAfterReopen'
             'com.clma.app.ui.components.message.AskUserDraftTest#laterAndReopenKeepTypedAnswerAndSelectedOptionsWithoutSubmitting'
+            'com.clma.app.ui.pages.setting.ProviderDetailTabsTest#tapConfigurationFromModelsDoesNotStartPagerAnimation'
           )
           filters=$(IFS=,; echo "${tests[*]}")
 
