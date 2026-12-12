@@ -65,6 +65,7 @@ jobs:
     env:
       ANDROID_USE_CCACHE: '1'
       CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CLMA_PROVIDER_COMPAT_PUBLIC_KEY: ${{ vars.CLMA_PROVIDER_COMPAT_PUBLIC_KEY }}
     steps:
       - name: Checkout with submodules
         uses: actions/checkout@v4

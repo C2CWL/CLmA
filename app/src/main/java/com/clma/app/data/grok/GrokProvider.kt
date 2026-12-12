@@ -176,7 +176,7 @@ class GrokProvider(
             .takeIf { it.contains(ModelAbility.REASONING) }
             ?.let { grokReasoningEffort(params.reasoningLevel) }
         return params.copy(
-            customHeaders = params.customHeaders + CustomHeader("User-Agent", GrokOAuthManager.USER_AGENT),
+            customHeaders = params.customHeaders + CustomHeader("User-Agent", GrokOAuthManager.clientUserAgent),
             customBody = params.customBody + listOfNotNull(
                 reasoningEffort?.let { effort ->
                     CustomBody(
@@ -316,7 +316,7 @@ class GrokProvider(
 
     private fun Request.Builder.grokHeaders(account: GrokAccount): Request.Builder {
         return header("Authorization", "Bearer ${account.accessToken}")
-            .header("User-Agent", GrokOAuthManager.USER_AGENT)
+            .header("User-Agent", GrokOAuthManager.clientUserAgent)
     }
 
     private companion object {
