@@ -1,0 +1,36 @@
+## CLmA 8.4
+
+- 新增独立的新对话交接与草稿预览 (#683)
+- 改进定时任务，支持指定与更换执行模型 (#684)
+- 新增自动合并所需的 PR 检查 (#685)
+- 新增七个项目的 CI 合并门槛与发版脚本记录 (#686)
+- 优化安全密钥库，保存密钥时记录用途 (#687)
+- 改进发版脚本，等待自动合并完成后再发布 (#688)
+- 优化纯版本 PR 的构建流程，正式 APK 仅在合入后构建 (#689)
+- 改进用量显示，标明实际压缩方式与在线调用次数 (#690)
+- 修复设置页搜索返回后页面叠加 (#691)
+- 新增反代版本的独立自动更新 (#692)
+- 新增可选的 Gemini Interactions 原生协议 (#693)
+- 修复供应商详情点按页签时闪烁 (#694)
+- 修复键盘收起时思考深度弹层跳位 (#695)
+- 修复日志脱敏持有写锁导致的界面卡顿 (#696)
+- 优化 Responses 及兼容反代的会话级提示缓存键复用 (#697)
+- 调整地址推荐逻辑，按 OpenAI 与 Codex 反代推荐 Responses API (#698)
+
+## Changes
+- Add standalone handoff to a new chat with draft preview
+- Allow scheduled jobs to choose and change the execution model
+- Add the PR check required for auto-merge
+- Document CI merge gates and release scripts for seven projects
+- Add purpose labels to the secure keystore
+- Make the release script wait for auto-merge to finish
+- Use a lightweight check for version-only PRs and build the release APK after merge
+- Show the actual compaction method and online call count
+- Fix stacked settings search screens on back navigation
+- Add verified, independent auto-update for reverse-proxy adapter versions
+- Add an optional native Gemini Interactions protocol
+- Fix flicker when switching provider detail tabs
+- Fix thinking-depth sheet jumping when the keyboard hides
+- Keep log redaction off the write lock
+- Reuse session-level prompt cache keys for Responses and compatible proxies
+- Recommend the Responses API for OpenAI and Codex proxy endpoints
