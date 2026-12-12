@@ -99,7 +99,7 @@ internal fun ScheduledJobModelEntry(modelId: String?, enabled: Boolean = true, o
                 color = if (unavailable) colors.error else colors.onSecondaryContainer,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (rowSubtitle.isNotBlank()) MiuixText(rowSubtitle, style = MiuixTheme.textStyles.footnote1,
-                color = ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                color = colors.onSecondaryContainer, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Icon(HugeIcons.ArrowRight01, null, modifier = Modifier.size(18.dp), tint = colors.onSecondaryContainer)
     }
