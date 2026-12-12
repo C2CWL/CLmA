@@ -1,5 +1,24 @@
 package com.clma.app.ui.components.ai
 
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** Wait for the IME's final inset, then let one complete frame update composer coordinates. */
+internal suspend fun awaitReasoningComposerAfterIme(
+    imeActive: Flow<Boolean>,
+    currentlyActive: () -> Boolean,
+    nextFrame: suspend () -> Unit,
+): Boolean = withTimeoutOrNull(1_500) {
+    do {
+        imeActive.first { !it }
+        nextFrame()
+        nextFrame()
+        // The keyboard can be reopened during the hand-off. Never mount on a moving anchor.
+    } while (currentlyActive())
+    true
+} ?: false
+
 /** Collapse the edge padding symmetrically when the popup barely fits. */
 internal fun fitPowerPopupAxis(target: Int, window: Int, content: Int, inset: Int): Int {
     val space = (window - content).coerceAtLeast(0)
