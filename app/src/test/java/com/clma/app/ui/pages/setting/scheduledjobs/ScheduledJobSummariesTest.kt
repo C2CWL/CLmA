@@ -1,102 +1,54 @@
 package com.clma.app.ui.pages.setting.scheduledjobs
 
-import com.clma.app.data.db.entity.ScheduledJobEntity
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
+import java.time.DayOfWeek
+import java.time.LocalTime
 
 /**
- * Pure-logic coverage for [summariseSchedule] and [modeLabel] - the schedule pretty-printer
- * shared by the scheduled-jobs list row and the detail screen header. These functions have
- * no Android dependencies, so we can pin every cron branch directly.
- *
- * Time-relative formatting (`formatAbsoluteTime` / `formatAbsoluteForDetail`) is locale- and
- * clock-dependent and intentionally not asserted here; only the deterministic cron and mode
- * branches are covered.
+ * Covers the pure cron parser behind the localized Compose schedule summary.
+ * User-facing Android strings and locale-dependent formatting are separate from parsing.
  */
 class ScheduledJobSummariesTest {
-
-    private fun job(
-        scheduleType: String,
-        cronExpression: String? = null,
-        atUnixMs: Long? = null,
-        mode: String = "llm",
-    ) = ScheduledJobEntity(
-        id = "id",
-        name = "name",
-        assistantId = "assistant",
-        scheduleType = scheduleType,
-        cronExpression = cronExpression,
-        atUnixMs = atUnixMs,
-        createdAtMs = 0L,
-        mode = mode,
-    )
-
-    @Test fun `once with no time set`() {
-        assertEquals("once (no time set)", summariseSchedule(job("once", atUnixMs = null)))
-    }
-
     @Test fun `cron macro shortcuts`() {
-        assertEquals("every hour", summariseSchedule(job("cron", "@hourly")))
-        assertEquals("every day at 00:00", summariseSchedule(job("cron", "@daily")))
-        assertEquals("every day at 00:00", summariseSchedule(job("cron", "@midnight")))
-        assertEquals("every Sunday at 00:00", summariseSchedule(job("cron", "@weekly")))
-        assertEquals("first of every month at 00:00", summariseSchedule(job("cron", "@monthly")))
-        assertEquals("every Jan 1 at 00:00", summariseSchedule(job("cron", "@yearly")))
-        assertEquals("every Jan 1 at 00:00", summariseSchedule(job("cron", "@annually")))
+        val midnight = LocalTime.MIDNIGHT
+        assertEquals(ScheduledCron.Interval(1, "h"), parseScheduledCron("@hourly"))
+        assertEquals(ScheduledCron.Time(midnight), parseScheduledCron("@daily"))
+        assertEquals(ScheduledCron.Time(midnight), parseScheduledCron("@midnight"))
+        assertEquals(ScheduledCron.Time(midnight, listOf(DayOfWeek.SUNDAY)), parseScheduledCron("@weekly"))
+        assertEquals(ScheduledCron.Named(monthly = true), parseScheduledCron("@monthly"))
+        assertEquals(ScheduledCron.Named(monthly = false), parseScheduledCron("@yearly"))
+        assertEquals(ScheduledCron.Named(monthly = false), parseScheduledCron("@annually"))
     }
 
-    @Test fun `cron at-every passthrough`() {
-        assertEquals("every 30m", summariseSchedule(job("cron", "@every 30m")))
-        assertEquals("every 2h", summariseSchedule(job("cron", "@every 2h")))
+    @Test fun `cron at-every intervals`() {
+        assertEquals(ScheduledCron.Interval(30, "m"), parseScheduledCron("@every 30m"))
+        assertEquals(ScheduledCron.Interval(2, "h"), parseScheduledCron("@every 2h"))
     }
 
-    @Test fun `cron every N minutes`() {
-        assertEquals("every minute", summariseSchedule(job("cron", "*/1 * * * *")))
-        assertEquals("every 15 min", summariseSchedule(job("cron", "*/15 * * * *")))
+    @Test fun `cron minute and hour steps`() {
+        assertEquals(ScheduledCron.Interval(1, "m"), parseScheduledCron("*/1 * * * *"))
+        assertEquals(ScheduledCron.Interval(15, "m"), parseScheduledCron("*/15 * * * *"))
+        assertEquals(ScheduledCron.Interval(1, "h"), parseScheduledCron("0 */1 * * *"))
+        assertEquals(ScheduledCron.Interval(6, "h"), parseScheduledCron("0 */6 * * *"))
     }
 
-    @Test fun `cron every N hours`() {
-        assertEquals("every hour", summariseSchedule(job("cron", "0 */1 * * *")))
-        assertEquals("every 6 hours", summariseSchedule(job("cron", "0 */6 * * *")))
+    @Test fun `cron fixed daily times`() {
+        assertEquals(ScheduledCron.Time(LocalTime.of(9, 0)), parseScheduledCron("0 9 * * *"))
+        assertEquals(ScheduledCron.Time(LocalTime.of(23, 5)), parseScheduledCron("5 23 * * *"))
     }
 
-    @Test fun `cron every day at fixed time`() {
-        assertEquals("every day at 09:00", summariseSchedule(job("cron", "0 9 * * *")))
-        assertEquals("every day at 23:05", summariseSchedule(job("cron", "5 23 * * *")))
+    @Test fun `cron weekdays by name and number`() {
+        val days = listOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY)
+        val expected = ScheduledCron.Time(LocalTime.of(9, 0), days)
+        assertEquals(expected, parseScheduledCron("0 9 * * MON,WED,FRI"))
+        assertEquals(expected, parseScheduledCron("0 9 * * 1,3,5"))
     }
 
-    @Test fun `cron specific weekdays by name`() {
-        assertEquals(
-            "every Mon, Wed, Fri at 09:00",
-            summariseSchedule(job("cron", "0 9 * * MON,WED,FRI")),
-        )
-    }
-
-    @Test fun `cron specific weekdays by number`() {
-        assertEquals(
-            "every Mon, Wed, Fri at 09:00",
-            summariseSchedule(job("cron", "0 9 * * 1,3,5")),
-        )
-    }
-
-    @Test fun `cron unrecognised expression falls back to custom`() {
-        assertEquals("custom: 0 9 1-15 * *", summariseSchedule(job("cron", "0 9 1-15 * *")))
-        assertEquals("custom: not a cron", summariseSchedule(job("cron", "not a cron")))
-        assertEquals("custom: ", summariseSchedule(job("cron", "")))
-        assertEquals("custom: ", summariseSchedule(job("cron", cronExpression = null)))
-    }
-
-    @Test fun `cron range of weekdays is not pretty-printed`() {
-        assertEquals("custom: 0 9 * * MON-FRI", summariseSchedule(job("cron", "0 9 * * MON-FRI")))
-    }
-
-    @Test fun `unknown schedule type echoes the raw value`() {
-        assertEquals("interval", summariseSchedule(job("interval")))
-    }
-
-    @Test fun `mode label mapping`() {
-        assertEquals("LLM-driven", modeLabel(job("once", mode = "llm")))
-        assertEquals("direct (no LLM)", modeLabel(job("once", mode = "direct")))
-        assertEquals("future-mode", modeLabel(job("once", mode = "future-mode")))
+    @Test fun `unsupported and unset cron fall back to the original expression or an empty state`() {
+        listOf("0 9 1-15 * *", "not a cron", "", null, "0 9 * * MON-FRI").forEach {
+            assertNull(parseScheduledCron(it))
+        }
     }
 }

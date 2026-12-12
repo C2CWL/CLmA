@@ -137,9 +137,7 @@ private fun ScheduledJobRow(
 ) {
     val rel = relativeStrings()
     val nowMs by rememberTickingNowMs()
-    val schedule = remember(job.scheduleType, job.atUnixMs, job.cronExpression) {
-        summariseSchedule(job)
-    }
+    val schedule = summariseSchedule(job)
     val statusLine: String = when (job.lastRunAtMs) {
         null -> stringResource(R.string.setting_page_scheduled_jobs_subtitle_never_run)
         else -> {

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scheduled_job_create_date">Date</string>
+    <string name="scheduled_job_create_time">Time</string>
+</resources>
