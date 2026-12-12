@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="chat_entry_unavailable">此会话不在当前聊天库中。</string>
-    <string name="chat_entry_retryable">暂时无法打开会话，原有消息没有改动。</string>
-    <string name="chat_entry_retry">重试</string>
-    <string name="chat_entry_home">返回首页</string>
-</resources>

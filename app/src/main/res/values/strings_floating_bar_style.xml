@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-  <string name="floating_bar_style_title">Bar shape</string>
-  <string name="floating_bar_style_line">Slim line</string>
-  <string name="floating_bar_style_capsule">Capsule</string>
-  <string name="floating_bar_style_glass">Glass</string>
-  <string name="floating_bar_style_rectangle">Rectangle</string>
-  <string name="floating_bar_legacy_alias">Edge bar floating ball</string>
-</resources>

@@ -1,4 +1,0 @@
-<resources>
-    <string name="chat_usage_first_output_turn">首字耗時</string>
-    <string name="chat_usage_first_output_call">本次首字 %1$s</string>
-</resources>

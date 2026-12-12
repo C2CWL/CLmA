@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="bot_wait_channel">Bot condition waits</string>
-    <string name="bot_wait_done">Wait finished: %1$s.</string>
-    <string name="bot_wait_expired">Wait timed out: %1$s.</string>
-    <string name="bot_wait_continue">The wait condition was met. Continue the original request in this conversation.</string>
-</resources>

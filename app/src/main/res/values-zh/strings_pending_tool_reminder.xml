@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="chat_pending_interaction_open">继续处理</string>
-    <string name="chat_pending_interaction_queue">处理这条请求前，新消息会留在发送队列。</string>
-</resources>

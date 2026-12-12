@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="setting_connectors_title">MCP</string>
-    <string name="connector_write_approval_warning">Review the complete account, target, title and body. This approval authorizes exactly one external write. Chat-wide grants, Auto mode, direct execution and unattended tasks cannot approve it. If the outcome is uncertain, check the remote service before requesting another write.</string>
-</resources>

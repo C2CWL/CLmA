@@ -1,4 +1,0 @@
-<resources>
-    <string name="web_server_auth_password_required">启用认证的 Web 服务启动前，必须先设置访问密码。</string>
-    <string name="web_server_lan_auth_note">局域网访问必须使用密码。内置服务使用 HTTP，请仅在可信网络中使用。</string>
-</resources>

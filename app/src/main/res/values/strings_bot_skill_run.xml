@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="bot_skill_run_pending">Pending</string>
-    <string name="bot_skill_run_running">Running…</string>
-    <string name="bot_skill_run_done">Done</string>
-    <string name="bot_skill_run_failed">Failed</string>
-    <string name="bot_skill_run_prompt">Call report_bot_skill_step separately before starting each numbered step (running), then report done or failed after observing the outcome.</string>
-</resources>

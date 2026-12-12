@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-  <string name="floating_bar_style_title">悬浮条形状</string>
-  <string name="floating_bar_style_line">细线</string>
-  <string name="floating_bar_style_capsule">胶囊</string>
-  <string name="floating_bar_style_glass">玻璃</string>
-  <string name="floating_bar_style_rectangle">长方形</string>
-  <string name="floating_bar_legacy_alias">边缘细条 悬浮球</string>
-</resources>

@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="setting_account_connection_mcp_title">Account connections via MCP</string>
-    <string name="setting_account_connection_mcp_summary">Configure an MCP server instead of the former built-in account connector.</string>
-</resources>

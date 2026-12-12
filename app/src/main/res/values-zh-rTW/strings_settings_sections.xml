@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="setting_detail_interface_effects">介面效果</string>
-    <string name="setting_detail_startup_icon">啟動畫面與圖示</string>
-    <string name="setting_detail_chat_panels">頂欄與輸入欄</string>
-    <string name="setting_detail_request_data">請求資料與隱私</string>
-    <string name="setting_detail_sidebar">側邊欄</string>
-    <string name="setting_detail_runtime_limits">時區與生成限制</string>
-</resources>

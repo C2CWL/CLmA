@@ -1,9 +1,0 @@
-<resources>
-    <string name="searxng_detail_auth">Authentication</string>
-    <string name="searxng_detail_no_auth">None</string>
-    <string name="searxng_detail_basic">Basic</string>
-    <string name="searxng_detail_bearer">Bearer</string>
-    <string name="searxng_detail_token">Bearer token</string>
-    <string name="searxng_detail_token_note">Paste the token without the Bearer prefix.</string>
-    <string name="searxng_detail_url_note">Basic and Bearer require HTTPS. Changing the server address clears its saved credentials.</string>
-</resources>

@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="about_page_build_number">构建编号</string>
-    <string name="about_orbit_title">小小轨道</string>
-    <string name="about_orbit_hint">轻触，接收一条信号</string>
-    <string name="about_orbit_revealed">信号已收到</string>
-    <string name="about_orbit_message">给每一位反馈过问题、分享过技巧、提过点子的人：谢谢你。</string>
-</resources>

@@ -1,9 +1,0 @@
-<resources>
-    <string name="context_compaction_method_model">模型摘要（需要時分段摘要再合併）</string>
-    <string name="context_compaction_method_tomc">TOMC（本機擷取原文，不呼叫模型）</string>
-    <string name="context_compaction_method_hybrid">TOMC + 線上（原文摘錄＋模型摘要）</string>
-    <string name="context_compaction_method_local">TOMC + 本機（原文摘錄＋本機模型摘要）</string>
-    <string name="context_compaction_method_fast">快速摘要（單次模型呼叫）</string>
-    <string name="context_compaction_method_native">OpenAI 原生 Compact</string>
-    <string name="context_compaction_online_rounds">本次分 %1$d 次完成線上壓縮</string>
-</resources>

@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="setting_display_page_loading_indicator_style_arc_meet">Arc light</string>
-    <string name="setting_display_page_loading_indicator_style_glint_sweep">Glint sweep</string>
-    <string name="setting_display_page_loading_indicator_size_title">Chat indicator size</string>
-    <string name="setting_display_page_loading_indicator_center_title">Center chat indicator</string>
-    <string name="setting_display_page_loading_indicator_center_desc">Center the loading indicator horizontally in chat.</string>
-</resources>

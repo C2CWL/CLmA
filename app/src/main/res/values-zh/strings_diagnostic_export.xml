@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-  <string name="log_page_export_all">导出全部日志</string>
-  <string name="setting_page_doctor_export_report">导出报告</string>
-  <string name="diagnostic_export_saved">文件已保存</string>
-  <string name="diagnostic_export_failed">导出失败，请检查目标位置后重试</string>
-</resources>

@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="chat_message_time_sent">Sent %1$s</string>
-    <string name="chat_message_time_started">Started %1$s</string>
-    <string name="chat_message_time_finished">Ended %1$s</string>
-</resources>

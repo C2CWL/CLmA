@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="setting_connectors_title">MCP</string>
-    <string name="connector_write_approval_warning">请核对完整的账号、目标、标题和正文。本次确认只授权一次外部写入。全对话授权、Auto 模式、直接执行和无人值守任务都不能批准它。结果不确定时，请先到远端服务核对，再请求下一次写入。</string>
-</resources>

@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="model_picker_sort_favorites">Sort</string>
-    <string name="model_picker_finish_sorting">Done</string>
-    <string name="model_picker_open_provider_settings">Open provider settings</string>
-</resources>

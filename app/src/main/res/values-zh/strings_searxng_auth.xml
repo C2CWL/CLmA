@@ -1,9 +1,0 @@
-<resources>
-    <string name="searxng_detail_auth">认证方式</string>
-    <string name="searxng_detail_no_auth">无认证</string>
-    <string name="searxng_detail_basic">Basic</string>
-    <string name="searxng_detail_bearer">Bearer</string>
-    <string name="searxng_detail_token">Bearer 令牌</string>
-    <string name="searxng_detail_token_note">仅粘贴令牌，不要带 Bearer 前缀。</string>
-    <string name="searxng_detail_url_note">Basic 和 Bearer 需要 HTTPS。更换服务器时会清除已保存的凭证。</string>
-</resources>

@@ -1,7 +1,0 @@
-## CLmA 5.8
-
-- 修复模型列表到顶后滑动异常及面板误收起
-
-## Changes
-
-- Fix model list scrolling at the top edge and sheet dismissal on fling.

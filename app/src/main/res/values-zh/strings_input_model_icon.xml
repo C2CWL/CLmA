@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="setting_input_model_icon_size_title">输入栏模型图标大小</string>
-    <string name="setting_input_model_icon_size_desc">聊天输入栏左边模型 logo 的大小，单位 dp（12–48）。可以拖滑条，也可以点数字自己输入；超出范围会自动回到边界值。</string>
-</resources>

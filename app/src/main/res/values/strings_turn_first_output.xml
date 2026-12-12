@@ -1,4 +1,0 @@
-<resources>
-    <string name="chat_usage_first_output_turn">Time to first output</string>
-    <string name="chat_usage_first_output_call">First output %1$s</string>
-</resources>

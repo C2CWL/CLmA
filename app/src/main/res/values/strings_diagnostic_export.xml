@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-  <string name="log_page_export_all">Export all logs</string>
-  <string name="setting_page_doctor_export_report">Export report</string>
-  <string name="diagnostic_export_saved">File saved</string>
-  <string name="diagnostic_export_failed">Export failed. Check the destination and try again.</string>
-</resources>
