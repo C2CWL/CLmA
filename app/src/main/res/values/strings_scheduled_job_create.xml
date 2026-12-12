@@ -2,4 +2,11 @@
 <resources>
     <string name="scheduled_job_create_date">Date</string>
     <string name="scheduled_job_create_time">Time</string>
+    <string name="scheduled_job_select">Select</string>
+    <string name="scheduled_job_select_all">Select all</string>
+    <string name="scheduled_job_clear_selection">Clear</string>
+    <string name="scheduled_job_selection_count">Selected: %1$d</string>
+    <string name="scheduled_job_bulk_delete_title">Delete %1$d selected tasks?</string>
+    <string name="scheduled_job_bulk_delete_body">This removes the selected tasks, their run history and pending runs. This cannot be undone.</string>
+    <string name="scheduled_job_bulk_delete_failed">Some tasks could not be deleted. Try again.</string>
 </resources>

@@ -99,7 +99,7 @@ internal fun ScheduledJobModelEntry(modelId: String?, enabled: Boolean = true, o
                 color = if (unavailable) colors.error else colors.onSecondaryContainer,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (rowSubtitle.isNotBlank()) MiuixText(rowSubtitle, style = MiuixTheme.textStyles.footnote1,
-                color = colors.onSurfaceVariantSummary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                color = ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Icon(HugeIcons.ArrowRight01, null, modifier = Modifier.size(18.dp), tint = colors.onSecondaryContainer)
     }
@@ -167,11 +167,12 @@ private fun ScheduledJobModelPicker(
             verticalArrangement = Arrangement.spacedBy(9.dp),
         ) {
             MiuixText(stringResource(R.string.scheduled_job_picker_title), style = MiuixTheme.textStyles.headline2,
-                modifier = Modifier.semantics { heading() })
+                modifier = Modifier.semantics { heading() }, color = colors.onSurface)
             MiuixText(stringResource(R.string.scheduled_job_picker_description),
                 style = MiuixTheme.textStyles.footnote1, color = colors.onSurfaceVariantSummary)
             TextField(
                 state = query,
+                textStyle = MiuixTheme.textStyles.main.copy(color = colors.onSecondaryContainer),
                 inputTransformation = InputTransformation.maxLength(120),
                 modifier = Modifier.fillMaxWidth(),
                 label = stringResource(R.string.scheduled_job_picker_search),
@@ -271,9 +272,11 @@ private fun ScheduledPickerRow(
     ) {
         ScheduledModelBadge(model, provider)
         Column(Modifier.weight(1f)) {
-            MiuixText(title, style = MiuixTheme.textStyles.body2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val ink = if (selected) colors.onSecondaryContainer else colors.onSurface
+            MiuixText(title, style = MiuixTheme.textStyles.body2, color = ink,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (summary.isNotBlank()) MiuixText(summary, style = MiuixTheme.textStyles.footnote1,
-                color = colors.onSurfaceVariantSummary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                color = ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         if (selected) Icon(HugeIcons.Tick02, null, modifier = Modifier.size(18.dp), tint = colors.primary)
     }

@@ -1,6 +1,8 @@
 package com.clma.app.ui.pages.setting.scheduledjobs
 
-import androidx.compose.foundation.clickable
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,7 +12,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import com.clma.app.ui.context.LocalSettings
 import com.clma.app.data.assistant.activeLibraryIsBot
 import com.clma.app.ui.theme.SettingsTopBar
@@ -30,6 +35,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
@@ -39,6 +46,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import com.clma.app.ui.components.ui.AppAlertDialog
 import com.clma.app.ui.components.ui.DialogPrimaryButton
+import com.clma.app.ui.components.ui.DialogSecondaryButton
 import com.clma.app.R
 import com.clma.app.Screen
 import com.clma.app.data.db.entity.ScheduledJobEntity
@@ -57,6 +65,61 @@ fun ScheduledJobsScreen(vm: ScheduledJobsViewModel = koinViewModel()) {
     val jobs by vm.jobs.collectAsStateWithLifecycle()
     var showHowItWorks by remember { mutableStateOf(false) }
     var showCreate by remember { mutableStateOf(false) }
+    var selecting by remember { mutableStateOf(false) }
+    var selection by remember { mutableStateOf(emptySet<String>()) }
+    var pendingDelete by remember { mutableStateOf<Set<String>?>(null) }
+    var deleting by remember { mutableStateOf(false) }
+    var deleteFailed by remember { mutableStateOf(false) }
+    val snackbar = remember { SnackbarHostState() }
+    val failureText = stringResource(R.string.scheduled_job_bulk_delete_failed)
+    val visibleIds = remember(jobs) { jobs.mapTo(mutableSetOf()) { it.id } }
+    val selected = selectedScheduledJobIds(selection, visibleIds)
+    val allSelected = visibleIds.isNotEmpty() && selected.size == visibleIds.size
+
+    fun leaveSelection() {
+        selecting = false
+        selection = emptySet()
+    }
+
+    BackHandler(enabled = selecting) { if (!deleting) leaveSelection() }
+    LaunchedEffect(visibleIds) {
+        selection = selectedScheduledJobIds(selection, visibleIds)
+    }
+    LaunchedEffect(deleteFailed) {
+        if (deleteFailed) {
+            snackbar.showSnackbar(failureText)
+            deleteFailed = false
+        }
+    }
+
+    pendingDelete?.let { snapshot ->
+        val confirmed = selectedScheduledJobIds(snapshot, visibleIds)
+        AppAlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text(stringResource(R.string.scheduled_job_bulk_delete_title, confirmed.size)) },
+            text = { Text(stringResource(R.string.scheduled_job_bulk_delete_body)) },
+            confirmButton = {
+                DialogPrimaryButton(destructive = true, enabled = confirmed.isNotEmpty(), onClick = {
+                    pendingDelete = null
+                    deleting = true
+                    vm.deleteSelected(confirmed) { failed ->
+                        deleting = false
+                        if (failed.isEmpty()) leaveSelection()
+                        else {
+                            selection = failed
+                            deleteFailed = true
+                        }
+                    }
+                }) { Text(stringResource(R.string.setting_page_scheduled_jobs_delete_confirm_yes)) }
+            },
+            dismissButton = {
+                DialogSecondaryButton(onClick = { pendingDelete = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+
     val settings = LocalSettings.current
     if (showCreate) {
         ScheduledJobCreateDialog(vm, onDismiss = { showCreate = false })
@@ -78,18 +141,54 @@ fun ScheduledJobsScreen(vm: ScheduledJobsViewModel = koinViewModel()) {
     Scaffold(
         topBar = {
             SettingsTopBar(
-                title = { Text(stringResource(R.string.setting_page_scheduled_jobs)) },
-                navigationIcon = { BackButton() },
+                title = {
+                    Text(
+                        if (selecting) stringResource(R.string.scheduled_job_selection_count, selected.size)
+                        else stringResource(R.string.setting_page_scheduled_jobs),
+                        maxLines = 1,
+                    )
+                },
+                navigationIcon = {
+                    if (selecting) {
+                        TextButton(onClick = { leaveSelection() }, enabled = !deleting) {
+                            Text(stringResource(R.string.cancel))
+                        }
+                    } else BackButton()
+                },
                 actions = {
-                    TextButton(
-                        onClick = { showCreate = true },
-                        enabled = !settings.activeLibraryIsBot() && settings.scheduledJobAssistant() != null,
-                    ) { Text(stringResource(R.string.scheduled_job_create)) }
+                    if (selecting) {
+                        TextButton(
+                            onClick = { selection = if (allSelected) emptySet() else visibleIds },
+                            enabled = visibleIds.isNotEmpty() && !deleting,
+                        ) {
+                            Text(stringResource(if (allSelected) R.string.scheduled_job_clear_selection
+                                else R.string.scheduled_job_select_all))
+                        }
+                        TextButton(
+                            onClick = { pendingDelete = selected },
+                            enabled = selected.isNotEmpty() && !deleting,
+                        ) {
+                            val color = if (selected.isNotEmpty() && !deleting) MaterialTheme.colorScheme.error
+                                else Color.Unspecified
+                            Text(stringResource(R.string.setting_page_scheduled_jobs_delete), color = color)
+                        }
+                    } else {
+                        if (jobs.isNotEmpty()) {
+                            TextButton(onClick = { selecting = true }) {
+                                Text(stringResource(R.string.scheduled_job_select))
+                            }
+                        }
+                        TextButton(
+                            onClick = { showCreate = true },
+                            enabled = !settings.activeLibraryIsBot() && settings.scheduledJobAssistant() != null,
+                        ) { Text(stringResource(R.string.scheduled_job_create)) }
+                    }
                 },
             )
         },
 
         containerColor = CustomColors.topBarColors.containerColor,
+        snackbarHost = { SnackbarHost(snackbar) },
     ) { innerPadding ->
         if (jobs.isEmpty()) {
             Column(Modifier.fillMaxSize().padding(innerPadding).padding(horizontal = 8.dp)) {
@@ -112,8 +211,18 @@ fun ScheduledJobsScreen(vm: ScheduledJobsViewModel = koinViewModel()) {
                 items(jobs, key = { it.id }) { job ->
                     ScheduledJobRow(
                         job = job,
+                        selecting = selecting,
+                        selected = job.id in selected,
+                        selectionEnabled = !deleting,
+                        onSelection = {
+                            selection = toggleScheduledJobSelection(selectedScheduledJobIds(selection, visibleIds), job.id)
+                        },
                         onToggle = { enabled -> vm.setEnabled(job.id, enabled) },
-                        onTap = { nav.navigate(Screen.ScheduledJobDetail(job.id)) },
+                        onOpen = { nav.navigate(Screen.ScheduledJobDetail(job.id)) },
+                        onStartSelection = {
+                            selection = setOf(job.id)
+                            selecting = true
+                        },
                     )
                 }
                 item {
@@ -132,8 +241,13 @@ fun ScheduledJobsScreen(vm: ScheduledJobsViewModel = koinViewModel()) {
 @Composable
 private fun ScheduledJobRow(
     job: ScheduledJobEntity,
+    selecting: Boolean,
+    selected: Boolean,
+    selectionEnabled: Boolean,
+    onSelection: () -> Unit,
     onToggle: (Boolean) -> Unit,
-    onTap: () -> Unit,
+    onOpen: () -> Unit,
+    onStartSelection: () -> Unit,
 ) {
     val rel = relativeStrings()
     val nowMs by rememberTickingNowMs()
@@ -145,11 +259,21 @@ private fun ScheduledJobRow(
             stringResource(R.string.setting_page_scheduled_jobs_subtitle_ran, ago)
         }
     }
+    val interaction = if (selecting) {
+        Modifier.toggleable(
+            value = selected, enabled = selectionEnabled, role = Role.Checkbox,
+            onValueChange = { onSelection() },
+        )
+    } else {
+        Modifier.combinedClickable(
+            onClickLabel = stringResource(R.string.edit),
+            onLongClickLabel = stringResource(R.string.scheduled_job_select),
+            onLongClick = onStartSelection,
+            onClick = onOpen,
+        )
+    }
     ListItem(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClickLabel = stringResource(R.string.edit)) { onTap() }
-            .padding(horizontal = 8.dp),
+        modifier = Modifier.fillMaxWidth().then(interaction).padding(horizontal = 8.dp),
         headlineContent = { Text(job.name) },
         supportingContent = {
             Text(
@@ -159,13 +283,15 @@ private fun ScheduledJobRow(
             )
         },
         trailingContent = {
-            Switch(
-                checked = job.enabled,
-                onCheckedChange = onToggle,
-                modifier = Modifier.semantics {
-                    contentDescription = job.name
-                }
-            )
+            if (selecting) {
+                Checkbox(checked = selected, onCheckedChange = null, enabled = selectionEnabled)
+            } else {
+                Switch(
+                    checked = job.enabled,
+                    onCheckedChange = onToggle,
+                    modifier = Modifier.semantics { contentDescription = job.name },
+                )
+            }
         },
     )
     HorizontalDivider()

@@ -8,6 +8,7 @@ import com.clma.app.data.db.entity.ScheduledJobEntity
 import com.clma.app.data.datastore.Settings
 import kotlin.uuid.Uuid
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -94,12 +95,37 @@ class ScheduledJobsViewModel(
     fun delete(id: String, onDone: () -> Unit = {}) {
         viewModelScope.launch(Dispatchers.IO) {
             get(id) ?: return@launch
-            scheduler.cancel(id)
-            runRepository.deleteAllForJob(id)
-            repository.deleteById(id)
+            remove(id)
             // Callers pass UI work (nav.popBackStack) — must not run on the IO dispatcher.
             withContext(Dispatchers.Main) { onDone() }
         }
+    }
+
+    internal fun deleteSelected(confirmedIds: Set<String>, onDone: (Set<String>) -> Unit) {
+        // The dialog passes a fixed snapshot, never a live query. Validate each job again
+        // since it can disappear or leave the current assistant library before execution.
+        val snapshot = confirmedIds.toSet()
+        viewModelScope.launch {
+            val failures = withContext(Dispatchers.IO) {
+                snapshot.filterTo(mutableSetOf()) { id ->
+                    try {
+                        if (get(id) != null) remove(id)
+                        false
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        true
+                    }
+                }
+            }
+            onDone(failures)
+        }
+    }
+
+    private suspend fun remove(id: String) {
+        scheduler.cancel(id)
+        runRepository.deleteAllForJob(id)
+        repository.deleteById(id)
     }
 
     /** Manually fire — same path as the LLM's trigger_job_now tool. */

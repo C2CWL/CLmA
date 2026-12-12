@@ -225,7 +225,8 @@ fun ScheduledJobDetailScreen(
                         ended -> R.string.scheduled_job_ui_ended
                         else -> R.string.scheduled_job_ui_paused
                     }), accent = active)
-                    MiuixText(summariseSchedule(current), style = MiuixTheme.textStyles.headline2)
+                    MiuixText(summariseSchedule(current), style = MiuixTheme.textStyles.headline2,
+                        color = SettingsDesign.primary())
                     current.timezone?.takeIf(String::isNotBlank)?.let {
                         Metadata(stringResource(R.string.setting_page_scheduled_jobs_schedule_tz, it))
                     }
@@ -239,7 +240,7 @@ fun ScheduledJobDetailScreen(
             }
             current.description?.takeIf(String::isNotBlank)?.let { description ->
                 item("description") {
-                    JobDetailCard(stringResource(R.string.setting_page_scheduled_jobs_section_description)) { MiuixText(description) }
+                    JobDetailCard(stringResource(R.string.setting_page_scheduled_jobs_section_description)) { MiuixText(description, color = SettingsDesign.primary()) }
                 }
             }
             item("payload") {
@@ -249,7 +250,7 @@ fun ScheduledJobDetailScreen(
                         current.prompt?.takeIf(String::isNotBlank)?.let {
                             MiuixText(it, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
                                 .background(MiuixTheme.colorScheme.surfaceVariant).padding(12.dp),
-                                style = MiuixTheme.textStyles.body2)
+                                style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurface)
                         }
                     } else {
                         val actions = remember(current.actionsJson) { parseActions(current.actionsJson) }
@@ -356,9 +357,11 @@ private fun ActionRow(index: Int, action: ParsedAction) {
             .padding(8.dp),
     ) {
         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            Text("$index. ", style = MaterialTheme.typography.bodyMedium)
+            Text("$index. ", style = MaterialTheme.typography.bodyMedium,
+                color = MiuixTheme.colorScheme.onSurface)
             Text(
                 action.tool,
+                color = MiuixTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
             )
         }
@@ -380,6 +383,7 @@ private fun ActionRow(index: Int, action: ParsedAction) {
             if (expanded) {
                 Text(
                     action.argsBlock,
+                    color = MiuixTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                     modifier = Modifier.padding(top = 2.dp),
                 )
