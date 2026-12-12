@@ -13,8 +13,12 @@ fun supportsNativeResponsesCacheLayout(
 ): Boolean {
     if (provider !is ProviderSetting.OpenAI || !provider.useResponseApi) return false
     val endpoint = provider.baseUrl.toHttpUrlOrNull() ?: return false
-    if (!endpoint.isHttps || endpoint.port != 443 || endpoint.host != "api.openai.com" ||
-        endpoint.encodedPath.trimEnd('/') != "/v1" || customBody.any { it.key in conflictingWireFields }
+    if (!endpoint.isHttps || customBody.any { it.key in conflictingWireFields }) return false
+    // A relay can opt in explicitly when it forwards the Responses wire format unchanged
+    // to a GPT-6.2+ backend; never infer this from the host or model name alone.
+    if (!provider.nativeResponsesCacheLayout &&
+        (endpoint.port != 443 || endpoint.host != "api.openai.com" ||
+            endpoint.encodedPath.trimEnd('/') != "/v1")
     ) return false
     val version = responsesModelVersion.matchEntire(modelId) ?: return false
     val major = version.groupValues[1].toIntOrNull() ?: return false
