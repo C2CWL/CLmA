@@ -1,6 +1,7 @@
 package com.clma.app.data.ai.transformers
 
 import android.content.Context
+import com.clma.app.data.ai.GenerationDiagnostics
 import kotlinx.coroutines.flow.MutableStateFlow
 import com.clma.ai.provider.Model
 import com.clma.ai.ui.UIMessage
@@ -83,9 +84,17 @@ suspend fun List<UIMessage>.transforms(
         workspaceCwd = workspaceCwd,
     )
     return transformers.fold(this) { acc, transformer ->
-        transformer.transform(ctx, acc)
+        val startedAt = System.nanoTime()
+        transformer.transform(ctx, acc).also {
+            val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000
+            if (elapsedMs >= SLOW_TRANSFORMER_MS) {
+                GenerationDiagnostics.slowTransformer(transformer.javaClass.simpleName, elapsedMs)
+            }
+        }
     }
 }
+
+private const val SLOW_TRANSFORMER_MS = 1_000L
 
 suspend fun List<UIMessage>.visualTransforms(
     transformers: List<MessageTransformer>,

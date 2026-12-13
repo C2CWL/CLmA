@@ -115,6 +115,20 @@ import kotlin.time.Clock
 import kotlin.uuid.Uuid
 
 private const val TAG = "GenerationHandler"
+
+// Upper bound for the collector to acknowledge buffered message chunks before the pre-send
+// compaction check. If it is not acknowledged the check is skipped for this request instead
+// of suspending the turn forever without any log line.
+internal const val AWAIT_MESSAGES_APPLIED_TIMEOUT_MS = 10_000L
+
+private fun elapsedMsSince(startNanos: Long): Long = (System.nanoTime() - startNanos) / 1_000_000
+
+private fun logPreSendStage(run: Long, step: Int, stage: String, startNanos: Long) {
+    if (run == 0L) return // Callers outside a diagnosed turn.
+    val elapsed = elapsedMsSince(startNanos)
+    GenerationDiagnostics.preSend(run, step, stage, elapsed)
+}
+
 private class NoToolOutputRecovery : IllegalStateException()
 
 private const val MAX_TOOL_OUTPUT_CHARS = 32 * 1024
@@ -1140,6 +1154,7 @@ class GenerationLoop(
 
             turnEvents.append(TurnEvent.ModelStep(stepIndex))
             GenerationDiagnostics.step(diagnosticRun, stepIndex, messages.size, loopGuardTripCount)
+            val stepStartedAt = System.nanoTime()
             Log.i(TAG, "streamText: start step #$stepIndex (${model.id})")
 
             val finalSummaryStep = SubAgentFinalStepPolicy.isFinalStep(
@@ -1173,6 +1188,7 @@ class GenerationLoop(
                     ?.takeUnless { available.any { tool -> tool.name == it.name } }
                 available + listOfNotNull(detail)
             }
+            logPreSendStage(diagnosticRun, stepIndex, "tools_ready", stepStartedAt)
 
             // Check if we have tool calls ready to continue after user interaction.
             val pendingTools = messages.lastOrNull()?.getTools()?.filter {
@@ -1203,7 +1219,10 @@ class GenerationLoop(
                 var steered = false
                 var delivery: SubAgentRegistry.Delivery? = null
                 try {
-                    if (previewRequest == null) onBeforeModelRequest()
+                    if (previewRequest == null) {
+                        onBeforeModelRequest()
+                        logPreSendStage(diagnosticRun, stepIndex, "foreground_ready", stepStartedAt)
+                    }
                     // 用户插话：并入当前回合。位置必须在 pendingTools 判定之后 ——
                     // 放到循环顶部会把 messages 末尾变成 USER，已批准的待执行工具
                     // 会被 pendingTools 判定跳过。
@@ -1245,11 +1264,25 @@ class GenerationLoop(
                                     checkedBudget = true
                                     // The flow is buffered. Drain pending writes before the service
                                     // reads the conversation and changes its active summary boundary.
+                                    val waitStartedAt = System.nanoTime()
                                     val applied = CompletableDeferred<Unit>()
-                                    send(GenerationChunk.AwaitMessagesApplied(applied))
-                                    applied.await()
-                                    replacement = withContext(GenerationDiagnosticStep(diagnosticRun, stepIndex)) {
-                                        onProjectedRequest(messages, projected, estimate, bytes)
+                                    val acknowledged = withTimeoutOrNull(AWAIT_MESSAGES_APPLIED_TIMEOUT_MS) {
+                                        send(GenerationChunk.AwaitMessagesApplied(applied))
+                                        applied.await()
+                                    } != null
+                                    if (!acknowledged) {
+                                        // Without the acknowledgement the service may still hold an older
+                                        // conversation view, so do not move the summary boundary. Send the
+                                        // request as projected; the hard size limits below still apply.
+                                        GenerationDiagnostics.preSendTimeout(
+                                            diagnosticRun, stepIndex, "await_messages_applied", elapsedMsSince(waitStartedAt),
+                                        )
+                                    } else {
+                                        logPreSendStage(diagnosticRun, stepIndex, "await_messages_applied", waitStartedAt)
+                                        replacement = withContext(GenerationDiagnosticStep(diagnosticRun, stepIndex)) {
+                                            onProjectedRequest(messages, projected, estimate, bytes)
+                                        }
+                                        logPreSendStage(diagnosticRun, stepIndex, "compaction_check", waitStartedAt)
                                     }
                                 }
                                 replacement != null
@@ -1299,6 +1332,7 @@ class GenerationLoop(
                         reasoningOverride = reasoningOverride,
                         providerImpl = providerImpl,
                         stepIndex = stepIndex,
+                        diagnosticRun = diagnosticRun,
                         provider = provider,
                         tools = toolsInternal,
                         maxToolSteps = maxSteps,
@@ -2351,6 +2385,7 @@ class GenerationLoop(
         conversationLorebookIds: Set<Uuid> = emptySet(),
         workspaceCwd: String? = null,
         stepIndex: Int = 0,
+        diagnosticRun: Long = 0L,
         continuationFromPartial: Boolean = false,
         interjectionAnchors: Set<Uuid> = emptySet(),
         /**
@@ -2434,6 +2469,7 @@ class GenerationLoop(
         }
         val memoryPrompt = if (!assistant.isBot && assistant.enableMemory) buildMemoryPrompt(memories) else ""
         inspectionMemoryPrompt = memoryPrompt
+        val requestBuildStartedAt = System.nanoTime()
         val toolPrompts = tools.map { tool -> tool.systemPrompt(model, messages) }
         val cacheSystemSections = if (PromptCacheDiagnostics.isEnabled()) PromptCacheSystemSections(mapOf(
             PromptCacheSystemSection.ASSISTANT to effectiveSystemPrompt,
@@ -2514,6 +2550,8 @@ class GenerationLoop(
             processingStatus = processingStatus,
             workspaceCwd = workspaceCwd,
         ).withInterjectionContinuationGuidance(interjectionAnchors)
+
+        logPreSendStage(diagnosticRun, stepIndex, "transforms", requestBuildStartedAt)
 
         val canReadSavedOutputs = ModelAbility.TOOL in model.abilities && tools.any { it.name == "tool_output_read" }
         suspend fun projectRequest(
@@ -2611,6 +2649,7 @@ class GenerationLoop(
             nativeResponsesCacheLayout = nativeResponsesCacheLayout,
         )
         val firstRequest = projectRequest(internalMessages)
+        logPreSendStage(diagnosticRun, stepIndex, "projection", requestBuildStartedAt)
         val sentTools = if (ModelAbility.TOOL in model.abilities) tools else emptyList()
         val budgetedRequest = RequestTokenBudget.ProjectedRequest(sentTools, provider)
         fun estimateRequest(request: List<UIMessage>): Int = budgetedRequest.tokens(request)
@@ -2640,6 +2679,7 @@ class GenerationLoop(
             return false
         }
         val requestBytes = estimateBytes(firstRequest)
+        logPreSendStage(diagnosticRun, stepIndex, "estimate", requestBuildStartedAt)
         val estimate = requestTokenBudget.estimate(firstRequestTokens, historyIds)
         if (requestBudgetCheck?.invoke(firstRequest, estimate, requestBytes) == true) return null
 

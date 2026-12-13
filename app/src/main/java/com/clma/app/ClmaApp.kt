@@ -35,6 +35,7 @@ import com.clma.app.di.dataSourceModule
 import com.clma.app.di.repositoryModule
 import com.clma.app.di.viewModelModule
 import com.clma.app.diagnostics.FunctionalDiagnostics
+import com.clma.app.diagnostics.MainThreadWatchdog
 import com.clma.app.service.FloatingBallService
 import com.clma.app.service.LegacyWorkerFactory
 import com.clma.app.service.WebServerService
@@ -112,6 +113,8 @@ class ClmaApp : Application() {
         // Recover native exits before workers and eager services can start local inference.
         CrashHandler.install(this)
         FunctionalDiagnostics.init(this)
+        // After Logging.init so stall reports reach the exported app log.
+        MainThreadWatchdog.start()
         startKoin {
             androidLogger()
             androidContext(this@ClmaApp)
