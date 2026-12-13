@@ -3929,7 +3929,11 @@ class ChatService(
         // Reassert the service for every model round. This is cheap when it is already running,
         // and recovers when an OEM reclaimed it between a tool result and the next request.
         ChatGenerationForegroundService.start(context)
-        if (!ChatGenerationForegroundService.awaitReady()) {
+        val waitStartedAt = SystemClock.elapsedRealtime()
+        val ready = ChatGenerationForegroundService.awaitReady()
+        val waitedMs = SystemClock.elapsedRealtime() - waitStartedAt
+        if (!ready || waitedMs >= 1_000L) GenerationDiagnostics.foregroundWait(ready, waitedMs)
+        if (!ready) {
             // Keep the operation usable on devices that reject FGS promotion, while making the
             // degraded path explicit in logs. Normal interactive sends wait only until the
             // service confirms startForeground() and wake-lock acquisition.

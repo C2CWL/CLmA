@@ -25,6 +25,30 @@ internal object GenerationDiagnostics {
         "GenerationDiag", "step run=$run step=$step messages=$messages guard_trips=$trips",
     )
 
+    /**
+     * Pre-send stage marker between the step log and the model request. Stage names are fixed
+     * literals and only durations are logged, never content. A stage that never finishes leaves
+     * its predecessor as the last marker, which pinpoints a silent wait.
+     */
+    fun preSend(run: Long, step: Int, stage: String, elapsedMs: Long) = Logging.log(
+        "GenerationDiag", "pre_send run=$run step=$step stage=$stage elapsed_ms=$elapsedMs",
+    )
+
+    fun preSendTimeout(run: Long, step: Int, stage: String, waitedMs: Long) = Logging.log(
+        "GenerationDiag", "pre_send_timeout run=$run step=$step stage=$stage waited_ms=$waitedMs",
+        level = LogLevel.WARN,
+    )
+
+    fun slowTransformer(name: String, elapsedMs: Long) = Logging.log(
+        "GenerationDiag", "slow_transformer name=$name elapsed_ms=$elapsedMs",
+        level = LogLevel.WARN,
+    )
+
+    fun foregroundWait(ready: Boolean, elapsedMs: Long) = Logging.log(
+        "GenerationDiag", "foreground_wait ready=$ready elapsed_ms=$elapsedMs",
+        level = if (ready) LogLevel.INFO else LogLevel.WARN,
+    )
+
     fun guard(run: Long, step: Int, trips: Int, occurrences: Int) = Logging.log(
         "GenerationDiag", "guard run=$run step=$step trips=$trips occurrences=$occurrences",
     )
