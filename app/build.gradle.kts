@@ -369,7 +369,6 @@ dependencies {
     implementation(libs.modelcontextprotocol.kotlin.sdk)
 
     // jmDNS (mDNS/Bonjour for .local hostname)
-    implementation(libs.jmdns)
 
     // SLF4J Android binding — routes Ktor/SLF4J logs to logcat
     implementation(libs.slf4j.api)

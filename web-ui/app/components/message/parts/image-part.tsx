@@ -1,6 +1,6 @@
 import * as React from "react";
 import { ImageOff } from "lucide-react";
-import { resolveFileUrl } from "~/lib/files";
+import { useFileUrl } from "~/lib/files";
 
 interface ImagePartProps {
   url: string;
@@ -9,15 +9,16 @@ interface ImagePartProps {
 export function ImagePart({ url }: ImagePartProps) {
   const [error, setError] = React.useState(false);
   const [loaded, setLoaded] = React.useState(false);
-  const imageUrl = resolveFileUrl(url);
+
+  const { url: imageUrl, failed } = useFileUrl(url);
 
   if (!url) return null;
 
-  if (error) {
+  if (error || failed) {
     return (
       <div className="flex items-center gap-2 rounded-md border border-destructive/50 bg-destructive/10 px-3 py-2 text-sm text-destructive">
         <ImageOff className="h-4 w-4" />
-        <span>Failed to load image: {resolveFileUrl(url)}</span>
+        <span>Failed to load image: {url}</span>
       </div>
     );
   }

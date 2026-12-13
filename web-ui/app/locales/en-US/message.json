@@ -33,6 +33,7 @@
     "duration_seconds": "{{value}}s"
   },
   "tool_part": {
+    "approval_in_app": "Continue in CLmA on your phone",
     "memory_create": "Create memory",
     "memory_edit": "Edit memory",
     "memory_delete": "Delete memory",

@@ -30,7 +30,7 @@ import {
   DrawerTitle,
 } from "~/components/ui/drawer";
 import { useIsMobile } from "~/hooks/use-mobile";
-import { resolveFileUrl } from "~/lib/files";
+import { useFileUrl } from "~/lib/files";
 import type {
   TextPart as UITextPart,
   ToolPart as UIToolPart,
@@ -271,6 +271,11 @@ function parseAskUserQuestions(args: unknown): AskUserQuestion[] {
   }
 }
 
+function ToolOutputImage({ url }: { url: string }) {
+  const { url: src } = useFileUrl(url);
+  return <img alt="" className="h-16 w-auto rounded border border-muted object-contain" src={src} />;
+}
+
 function AskUserToolStep({
   tool,
   loading,
@@ -408,6 +413,9 @@ function AskUserToolStep({
           </div>
         ))}
 
+        {isPending && !onToolApproval && (
+          <p className="text-xs text-muted-foreground">{t("tool_part.approval_in_app")}</p>
+        )}
         {isPending && onToolApproval && (
           <div className="flex justify-end">
             <Button
@@ -529,6 +537,8 @@ export function ToolPart({
                 <Check className="h-3.5 w-3.5" />
               </Button>
             </div>
+          ) : isPending ? (
+            <span className="text-xs text-muted-foreground">{t("tool_part.approval_in_app")}</span>
           ) : undefined
         }
         onClick={canOpenDrawer ? () => setDrawerOpen(true) : undefined}
@@ -576,12 +586,7 @@ export function ToolPart({
                 {tool.output.map((part, i) => {
                   if (part.type === "image") {
                     return (
-                      <img
-                        key={i}
-                        alt=""
-                        className="h-16 w-auto rounded border border-muted object-contain"
-                        src={resolveFileUrl(part.url)}
-                      />
+                      <ToolOutputImage key={i} url={part.url} />
                     );
                   }
                   if (part.type === "video") {

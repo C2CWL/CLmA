@@ -39,7 +39,7 @@ It can read contacts (name, numbers, email), the call log, and SMS if you enable
 
 Other optional tools include files, the in-app browser, downloads, SSH, Termux, scheduled jobs, workflows, sub-agents, skills, MCP, and plugins. A scheduled job is confirmed before it is created.
 
-You can also start a local web server (off by default) and open CLmA from a browser for conversations, files, and settings. It listens on localhost, port 8080, unless you allow LAN access. Keep it on localhost unless you need access from another device. For LAN access, configure and enable password verification before starting the server. The built-in server uses HTTP, not HTTPS; do not expose it on an untrusted network.
+The optional web server (off by default) only listens on `127.0.0.1` (port 8080 by default) and always requires an access password. Tool approvals are handled in the Android app. For access from another device, use an authenticated, encrypted tunnel that keeps the server-facing connection on loopback; there is no direct LAN listener.
 
 ## Usage, backup, and appearance
 

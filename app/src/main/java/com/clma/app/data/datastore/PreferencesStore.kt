@@ -323,9 +323,7 @@ class SettingsStore(
         // Web Server
         val WEB_SERVER_ENABLED = booleanPreferencesKey("web_server_enabled")
         val WEB_SERVER_PORT = intPreferencesKey("web_server_port")
-        val WEB_SERVER_JWT_ENABLED = booleanPreferencesKey("web_server_jwt_enabled")
         val WEB_SERVER_ACCESS_PASSWORD = stringPreferencesKey("web_server_access_password")
-        val WEB_SERVER_LOCALHOST_ONLY = booleanPreferencesKey("web_server_localhost_only")
 
         // Edge bar (always-available shortcut into the app; the key names predate it, from the floating ball)
         val FLOATING_BALL_ENABLED = booleanPreferencesKey("floating_ball_enabled")
@@ -484,9 +482,7 @@ class SettingsStore(
                 preferences[QUICK_MESSAGES] = JsonInstant.encodeToString(settings.quickMessages)
                 preferences[WEB_SERVER_ENABLED] = settings.webServerEnabled
                 preferences[WEB_SERVER_PORT] = settings.webServerPort
-                preferences[WEB_SERVER_JWT_ENABLED] = settings.webServerJwtEnabled
                 preferences[WEB_SERVER_ACCESS_PASSWORD] = settings.webServerAccessPassword
-                preferences[WEB_SERVER_LOCALHOST_ONLY] = settings.webServerLocalhostOnly
                 preferences[FLOATING_BALL_ENABLED] = settings.floatingBallEnabled
                 preferences[FLOATING_BALL_BAR_COLOR] = settings.floatingBallBarColor.id
                 settings.customTimezone?.let {
@@ -740,9 +736,7 @@ class SettingsStore(
                 } ?: emptyList(),
                 webServerEnabled = preferences[WEB_SERVER_ENABLED] == true,
                 webServerPort = preferences[WEB_SERVER_PORT] ?: 8080,
-                webServerJwtEnabled = preferences[WEB_SERVER_JWT_ENABLED] == true,
                 webServerAccessPassword = preferences[WEB_SERVER_ACCESS_PASSWORD] ?: "",
-                webServerLocalhostOnly = preferences[WEB_SERVER_LOCALHOST_ONLY] != false,
                 floatingBallEnabled = preferences[FLOATING_BALL_ENABLED] == true,
                 // Old ball colours / opacities do not map onto the swatches: everyone starts on 1.
                 floatingBallBarColor = EdgeBarColor.fromId(preferences[FLOATING_BALL_BAR_COLOR]),
@@ -1287,9 +1281,7 @@ data class Settings(
     val quickMessages: List<QuickMessage> = emptyList(),
     val webServerEnabled: Boolean = false,
     val webServerPort: Int = 8080,
-    val webServerJwtEnabled: Boolean = false,
     val webServerAccessPassword: String = "",
-    val webServerLocalhostOnly: Boolean = true,
     /**
      * Always-available edge bar (overlay that opens the app; it replaced the floating ball and keeps its
      * setting name). Off by default: it needs SYSTEM_ALERT_WINDOW and a persistent foreground

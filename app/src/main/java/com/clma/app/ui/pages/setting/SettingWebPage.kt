@@ -25,7 +25,6 @@ import androidx.compose.material3.IconButton
 import com.clma.app.ui.theme.SettingsTopBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import com.clma.app.ui.theme.SettingsSwitch as Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -56,7 +55,6 @@ import com.clma.app.ui.hooks.rememberSyncedTextField
 import com.clma.app.ui.components.nav.BackButton
 import com.clma.app.ui.components.ui.CardGroup
 import com.clma.app.ui.components.ui.permission.PermissionManager
-import com.clma.app.ui.components.ui.permission.PermissionLocalNetwork
 import com.clma.app.ui.components.ui.permission.PermissionNotification
 import com.clma.app.ui.components.ui.permission.rememberPermissionState
 import com.clma.app.ui.context.LocalSettings
@@ -64,7 +62,6 @@ import com.clma.app.ui.context.LocalToaster
 import com.clma.app.ui.theme.CustomColors
 import com.clma.app.utils.plus
 import com.clma.app.web.WebServerManager
-import com.clma.app.web.requiresWebAuthentication
 import org.koin.compose.koinInject
 
 @Composable
@@ -98,22 +95,12 @@ fun SettingWebPage() {
         key = Unit,
     ) { value ->
         scope.launch {
-            settingsStore.update {
-                it.copy(
-                    webServerAccessPassword = value,
-                    webServerJwtEnabled = it.webServerJwtEnabled && value.isNotBlank()
-                )
-            }
+            settingsStore.update { it.copy(webServerAccessPassword = value) }
         }
     }
     val accessPasswordText = accessPasswordField.text
+    val passwordRequiredText = stringResource(R.string.web_server_auth_password_required)
     val startingOrRunning = serverState.isLoading || serverState.isRunning
-    val localhostOnly = if (serverState.isRunning) serverState.localhostOnly else settings.webServerLocalhostOnly
-    val authenticationRequired = if (serverState.isRunning) {
-        serverState.authenticationRequired
-    } else {
-        requiresWebAuthentication(localhostOnly, settings.webServerJwtEnabled)
-    }
     var passwordVisible by remember {
         mutableStateOf(false)
     }
@@ -122,11 +109,6 @@ fun SettingWebPage() {
         permissions = buildSet {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 add(PermissionNotification)
-            }
-            // Android 17 gates LAN sockets behind ACCESS_LOCAL_NETWORK; only
-            // request when the user has chosen non-localhost mode.
-            if (Build.VERSION.SDK_INT >= 37 && !settings.webServerLocalhostOnly) {
-                add(PermissionLocalNetwork)
             }
         },
     )
@@ -138,7 +120,6 @@ fun SettingWebPage() {
         val intent = Intent(context, WebServerService::class.java).apply {
             action = WebServerService.ACTION_START
             putExtra(WebServerService.EXTRA_PORT, settings.webServerPort)
-            putExtra(WebServerService.EXTRA_LOCALHOST_ONLY, settings.webServerLocalhostOnly)
         }
         context.startForegroundService(intent)
         scope.launch {
@@ -172,6 +153,10 @@ fun SettingWebPage() {
                 onClick = {
                     if (serverState.isLoading) return@ExtendedFloatingActionButton
                     if (!serverState.isRunning) {
+                        if (accessPasswordText.isBlank()) {
+                            toaster.show(passwordRequiredText)
+                            return@ExtendedFloatingActionButton
+                        }
                         if (permissionState.allPermissionsGranted) {
                             startWebServer()
                         } else {
@@ -256,48 +241,6 @@ fun SettingWebPage() {
                         },
                     )
                     item(
-                        headlineContent = { Text(stringResource(R.string.setting_page_web_server_localhost_only)) },
-                        supportingContent = { Text(stringResource(R.string.setting_page_web_server_localhost_only_desc)) },
-                        trailingContent = {
-                            Switch(
-                                checked = localhostOnly,
-                                onCheckedChange = { checked ->
-                                    scope.launch {
-                                        settingsStore.update {
-                                            it.copy(webServerLocalhostOnly = checked)
-                                        }
-                                    }
-                                },
-                                // 运行中不允许切换 需重启服务生效
-                                enabled = !startingOrRunning,
-                            )
-                        },
-                    )
-                    item(
-                        headlineContent = { Text(stringResource(R.string.setting_page_web_server_jwt_enable)) },
-                        supportingContent = {
-                            Text(stringResource(if (localhostOnly) {
-                                R.string.setting_page_web_server_jwt_enable_desc
-                            } else {
-                                R.string.web_server_lan_auth_note
-                            }))
-                        },
-                        trailingContent = {
-                            Switch(
-                                checked = authenticationRequired,
-                                onCheckedChange = { checked ->
-                                    scope.launch {
-                                        settingsStore.update {
-                                            it.copy(webServerJwtEnabled = checked)
-                                        }
-                                    }
-                                },
-                                enabled = !startingOrRunning && settings.webServerLocalhostOnly &&
-                                    (settings.webServerJwtEnabled || accessPasswordText.isNotBlank()),
-                            )
-                        },
-                    )
-                    item(
                         headlineContent = { Text(stringResource(R.string.setting_page_web_server_password)) },
                         supportingContent = { Text(stringResource(R.string.setting_page_web_server_password_desc)) },
                         trailingContent = {
@@ -320,7 +263,7 @@ fun SettingWebPage() {
                                 },
                                 singleLine = true,
                                 enabled = !startingOrRunning,
-                                isError = authenticationRequired && accessPasswordText.isBlank(),
+                                isError = accessPasswordText.isBlank(),
                                 modifier = Modifier.width(180.dp),
                                 shape = CircleShape,
                                 colors = TextFieldDefaults.colors(
@@ -334,25 +277,7 @@ fun SettingWebPage() {
                     )
                     if (serverState.isRunning) {
                         val port = serverState.port
-                        if (!serverState.localhostOnly) {
-                            val lanUrl = "http://${serverState.address ?: "localhost"}:$port"
-                            item(
-                                onClick = { copyUrl(lanUrl) },
-                                headlineContent = { Text(stringResource(R.string.setting_page_web_server_lan_address)) },
-                                supportingContent = { Text(lanUrl) },
-                            )
-
-                            if (serverState.hostname != null) {
-                                val mdnsUrl = "http://${serverState.hostname}:$port"
-                                item(
-                                    onClick = { copyUrl(mdnsUrl) },
-                                    headlineContent = { Text(stringResource(R.string.setting_page_web_server_mdns_address)) },
-                                    supportingContent = { Text(mdnsUrl) },
-                                )
-                            }
-                        }
-
-                        val localUrl = "http://localhost:$port"
+                        val localUrl = "http://127.0.0.1:$port"
                         item(
                             onClick = { copyUrl(localUrl) },
                             headlineContent = { Text(stringResource(R.string.setting_page_web_server_local_address)) },
@@ -369,7 +294,7 @@ fun SettingWebPage() {
                         },
                         supportingContent = {
                             Text(
-                                text = stringResource(R.string.setting_page_web_server_address_note_desc),
+                                text = stringResource(R.string.web_server_loopback_note),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

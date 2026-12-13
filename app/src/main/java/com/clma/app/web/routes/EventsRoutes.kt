@@ -1,5 +1,4 @@
 package com.clma.app.web.routes
-import com.clma.app.data.assistant.isInActiveLibrary
 import com.clma.app.data.assistant.activeLibraryIsBot
 import com.clma.app.data.assistant.withAssistantInLibrary
 
@@ -14,14 +13,13 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import com.clma.app.data.datastore.SettingsStore
-import com.clma.app.data.datastore.WebDavConfig
 import com.clma.app.data.repository.ConversationRepository
 import com.clma.app.data.repository.FolderRepository
-import com.clma.app.data.sync.s3.S3Config
 import com.clma.app.service.ChatService
 import com.clma.app.utils.JsonInstant
 import com.clma.app.web.dto.ConversationListInvalidateEvent
 import com.clma.app.web.dto.FolderListEvent
+import com.clma.app.web.dto.webSettingsSnapshot
 import com.clma.app.web.dto.toDto
 import kotlin.time.Duration.Companion.seconds
 
@@ -30,7 +28,7 @@ import kotlin.time.Duration.Companion.seconds
  *
  * A single `/api/events` connection carries several event types, distinguished by the
  * SSE `event:` field, so new event kinds can be added without opening a new connection:
- *  - `settings`                     -> full Settings snapshot
+ *  - `settings`                     -> Web settings snapshot
  *  - `conversation_list_invalidate` -> the conversation list for an assistant changed
  *  - `folders`                      -> the folder list for an assistant changed
  *
@@ -42,30 +40,15 @@ fun Route.eventsRoutes(
     conversationRepo: ConversationRepository,
     folderRepo: FolderRepository,
     settingsStore: SettingsStore,
-    authenticationRequired: Boolean,
 ) {
     sse("/events") {
         heartbeat {
             period = 15.seconds
         }
 
-        // Full settings snapshot; StateFlow emits the current value immediately on connect.
+        // Web settings snapshot; StateFlow emits the current value immediately on connect.
         val settingsEvents = settingsStore.settingsFlow.filter { !it.init }.map { settings ->
-            EventPayload(event = "settings", json = JsonInstant.encodeToString(settings.withAssistantInLibrary(settings.activeLibraryIsBot()).copy(
-                // Report the live listener's auth mode without sending its password or cloud backup credentials.
-                webServerJwtEnabled = authenticationRequired,
-                webServerAccessPassword = "",
-                webDavConfig = WebDavConfig(),
-                s3Config = S3Config(),
-                assistants = settings.assistants.filter { settings.isInActiveLibrary(it.id) },
-                displaySetting = if (settings.activeLibraryIsBot()) settings.displaySetting else settings.displaySetting.copy(
-                    botPinnedAssistantIds = emptyList(),
-                    botHiddenAssistantIds = emptyList(),
-                    botUnreadEntries = emptyList(),
-                    botChannels = emptyList(),
-                    botMainAssistantId = null,
-                ),
-            )))
+            EventPayload(event = "settings", json = settings.webSettingsSnapshot().toString())
         }
 
         // Conversation list invalidation, scoped to the currently selected assistant.

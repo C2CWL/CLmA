@@ -56,7 +56,8 @@ jobs:
       ${{ !cancelled() && (needs.release-branch-scope.result != 'success' ||
       needs.release-branch-scope.outputs.release-only != 'true') }}
     name: assembleClma + unit tests
-    runs-on: ubuntu-latest
+    # Pin the image used to install the Vulkan toolchain.
+    runs-on: ubuntu-24.04
     timeout-minutes: 150
     # NDK >= r23 reads this and, when ccache is on PATH, routes the C/C++
     # toolchain through it. llama.cpp (a submodule, thousands of translation
@@ -195,11 +196,16 @@ jobs:
         working-directory: web-ui
         run: |
           if [ -f bun.lock ]; then
-            echo "bun.lock present"
+            bun install --frozen-lockfile
           else
             echo "bun.lock missing -> generating from pnpm-lock.yaml pins"
             bun install
           fi
+
+      - name: Run Web UI security regression tests
+        working-directory: web-ui
+        run: |
+          pnpm exec tsx --test tests/*.test.ts
 
       # Single Gradle invocation: one daemon, one configuration phase. Build only
       # the shipping variant ("clma", formerly "pure": R8 + optimized resource shrinking, keep rules

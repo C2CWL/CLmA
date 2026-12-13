@@ -1,4 +1,5 @@
 import * as React from "react";
+import { inertPreview, encodeDiagramSource, previewSandbox } from "./preview-policy";
 import { useTranslation } from "react-i18next";
 
 import { X } from "lucide-react";
@@ -45,19 +46,20 @@ function CodePreviewPanel({ panel }: { panel: WorkbenchPanel }) {
 
   const iframeDoc = React.useMemo(() => {
     if (normalizedLanguage === "html") {
-      return code;
+      return inertPreview(code);
     }
 
     if (normalizedLanguage === "svg") {
-      return `<!doctype html><html><body style="margin:0;display:flex;align-items:center;justify-content:center;padding:16px;">${code}</body></html>`;
+      return inertPreview(`<body style="margin:0;display:flex;align-items:center;justify-content:center;padding:16px;">${code}</body>`);
     }
 
     if (normalizedLanguage === "mermaid") {
-      const encodedCode = encodeURIComponent(code);
+      const encodedCode = encodeDiagramSource(code);
       return `<!doctype html>
 <html>
   <head>
     <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://esm.sh; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <style>
       html, body {
@@ -104,7 +106,7 @@ function CodePreviewPanel({ panel }: { panel: WorkbenchPanel }) {
 
       mermaid.initialize({
         startOnLoad: false,
-        securityLevel: "loose",
+        securityLevel: "strict",
       });
 
       try {
@@ -162,7 +164,7 @@ function CodePreviewPanel({ panel }: { panel: WorkbenchPanel }) {
           ) : (
             <iframe
               title={panel.title}
-              sandbox="allow-scripts allow-same-origin"
+              sandbox={previewSandbox(normalizedLanguage)}
               srcDoc={iframeDoc}
               className="h-full w-full border-0"
             />

@@ -1,18 +1,18 @@
 package com.clma.app.web.routes
 
 import android.content.Context
-import com.clma.app.data.assistant.activeLibraryScope
 import com.clma.app.data.datastore.SettingsStore
 import com.clma.app.data.repository.ConversationRepository
-import kotlinx.coroutines.flow.first
 import androidx.core.net.toUri
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.PartData
+import io.ktor.server.http.content.LocalFileContent
+import io.ktor.server.application.ApplicationCall
 import io.ktor.server.request.receiveMultipart
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
-import io.ktor.server.response.respondFile
 import io.ktor.server.response.respondOutputStream
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.delete
@@ -48,14 +48,7 @@ fun Route.filesRoutes(
     conversationRepo: ConversationRepository,
     settingsStore: SettingsStore,
 ) {
-    suspend fun requireFileLibrary(file: File, deleting: Boolean = false) {
-        val owners = conversationRepo.getFileReferenceAssistantIds(file.toUri().toString())
-        val scope = settingsStore.settingsFlow.first { !it.init }.activeLibraryScope()
-        if (owners.isNotEmpty() && (owners.none(scope::allows) || (deleting && !owners.all(scope::allows)))) {
-            throw NotFoundException("File not found")
-        }
-    }
-
+    val access = WebFileAccess(filesManager, context.filesDir, conversationRepo, settingsStore)
     route("/files") {
         // POST /api/files/upload - Upload files
         post("/upload") {
@@ -112,7 +105,9 @@ fun Route.filesRoutes(
                 ?: throw BadRequestException("Invalid file id")
 
             val entity = filesManager.get(id) ?: throw NotFoundException("File not found")
-            requireFileLibrary(filesManager.getFile(entity), deleting = true)
+            if (entity.folder != FileFolders.UPLOAD) throw NotFoundException("File not found")
+            val file = resolveWebFile(context.filesDir, entity.folder, entity.relativePath)
+            access.requireLibrary(file, deleting = true)
             val deleted = filesManager.delete(id, deleteFromDisk = true)
             if (!deleted) {
                 throw NotFoundException("File not found")
@@ -131,14 +126,10 @@ fun Route.filesRoutes(
             val entity = filesManager.get(id)
                 ?: throw NotFoundException("File not found")
 
-            val file = filesManager.getFile(entity)
-            if (!file.exists()) {
-                throw NotFoundException("File not found on disk")
-            }
-
-            requireFileLibrary(file)
-            call.response.header("Content-Type", entity.mimeType)
-            call.respondFile(file)
+            if (entity.folder !in ALLOWED_RELATIVE_PATH_ROOT_FOLDERS) throw NotFoundException("File not found")
+            val file = resolveWebFile(context.filesDir, entity.folder, entity.relativePath)
+            access.requireLibrary(file)
+            call.respondWebFile(file, entity.mimeType)
         }
 
         // GET /api/files/path/{...} - Get file by relative path
@@ -151,31 +142,10 @@ fun Route.filesRoutes(
                 throw BadRequestException("Invalid file path")
             }
 
-            val filesDir = context.filesDir
-            val file = File(filesDir, relativePath)
-
-            // Ensure the file is within the app's files directory
             val rootFolder = relativePath.substringBefore("/")
-            if (rootFolder !in ALLOWED_RELATIVE_PATH_ROOT_FOLDERS) {
-                throw BadRequestException("Access denied: path is outside allowed media and output folders")
-            }
-
-            val canonicalFilesDir = filesDir.canonicalPath
-            val canonicalRoot = File(filesDir, rootFolder).canonicalPath
-            val canonicalPath = file.canonicalPath
-            // Check both the selected root and its target: a symlinked root or a
-            // symlink below it must not redirect into another private directory.
-            if (!canonicalRoot.startsWith(canonicalFilesDir + File.separator) ||
-                canonicalRoot != File(canonicalFilesDir, rootFolder).path ||
-                !canonicalPath.startsWith(canonicalRoot + File.separator)) {
-                throw BadRequestException("Invalid file path")
-            }
-
-            if (!file.exists() || !file.isFile) {
-                throw NotFoundException("File not found")
-            }
-
-            requireFileLibrary(File(canonicalPath))
+            if (rootFolder !in ALLOWED_RELATIVE_PATH_ROOT_FOLDERS) throw NotFoundException("File not found")
+            val file = resolveWebFile(context.filesDir, rootFolder, relativePath)
+            access.requireLibrary(file)
 
             // Use managed file MIME type first because on-disk file names are UUID-only.
             val managedFileMime = filesManager.getByRelativePath(relativePath)?.mimeType
@@ -210,8 +180,7 @@ fun Route.filesRoutes(
                 }
             }
 
-            call.response.header("Content-Type", contentType)
-            call.respondFile(file)
+            call.respondWebFile(file, contentType)
         }
     }
 }
@@ -241,8 +210,8 @@ fun Route.assetsRoutes(context: Context) {
 
             try {
                 val inputStream = context.assets.open(relativePath)
-                call.response.header("Content-Type", contentType.toString())
-                call.respondOutputStream {
+                call.setWebFileHeaders()
+                call.respondOutputStream(contentType = ContentType.parse(safeWebFileContentType(contentType.toString()))) {
                     inputStream.use { it.copyTo(this) }
                 }
             } catch (_: Exception) {
@@ -287,3 +256,29 @@ private fun ManagedFileEntity.toUploadedFileDto(filesManager: FilesManager) = Up
     mime = mimeType,
     size = sizeBytes,
 )
+
+// Only permit inert media to be rendered inline or re-created as a same-origin blob.
+internal fun safeWebFileContentType(mime: String): String {
+    val type = mime.substringBefore(';').trim().lowercase()
+    return when {
+        type in safeWebMediaTypes || type == "text/plain" -> type
+        else -> ContentType.Application.OctetStream.toString()
+    }
+}
+
+private val safeWebMediaTypes = setOf(
+    "image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp", "image/avif", "image/x-icon", "image/vnd.microsoft.icon",
+    "audio/mpeg", "audio/mp4", "audio/aac", "audio/wav", "audio/x-wav", "audio/ogg", "audio/flac", "audio/webm",
+    "video/mp4", "video/webm", "video/quicktime", "video/ogg", "video/x-matroska",
+)
+
+private fun ApplicationCall.setWebFileHeaders() {
+    response.header(HttpHeaders.CacheControl, "no-store")
+    response.header("X-Content-Type-Options", "nosniff")
+    response.header("Content-Security-Policy", "sandbox; default-src 'none'")
+}
+
+private suspend fun ApplicationCall.respondWebFile(file: File, mime: String) {
+    setWebFileHeaders()
+    respond(LocalFileContent(file, ContentType.parse(safeWebFileContentType(mime))))
+}
