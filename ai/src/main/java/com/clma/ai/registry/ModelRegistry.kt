@@ -98,7 +98,13 @@ object ModelRegistry {
      * a chat model with image/video output would otherwise show up in image/video model pickers.
      */
     private val GPT_6_3_ASTRA = defineModel {
-        tokens(tokenRegex("^(gpt|chatgpt)$"), "-", "6", ".", "3", "-", "a|astra")
+        tokens("gpt", "-", "6", ".", "3", "-", "a|astra")
+        input(Modality.TEXT, Modality.IMAGE, Modality.AUDIO, Modality.VIDEO)
+        toolReasoningAbility()
+    }
+
+    private val CHATGPT_6_3_ASTRA = defineModel {
+        tokens("chatgpt", "-", "6", ".", "3", "-", "a|astra")
         input(Modality.TEXT, Modality.IMAGE, Modality.AUDIO, Modality.VIDEO)
         toolReasoningAbility()
     }
@@ -943,6 +949,7 @@ object ModelRegistry {
         GPT_5_6,
         GPT_6,
         GPT_6_3_ASTRA,
+        CHATGPT_6_3_ASTRA,
         GEMINI_20_FLASH,
         GEMINI_2_5_FLASH,
         GEMINI_2_5_PRO,
