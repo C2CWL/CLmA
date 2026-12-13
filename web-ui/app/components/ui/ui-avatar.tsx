@@ -1,5 +1,5 @@
 import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
-import { resolveFileUrl } from "~/lib/files";
+import { useFileUrl } from "~/lib/files";
 import type { AssistantAvatar } from "~/types";
 
 export interface UIAvatarProps {
@@ -27,17 +27,8 @@ function getAvatarFallback(name: string, avatar?: AssistantAvatar | null): strin
   return getDisplayName(name).slice(0, 1).toUpperCase();
 }
 
-function getAvatarImage(avatar?: AssistantAvatar | null): string | null {
-  const url = avatar?.url?.trim();
-  if (!url) {
-    return null;
-  }
-
-  return resolveFileUrl(url);
-}
-
 export function UIAvatar({ name, avatar, size = "default", className }: UIAvatarProps) {
-  const imageUrl = getAvatarImage(avatar);
+  const { url: imageUrl } = useFileUrl(avatar?.url?.trim());
   const fallback = getAvatarFallback(name, avatar);
 
   // Radix Avatar keeps image loading state on the root; force remount when source changes.

@@ -30,7 +30,6 @@ class WebServerService : Service() {
         const val ACTION_START = "me.rerere.rikkahub.action.WEB_SERVER_START"
         const val ACTION_STOP = "me.rerere.rikkahub.action.WEB_SERVER_STOP"
         const val EXTRA_PORT = "port"
-        const val EXTRA_LOCALHOST_ONLY = "localhost_only"
         const val NOTIFICATION_ID = 2001
 
         /**
@@ -65,13 +64,12 @@ class WebServerService : Service() {
         when (intent?.action) {
             ACTION_START -> {
                 val port = intent.getIntExtra(EXTRA_PORT, 8080)
-                val localhostOnly = intent.getBooleanExtra(EXTRA_LOCALHOST_ONLY, true)
                 if (!startForegroundCompat()) {
                     stopSelf()
                     return START_NOT_STICKY
                 }
                 startObservingState()
-                webServerManager.start(port = port, localhostOnly = localhostOnly)
+                webServerManager.start(port = port)
             }
 
             ACTION_STOP -> {
@@ -92,10 +90,7 @@ class WebServerService : Service() {
                     val settings = settingsStore.settingsFlowRaw.first()
                     if (settings.webServerEnabled) {
                         startObservingState()
-                        webServerManager.start(
-                            port = settings.webServerPort,
-                            localhostOnly = settings.webServerLocalhostOnly
-                        )
+                        webServerManager.start(port = settings.webServerPort)
                     } else {
                         stopSelf()
                     }
@@ -149,8 +144,7 @@ class WebServerService : Service() {
                 when {
                     state.isRunning -> {
                         wasRunning = true
-                        val host = if (state.localhostOnly) "localhost" else (state.address ?: "localhost")
-                        val url = "http://$host:${state.port}"
+                        val url = "http://127.0.0.1:${state.port}"
                         updateNotification(buildRunningNotification(url))
                     }
 

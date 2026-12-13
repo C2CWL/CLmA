@@ -33,6 +33,7 @@
     "duration_seconds": "{{value}}s"
   },
   "tool_part": {
+    "approval_in_app": "请在手机上的 CLmA 内继续",
     "memory_create": "创建记忆",
     "memory_edit": "编辑记忆",
     "memory_delete": "删除记忆",

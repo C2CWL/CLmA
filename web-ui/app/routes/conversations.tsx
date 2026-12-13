@@ -52,6 +52,7 @@ import Logo from "~/components/logo";
 import type { PanelImperativeHandle } from "react-resizable-panels";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { toWebInputParts, type WebInputPart } from "~/lib/message-input";
 import { v4 as uuidv4 } from "uuid";
 import i18n from "~/i18n";
 
@@ -206,37 +207,14 @@ function shouldDeleteAttachmentFileOnRemove(part: UIMessagePart): boolean {
   return part.metadata[EDIT_DRAFT_ATTACHMENT_MARK] !== true;
 }
 
-function stripEditDraftMetadata(parts: UIMessagePart[]): UIMessagePart[] {
-  return parts.map((part) => {
-    if (!part.metadata) {
-      return part;
-    }
-
-    const hasEditMark =
-      EDIT_DRAFT_ATTACHMENT_MARK in part.metadata || EDIT_DRAFT_SOURCE_INDEX in part.metadata;
-    if (!hasEditMark) {
-      return part;
-    }
-
-    const nextMetadata = { ...part.metadata };
-    delete nextMetadata[EDIT_DRAFT_ATTACHMENT_MARK];
-    delete nextMetadata[EDIT_DRAFT_SOURCE_INDEX];
-
-    return {
-      ...part,
-      metadata: Object.keys(nextMetadata).length > 0 ? nextMetadata : undefined,
-    };
-  });
-}
-
-function buildEditedParts(session: EditingSession, draftParts: UIMessagePart[]): UIMessagePart[] {
+function buildEditedParts(session: EditingSession, draftParts: UIMessagePart[]): WebInputPart[] {
   const textPart = draftParts.find(
     (part): part is Extract<UIMessagePart, { type: "text" }> => part.type === "text",
   );
   const editedText = textPart?.text ?? "";
 
   const retainedAttachmentIndexes = new Set<number>();
-  const appendedAttachments: UIMessagePart[] = [];
+  const appendedAttachments: WebInputPart[] = [];
 
   draftParts.forEach((part) => {
     if (!isAttachmentPart(part)) return;
@@ -249,29 +227,29 @@ function buildEditedParts(session: EditingSession, draftParts: UIMessagePart[]):
       return;
     }
 
-    appendedAttachments.push(part);
+    appendedAttachments.push(...toWebInputParts([part]));
   });
 
-  const preservedParts: UIMessagePart[] = [];
+  const preservedParts: WebInputPart[] = [];
 
   session.sourceParts.forEach((part, index) => {
     if (session.textPartIndex !== null && index === session.textPartIndex && part.type === "text") {
-      preservedParts.push({ ...part, text: editedText });
+      preservedParts.push({ type: "text", text: editedText });
       return;
     }
 
     if (isAttachmentPart(part)) {
       if (retainedAttachmentIndexes.has(index)) {
-        preservedParts.push(part);
+        preservedParts.push({ type: "retained_attachment", index });
       }
       return;
     }
 
-    preservedParts.push(part);
+    if (part.type === "text") preservedParts.push({ type: "text", text: part.text });
   });
 
   if (session.textPartIndex === null && textPart && textPart.text.trim().length > 0) {
-    return [textPart, ...preservedParts, ...appendedAttachments];
+    return [{ type: "text", text: textPart.text }, ...preservedParts, ...appendedAttachments];
   }
 
   return [...preservedParts, ...appendedAttachments];
@@ -479,7 +457,7 @@ function useDraftInputController({
     if (parts.length === 0) return;
 
     if (activeId) {
-      await api.post<{ status: string }>(`conversations/${activeId}/messages`, { parts });
+      await api.post<{ status: string }>(`conversations/${activeId}/messages`, { parts: toWebInputParts(parts) });
       clearDraft(draftKey);
       return;
     }
@@ -489,7 +467,7 @@ function useDraftInputController({
     const promptInjectionIds = getPromptInjectionIds(draftKey);
 
     await api.post<{ status: string }>(`conversations/${conversationId}/messages`, {
-      parts,
+      parts: toWebInputParts(parts),
       ...(useConversationPromptInjection
         ? {
             modeInjectionIds: promptInjectionIds.modeInjectionIds,
@@ -563,7 +541,6 @@ const ConversationTimeline = React.memo(
     onFork,
     onRegenerate,
     onSelectBranch,
-    onToolApproval,
   }: {
     activeId: string | null;
     isHomeRoute: boolean;
@@ -579,12 +556,6 @@ const ConversationTimeline = React.memo(
     onFork: (messageId: string) => Promise<void>;
     onRegenerate: (messageId: string) => Promise<void>;
     onSelectBranch: (nodeId: string, selectIndex: number) => Promise<void>;
-    onToolApproval: (
-      toolCallId: string,
-      approved: boolean,
-      reason: string,
-      answer?: string,
-    ) => Promise<void>;
   }) => {
     const { t } = useTranslation("page");
     const canQuickJump =
@@ -663,7 +634,6 @@ const ConversationTimeline = React.memo(
                     onFork={onFork}
                     onRegenerate={onRegenerate}
                     onSelectBranch={onSelectBranch}
-                    onToolApproval={onToolApproval}
                   />
                 </div>
               );
@@ -816,19 +786,6 @@ function ConversationsPageInner() {
     [navigate, refreshList, resetDetail, routeId, setActiveId],
   );
 
-  const handleToolApproval = React.useCallback(
-    async (toolCallId: string, approved: boolean, reason: string, answer?: string) => {
-      if (!activeId) return;
-      await api.post<{ status: string }>(`conversations/${activeId}/tool-approval`, {
-        toolCallId,
-        approved,
-        reason,
-        ...(answer != null ? { answer } : {}),
-      });
-    },
-    [activeId],
-  );
-
   const handleRegenerate = React.useCallback(
     async (messageId: string) => {
       if (!activeId) return;
@@ -920,7 +877,7 @@ function ConversationsPageInner() {
 
     await api.post<{ status: string }>(
       `conversations/${activeId}/messages/${editingSession.messageId}/edit`,
-      { parts: stripEditDraftMetadata(nextParts) },
+      { parts: nextParts },
     );
 
     setEditingSession(null);
@@ -1074,7 +1031,6 @@ function ConversationsPageInner() {
             onFork={handleForkMessage}
             onRegenerate={handleRegenerate}
             onSelectBranch={handleSelectBranch}
-            onToolApproval={handleToolApproval}
           />
         </div>
       )}
@@ -1146,7 +1102,7 @@ function ConversationsPageInner() {
         onUpdateTitle={handleUpdateConversationTitle}
         onDelete={handleDeleteConversation}
         onCreateConversation={handleCreateConversation}
-        webAuthEnabled={settings?.webServerJwtEnabled === true}
+        webAuthEnabled={settings != null}
         folders={folders}
         selectedFolderId={selectedFolderId}
         onSelectFolder={handleSelectFolder}

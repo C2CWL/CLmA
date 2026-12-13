@@ -5,8 +5,12 @@ import com.clma.app.data.assistant.withAssistantInLibrary
 import android.content.Context
 import android.content.Intent
 import android.util.Log
-import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
@@ -159,7 +163,6 @@ class ExternalAutomationDispatcher(
         ).copy(title = "[External] ${prompt.take(40).ifBlank { "(empty)" }}")
         conversationRepo.insertConversation(conv)
         chatService.initializeConversation(conv.id)
-        HeadlessConversations.mark(conv.id)
         // Phase 24 — open the cross-pillar ledger row. domain_id is the caller's request_id
         // when supplied (lets the ledger correlate to the caller's own logs); otherwise the
         // conversation id, which is always unique. Best-effort — never breaks the run.
@@ -171,32 +174,38 @@ class ExternalAutomationDispatcher(
                 if (!requestId.isNullOrBlank()) put("request_id", requestId)
             },
         )
+        HeadlessConversations.mark(conv.id)
         try {
             chatService.sendMessage(conv.id, listOf(UIMessagePart.Text(prompt)))
             // The naive `withTimeoutOrNull { …first { it == null } }` + null-check is broken:
             // a true timeout AND a successful completion both return null, so every finished
             // run was misclassified as a timeout (failed). awaitGenerationTerminal uses a Unit
             // sentinel to distinguish them (shared with CronJobWorker / SubAgentEngine).
-            val completed = awaitGenerationTerminal(
-                chatService.getGenerationJobStateFlow(conv.id),
-                15L * 60_000L,
+            val failure = awaitExternalGeneration(
+                flow = chatService.getGenerationJobStateFlow(conv.id),
+                timeoutMs = 15L * 60_000L,
+                stop = { chatService.stopGeneration(conv.id) },
+                generationError = { chatService.errors.value.lastOrNull { it.conversationId == conv.id }?.error },
             )
-            if (!completed) {
-                agentRunRepo.markTerminal(ledgerId, AgentRunStatus.failed, "exceeded 15-minute generation cap")
-                sendCallback(returnAction, returnPackage, requestId, "failed", "exceeded 15-minute generation cap")
-            } else {
+            if (failure == null) {
                 agentRunRepo.markTerminal(ledgerId, AgentRunStatus.succeeded)
                 sendCallback(returnAction, returnPackage, requestId, "completed", null)
-            }
-        } catch (t: Throwable) {
-            Log.w(TAG, "external automation run failed", t)
-            val terminal = if (t is kotlinx.coroutines.CancellationException) {
-                AgentRunStatus.cancelled
             } else {
-                AgentRunStatus.failed
+                agentRunRepo.markTerminal(ledgerId, AgentRunStatus.failed, failure)
+                sendCallback(returnAction, returnPackage, requestId, "failed", failure)
             }
-            agentRunRepo.markTerminal(ledgerId, terminal, "${t::class.simpleName}: ${t.message.orEmpty()}")
-            sendCallback(returnAction, returnPackage, requestId, "failed", "${t::class.simpleName}: ${t.message.orEmpty()}")
+        } catch (e: CancellationException) {
+            withContext(NonCancellable) {
+                chatService.stopGeneration(conv.id)
+                agentRunRepo.markTerminal(ledgerId, AgentRunStatus.cancelled)
+                sendCallback(returnAction, returnPackage, requestId, "cancelled", null)
+            }
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "external automation run failed", e)
+            chatService.stopGeneration(conv.id)
+            agentRunRepo.markTerminal(ledgerId, AgentRunStatus.failed, "generation failed")
+            sendCallback(returnAction, returnPackage, requestId, "failed", "generation failed")
         } finally {
             HeadlessConversations.unmark(conv.id)
         }
@@ -316,4 +325,18 @@ class ExternalAutomationDispatcher(
             return null
         }
     }
+}
+
+/** No terminal callback until cancellation and generation cleanup have completed. */
+internal suspend fun awaitExternalGeneration(
+    flow: Flow<Job?>,
+    timeoutMs: Long,
+    stop: suspend () -> Unit,
+    generationError: () -> Throwable?,
+): String? {
+    if (!awaitGenerationTerminal(flow, timeoutMs)) {
+        stop()
+        return "exceeded 15-minute generation cap"
+    }
+    return generationError()?.let { "generation failed" }
 }

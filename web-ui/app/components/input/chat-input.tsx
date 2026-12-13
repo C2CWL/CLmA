@@ -32,7 +32,7 @@ import {
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
 import { Textarea } from "~/components/ui/textarea";
-import { resolveFileUrl } from "~/lib/files";
+import { useFileUrl } from "~/lib/files";
 import { cn } from "~/lib/utils";
 import api from "~/services/api";
 import type { ConversationDto, UIMessagePart, UploadFilesResponseDto } from "~/types";
@@ -57,6 +57,11 @@ export interface ChatInputProps {
   onSuggestionClick?: (suggestion: string) => void;
   onExportConversation?: (includeReasoning: boolean) => void;
   className?: string;
+}
+
+function AttachmentThumbnail({ url }: { url: string }) {
+  const { url: src } = useFileUrl(url);
+  return <img alt="upload" className="size-5 rounded object-cover" src={src} />;
 }
 
 const IMAGE_UPLOAD_ACCEPT = "image/*";
@@ -563,11 +568,7 @@ function ChatInputInner({
                     className="group inline-flex max-w-[220px] items-center gap-1 rounded-full border bg-background/80 px-2 py-1 text-xs"
                   >
                     {part.type === "image" ? (
-                      <img
-                        alt="upload"
-                        className="size-5 rounded object-cover"
-                        src={resolveFileUrl(part.url)}
-                      />
+                      <AttachmentThumbnail url={part.url} />
                     ) : (
                       partIcon(part)
                     )}

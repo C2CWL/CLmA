@@ -28,7 +28,6 @@ export class ApiError extends Error {
 const WEB_AUTH_STORAGE_KEY = "rikkahub:web-auth";
 const WEB_AUTH_REQUIRED_EVENT = "rikkahub:web-auth-required";
 const WEB_AUTH_EXPIRY_SKEW_MILLIS = 10_000;
-const WEB_AUTH_QUERY_KEY = "access_token";
 
 function isBrowser(): boolean {
   return typeof window !== "undefined";
@@ -130,23 +129,17 @@ export function onWebAuthRequired(
   };
 }
 
-export function appendWebAuthQuery(url: string): string {
-  if (!isBrowser() || !url.startsWith("/api/")) return url;
-
-  const token = getValidWebAuthToken();
-  if (!token) return url;
-
-  const [pathWithQuery, hash = ""] = url.split("#", 2);
-  const separator = pathWithQuery.includes("?") ? "&" : "?";
-  const encodedToken = encodeURIComponent(token);
-  const nextPath = `${pathWithQuery}${separator}${WEB_AUTH_QUERY_KEY}=${encodedToken}`;
-  return hash ? `${nextPath}#${hash}` : nextPath;
-}
-
 /**
  * API client with unwrapped response data
  */
 const api = {
+  async getFile(path: string, signal?: AbortSignal): Promise<Blob> {
+    try {
+      return await kyInstance.get(path, { signal }).blob();
+    } catch (error) {
+      return handleError(error);
+    }
+  },
   async get<T>(url: string, options?: Options): Promise<T> {
     try {
       return await kyInstance.get(url, options).json<T>();

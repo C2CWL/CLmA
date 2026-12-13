@@ -21,6 +21,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import com.clma.app.data.ai.AssistantResolver
 import com.clma.app.data.assistant.activeLibraryScope
+import com.clma.app.data.files.FilesManager
+import com.clma.app.web.resolveWebInputParts
 import com.clma.app.data.datastore.SettingsStore
 import com.clma.app.data.repository.ConversationRepository
 import com.clma.app.data.repository.FolderRepository
@@ -40,13 +42,13 @@ import com.clma.app.web.dto.PagedResult
 import com.clma.app.web.dto.RegenerateRequest
 import com.clma.app.web.dto.SelectMessageNodeRequest
 import com.clma.app.web.dto.SendMessageRequest
-import com.clma.app.web.dto.ToolApprovalRequest
 import com.clma.app.web.dto.MessageSearchResultDto
 import com.clma.app.web.dto.UpdateConversationInjectionsRequest
 import com.clma.app.web.dto.UpdateConversationTitleRequest
 import com.clma.app.web.dto.toDto
 import com.clma.app.web.dto.toListDto
 import com.clma.app.utils.JsonInstant
+import java.io.File
 import kotlin.time.Duration.Companion.seconds
 import kotlin.uuid.Uuid
 
@@ -54,7 +56,9 @@ fun Route.conversationRoutes(
     chatService: ChatService,
     conversationRepo: ConversationRepository,
     folderRepo: FolderRepository,
-    settingsStore: SettingsStore
+    settingsStore: SettingsStore,
+    filesManager: FilesManager,
+    filesDir: File,
 ) {
     suspend fun requireConversationLibrary(id: Uuid, allowNew: Boolean = false) {
         val settings = settingsStore.settingsFlow.first { !it.init }
@@ -64,6 +68,8 @@ fun Route.conversationRoutes(
             throw NotFoundException("Conversation not found")
         }
     }
+
+    val access = WebFileAccess(filesManager, filesDir, conversationRepo, settingsStore)
 
     route("/conversations") {
         // GET /api/conversations - List conversations of current assistant
@@ -312,6 +318,7 @@ fun Route.conversationRoutes(
             val uuid = call.parameters["id"].toUuid("conversation id")
             requireConversationLibrary(uuid, allowNew = true)
             val request = call.receive<SendMessageRequest>()
+            val parts = resolveWebInputParts(request.parts, access::resolveUpload)
 
             chatService.initializeConversation(uuid)
             applyInitialConversationInjections(
@@ -321,7 +328,7 @@ fun Route.conversationRoutes(
                 modeInjectionIds = request.modeInjectionIds,
                 lorebookIds = request.lorebookIds,
             )
-            chatService.sendMessage(uuid, request.parts, answer = true)
+            chatService.sendMessage(uuid, parts, answer = true)
 
             call.respond(HttpStatusCode.Accepted, mapOf("status" to "accepted"))
         }
@@ -334,7 +341,11 @@ fun Route.conversationRoutes(
             val request = call.receive<EditMessageRequest>()
 
             chatService.initializeConversation(uuid)
-            chatService.editMessage(uuid, messageId, request.parts)
+            val original = chatService.getConversationFlow(uuid).value.messageNodes
+                .asSequence().flatMap { it.messages.asSequence() }.firstOrNull { it.id == messageId }
+                ?: throw NotFoundException("Message not found")
+            val parts = resolveWebInputParts(request.parts, access::resolveUpload, original.parts)
+            chatService.editMessage(uuid, messageId, parts)
 
             call.respond(HttpStatusCode.Accepted, mapOf("status" to "accepted"))
         }
@@ -399,30 +410,6 @@ fun Route.conversationRoutes(
             requireConversationLibrary(uuid)
             chatService.stopGeneration(uuid)
             call.respond(HttpStatusCode.OK, mapOf("status" to "stopped"))
-        }
-
-        // POST /api/conversations/{id}/tool-approval - Handle tool approval
-        post("/{id}/tool-approval") {
-            val uuid = call.parameters["id"].toUuid("conversation id")
-            requireConversationLibrary(uuid)
-            val request = call.receive<ToolApprovalRequest>()
-            // Resolve the scope string to the enum. "chat" grants the in-memory per-conversation
-            // allow; anything else (including a legacy "always", which no longer exists — the
-            // blacklist is where a tool stops asking) falls back to "once".
-            val scope = when (request.scope?.lowercase()) {
-                "chat" -> com.clma.app.service.ChatService.ApprovalScope.ChatScope
-                else -> com.clma.app.service.ChatService.ApprovalScope.Once
-            }
-            chatService.handleToolApproval(
-                conversationId = uuid,
-                toolCallId = request.toolCallId,
-                approved = request.approved,
-                reason = request.reason,
-                answer = request.answer,
-                scope = scope,
-                toolName = request.toolName,
-            )
-            call.respond(HttpStatusCode.Accepted, mapOf("status" to "accepted"))
         }
 
         // SSE /api/conversations/{id}/stream - Stream conversation updates

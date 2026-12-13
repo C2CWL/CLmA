@@ -2,7 +2,7 @@ import * as React from "react";
 import { Video, VideoOff } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { resolveFileUrl } from "~/lib/files";
+import { useFileUrl } from "~/lib/files";
 
 interface VideoPartProps {
   url: string;
@@ -12,15 +12,15 @@ export function VideoPart({ url }: VideoPartProps) {
   const { t } = useTranslation("message");
   const [error, setError] = React.useState(false);
 
+  const { url: videoUrl, failed } = useFileUrl(url);
+
   if (!url) return null;
 
-  const videoUrl = resolveFileUrl(url);
-
-  if (error) {
+  if (error || failed) {
     return (
       <div className="flex items-center gap-2 rounded-md border border-destructive/50 bg-destructive/10 px-3 py-2 text-sm text-destructive">
         <VideoOff className="h-4 w-4" />
-        <span>{t("media_part.video_load_failed", { url: videoUrl })}</span>
+        <span>{t("media_part.video_load_failed", { url })}</span>
       </div>
     );
   }

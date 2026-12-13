@@ -13,7 +13,7 @@ import com.clma.app.data.model.MessageNode
 
 @Serializable
 data class SendMessageRequest(
-    val parts: List<UIMessagePart>,
+    val parts: List<WebInputPart>,
     val modeInjectionIds: List<String>? = null,
     val lorebookIds: List<String>? = null,
 )
@@ -24,25 +24,8 @@ data class RegenerateRequest(
 )
 
 @Serializable
-data class ToolApprovalRequest(
-    val toolCallId: String,
-    val approved: Boolean,
-    val reason: String = "",
-    val answer: String? = null,
-    /**
-     * Approval scope. "once" (default) approves only this specific call; "chat" grants
-     * "Allow for this chat" (in-memory until /new). Any other value (including a legacy
-     * "always", which no longer exists — the blacklist in Settings → Tool approvals is where
-     * a tool stops asking for good) falls back to "once".
-     */
-    val scope: String? = null,
-    /** Tool name — required when [scope] != "once" so the persistent grant can key by name. */
-    val toolName: String? = null,
-)
-
-@Serializable
 data class EditMessageRequest(
-    val parts: List<UIMessagePart>
+    val parts: List<WebInputPart>
 )
 
 @Serializable
