@@ -76,6 +76,11 @@ jobs:
         with:
           version: 10
 
+      # Restore the same Gradle dependency cache used by the PR build.
+      - name: Set up Gradle
+        if: steps.release-scope.outputs.release-only != 'true'
+        uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+
       - name: Install build SDK and Android 14 emulator
         if: steps.release-scope.outputs.release-only != 'true'
         shell: bash
