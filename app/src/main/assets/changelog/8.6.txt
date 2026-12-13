@@ -1,0 +1,8 @@
+## CLmA 8.6
+
+- 新增可信中继的原生 Responses 缓存布局支持 (#704)
+- 修复定时任务暗色文字，支持批量删除和数字选时 (#705)
+
+## Changes
+- Added native Responses cache layout support for trusted relays
+- Fixed dark-mode scheduled task text, added bulk deletion and numeric time picker
