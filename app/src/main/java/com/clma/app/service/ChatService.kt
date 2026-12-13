@@ -1136,12 +1136,16 @@ class ChatService(
         if (!keepAliveInBackground) return appScope.launch(start = CoroutineStart.LAZY) { block() }
 
         val releaseForegroundWork = foregroundWorkTracker.acquire()
+        GenerationDiagnostics.sendPath("job_launch")
         return appScope.launch(start = CoroutineStart.LAZY) {
             try {
+                GenerationDiagnostics.sendPath("job_started")
                 awaitForegroundWorkReady()
+                GenerationDiagnostics.sendPath("job_foreground_ready")
                 block()
             } finally {
                 releaseForegroundWork()
+                GenerationDiagnostics.sendPath("job_released")
             }
         }
     }
@@ -1274,12 +1278,16 @@ class ChatService(
     ) {
         if (content.isEmptyInputMessage()) return
         FunctionalDiagnostics.event("message.enqueue")
+        GenerationDiagnostics.sendPath("enqueue_begin", "parts=${content.size}")
         val session = getOrCreateSession(conversationId)
         synchronized(session) {
+            GenerationDiagnostics.sendPath("session_lock_acquired")
             if (session.messageQueue.state.value.messages.isEmpty()) session.messageQueue.resume()
             session.messageQueue.enqueue(content, answer, reasoningOverride = reasoningOverride.takeIf { answer })
+            GenerationDiagnostics.sendPath("enqueued", "queued=${session.messageQueue.state.value.messages.size}")
             dispatchNextQueuedMessage(conversationId)
         }
+        GenerationDiagnostics.sendPath("enqueue_end")
     }
 
     /**
@@ -1374,11 +1382,25 @@ class ChatService(
         val session = sessions[conversationId] ?: return null
         synchronized(session) {
             // A pending tool approval is still part of the current turn.
-            if (session.getJob() != null ||
+            val activeJob = session.getJob()
+            val pendingTools = activeJob == null &&
                 PendingToolInteractions.hasPendingTools(session.state.value.currentMessages)
-            ) return null
-            val next = session.messageQueue.takeNext() ?: return null
+            if (activeJob != null || pendingTools) {
+                GenerationDiagnostics.sendPath(
+                    "dispatch_blocked",
+                    "job_present=${activeJob != null} job_active=${activeJob?.isActive} " +
+                        "job_completed=${activeJob?.isCompleted} pending_tools=$pendingTools " +
+                        "queued=${session.messageQueue.state.value.messages.size}",
+                )
+                return null
+            }
+            val next = session.messageQueue.takeNext()
+            if (next == null) {
+                GenerationDiagnostics.sendPath("dispatch_empty")
+                return null
+            }
             session.submittingMessage = next
+            GenerationDiagnostics.sendPath("dispatch_start", "answer=${next.answer}")
             return sendQueuedMessage(session, next)
         }
     }
@@ -1400,8 +1422,10 @@ class ChatService(
             keepAliveInBackground = answer,
         ) {
             try {
+                GenerationDiagnostics.sendPath("job_body_start")
                 session.pendingReasoningOverride.clear()
                 finishInterruptedPendingTools(conversationId)
+                GenerationDiagnostics.sendPath("interrupted_tools_done")
 
                 // The chat screen can be recreated before its asynchronous initialization
                 // finishes. Load the durable conversation before taking the snapshot used for
@@ -1409,6 +1433,7 @@ class ChatService(
                 // in-memory session and visually replace the recovered history.
                 ensureHydrated(conversationId)
                 val hydratedConversation = session.state.value
+                GenerationDiagnostics.sendPath("hydrated", "nodes=${hydratedConversation.messageNodes.size}")
                 // Resolve the assistant from the conversation's own assistantId, not the
                 // global current-assistant pointer — otherwise switching assistants mid-
                 // generation makes one conversation preprocess input with another's config.
@@ -1423,6 +1448,7 @@ class ChatService(
                 } else {
                     preprocessUserInputParts(content, assistant)
                 }
+                GenerationDiagnostics.sendPath("input_preprocessed")
 
                 // A cross-topic delivery may have landed while this turn waited for archive state.
                 val currentConversation = hydratedConversation
@@ -1434,7 +1460,9 @@ class ChatService(
                         parts = processedContent,
                     ).toMessageNode(),
                 )
+                GenerationDiagnostics.sendPath("user_message_save_begin")
                 saveSubmittedMessage(conversationId, withUser)
+                GenerationDiagnostics.sendPath("user_message_saved")
                 session.submittingMessage = null
 
                 // Phase 16 — fast-path router. If the assistant has it enabled and the user's
@@ -1448,11 +1476,13 @@ class ChatService(
 
                 // 开始补全 — only if router didn't handle the turn
                 if (answer && !routedHandled) {
+                    GenerationDiagnostics.sendPath("generation_begin", "routed=$routedHandled")
                     handleMessageComplete(
                         conversationId,
                         onStarted = queued.onGenerationStarted,
                         reasoningOverride = queued.reasoningOverride,
                     )
+                    GenerationDiagnostics.sendPath("generation_end")
                 }
 
                 queued.reply?.completeWith(runCatching {
@@ -1488,6 +1518,7 @@ class ChatService(
                 else -> "message.jobFinished"
             }
             FunctionalDiagnostics.event(outcome, diagnosticInstance, SystemClock.elapsedRealtime() - diagnosticStart)
+            GenerationDiagnostics.sendPath("job_end", "outcome=$outcome")
             if (cause != null) queued.reply?.completeExceptionally(cause)
             synchronized(session) {
                 if (session.submittingMessage?.id == queued.id) session.submittingMessage = null
@@ -2591,6 +2622,7 @@ class ChatService(
         // coming back to a screen (possibly after a compaction) always gets the whole tree.
         if (previewRequest == null) com.clma.app.data.ai.tools.local.TreeSnapshotCache.clear()
         val storedSettings = settingsStore.settingsFlow.first()
+        GenerationDiagnostics.sendPath("turn_settings_loaded")
         // Resolve the assistant from this conversation's own assistantId — the global
         // current-assistant pointer can have moved if the user switched assistants while
         // this generation was queued (multi-assistant crosstalk). Everything downstream
@@ -2696,6 +2728,7 @@ class ChatService(
             // the prefix the provider just cached, so the next steps pay a full cache miss.
             // A real context-limit failure still compacts again (allowContextRetry).
             var compactedAutomaticallyThisTurn = false
+            GenerationDiagnostics.sendPath("prepare_messages_begin")
             var compactedMessageView = if (messageRange == null) {
                 prepareMessagesForGeneration(
                     conversation = conversation,
@@ -2724,6 +2757,7 @@ class ChatService(
             } else {
                 compactedMessageView!!.messages
             }
+            GenerationDiagnostics.sendPath("prepare_messages_done", "messages=${messagesForGeneration.size}")
             // P3-03 — what the user actually asked for. It decides which tools this turn is handed
             // without the model having to go looking for them, which is the difference between
             // progressive mode being usable and being one round trip away from every tool. The
@@ -2738,6 +2772,7 @@ class ChatService(
             // inline assembly used to.
             val surfaceAssistant = com.clma.app.subagent.SubAgentSurface
                 .assistantFor(conversationId) ?: assistant
+            GenerationDiagnostics.sendPath("tool_surface_begin")
             val toolSurface = assembleChatToolSurface(
                 surfaceAssistant = surfaceAssistant,
                 conversationId = conversationId,
@@ -2760,6 +2795,8 @@ class ChatService(
                     ?.let { com.clma.app.data.ai.tools.conversationProgressPrompt(it) }
                     .orEmpty()
             } else ""
+            GenerationDiagnostics.sendPath("tool_surface_done")
+            var sawFirstChunk = false
             val generationFlow = generationLoop.generateText(
                 settings = settings,
                 model = generationModel,
@@ -2970,8 +3007,15 @@ class ChatService(
                 }
             }.collect { chunk ->
                 when (chunk) {
-                    is GenerationChunk.AwaitMessagesApplied -> chunk.applied.complete(Unit)
+                    is GenerationChunk.AwaitMessagesApplied -> {
+                        GenerationDiagnostics.sendPath("await_ack_received")
+                        chunk.applied.complete(Unit)
+                    }
                     is GenerationChunk.Messages -> {
+                        if (!sawFirstChunk) {
+                            sawFirstChunk = true
+                            GenerationDiagnostics.sendPath("first_chunk", "messages=${chunk.messages.size}")
+                        }
                         val currentConversation = getConversationFlow(conversationId).value
                         val generatedMessages = chunk.messages
                         val updatedConversation = if (compactedMessageView?.compaction != null) {
@@ -3932,7 +3976,7 @@ class ChatService(
         val waitStartedAt = SystemClock.elapsedRealtime()
         val ready = ChatGenerationForegroundService.awaitReady()
         val waitedMs = SystemClock.elapsedRealtime() - waitStartedAt
-        if (!ready || waitedMs >= 1_000L) GenerationDiagnostics.foregroundWait(ready, waitedMs)
+        GenerationDiagnostics.foregroundWait(ready, waitedMs)
         if (!ready) {
             // Keep the operation usable on devices that reject FGS promotion, while making the
             // degraded path explicit in logs. Normal interactive sends wait only until the

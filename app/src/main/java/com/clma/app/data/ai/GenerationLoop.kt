@@ -121,15 +121,12 @@ private const val TAG = "GenerationHandler"
 // of suspending the turn forever without any log line.
 internal const val AWAIT_MESSAGES_APPLIED_TIMEOUT_MS = 10_000L
 
-// Later tool-loop steps only log pre-send stages that took at least this long.
-private const val PRE_SEND_SLOW_STAGE_MS = 1_000L
-
 private fun elapsedMsSince(startNanos: Long): Long = (System.nanoTime() - startNanos) / 1_000_000
 
 private fun logPreSendStage(run: Long, step: Int, stage: String, startNanos: Long) {
     if (run == 0L) return // Callers outside a diagnosed turn.
     val elapsed = elapsedMsSince(startNanos)
-    if (step == 0 || elapsed >= PRE_SEND_SLOW_STAGE_MS) GenerationDiagnostics.preSend(run, step, stage, elapsed)
+    GenerationDiagnostics.preSend(run, step, stage, elapsed)
 }
 
 private class NoToolOutputRecovery : IllegalStateException()

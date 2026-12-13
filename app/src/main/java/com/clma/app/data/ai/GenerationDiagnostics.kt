@@ -31,7 +31,18 @@ internal object GenerationDiagnostics {
      * its predecessor as the last marker, which pinpoints a silent wait.
      */
     fun preSend(run: Long, step: Int, stage: String, elapsedMs: Long) = Logging.log(
-        "GenerationDiag", "pre_send run=$run step=$step stage=$stage elapsed_ms=$elapsedMs",
+        "GenerationDiag",
+        "pre_send run=$run step=$step stage=$stage elapsed_ms=$elapsedMs thread=${Thread.currentThread().name}",
+    )
+
+    /**
+     * Send-path marker, logged on every send from the tap to the model request. Fixed stage names
+     * plus counts only; the log line itself carries the timestamp. The thread name shows whether a
+     * stage ran on the main thread.
+     */
+    fun sendPath(stage: String, detail: String = "") = Logging.log(
+        "GenerationDiag",
+        "send_path stage=$stage thread=${Thread.currentThread().name}" + if (detail.isEmpty()) "" else " $detail",
     )
 
     fun preSendTimeout(run: Long, step: Int, stage: String, waitedMs: Long) = Logging.log(

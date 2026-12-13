@@ -41,6 +41,7 @@ import com.clma.ai.ui.UIMessagePart
 import com.clma.ai.ui.isEmptyInputMessage
 import com.clma.app.R
 import com.clma.app.data.ai.AssistantResolver
+import com.clma.app.data.ai.GenerationDiagnostics
 import com.clma.app.data.ai.ConversationHandoff
 import com.clma.app.data.ai.HandoffDraft
 import com.clma.app.data.ai.tools.SearchMode
@@ -433,8 +434,11 @@ class ChatVM(
     ) {
         if (content.isEmptyInputMessage()) return
 
+        GenerationDiagnostics.sendPath("vm_send_begin", "parts=${content.size} answer=$answer")
         chatService.sendMessage(_conversationId, content, answer, reasoningOverride = reasoningOverride)
+        GenerationDiagnostics.sendPath("vm_send_enqueued")
         drafts.clear(_conversationId)
+        GenerationDiagnostics.sendPath("vm_send_end")
     }
 
     /**
