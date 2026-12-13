@@ -93,6 +93,16 @@ object ModelRegistry {
         toolReasoningAbility()
     }
 
+    /**
+     * GPT-6.3 Astra accepts text, image, audio and video input. Keep the output default to text:
+     * a chat model with image/video output would otherwise show up in image/video model pickers.
+     */
+    private val GPT_6_3_ASTRA = defineModel {
+        tokens(tokenRegex("^(gpt|chatgpt)$"), "-", "6", ".", "3", "-", "a|astra")
+        input(Modality.TEXT, Modality.IMAGE, Modality.AUDIO, Modality.VIDEO)
+        toolReasoningAbility()
+    }
+
     private val GEMINI_20_FLASH = defineModel {
         tokens("gemini", "2", "0", "flash")
         input(Modality.TEXT, Modality.IMAGE, Modality.AUDIO, Modality.VIDEO)
@@ -649,6 +659,7 @@ object ModelRegistry {
         GPT_5_5,
         GPT_5_6,
         GPT_6,
+        GPT_6_3_ASTRA,
         GEMINI_20_FLASH,
         GEMINI_2_5_FLASH,
         GEMINI_2_5_PRO,

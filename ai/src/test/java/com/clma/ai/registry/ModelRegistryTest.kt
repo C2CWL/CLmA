@@ -22,6 +22,24 @@ class ModelRegistryTest {
     }
 
     @Test
+    fun testGpt63AstraMultimodalDefaults() {
+        for (id in listOf("gpt-6.3-astra", "gpt-6.3-a", "chatgpt-6.3-a")) {
+            assertEquals(
+                listOf(Modality.TEXT, Modality.IMAGE, Modality.AUDIO, Modality.VIDEO),
+                ModelRegistry.MODEL_INPUT_MODALITIES.getData(id)
+            )
+            assertEquals(
+                listOf(Modality.TEXT),
+                ModelRegistry.MODEL_OUTPUT_MODALITIES.getData(id)
+            )
+            assertEquals(
+                listOf(ModelAbility.TOOL, ModelAbility.REASONING),
+                ModelRegistry.MODEL_ABILITIES.getData(id)
+            )
+        }
+    }
+
+    @Test
     fun testGemini25() {
         assertTrue(ModelRegistry.GEMINI_LATEST.match("gemini-flash-latest"))
         assertTrue(ModelRegistry.GEMINI_LATEST.match("gemini-pro-latest"))
