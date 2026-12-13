@@ -44,8 +44,8 @@ android {
         applicationId = "com.clma.app"
         minSdk = 26
         targetSdk = 37
-        versionCode = 120
-        versionName = "8.5"
+        versionCode = 121
+        versionName = "8.6"
         buildConfigField("String", "PROVIDER_COMPAT_PUBLIC_KEY", "\"$providerCompatKey\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
