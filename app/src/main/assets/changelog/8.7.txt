@@ -1,0 +1,10 @@
+## CLmA 8.7
+
+- 优化 Web 访问与附件权限，隔离预览并停止超时自动化任务
+- 改进发送卡顿排查：记录发送前各阶段耗时，并为消息确认等待加 10 秒超时
+- 新增模型能力家族兜底规则与 GPT-6.3 Astra 多模态默认识别
+
+## Changes
+- Optimize web access and attachments, isolate previews, stop timed-out automations.
+- Improve send diagnostics with per-stage timings and a 10s acknowledgment timeout.
+- Add family fallback rules for model capabilities and GPT-6.3 Astra multimodal defaults.
