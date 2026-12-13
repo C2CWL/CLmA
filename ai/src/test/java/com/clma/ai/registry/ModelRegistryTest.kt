@@ -40,6 +40,35 @@ class ModelRegistryTest {
     }
 
     @Test
+    fun testBroadFamilyFallbacks() {
+        data class Case(
+            val id: String,
+            val input: List<Modality>,
+            val output: List<Modality>,
+            val abilities: List<ModelAbility>,
+        )
+
+        val multimodal = listOf(Modality.TEXT, Modality.IMAGE, Modality.AUDIO, Modality.VIDEO)
+        val vision = listOf(Modality.TEXT, Modality.IMAGE)
+        val text = listOf(Modality.TEXT)
+        val toolReasoning = listOf(ModelAbility.TOOL, ModelAbility.REASONING)
+
+        listOf(
+            Case("gemini-4-carbon", multimodal, text, toolReasoning),
+            Case("claude-fable-5", vision, text, toolReasoning),
+            Case("qwen-plus", text, text, toolReasoning),
+            Case("qwen-omni-turbo", multimodal, text, toolReasoning),
+            Case("llama-3.2-11b-vision-instruct", vision, text, listOf(ModelAbility.TOOL)),
+            Case("mistral-large-latest", text, text, listOf(ModelAbility.TOOL)),
+            Case("gpt-image-2", vision, vision, emptyList()),
+        ).forEach { case ->
+            assertEquals(case.input, ModelRegistry.MODEL_INPUT_MODALITIES.getData(case.id))
+            assertEquals(case.output, ModelRegistry.MODEL_OUTPUT_MODALITIES.getData(case.id))
+            assertEquals(case.abilities, ModelRegistry.MODEL_ABILITIES.getData(case.id))
+        }
+    }
+
+    @Test
     fun testGemini25() {
         assertTrue(ModelRegistry.GEMINI_LATEST.match("gemini-flash-latest"))
         assertTrue(ModelRegistry.GEMINI_LATEST.match("gemini-pro-latest"))

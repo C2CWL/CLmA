@@ -644,6 +644,289 @@ object ModelRegistry {
         tokens("qwen", "mt")
     }
 
+    // Broad family fallbacks. Many OpenAI-compatible relays expose ids that have no specific
+    // entry above (Gemini 4, Claude fable/mythos, Qwen plus/max, Mistral, Llama, ...). These
+    // match with a low score, so every concrete rule still wins; they only stop an otherwise
+    // unrecognised model from falling back to text-only + assume-tool.
+    private val GPT_FAMILY = defineModel {
+        tokens("gpt")
+        toolAbility()
+    }
+
+    private val GPT_AUDIO_FAMILY = defineModel {
+        tokens("gpt", "audio")
+        input(Modality.TEXT, Modality.AUDIO)
+        toolAbility()
+    }
+
+    private val GPT_REALTIME_FAMILY = defineModel {
+        tokens("gpt", "realtime")
+        input(Modality.TEXT, Modality.AUDIO)
+        toolAbility()
+    }
+
+    private val GPT_IMAGE_FAMILY = defineModel {
+        tokens("gpt", "image")
+        visionInput()
+        imageOutput()
+    }
+
+    private val CLAUDE_FAMILY = defineModel {
+        tokens("claude")
+        visionInput()
+        toolReasoningAbility()
+    }
+
+    private val GEMINI_FAMILY = defineModel {
+        tokens("gemini")
+        input(Modality.TEXT, Modality.IMAGE, Modality.AUDIO, Modality.VIDEO)
+        toolReasoningAbility()
+    }
+
+    private val QWEN_FAMILY = defineModel {
+        tokens("qwen")
+        toolReasoningAbility()
+    }
+
+    private val QWEN_OMNI_FAMILY = defineModel {
+        tokens("qwen", "omni")
+        input(Modality.TEXT, Modality.IMAGE, Modality.AUDIO, Modality.VIDEO)
+        toolReasoningAbility()
+    }
+
+    private val QWQ_FAMILY = defineModel {
+        tokens("qwq")
+        toolReasoningAbility()
+    }
+
+    private val DOUBAO_FAMILY = defineModel {
+        tokens("doubao")
+        toolReasoningAbility()
+    }
+
+    private val SEED_FAMILY = defineModel {
+        tokens("seed")
+        visionInput()
+        toolReasoningAbility()
+    }
+
+    private val GLM_FAMILY = defineModel {
+        tokens("glm")
+        toolReasoningAbility()
+    }
+
+    private val STEP_FAMILY = defineModel {
+        tokens("step")
+        visionInput()
+        toolReasoningAbility()
+    }
+
+    private val MINIMAX_FAMILY = defineModel {
+        tokens("minimax")
+        toolReasoningAbility()
+    }
+
+    private val MUSE_FAMILY = defineModel {
+        tokens("muse")
+        visionInput()
+        toolReasoningAbility()
+    }
+
+    private val HY_FAMILY = defineModel {
+        tokens("hy")
+        toolReasoningAbility()
+    }
+
+    private val HY_MT_FAMILY = defineModel {
+        tokens("hy", "mt")
+    }
+
+    private val GROK_FAMILY = defineModel {
+        tokens("grok")
+        toolReasoningAbility()
+    }
+
+    private val DEEPSEEK_FAMILY = defineModel {
+        tokens("deepseek")
+        toolReasoningAbility()
+    }
+
+    private val DEEPSEEK_OCR_FAMILY = defineModel {
+        tokens("deepseek", "ocr")
+        visionInput()
+    }
+
+    private val MISTRAL_FAMILY = defineModel {
+        tokens("mistral")
+        toolAbility()
+    }
+
+    private val MINISTRAL_FAMILY = defineModel {
+        tokens("ministral")
+        toolAbility()
+    }
+
+    private val CODESTRAL_FAMILY = defineModel {
+        tokens("codestral")
+        toolAbility()
+    }
+
+    private val DEVSTRAL_FAMILY = defineModel {
+        tokens("devstral")
+        toolAbility()
+    }
+
+    private val MAGISTRAL_FAMILY = defineModel {
+        tokens("magistral")
+        toolReasoningAbility()
+    }
+
+    private val PIXTRAL_FAMILY = defineModel {
+        tokens("pixtral")
+        visionInput()
+        toolAbility()
+    }
+
+    private val LLAMA_FAMILY = defineModel {
+        tokens("llama")
+        toolAbility()
+    }
+
+    private val LLAMA_VISION_FAMILY = defineModel {
+        tokens("llama", "vision")
+        visionInput()
+        toolAbility()
+    }
+
+    private val NEMOTRON_FAMILY = defineModel {
+        tokens("nemotron")
+        toolReasoningAbility()
+    }
+
+    private val NEMOTRON_VL_FAMILY = defineModel {
+        tokens("nemotron", "vl")
+        visionInput()
+        toolReasoningAbility()
+    }
+
+    private val COMMAND_FAMILY = defineModel {
+        tokens("command")
+        toolReasoningAbility()
+    }
+
+    private val COMMAND_VISION_FAMILY = defineModel {
+        tokens("command", "vision")
+        visionInput()
+        toolReasoningAbility()
+    }
+
+    private val GEMMA_FAMILY = defineModel {
+        tokens("gemma")
+        toolAbility()
+    }
+
+    private val GEMMA_MULTIMODAL_FAMILY = defineModel {
+        tokens("gemma", "3")
+        visionInput()
+        toolAbility()
+    }
+
+    private val GEMMA_4_FAMILY = defineModel {
+        tokens("gemma", "4")
+        visionInput()
+        toolAbility()
+    }
+
+    private val SONAR_FAMILY = defineModel {
+        tokens("sonar")
+        toolReasoningAbility()
+    }
+
+    private val MERCURY_FAMILY = defineModel {
+        tokens("mercury")
+        toolReasoningAbility()
+    }
+
+    private val ERNIE_FAMILY = defineModel {
+        tokens("ernie")
+        toolAbility()
+    }
+
+    private val ERNIE_VL_FAMILY = defineModel {
+        tokens("ernie", "vl")
+        visionInput()
+        toolAbility()
+    }
+
+    private val AYA_FAMILY = defineModel {
+        tokens("aya")
+        toolAbility()
+    }
+
+    private val AYA_VISION_FAMILY = defineModel {
+        tokens("aya", "vision")
+        visionInput()
+        toolAbility()
+    }
+
+    private val MIXTRAL_FAMILY = defineModel {
+        tokens("mixtral")
+        toolAbility()
+    }
+
+    private val VOXTRAL_FAMILY = defineModel {
+        tokens("voxtral")
+        input(Modality.TEXT, Modality.AUDIO)
+        toolAbility()
+    }
+
+    private val NORTH_FAMILY = defineModel {
+        tokens("north")
+        toolAbility()
+    }
+
+    private val DEEP_RESEARCH_FAMILY = defineModel {
+        tokens("deep", "research")
+        toolReasoningAbility()
+    }
+
+    private val AUTOGLM_FAMILY = defineModel {
+        tokens("autoglm")
+        toolReasoningAbility()
+    }
+
+    private val UI_TARS_FAMILY = defineModel {
+        tokens("ui", "tars")
+        visionInput()
+        toolAbility()
+    }
+
+    private val COSMOS_FAMILY = defineModel {
+        tokens("cosmos")
+        toolReasoningAbility()
+    }
+
+    private val WAN_IMAGE_FAMILY = defineModel {
+        tokens("wan")
+        visionInput()
+        imageOutput()
+    }
+
+    private val FLUX_IMAGE_FAMILY = defineModel {
+        tokens("flux")
+        imageOutput()
+    }
+
+    private val SEEDREAM_IMAGE_FAMILY = defineModel {
+        tokens("seedream")
+        imageOutput()
+    }
+
+    private val RECRAFT_IMAGE_FAMILY = defineModel {
+        tokens("recraft")
+        imageOutput()
+    }
+
     private val ALL_MODELS = listOf(
         GPT4O,
         GPT_4_1,
@@ -744,7 +1027,59 @@ object ModelRegistry {
         LONGCAT_2,
         MUSE_SPARK,
         MUSE_GLIMMER,
-        QWEN_MT
+        QWEN_MT,
+        GPT_FAMILY,
+        GPT_AUDIO_FAMILY,
+        GPT_REALTIME_FAMILY,
+        GPT_IMAGE_FAMILY,
+        CLAUDE_FAMILY,
+        GEMINI_FAMILY,
+        QWEN_FAMILY,
+        QWEN_OMNI_FAMILY,
+        QWQ_FAMILY,
+        DOUBAO_FAMILY,
+        SEED_FAMILY,
+        GLM_FAMILY,
+        STEP_FAMILY,
+        MINIMAX_FAMILY,
+        MUSE_FAMILY,
+        HY_FAMILY,
+        HY_MT_FAMILY,
+        GROK_FAMILY,
+        DEEPSEEK_FAMILY,
+        DEEPSEEK_OCR_FAMILY,
+        MISTRAL_FAMILY,
+        MINISTRAL_FAMILY,
+        CODESTRAL_FAMILY,
+        DEVSTRAL_FAMILY,
+        MAGISTRAL_FAMILY,
+        PIXTRAL_FAMILY,
+        LLAMA_FAMILY,
+        LLAMA_VISION_FAMILY,
+        NEMOTRON_FAMILY,
+        NEMOTRON_VL_FAMILY,
+        COMMAND_FAMILY,
+        COMMAND_VISION_FAMILY,
+        GEMMA_FAMILY,
+        GEMMA_MULTIMODAL_FAMILY,
+        GEMMA_4_FAMILY,
+        SONAR_FAMILY,
+        MERCURY_FAMILY,
+        ERNIE_FAMILY,
+        ERNIE_VL_FAMILY,
+        AYA_FAMILY,
+        AYA_VISION_FAMILY,
+        MIXTRAL_FAMILY,
+        VOXTRAL_FAMILY,
+        NORTH_FAMILY,
+        DEEP_RESEARCH_FAMILY,
+        AUTOGLM_FAMILY,
+        UI_TARS_FAMILY,
+        COSMOS_FAMILY,
+        WAN_IMAGE_FAMILY,
+        FLUX_IMAGE_FAMILY,
+        SEEDREAM_IMAGE_FAMILY,
+        RECRAFT_IMAGE_FAMILY
     )
 
     val MODEL_INPUT_MODALITIES = ModelData { modelId ->
