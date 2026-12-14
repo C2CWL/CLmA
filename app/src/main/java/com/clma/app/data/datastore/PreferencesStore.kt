@@ -18,10 +18,12 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import com.clma.app.data.ai.local.TranslationEngineChoice
 import androidx.datastore.preferences.preferencesDataStoreFile
 import io.pebbletemplates.pebble.PebbleEngine
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.retryWhen
@@ -911,13 +913,16 @@ class SettingsStore(
                     ?.takeIf { id -> asrProviders.any { provider -> provider.id == id } }
                     ?: asrProviders.firstOrNull()?.id,
                 favoriteModels = settings.favoriteModels.filter { uuid ->
-                    settings.providers.flatMap { it.models }.any { it.id == uuid }
+                    // 按需查找，避免每个收藏都展开全部模型。
+                    settings.providers.any { provider -> provider.models.any { it.id == uuid } }
                 },
                 modeInjections = settings.modeInjections.distinctBy { it.id },
                 lorebooks = settings.lorebooks.distinctBy { it.id },
                 quickMessages = settings.quickMessages.distinctBy { it.id },
             )
         }
+        // 设置解码和模型整理放到后台，快照发布仍由原收集协程负责。
+        .flowOn(Dispatchers.Default)
         .onEach {
             get<PebbleEngine>().templateCache.invalidateAll()
         }

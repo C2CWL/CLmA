@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNot
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -54,6 +55,8 @@ class ChatDrawerVM(
 ) : ViewModel() {
 
     private val assistantIdFlow = settingsStore.settingsFlow
+        // 不为启动占位助手查询分页和文件夹。
+        .filterNot { it.init }
         .map { it.assistantId }
         .distinctUntilChanged()
 
@@ -75,7 +78,8 @@ class ChatDrawerVM(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /** 当前视图下所有会话的 ID 列表（实时响应增删改，仅查 id 列，性能轻量），供多选全选/全不选使用。 */
-    val currentViewConversationIds: StateFlow<List<Uuid>> =
+    // 冷流随多选退出停止，避免下次进入时先收到旧文件夹的 ID。
+    val currentViewConversationIds: Flow<List<Uuid>> =
         combine(assistantIdFlow, _selectedFolderId) { assistantId, folderId ->
             assistantId to folderId
         }
@@ -95,7 +99,6 @@ class ChatDrawerVM(
                     }
                 }
             }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val conversations: Flow<PagingData<ConversationListItem>> =
         combine(assistantIdFlow, _selectedFolderId) { assistantId, folderId ->

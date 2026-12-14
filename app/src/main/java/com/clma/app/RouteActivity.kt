@@ -25,6 +25,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.CircularProgressIndicator
@@ -498,6 +501,10 @@ class RouteActivity : FragmentActivity() {
         // The splash belongs to the initial destination, not to every subsequent chat
         // created in this Activity. Scope the wallpaper frame to the active library.
         var startupChat by remember(startup) { mutableStateOf(if (startup != null) topRoute as? Screen.Chat else null) }
+        // 聊天页或安全占位已提交即可退出启动画面，壁纸仍独立等待归属校验。
+        if (startup != null && topRoute is Screen.Chat) {
+            SideEffect { startup.markReady() }
+        }
         val wallpaperFrames = remember(settings.activeLibraryScope()) { ChatWallpaperFrameCache<BitmapImage>() }
         LaunchedEffect(topRoute) {
             if (topRoute != startupChat) startupChat = null
@@ -1256,6 +1263,12 @@ private fun ChatEntryPlaceholder(
             FilledTonalIconButton(onClick = onBack) {
                 Icon(HugeIcons.ArrowLeft01, contentDescription = stringResource(R.string.back))
             }
+            // 校验期间仅画输入区域轮廓，不读取草稿或允许发送。
+            Box(
+                Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 12.dp)
+                    .fillMaxWidth().height(56.dp)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.extraLarge)
+            )
         }
         return
     }
