@@ -1,7 +1,7 @@
 package com.clma.app.ui.pages.setting
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -29,6 +29,7 @@ import com.clma.app.data.datastore.AssistantBubbleStyle
 import com.clma.app.data.datastore.BubbleRoleStyle
 import com.clma.app.data.datastore.ChatBubbleSetting
 import com.clma.app.data.datastore.WallpaperPlateMode
+import com.clma.app.data.datastore.withRecentColor
 import com.clma.app.ui.components.message.BubbleRole
 import com.clma.app.ui.components.message.resolveBubbleStyle
 import com.clma.app.ui.components.ui.AppSettingsSlider
@@ -58,16 +59,17 @@ fun SettingChatBubblePage(vm: SettingVM = koinViewModel()) {
     val display = settings.displaySetting
     var draft by remember { mutableStateOf(display.chatBubble) }
     var saved by remember { mutableStateOf(draft) }
-    // Keep drags local, and flush a pending edit even if the user immediately goes back.
+    var picker by remember { mutableStateOf<BubblePickerRequest?>(null) }
+    // Picker drags update the preview only. Even on disposal, flush just the last confirmed edit.
     fun save() {
-        val value = draft
+        val value = picker?.original ?: draft
         if (value == saved) return
         saved = value
         vm.updateSettings { current ->
             current.copy(displaySetting = current.displaySetting.copy(chatBubble = value))
         }
     }
-    LaunchedEffect(draft) {
+    LaunchedEffect(picker?.original ?: draft) {
         delay(200)
         save()
     }
@@ -93,13 +95,57 @@ fun SettingChatBubblePage(vm: SettingVM = koinViewModel()) {
         draft = if (dark) draft.copy(dark = next) else draft.copy(light = next)
     }
 
+    val roles = listOf(R.string.chat_bubble_user, R.string.chat_bubble_assistant, R.string.chat_bubble_thinking)
+    fun CardGroupScope.bubbleColor(
+        title: Int, value: Long?, fallback: Color, opacity: Float? = null,
+        change: (Long?, Float?) -> Unit,
+    ) {
+        val color = value?.let { Color(it.toInt()) } ?: fallback.copy(alpha = 1f)
+        item(
+            onClick = {
+                val target = if (title == R.string.chat_bubble_plate_color) R.string.chat_bubble_plate else roles[role.ordinal]
+                picker = BubblePickerRequest(draft, target, title, color, opacity?.coerceIn(0f, 1f), change)
+            },
+            headlineContent = { Text(stringResource(title)) },
+            trailingContent = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.size(24.dp).background(color, CircleShape)
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape))
+                    Column {
+                        Text(formatBubbleHex(color.toArgb().toLong()))
+                        if (value == null) {
+                            Text(stringResource(R.string.chat_bubble_default), style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            },
+        )
+    }
+
+    picker?.let { request ->
+        BubbleColorPickerSheet(
+            request, dark, colors,
+            onCancel = {
+                draft = request.original
+                picker = null
+            },
+            onConfirm = { color, alpha ->
+                request.change(color, alpha)
+                if (color != null) draft = draft.withRecentColor(color)
+                picker = null
+            },
+        )
+    }
+
     Scaffold(
         topBar = {
             SettingsTopBar(
                 title = { Text(stringResource(R.string.chat_bubble_title)) },
                 navigationIcon = { SettingsBackButton() },
                 actions = {
-                    TextButton(onClick = { draft = ChatBubbleSetting() }) {
+                    TextButton(onClick = {
+                        draft = ChatBubbleSetting(customPresets = draft.customPresets, recentColors = draft.recentColors)
+                    }) {
                         Text(stringResource(R.string.chat_bubble_reset))
                     }
                 },
@@ -117,8 +163,9 @@ fun SettingChatBubblePage(vm: SettingVM = koinViewModel()) {
                     Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    BubblePresetRow(preview, dark, colors) { draft = it }
                     BubbleSegments(
-                        listOf(R.string.chat_bubble_user, R.string.chat_bubble_assistant, R.string.chat_bubble_thinking),
+                        roles,
                         role.ordinal,
                     ) { role = BubbleRole.entries[it] }
                     BubbleSegments(listOf(R.string.chat_bubble_light, R.string.chat_bubble_dark), if (dark) 1 else 0) {
@@ -176,19 +223,21 @@ fun SettingChatBubblePage(vm: SettingVM = koinViewModel()) {
                         val resolved = resolveBubbleStyle(preview, dark, role, colors)
                         key(role, dark) {
                             CardGroup(title = { Text(stringResource(R.string.chat_bubble_appearance)) }) {
-                                bubbleColor(R.string.chat_bubble_background, style.backgroundColor, resolved.background) {
-                                    update(style.copy(backgroundColor = it))
+                                bubbleColor(R.string.chat_bubble_background, style.backgroundColor, resolved.background, style.opacity ?: display.bubbleOpacity) { color, alpha ->
+                                    update(style.copy(backgroundColor = color, opacity = alpha))
                                 }
                                 amount(R.string.chat_bubble_opacity, style.opacity, display.bubbleOpacity) { update(style.copy(opacity = it)) }
                                 if (role == BubbleRole.ASSISTANT && draft.assistantBubbleStyle == AssistantBubbleStyle.FROSTED) {
                                     amount(R.string.chat_bubble_blur, style.blur, 14f, 40f) { update(style.copy(blur = it)) }
                                 }
-                                bubbleColor(R.string.chat_bubble_border, style.borderColor, colors.outline) { update(style.copy(borderColor = it)) }
+                                bubbleColor(R.string.chat_bubble_border, style.borderColor, colors.outline, style.borderOpacity ?: 1f) { color, alpha ->
+                                    update(style.copy(borderColor = color, borderOpacity = alpha))
+                                }
                                 amount(R.string.chat_bubble_border_alpha, style.borderOpacity, 1f) { update(style.copy(borderOpacity = it)) }
                                 amount(R.string.chat_bubble_width, style.borderWidth, 0f, 8f) { update(style.copy(borderWidth = it)) }
                                 amount(R.string.chat_bubble_radius, style.cornerRadius, resolved.defaultRadius.value, 48f) { update(style.copy(cornerRadius = it)) }
                                 amount(R.string.chat_bubble_padding, style.padding, resolved.defaultHorizontalPadding.value, 32f) { update(style.copy(padding = it)) }
-                                bubbleColor(R.string.chat_bubble_text, style.textColor, colors.onSurface) { update(style.copy(textColor = it)) }
+                                bubbleColor(R.string.chat_bubble_text, style.textColor, colors.onSurface) { color, _ -> update(style.copy(textColor = color)) }
                                 amount(R.string.chat_bubble_scale, style.textScale, 1f, min = 0.5f) { update(style.copy(textScale = it)) }
                             }
                         }
@@ -207,7 +256,9 @@ fun SettingChatBubblePage(vm: SettingVM = koinViewModel()) {
                             },
                         )
                         if (draft.wallpaperPlateMode == WallpaperPlateMode.CUSTOM) {
-                            bubbleColor(R.string.chat_bubble_plate_color, draft.plateColor, colors.surface) { draft = draft.copy(plateColor = it) }
+                            bubbleColor(R.string.chat_bubble_plate_color, draft.plateColor, colors.surface, draft.plateOpacity ?: PHOTO_TEXT_PLATE_ALPHA) { color, alpha ->
+                                draft = draft.copy(plateColor = color, plateOpacity = alpha)
+                            }
                             amount(R.string.chat_bubble_plate_alpha, draft.plateOpacity, PHOTO_TEXT_PLATE_ALPHA) { draft = draft.copy(plateOpacity = it) }
                         }
                     }
@@ -240,32 +291,6 @@ private fun BubbleSegments(labels: List<Int>, selected: Int, choose: (Int) -> Un
             }
         }
     }
-}
-
-private fun CardGroupScope.bubbleColor(title: Int, value: Long?, fallback: Color, change: (Long?) -> Unit) {
-    item(
-        headlineContent = { Text(stringResource(title)) },
-        supportingContent = {
-            key(title) {
-                var expanded by remember { mutableStateOf(false) }
-                val color = value?.let { Color(it.toInt()) } ?: fallback.copy(alpha = 1f)
-                Column {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Row(
-                            Modifier.weight(1f).clickable { expanded = !expanded }.padding(vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Box(Modifier.size(24.dp).background(color, CircleShape))
-                            Text("#%06X".format(color.toArgb() and 0xffffff))
-                        }
-                        DefaultButton(value != null) { change(null) }
-                    }
-                    if (expanded) ColorPickerRow(color) { change(it.toArgb().toLong() and 0xffffffffL) }
-                }
-            }
-        },
-    )
 }
 
 private fun CardGroupScope.amount(

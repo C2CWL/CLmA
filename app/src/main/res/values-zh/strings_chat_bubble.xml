@@ -42,4 +42,25 @@
   <string name="chat_bubble_title">聊天气泡</string>
   <string name="chat_bubble_user">用户气泡</string>
   <string name="chat_bubble_width">边框粗细</string>
+  <string name="chat_bubble_presets">预设</string>
+  <string name="chat_bubble_current">当前：%1$s</string>
+  <string name="chat_bubble_preset_default">默认</string>
+  <string name="chat_bubble_preset_clear_glass">清透玻璃</string>
+  <string name="chat_bubble_preset_soft_frost">柔和磨砂</string>
+  <string name="chat_bubble_preset_dark_glass">深色玻璃</string>
+  <string name="chat_bubble_preset_warm_paper">暖阳纸张</string>
+  <string name="chat_bubble_preset_mint">薄荷</string>
+  <string name="chat_bubble_preset_lavender">薰衣草</string>
+  <string name="chat_bubble_preset_high_contrast">高对比</string>
+  <string name="chat_bubble_save_current">保存当前</string>
+  <string name="chat_bubble_preset_name">预设名称</string>
+  <string name="chat_bubble_my_preset">我的预设 %1$d</string>
+  <string name="chat_bubble_delete_preset">删除预设“%1$s”？</string>
+  <string name="chat_bubble_picker">取色板</string>
+  <string name="chat_bubble_picker_title">%1$s · %2$s</string>
+  <string name="chat_bubble_recommended">推荐</string>
+  <string name="chat_bubble_recent">最近使用</string>
+  <string name="chat_bubble_adjust">自己调</string>
+  <string name="chat_bubble_hue">色相</string>
+  <string name="chat_bubble_alpha">不透明度</string>
 </resources>
