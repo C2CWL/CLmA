@@ -150,6 +150,7 @@ private fun ReasoningContent(
 ) {
     val isPreview = expandState == ReasoningCardState.Preview
     val reasoningTextStyle = MaterialTheme.typography.bodySmall.copy(
+        color = LocalBubbleTextColor.current ?: MaterialTheme.typography.bodySmall.color,
         fontFamily = LocalTextStyle.current.fontFamily,
     )
     Column(
@@ -257,7 +258,7 @@ fun ChainOfThoughtScope.ChatMessageReasoningStep(
                         state.duration.toDouble(DurationUnit.SECONDS).toFloat()
                     ),
                     style = MaterialTheme.typography.titleSmall.copy(fontFamily = chatFontFamily),
-                    color = MaterialTheme.colorScheme.secondary,
+                    color = LocalBubbleTextColor.current ?: MaterialTheme.colorScheme.secondary,
                     modifier = Modifier.shimmer(isLoading = loading),
                 )
             }
@@ -267,7 +268,7 @@ fun ChainOfThoughtScope.ChatMessageReasoningStep(
                 Text(
                     text = state.duration.toString(DurationUnit.SECONDS, 1),
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = chatFontFamily),
-                    color = MaterialTheme.colorScheme.secondary,
+                    color = LocalBubbleTextColor.current ?: MaterialTheme.colorScheme.secondary,
                     modifier = Modifier.shimmer(isLoading = loading),
                 )
             }
@@ -302,7 +303,7 @@ private fun ReasoningTitle(title: String, loading: Boolean) {
         Text(
             text = it,
             style = MaterialTheme.typography.titleSmall.copy(fontFamily = chatFontFamily),
-            color = MaterialTheme.colorScheme.secondary,
+            color = LocalBubbleTextColor.current ?: MaterialTheme.colorScheme.secondary,
             modifier = Modifier
                 .padding(horizontal = 4.dp)
                 .shimmer(isLoading = loading),
@@ -358,7 +359,7 @@ fun ChainOfThoughtScope.ChatMessageNarrationStep(
                 Text(
                     text = preview,
                     style = MaterialTheme.typography.bodySmall.copy(fontFamily = chatFontFamily),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = LocalBubbleTextColor.current ?: MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -381,7 +382,7 @@ fun ChainOfThoughtScope.ChatMessageNarrationStep(
                     Text(
                         text = body,
                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = chatFontFamily),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = LocalBubbleTextColor.current ?: MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             },

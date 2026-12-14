@@ -1,5 +1,6 @@
 package com.clma.app.ui.pages.chat
 
+import com.clma.app.data.datastore.WallpaperPlateMode
 import com.clma.app.data.model.AssistantBackgroundMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -13,6 +14,17 @@ import org.junit.Test
  * not paint that same ramp in white.
  */
 class WallpaperContrastTest {
+    @Test fun `custom plates follow auto eligibility and off always suppresses the plate`() {
+        for (dark in listOf(false, true)) {
+            for (photo in listOf(false, true)) {
+                for (bubble in listOf(false, true)) {
+                    val auto = assistantTextNeedsPhotoPlate(dark, photo, bubble)
+                    assertEquals(auto, assistantTextNeedsPhotoPlate(dark, photo, bubble, WallpaperPlateMode.CUSTOM))
+                    assertFalse(assistantTextNeedsPhotoPlate(dark, photo, bubble, WallpaperPlateMode.OFF))
+                }
+            }
+        }
+    }
 
     @Test fun `a photo is shown only when a background is set and the mesh gradient is off`() {
         assertTrue(chatPhotoShown("file://a", useGradientBackground = false))

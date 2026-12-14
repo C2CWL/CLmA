@@ -4,6 +4,7 @@ import android.app.Activity
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -23,6 +24,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import kotlinx.serialization.Serializable
+import com.clma.app.data.datastore.Settings
 import com.clma.app.ui.hooks.rememberAmoledDarkMode
 import com.clma.app.ui.hooks.rememberCurrentColorMode
 import com.clma.app.ui.hooks.rememberUserSettingsState
@@ -42,17 +44,7 @@ enum class ColorMode {
 }
 
 @Composable
-fun RikkahubTheme(
-    colorMode: ColorMode = rememberCurrentColorMode(),
-    content: @Composable () -> Unit
-) {
-    val settings by rememberUserSettingsState()
-
-    val darkTheme = when (colorMode) {
-        ColorMode.SYSTEM -> isSystemInDarkTheme()
-        ColorMode.LIGHT -> false
-        ColorMode.DARK -> true
-    }
+internal fun appColorScheme(settings: Settings, darkTheme: Boolean): ColorScheme {
     val amoledDarkMode by rememberAmoledDarkMode()
 
     val randomAccent = if (settings.randomThemeColor) rememberRandomThemeAccent().value else null
@@ -70,9 +62,24 @@ fun RikkahubTheme(
             theme.getColorScheme(dark = darkTheme)
         }
     }
-    val colorSchemeConverted = remember(darkTheme, amoledDarkMode, colorScheme) {
+    return remember(darkTheme, amoledDarkMode, colorScheme) {
         colorScheme.withAmoledDarkMode(enabled = darkTheme && amoledDarkMode)
     }
+}
+
+@Composable
+fun RikkahubTheme(
+    colorMode: ColorMode = rememberCurrentColorMode(),
+    content: @Composable () -> Unit
+) {
+    val settings by rememberUserSettingsState()
+
+    val darkTheme = when (colorMode) {
+        ColorMode.SYSTEM -> isSystemInDarkTheme()
+        ColorMode.LIGHT -> false
+        ColorMode.DARK -> true
+    }
+    val colorSchemeConverted = appColorScheme(settings, darkTheme)
 
     val extendColors = if (darkTheme) ExtendDarkColors else ExtendLightColors
 

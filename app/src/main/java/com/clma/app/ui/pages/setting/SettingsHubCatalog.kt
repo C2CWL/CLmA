@@ -53,6 +53,7 @@ enum class SettingsHubItemId {
     COLOR_MODE,
     FONTS,
     CHAT_LAYOUT,
+    CHAT_BUBBLE,
 
     // 聊天外观项
     MESSAGE_DISPLAY,
@@ -165,6 +166,7 @@ val settingsHubItems: Map<SettingsHubItemId, SettingsHubItemDef> = listOf(
     hubItem(SettingsHubItemId.COLOR_MODE, Screen.SettingColorMode, R.string.setting_hub_color_mode, R.string.setting_hub_color_mode_desc),
     hubItem(SettingsHubItemId.FONTS, Screen.SettingFonts, R.string.setting_hub_fonts, R.string.setting_hub_fonts_desc),
     hubItem(SettingsHubItemId.CHAT_LAYOUT, Screen.SettingChatLayout, R.string.setting_display_page_chat_layout_title, R.string.setting_display_page_chat_layout_desc),
+    hubItem(SettingsHubItemId.CHAT_BUBBLE, Screen.SettingChatBubble, R.string.chat_bubble_title, R.string.chat_bubble_desc),
 
     hubItem(SettingsHubItemId.MESSAGE_DISPLAY, Screen.SettingPreferencesUI, R.string.setting_hub_message_display, R.string.setting_hub_message_display_desc),
     hubItem(SettingsHubItemId.INPUT, Screen.SettingPreferencesGeneral, R.string.setting_hub_input, R.string.setting_hub_input_desc),
@@ -270,6 +272,7 @@ val settingsHubSections: List<SettingsHubSectionDef> = listOf(
             SettingsHubItemId.COLOR_MODE,
             SettingsHubItemId.FONTS,
             SettingsHubItemId.CHAT_LAYOUT,
+            SettingsHubItemId.CHAT_BUBBLE,
             SettingsHubItemId.MESSAGE_DISPLAY,
             SettingsHubItemId.INPUT,
             SettingsHubItemId.NOTIF_PREFS,

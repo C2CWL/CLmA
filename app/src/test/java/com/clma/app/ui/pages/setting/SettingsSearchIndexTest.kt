@@ -135,6 +135,8 @@ class SettingsSearchIndexTest {
         assertEquals(Screen.SettingColorMode, routeOf(R.string.setting_display_page_amoled_dark_mode_title))
         assertEquals(Screen.SettingFonts, routeOf(R.string.setting_display_page_ui_font_scale_title))
         assertEquals(Screen.SettingChatLayout, routeOf(R.string.setting_display_page_clean_layout_title))
+        assertEquals(Screen.SettingChatBubble, routeOf(R.string.chat_bubble_mode))
+        assertEquals(Screen.SettingChatBubble, routeOf(R.string.chat_bubble_background))
         assertEquals(SettingsDetailSection.FEEDBACK.route, routeOf(R.string.error_auto_dismiss_title))
         assertEquals(SettingsDetailSection.RUNTIME_LIMITS.route, routeOf(R.string.setting_model_page_turn_budget))
         assertEquals(SettingsDetailSection.RUNTIME_LIMITS.route, routeOf(R.string.setting_model_page_max_tool_steps))

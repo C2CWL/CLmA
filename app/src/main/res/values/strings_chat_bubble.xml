@@ -1,0 +1,45 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<resources>
+  <string name="chat_bubble_always">Always</string>
+  <string name="chat_bubble_appearance">Appearance</string>
+  <string name="chat_bubble_assistant">Assistant reply</string>
+  <string name="chat_bubble_auto">Auto</string>
+  <string name="chat_bubble_background">Background color</string>
+  <string name="chat_bubble_blur">Blur radius</string>
+  <string name="chat_bubble_border">Border color</string>
+  <string name="chat_bubble_border_alpha">Border opacity</string>
+  <string name="chat_bubble_custom">Custom</string>
+  <string name="chat_bubble_dark">Dark</string>
+  <string name="chat_bubble_default">Use default</string>
+  <string name="chat_bubble_desc">Preview colors, opacity and corners for messages and thinking steps</string>
+  <string name="chat_bubble_fit">Fit assistant bubble to content</string>
+  <string name="chat_bubble_follow">Follow layout</string>
+  <string name="chat_bubble_frost">Frosted glass</string>
+  <string name="chat_bubble_frost_hint">Lower the background opacity to reveal the blurred wallpaper.</string>
+  <string name="chat_bubble_light">Light</string>
+  <string name="chat_bubble_link">Match thinking cards to assistant bubbles</string>
+  <string name="chat_bubble_mode">Assistant bubble</string>
+  <string name="chat_bubble_mode_hint">Follow layout keeps the previous bubble switch in Clean. Gemini and Modern hide bubbles. Choose Always to see all changes.</string>
+  <string name="chat_bubble_never">Never</string>
+  <string name="chat_bubble_off">Off</string>
+  <string name="chat_bubble_opacity">Background opacity</string>
+  <string name="chat_bubble_padding">Padding</string>
+  <string name="chat_bubble_plate">Wallpaper text backplate</string>
+  <string name="chat_bubble_plate_alpha">Backplate opacity</string>
+  <string name="chat_bubble_plate_color">Backplate color</string>
+  <string name="chat_bubble_plate_hint">On light photo wallpapers, a backplate can appear even when bubbles are hidden. The preview simulates a photo.</string>
+  <string name="chat_bubble_preview">Live preview</string>
+  <string name="chat_bubble_prompt">Summarize today’s meeting and list the next steps.</string>
+  <string name="chat_bubble_radius">Corner radius</string>
+  <string name="chat_bubble_reply">The design is due Friday. We’ll upgrade the test environment this weekend.</string>
+  <string name="chat_bubble_reset">Reset all</string>
+  <string name="chat_bubble_scale">Text size</string>
+  <string name="chat_bubble_solid">Solid</string>
+  <string name="chat_bubble_style">Bubble style</string>
+  <string name="chat_bubble_text">Text color</string>
+  <string name="chat_bubble_thinking">Thinking steps</string>
+  <string name="chat_bubble_thought">Deep thinking · 4s</string>
+  <string name="chat_bubble_title">Chat bubbles</string>
+  <string name="chat_bubble_user">User bubble</string>
+  <string name="chat_bubble_width">Border width</string>
+</resources>

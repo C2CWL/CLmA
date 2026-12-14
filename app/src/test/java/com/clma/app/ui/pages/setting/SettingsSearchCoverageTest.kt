@@ -148,6 +148,7 @@ class SettingsSearchCoverageTest {
         "SettingColorMode" to listOf("ui/pages/setting/SettingColorModePage.kt"),
         "SettingFonts" to listOf("ui/pages/setting/SettingFontsPage.kt"),
         "SettingChatLayout" to listOf("ui/pages/setting/SettingChatLayoutPage.kt"),
+        "SettingChatBubble" to listOf("ui/pages/setting/SettingChatBubblePage.kt"),
         "SettingsDetail" to listOf("ui/pages/setting/SettingsDetailSections.kt"),
         "SettingPreferencesUI" to listOf("ui/pages/setting/SettingPreferencesUIPage.kt"),
         "SettingPreferencesGeneral" to listOf("ui/pages/setting/SettingPreferencesGeneralPage.kt"),

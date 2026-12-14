@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
+import com.clma.app.ui.components.message.ChatBubbleSurface
+import com.clma.app.ui.components.message.ResolvedBubbleStyle
+import dev.chrisbanes.haze.HazeState
 import androidx.compose.material3.CardColors
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -90,6 +93,8 @@ fun <T> ChainOfThought(
     maskIcons: Boolean = true,
     shape: Shape = RoundedCornerShape(16.dp),
     toolCallStyle: ToolCallStyle = ToolCallStyle.CLASSIC,
+    bubbleStyle: ResolvedBubbleStyle? = null,
+    hazeState: HazeState? = null,
     content: @Composable ChainOfThoughtScope.(T) -> Unit
 ) {
     var userExpanded by remember { mutableStateOf(false) }
@@ -102,18 +107,17 @@ fun <T> ChainOfThought(
     val shouldFillCollapseControlWidth = expanded || !collapsedAdaptiveWidth
 
     CompositionLocalProvider(
-        LocalCardColor provides cardColors.containerColor,
+        LocalCardColor provides when {
+            bubbleStyle == null -> cardColors.containerColor
+            bubbleStyle.showBubble || bubbleStyle.showPlate -> bubbleStyle.background
+            else -> Color.Transparent
+        },
         LocalToolCallStyle provides toolCallStyle,
         LocalChainMaskIcons provides maskIcons,
     ) {
-        Card(
-            modifier = modifier,
-            colors = cardColors,
-            shape = shape,
-        ) {
+        val stepsContent = @Composable {
             Column(
-                modifier = Modifier
-                    .padding(horizontal = 12.dp, vertical = 4.dp)
+                modifier = (if (bubbleStyle == null) Modifier.padding(horizontal = 12.dp, vertical = 4.dp) else Modifier)
                     .animateContentSize(
                         animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec()
                     ),
@@ -167,7 +171,7 @@ fun <T> ChainOfThought(
                                 )
                             },
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = bubbleStyle?.textColor ?: MaterialTheme.colorScheme.primary,
                         )
                     }
                 }
@@ -199,6 +203,11 @@ fun <T> ChainOfThought(
                     }
                 }
             }
+        }
+        if (bubbleStyle == null) {
+            Card(modifier = modifier, colors = cardColors, shape = shape) { stepsContent() }
+        } else {
+            ChatBubbleSurface(bubbleStyle, modifier, hazeState) { stepsContent() }
         }
     }
 }
