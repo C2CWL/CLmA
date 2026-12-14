@@ -1,7 +1,6 @@
 package com.clma.app.ui.pages.setting
 
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import com.clma.app.ui.theme.SettingsSwitch as Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -13,7 +12,6 @@ import androidx.compose.ui.unit.dp
 import com.clma.app.R
 import com.clma.app.Screen
 import com.clma.app.ui.components.ui.CardGroup
-import com.clma.app.ui.components.ui.Select
 import com.clma.app.ui.context.LocalNavController
 import com.clma.app.ui.hooks.rememberAmoledDarkMode
 import com.clma.app.ui.hooks.rememberColorMode
@@ -31,12 +29,11 @@ fun SettingColorModePage() {
             CardGroup(modifier = Modifier.padding(horizontal = 8.dp)) {
                 item(
                     headlineContent = { Text(stringResource(R.string.setting_page_color_mode)) },
-                    supportingContent = { Text(colorModeLabel(colorMode)) },
-                    trailingContent = {
-                        Select(
+                    supportingContent = {
+                        OptionPreviewRow(
                             options = ColorMode.entries,
-                            selectedOption = colorMode,
-                            onOptionSelected = {
+                            selected = colorMode,
+                            onSelect = {
                                 colorMode = it
                                 // Re-open this page so it is redrawn with the new mode at once
                                 // (same trick the theme page used).
@@ -44,8 +41,8 @@ fun SettingColorModePage() {
                                     popUpTo(Screen.SettingColorMode) { inclusive = true }
                                 }
                             },
-                            optionToString = { colorModeLabel(it) },
-                            modifier = Modifier.width(150.dp),
+                            label = { colorModeLabel(it) },
+                            preview = { ColorModePreview(it) },
                         )
                     },
                 )
