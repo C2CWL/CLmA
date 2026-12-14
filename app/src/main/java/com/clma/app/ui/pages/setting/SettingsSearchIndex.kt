@@ -168,6 +168,7 @@ val settingsSearchPages: List<SettingsSearchPageSpec> = listOf(
         route = Screen.SettingChatBubble,
         altTitles = listOf(R.string.chat_bubble_user, R.string.chat_bubble_assistant, R.string.chat_bubble_thinking),
         items = listOf(
+            row(R.string.chat_bubble_presets, null, R.string.chat_bubble_picker, R.string.chat_bubble_save_current),
             row(R.string.chat_bubble_mode, R.string.chat_bubble_mode_hint, R.string.setting_display_page_show_assistant_bubble_title, R.string.chat_bubble_follow, R.string.chat_bubble_always, R.string.chat_bubble_never),
             row(R.string.chat_bubble_style, null, R.string.chat_bubble_solid, R.string.chat_bubble_frost, R.string.chat_bubble_blur),
             row(R.string.chat_bubble_fit),

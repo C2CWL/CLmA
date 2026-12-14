@@ -34,6 +34,8 @@ data class ChatBubbleSetting(
     val wallpaperPlateMode: WallpaperPlateMode = WallpaperPlateMode.AUTO,
     val plateColor: Long? = null,
     val plateOpacity: Float? = null,
+    val customPresets: List<CustomBubblePreset> = emptyList(),
+    val recentColors: List<Long> = emptyList(),
 )
 
 @Serializable

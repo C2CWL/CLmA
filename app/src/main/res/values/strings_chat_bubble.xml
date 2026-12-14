@@ -42,4 +42,25 @@
   <string name="chat_bubble_title">Chat bubbles</string>
   <string name="chat_bubble_user">User bubble</string>
   <string name="chat_bubble_width">Border width</string>
+  <string name="chat_bubble_presets">Presets</string>
+  <string name="chat_bubble_current">Current: %1$s</string>
+  <string name="chat_bubble_preset_default">Default</string>
+  <string name="chat_bubble_preset_clear_glass">Clear glass</string>
+  <string name="chat_bubble_preset_soft_frost">Soft frost</string>
+  <string name="chat_bubble_preset_dark_glass">Dark glass</string>
+  <string name="chat_bubble_preset_warm_paper">Warm paper</string>
+  <string name="chat_bubble_preset_mint">Mint</string>
+  <string name="chat_bubble_preset_lavender">Lavender</string>
+  <string name="chat_bubble_preset_high_contrast">High contrast</string>
+  <string name="chat_bubble_save_current">Save current</string>
+  <string name="chat_bubble_preset_name">Preset name</string>
+  <string name="chat_bubble_my_preset">My preset %1$d</string>
+  <string name="chat_bubble_delete_preset">Delete “%1$s”?</string>
+  <string name="chat_bubble_picker">Color picker</string>
+  <string name="chat_bubble_picker_title">%1$s · %2$s</string>
+  <string name="chat_bubble_recommended">Recommended</string>
+  <string name="chat_bubble_recent">Recently used</string>
+  <string name="chat_bubble_adjust">Mix your own</string>
+  <string name="chat_bubble_hue">Hue</string>
+  <string name="chat_bubble_alpha">Opacity</string>
 </resources>
