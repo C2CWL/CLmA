@@ -69,6 +69,7 @@ import com.clma.app.ui.hooks.writeStringPreference
 import com.clma.app.ui.hooks.ChatInputState
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.collect
 import com.clma.app.data.chat.ChatDrafts
 import java.util.Locale
@@ -259,11 +260,16 @@ class ChatVM(
             // 边打边存: collectLatest + delay 即防抖, 避免每键一次 IO。
             // 编辑历史消息时不写草稿, 否则会把别人的消息当成草稿存下来。
             viewModelScope.launch {
-                snapshotFlow { inputState.textContent.text.toString() }
-                    .distinctUntilChanged()
-                    .collectLatest { text ->
+                // 每次按键只取文本的不可变快照引用；停手 400ms 后才转成 String 并在后台线程写盘，
+                // 打字过程中主线程不做整段字符串复制。
+                snapshotFlow { inputState.textContent.text }
+                    .collectLatest { snapshot ->
                         delay(DRAFT_SAVE_DEBOUNCE_MS)
-                        if (!inputState.isEditing()) drafts.save(_conversationId, text)
+                        if (!inputState.isEditing()) {
+                            withContext(Dispatchers.Default) {
+                                drafts.save(_conversationId, snapshot.toString())
+                            }
+                        }
                     }
             }
         }
