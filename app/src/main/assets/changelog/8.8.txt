@@ -1,0 +1,6 @@
+## CLmA 8.8
+
+- 新增独立聊天气泡设置页，支持实时预览并修复助手气泡无法自定义
+
+## Changes
+- Add chat bubble settings with live preview; fix assistant bubble customization.
