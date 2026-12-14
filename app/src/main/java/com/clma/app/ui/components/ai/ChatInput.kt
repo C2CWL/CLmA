@@ -71,6 +71,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -109,6 +110,8 @@ import androidx.compose.ui.window.DialogProperties
 import com.dokar.sonner.ToastType
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
@@ -1049,20 +1052,25 @@ private fun TextInputRow(
                 return@LaunchedEffect
             }
 
+            // 每次按键只读取文本的不可变快照引用（不复制整段字符串）；等 120ms 防抖结束后
+            // 才转成 String，并在后台线程跑补全，主线程打字不再被匹配/排序拖慢。
             snapshotFlow {
-                ChatCompletionContext(
-                    text = state.textContent.text.toString(),
-                    selection = state.textContent.selection,
-                )
-            }.debounce(120).collectLatest { context ->
-                val lists = completionProviders.mapNotNull { provider ->
-                    try {
-                        provider.complete(context)
-                            ?.takeIf { it.items.isNotEmpty() }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        null
+                state.textContent.text to state.textContent.selection
+            }.debounce(120).collectLatest { (draftText, draftSelection) ->
+                val lists = withContext(Dispatchers.Default) {
+                    val context = ChatCompletionContext(
+                        text = draftText.toString(),
+                        selection = draftSelection,
+                    )
+                    completionProviders.mapNotNull { provider ->
+                        try {
+                            provider.complete(context)
+                                ?.takeIf { it.items.isNotEmpty() }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            null
+                        }
                     }
                 }
                 val primary = lists.firstOrNull()
@@ -1106,19 +1114,23 @@ private fun TextInputRow(
                         // An offscreen layer keeps the DstIn below from punching through whatever
                         // was already drawn behind the field.
                         .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                        .drawWithContent {
-                            drawContent()
-                            // Fade the first/last visible line into the bar so a long draft reads as
-                            // scrollable rather than clipped.
-                            drawRect(
-                                brush = Brush.verticalGradient(
-                                    0f to Color.Transparent,
-                                    0.14f to Color.Black,
-                                    0.86f to Color.Black,
-                                    1f to Color.Transparent,
-                                ),
-                                blendMode = BlendMode.DstIn,
+                        .drawWithCache {
+                            // 渐变只创建一次（不再每帧新建），画面与原来完全一致。
+                            val fadeBrush = Brush.verticalGradient(
+                                0f to Color.Transparent,
+                                0.14f to Color.Black,
+                                0.86f to Color.Black,
+                                1f to Color.Transparent,
                             )
+                            onDrawWithContent {
+                                drawContent()
+                                // Fade the first/last visible line into the bar so a long draft reads as
+                                // scrollable rather than clipped.
+                                drawRect(
+                                    brush = fadeBrush,
+                                    blendMode = BlendMode.DstIn,
+                                )
+                            }
                         } else Modifier
                 )
                 .contentReceiver(receiveContentListener)
@@ -1282,12 +1294,17 @@ private fun RememberPasteLongTextAsFileFallback(state: ChatInputState) {
     val filesManager: FilesManager = koinInject()
     val enabled = settings.displaySetting.pasteLongTextAsFile
     val threshold = settings.displaySetting.pasteLongTextThreshold
-    var lastText by remember { mutableStateOf(state.textContent.text.toString()) }
+    // 只保存文本的不可变快照引用（不复制）；每次按键只比较长度，
+    // 只有一次新增字符数超过阈值时才转成 String 做差异比较。
+    val lastText = remember { arrayOf<CharSequence>(state.textContent.text) }
     LaunchedEffect(state, enabled, threshold) {
-        snapshotFlow { state.textContent.text.toString() }.collect { newText ->
-            val oldText = lastText
-            lastText = newText
+        snapshotFlow { state.textContent.text }.collect { newSnapshot ->
+            val oldSnapshot = lastText[0]
+            lastText[0] = newSnapshot
             if (!enabled) return@collect
+            if (!mayBeLongPaste(oldSnapshot.length, newSnapshot.length, threshold)) return@collect
+            val newText = newSnapshot.toString()
+            val oldText = oldSnapshot.toString()
             val inserted = insertedTextIfSingleBlock(oldText, newText) ?: return@collect
             val (start, text) = inserted
             if (text.length <= threshold || text.isBlank()) return@collect
@@ -1296,6 +1313,10 @@ private fun RememberPasteLongTextAsFileFallback(state: ChatInputState) {
         }
     }
 }
+
+/** 一次新增的字符数超过阈值才可能是整段粘贴；普通打字只增加 1～几个字符，直接跳过。 */
+internal fun mayBeLongPaste(oldLength: Int, newLength: Int, threshold: Int): Boolean =
+    newLength - oldLength > threshold
 
 /** Returns the contiguous block inserted into [new] relative to [old], if any. */
 private fun insertedTextIfSingleBlock(old: String, new: String): Pair<Int, String>? {
