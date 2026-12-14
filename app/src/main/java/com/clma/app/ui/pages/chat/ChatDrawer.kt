@@ -205,9 +205,11 @@ fun ChatDrawerContent(
     // 多选：长按菜单进入；底部栏批量移动到已有文件夹，或新建文件夹后直接移入。
     var selectionMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf(emptySet<Uuid>()) }
+    var selectAllPending by remember { mutableStateOf(false) }
     var batchMove by remember { mutableStateOf(false) }
     var showDeleteSelectedDialog by remember { mutableStateOf(false) }
     fun exitSelection() {
+        selectAllPending = false
         selectionMode = false
         selectedIds = emptySet()
         batchMove = false
@@ -215,11 +217,13 @@ fun ChatDrawerContent(
         drawerVm.setMultiSelectActive(false)
     }
     fun enterSelection(conversation: Conversation) {
+        selectAllPending = false
         selectionMode = true
         selectedIds = setOf(conversation.id)
         drawerVm.setMultiSelectActive(true)
     }
     fun toggleSelected(conversation: Conversation) {
+        selectAllPending = false
         selectedIds = if (conversation.id in selectedIds) {
             selectedIds - conversation.id
         } else {
@@ -227,17 +231,22 @@ fun ChatDrawerContent(
         }
     }
     // 普通浏览只需要分页数据，进入多选后才查询全量 ID。
-    val currentViewIds = if (selectionMode) {
-        drawerVm.currentViewConversationIds.collectAsStateWithLifecycle(initialValue = emptyList()).value
-    } else emptyList()
-    val isAllSelected = currentViewIds.isNotEmpty() && selectedIds.containsAll(currentViewIds)
+    val currentViewIds: List<Uuid>? = if (selectionMode) {
+        drawerVm.currentViewConversationIds.collectAsStateWithLifecycle(initialValue = null).value
+    } else null
+    val isAllSelected = !currentViewIds.isNullOrEmpty() && selectedIds.containsAll(currentViewIds)
+    // 复用多选订阅，首个结果到达后执行一次全选。空结果保留长按选中的会话。
+    LaunchedEffect(selectAllPending, currentViewIds) {
+        if (selectAllPending && currentViewIds != null) {
+            selectAllPending = false
+            if (currentViewIds.isNotEmpty()) selectedIds = currentViewIds.toSet()
+        }
+    }
     fun toggleSelectAll() {
-        // 首次查询尚未返回时保留长按选中的会话。
-        if (currentViewIds.isEmpty()) return
-        selectedIds = if (isAllSelected) {
-            emptySet()
-        } else {
-            currentViewIds.toSet()
+        when {
+            currentViewIds == null -> selectAllPending = true
+            isAllSelected -> selectedIds = emptySet()
+            currentViewIds.isNotEmpty() -> selectedIds = currentViewIds.toSet()
         }
     }
     // 大屏永久抽屉没有外层「关闭抽屉」返回键，这里直接退出多选。
@@ -614,6 +623,7 @@ fun ChatDrawerContent(
                             if (inSelection) {
                                 SelectionActionBar(
                                     count = selectedIds.size,
+                                    selectAllPending = selectAllPending,
                                     isAllSelected = isAllSelected,
                                     onToggleSelectAll = { toggleSelectAll() },
                                     onCancel = { exitSelection() },
@@ -1258,6 +1268,7 @@ private fun DrawerActionDialog(
 
 @Composable
 private fun SelectionActionBar(
+    selectAllPending: Boolean,
     count: Int,
     isAllSelected: Boolean,
     onToggleSelectAll: () -> Unit,
@@ -1267,7 +1278,7 @@ private fun SelectionActionBar(
     onCreateAndMove: () -> Unit,
     onMoveToAssistant: () -> Unit,
 ) = SettingsChrome {
-    val canAct = count > 0
+    val canAct = count > 0 && !selectAllPending
     Column(
         modifier = Modifier.fillMaxWidth().background(SettingsDesign.card()),
     ) {
