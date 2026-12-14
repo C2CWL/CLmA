@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -94,13 +93,9 @@ import me.rerere.hugeicons.stroke.MusicNote03
 import me.rerere.hugeicons.stroke.Video01
 import com.clma.app.R
 import com.clma.app.Screen
-import com.clma.app.data.datastore.ChatLayout
 import com.clma.app.data.datastore.ToolCallStyle
-import com.clma.app.data.datastore.effectiveChatLayout
 import com.clma.app.data.datastore.usesGeminiChatUi
 import com.clma.app.data.datastore.usesModernChatUi
-import com.clma.app.ui.components.ui.ModernSurfaceCorner
-import com.clma.app.ui.components.ui.ModernUserBubbleShape
 import com.clma.app.data.model.Assistant
 import com.clma.app.data.model.AssistantAffectScope
 import com.clma.app.data.model.AssistantBackgroundMode
@@ -122,8 +117,6 @@ import com.clma.app.ui.context.LocalNavController
 import com.clma.app.ui.context.LocalToaster
 import com.clma.app.ui.modifier.shimmer
 import com.clma.app.ui.context.LocalSettings
-import com.clma.app.ui.pages.chat.PHOTO_TEXT_PLATE_ALPHA
-import com.clma.app.ui.pages.chat.assistantTextNeedsPhotoPlate
 import com.clma.app.ui.pages.chat.chatPhotoShown
 import com.clma.app.ui.pages.chat.effectiveBackground
 import com.clma.app.ui.theme.LocalChatFontFamily
@@ -248,10 +241,25 @@ fun ChatMessage(
                 )
             }
         }
+        // Photo wallpaper behind this message (in-app dark mode picks the light / dark image):
+        // the action row and the usage line then sit on a plate.
+        val photoShown = chatPhotoShown(
+            effectiveBackground(
+                darkTheme = LocalDarkMode.current,
+                background = assistant?.background,
+                darkBackground = assistant?.darkBackground,
+                lightBackground = assistant?.lightBackground,
+                mode = assistant?.backgroundMode ?: AssistantBackgroundMode.AUTO,
+            ),
+            assistant?.useGradientBackground == true,
+        )
+
         ProvideTextStyle(textStyle) {
             // 让消息里引用工作区路径的图片 (AI 在工作区生成的图) 能映射到真实文件
             ProvideWorkspaceImageResolver(workspaceId = assistant?.workspaceId?.toString()) {
                 MessagePartsBlock(
+                    photoShown = photoShown,
+                    hazeState = hazeState,
                     assistant = assistant,
                     role = message.role,
                     contactAliases = contactAliases,
@@ -305,19 +313,6 @@ fun ChatMessage(
                 )
             }
         }
-
-        // Photo wallpaper behind this message (in-app dark mode picks the light / dark image):
-        // the action row and the usage line then sit on a plate.
-        val photoShown = chatPhotoShown(
-            effectiveBackground(
-                darkTheme = LocalDarkMode.current,
-                background = assistant?.background,
-                darkBackground = assistant?.darkBackground,
-                lightBackground = assistant?.lightBackground,
-                mode = assistant?.backgroundMode ?: AssistantBackgroundMode.AUTO,
-            ),
-            assistant?.useGradientBackground == true,
-        )
 
         // 被插话打断的前半保持 finishedAt == null：它“话还没说完”，不出操作栏，
         // 避免在同一个回合中间出现“这条回复已结束”的视觉断裂。
@@ -449,6 +444,8 @@ fun ChatMessage(
 @OptIn(FlowPreview::class)
 @Composable
 private fun MessagePartsBlock(
+    photoShown: Boolean,
+    hazeState: HazeState?,
     assistant: Assistant?,
     role: MessageRole,
     model: Model?,
@@ -469,12 +466,9 @@ private fun MessagePartsBlock(
     // 消息输出HapticFeedback
     val hapticFeedback = LocalHapticFeedback.current
     val settings = LocalSettings.current
-    // Gemini / 现代布局：助手消息不带气泡，贴近安静的阅读栏（强制的，不跟开关走）。
-    val modern = settings.displaySetting.usesModernChatUi
-    val showAssistantBubble =
-        settings.displaySetting.showAssistantBubble &&
-            settings.displaySetting.effectiveChatLayout != ChatLayout.GEMINI &&
-            !modern
+    val display = settings.displaySetting
+    val dark = LocalDarkMode.current
+    val colors = MaterialTheme.colorScheme
     val partsState by rememberUpdatedState(parts)
 
     val handleClickCitation: (String) -> Unit = remember {
@@ -558,26 +552,9 @@ private fun MessagePartsBlock(
                         forceExpanded = hasPendingApproval,
                         showTimeline = !capsule,
                         maskIcons = !capsule,
-                        // 现代：12dp 方角；纯思考与带工具的步骤一样用中性浅灰底。此前纯思考用
-                        // modernThinkFill()（alpha≈0.06），在背景上几乎透明，看起来没有气泡，
-                        // 要等到第二步带工具时才出现底色。
-                        shape = RoundedCornerShape(
-                            when {
-                                modern -> ModernSurfaceCorner
-                                capsule -> 20.dp
-                                else -> 16.dp
-                            }
-                        ),
                         toolCallStyle = toolCallStyle,
-                        cardColors = CardDefaults.cardColors(
-                            containerColor = if (modern || capsule) {
-                                MaterialTheme.colorScheme.surfaceContainer
-                                    .copy(alpha = settings.displaySetting.bubbleOpacity)
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerHigh
-                                    .copy(alpha = settings.displaySetting.bubbleOpacity)
-                            },
-                        ),
+                        bubbleStyle = resolveBubbleStyle(display, dark, BubbleRole.THINKING, colors, photoShown),
+                        hazeState = hazeState,
                     ) { step ->
                         when (step) {
                             is ThinkingStep.ReasoningStep -> {
@@ -661,65 +638,20 @@ private fun MessagePartsBlock(
                                         scope = AssistantAffectScope.USER,
                                         visual = true,
                                     ),
-                                    // Use a tonal container so 100% opacity is solid in every layout.
-                                    bubbleColor = (
-                                        if (settings.displaySetting.usesGeminiChatUi) {
-                                            MaterialTheme.colorScheme.surfaceContainerHighest
-                                        } else {
-                                            MaterialTheme.colorScheme.primaryContainer
-                                        }
-                                    ).copy(alpha = settings.displaySetting.bubbleOpacity),
-                                    capsule = settings.displaySetting.usesGeminiChatUi,
-                                    modern = modern,
+                                    style = resolveBubbleStyle(display, dark, BubbleRole.USER, colors),
                                     menuItems = userMessageMenuItems,
                                     onClickCitation = handleClickCitation,
                                 )
                             } else {
-                                // Light theme no longer fogs the photo, so bare onSurface text
-                                // would sit on the picture. A plate stands in for the veil.
-                                // A user-enabled bubble already is that plate.
-                                val onPhoto = assistantTextNeedsPhotoPlate(
-                                    darkTheme = LocalDarkMode.current,
-                                    photoShown = chatPhotoShown(
-                                        effectiveBackground(
-                                            darkTheme = LocalDarkMode.current,
-                                            background = assistant?.background,
-                                            darkBackground = assistant?.darkBackground,
-                                            lightBackground = assistant?.lightBackground,
-                                            mode = assistant?.backgroundMode ?: AssistantBackgroundMode.AUTO,
-                                        ),
-                                        assistant?.useGradientBackground == true,
-                                    ),
-                                    showAssistantBubble = showAssistantBubble,
-                                )
+                                val style = resolveBubbleStyle(display, dark, BubbleRole.ASSISTANT, colors, photoShown)
                                 val aliases = if (role == MessageRole.ASSISTANT) contactAliases else emptyMap()
+                                val animation = if (loading) Modifier else Modifier.animateContentSize()
                                 CompositionLocalProvider(LocalChatContactAliases provides aliases) {
-                                    if (showAssistantBubble || onPhoto) {
-                                        Surface(
-                                            // 流式期间关掉高度动画：内容每个 token 都在长，
-                                            // 动画每帧都要重测+插值，和自动跟随滚动抢帧。
-                                            modifier = if (loading) Modifier else Modifier.animateContentSize(),
-                                            shape = RoundedCornerShape(16.dp),
-                                            color = if (showAssistantBubble) {
-                                                MaterialTheme.colorScheme.surfaceContainerHigh.copy(
-                                                    alpha = settings.displaySetting.bubbleOpacity,
-                                                )
-                                            } else {
-                                                MaterialTheme.colorScheme.surface.copy(alpha = PHOTO_TEXT_PLATE_ALPHA)
-                                            },
-                                        ) {
-                                            Column(modifier = Modifier.padding(8.dp)) {
-                                                MarkdownBlock(
-                                                    content = part.text.replaceRegexes(
-                                                        assistant = assistant,
-                                                        scope = AssistantAffectScope.ASSISTANT,
-                                                        visual = true,
-                                                    ),
-                                                    onClickCitation = handleClickCitation,
-                                                )
-                                            }
-                                        }
-                                    } else {
+                                    ChatBubbleSurface(
+                                        style = style,
+                                        modifier = animation,
+                                        hazeState = hazeState,
+                                    ) {
                                         MarkdownBlock(
                                             content = part.text.replaceRegexes(
                                                 assistant = assistant,
@@ -727,8 +659,7 @@ private fun MessagePartsBlock(
                                                 visual = true,
                                             ),
                                             onClickCitation = handleClickCitation,
-                                            // 同上：流式中不做高度动画，结束后恢复。
-                                            modifier = if (loading) Modifier else Modifier.animateContentSize()
+                                            modifier = if (style.showBubble || style.showPlate) Modifier else animation,
                                         )
                                     }
                                 }
@@ -970,119 +901,101 @@ private fun MessagePartsBlock(
 @Composable
 internal fun UserMessageBubble(
     text: String,
-    bubbleColor: Color,
+    bubbleColor: Color? = null,
     menuItems: List<AppMenuEntry>,
     onClickCitation: (String) -> Unit,
-    // Gemini 风格：更大的圆角胶囊，右下角收一点，读起来像一语气泡而不是卡片。
-    capsule: Boolean = false,
-    // 现代：右上角收一个小尖角，四周留白多一点。
-    modern: Boolean = false,
+    style: ResolvedBubbleStyle = resolveBubbleStyle(
+        LocalSettings.current.displaySetting, LocalDarkMode.current, BubbleRole.USER, MaterialTheme.colorScheme,
+    ),
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     var showToggle by remember(text) { mutableStateOf(UserMessageCollapse.likelyOverflows(text)) }
     val limitPx = with(LocalDensity.current) { UserMessageCollapse.LIMIT_DP.dp.roundToPx() }
     val collapsed = showToggle && !expanded
     var menuExpanded by remember { mutableStateOf(false) }
-    val bubbleShape =
-        if (capsule) {
-            RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomEnd = 6.dp, bottomStart = 22.dp)
-        } else if (modern) {
-            ModernUserBubbleShape
-        } else {
-            RoundedCornerShape(16.dp)
-        }
     Box {
-        Surface(
+        ChatBubbleSurface(
+            style = if (bubbleColor == null) style else style.copy(background = bubbleColor),
             modifier = Modifier
                 .animateContentSize()
-                .clip(bubbleShape)
+                .clip(style.shape)
                 .combinedClickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     onClick = {},
                     onLongClick = { menuExpanded = true },
                 ),
-            shape = bubbleShape,
-            color = bubbleColor,
         ) {
-            Column(
-                modifier = if (modern) {
-                    Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-                } else {
-                    Modifier.padding(if (capsule) 12.dp else 8.dp)
-                }
+            Box(
+                modifier = Modifier
+                    .clipToBounds()
+                    .then(
+                        if (collapsed) {
+                            Modifier
+                                // Offscreen, or DstIn punches through the bubble color.
+                                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                                .drawWithContent {
+                                    drawContent()
+                                    val fade = 28.dp.toPx()
+                                    if (size.height > fade) {
+                                        val stop = (size.height - fade) / size.height
+                                        drawRect(
+                                            brush = Brush.verticalGradient(
+                                                0f to Color.Black,
+                                                stop to Color.Black,
+                                                1f to Color.Transparent,
+                                            ),
+                                            blendMode = BlendMode.DstIn,
+                                        )
+                                    }
+                                }
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .layout { measurable, constraints ->
+                        val placeable = measurable.measure(
+                            constraints.copy(maxHeight = Constraints.Infinity),
+                        )
+                        val decision = UserMessageCollapse.layout(
+                            fullHeightPx = placeable.height,
+                            limitPx = limitPx,
+                            expanded = expanded,
+                        )
+                        if (showToggle != decision.showToggle) showToggle = decision.showToggle
+                        layout(placeable.width, decision.heightPx) {
+                            placeable.place(0, 0)
+                        }
+                    },
             ) {
+                MarkdownBlock(
+                    content = text,
+                    onClickCitation = onClickCitation,
+                )
+            }
+            if (showToggle) {
                 Box(
                     modifier = Modifier
-                        .clipToBounds()
-                        .then(
-                            if (collapsed) {
-                                Modifier
-                                    // Offscreen, or DstIn punches through the bubble color.
-                                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                                    .drawWithContent {
-                                        drawContent()
-                                        val fade = 28.dp.toPx()
-                                        if (size.height > fade) {
-                                            val stop = (size.height - fade) / size.height
-                                            drawRect(
-                                                brush = Brush.verticalGradient(
-                                                    0f to Color.Black,
-                                                    stop to Color.Black,
-                                                    1f to Color.Transparent,
-                                                ),
-                                                blendMode = BlendMode.DstIn,
-                                            )
-                                        }
-                                    }
-                            } else {
-                                Modifier
-                            }
-                        )
-                        .layout { measurable, constraints ->
-                            val placeable = measurable.measure(
-                                constraints.copy(maxHeight = Constraints.Infinity),
-                            )
-                            val decision = UserMessageCollapse.layout(
-                                fullHeightPx = placeable.height,
-                                limitPx = limitPx,
-                                expanded = expanded,
-                            )
-                            if (showToggle != decision.showToggle) showToggle = decision.showToggle
-                            layout(placeable.width, decision.heightPx) {
-                                placeable.place(0, 0)
-                            }
-                        },
+                        .fillMaxWidth()
+                        .padding(top = 4.dp),
+                    contentAlignment = Alignment.CenterEnd,
                 ) {
-                    MarkdownBlock(
-                        content = text,
-                        onClickCitation = onClickCitation,
-                    )
-                }
-                if (showToggle) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 4.dp),
-                        contentAlignment = Alignment.CenterEnd,
+                    Surface(
+                        onClick = { expanded = !expanded },
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surface,
+                        shadowElevation = 1.dp,
+                        modifier = Modifier.size(30.dp),
                     ) {
-                        Surface(
-                            onClick = { expanded = !expanded },
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surface,
-                            shadowElevation = 1.dp,
-                            modifier = Modifier.size(30.dp),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = if (expanded) HugeIcons.ArrowUp01 else HugeIcons.ArrowDown01,
-                                    contentDescription = stringResource(
-                                        if (expanded) R.string.chat_message_collapse else R.string.chat_message_expand,
-                                    ),
-                                    modifier = Modifier.size(18.dp),
-                                    tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
-                                )
-                            }
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (expanded) HugeIcons.ArrowUp01 else HugeIcons.ArrowDown01,
+                                contentDescription = stringResource(
+                                    if (expanded) R.string.chat_message_collapse else R.string.chat_message_expand,
+                                ),
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
+                            )
                         }
                     }
                 }

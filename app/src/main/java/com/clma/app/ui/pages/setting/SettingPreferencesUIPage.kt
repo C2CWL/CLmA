@@ -37,7 +37,7 @@ import com.clma.app.ui.components.message.THINKING_STEPS_VISIBLE_MAX
 import com.clma.app.ui.components.message.thinkingStepsVisibleFromSlider
 import com.clma.app.ui.components.message.thinkingStepsVisibleToSlider
 import com.clma.app.ui.components.ui.CardGroup
-import com.clma.app.ui.components.ui.PercentSlider
+import com.clma.app.ui.context.LocalNavController
 import com.clma.app.ui.components.ui.Select
 import com.clma.app.ui.components.ui.SettingSlider
 import com.clma.app.ui.components.ui.parseIntInRange
@@ -65,6 +65,8 @@ fun SettingPreferencesUIPage(
     vm: SettingVM = koinViewModel(),
     section: SettingsDetailSection? = null,
 ) {
+    val nav = LocalNavController.current
+    val bubblePage = settingsHubItems.getValue(SettingsHubItemId.CHAT_BUBBLE)
     val settings by vm.settings.collectAsStateWithLifecycle()
     var displaySetting by remember(settings) { mutableStateOf(settings.displaySetting) }
 
@@ -118,29 +120,9 @@ fun SettingPreferencesUIPage(
                     },
                 )
                 item(
-                    headlineContent = { Text(stringResource(R.string.setting_display_page_show_assistant_bubble_title)) },
-                    supportingContent = { Text(stringResource(R.string.setting_display_page_show_assistant_bubble_desc)) },
-                    trailingContent = {
-                        Switch(
-                            checked = displaySetting.showAssistantBubble,
-                            onCheckedChange = {
-                                updateDisplaySetting(displaySetting.copy(showAssistantBubble = it))
-                            }
-                        )
-                    },
-                )
-                item(
-                    headlineContent = { Text(stringResource(R.string.setting_display_page_bubble_opacity_title)) },
-                    supportingContent = {
-                        PercentSlider(
-                            value = displaySetting.bubbleOpacity,
-                            onValueChange = {
-                                updateDisplaySetting(displaySetting.copy(bubbleOpacity = it))
-                            },
-                            valueRange = 0.1f..1.0f,
-                            title = stringResource(R.string.setting_display_page_bubble_opacity_title),
-                        )
-                    }
+                    headlineContent = { Text(stringResource(bubblePage.titleRes)) },
+                    supportingContent = { Text(stringResource(requireNotNull(bubblePage.descriptionRes))) },
+                    onClick = { nav.navigate(Screen.SettingChatBubble) },
                 )
                 item(
                     headlineContent = { Text(stringResource(R.string.setting_display_page_chat_list_model_icon_title)) },

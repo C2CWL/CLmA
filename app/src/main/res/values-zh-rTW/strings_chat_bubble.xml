@@ -1,0 +1,45 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<resources>
+  <string name="chat_bubble_always">一律顯示</string>
+  <string name="chat_bubble_appearance">外觀</string>
+  <string name="chat_bubble_assistant">助手回覆</string>
+  <string name="chat_bubble_auto">自動</string>
+  <string name="chat_bubble_background">背景顏色</string>
+  <string name="chat_bubble_blur">模糊強度</string>
+  <string name="chat_bubble_border">邊框顏色</string>
+  <string name="chat_bubble_border_alpha">邊框不透明度</string>
+  <string name="chat_bubble_custom">自訂</string>
+  <string name="chat_bubble_dark">深色</string>
+  <string name="chat_bubble_default">跟隨預設</string>
+  <string name="chat_bubble_desc">自訂使用者、助手和思考卡的顏色、透明度與圓角，附即時預覽</string>
+  <string name="chat_bubble_fit">助手氣泡依內容縮小寬度</string>
+  <string name="chat_bubble_follow">跟隨版面</string>
+  <string name="chat_bubble_frost">毛玻璃</string>
+  <string name="chat_bubble_frost_hint">調低背景不透明度即可透出模糊的桌布。</string>
+  <string name="chat_bubble_light">淺色</string>
+  <string name="chat_bubble_link">思考卡跟隨助手氣泡</string>
+  <string name="chat_bubble_mode">助手氣泡模式</string>
+  <string name="chat_bubble_mode_hint">跟隨版面時，簡潔版面沿用原開關，Gemini 和現代版面隱藏氣泡。選「一律顯示」可預覽全部樣式。</string>
+  <string name="chat_bubble_never">一律隱藏</string>
+  <string name="chat_bubble_off">關閉</string>
+  <string name="chat_bubble_opacity">背景不透明度</string>
+  <string name="chat_bubble_padding">內距</string>
+  <string name="chat_bubble_plate">桌布文字底板</string>
+  <string name="chat_bubble_plate_alpha">底板不透明度</string>
+  <string name="chat_bubble_plate_color">底板顏色</string>
+  <string name="chat_bubble_plate_hint">淺色主題使用照片桌布時，隱藏助手氣泡後仍可顯示底板。預覽用漸層模擬照片。</string>
+  <string name="chat_bubble_preview">即時預覽</string>
+  <string name="chat_bubble_prompt">幫我整理今天的會議重點和待辦事項。</string>
+  <string name="chat_bubble_radius">圓角</string>
+  <string name="chat_bubble_reply">設計稿本週五定稿，測試環境週末升級。</string>
+  <string name="chat_bubble_reset">恢復預設</string>
+  <string name="chat_bubble_scale">文字大小</string>
+  <string name="chat_bubble_solid">實色</string>
+  <string name="chat_bubble_style">氣泡樣式</string>
+  <string name="chat_bubble_text">文字顏色</string>
+  <string name="chat_bubble_thinking">思考步驟卡片</string>
+  <string name="chat_bubble_thought">深度思考　已思考 4 秒</string>
+  <string name="chat_bubble_title">聊天氣泡</string>
+  <string name="chat_bubble_user">使用者氣泡</string>
+  <string name="chat_bubble_width">邊框粗細</string>
+</resources>

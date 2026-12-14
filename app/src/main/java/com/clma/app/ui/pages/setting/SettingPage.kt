@@ -507,6 +507,7 @@ private fun hubItemSummary(id: SettingsHubItemId, settings: Settings, status: Hu
                 display.chatFontFamily == ChatFontFamily.DEFAULT && display.uiFontFamily == ChatFontFamily.DEFAULT
             stringResource(if (standard) R.string.setting_hub_summary_standard else R.string.setting_hub_summary_custom)
         }
+        SettingsHubItemId.CHAT_BUBBLE -> stringResource(display.chatBubble.assistantBubbleMode.labelRes)
         SettingsHubItemId.CHAT_LAYOUT -> stringResource(
             when (display.effectiveChatLayout) {
                 ChatLayout.GEMINI -> R.string.setting_display_page_chat_layout_gemini
@@ -594,6 +595,7 @@ private fun hubItemIcon(id: SettingsHubItemId): ImageVector = when (id) {
     SettingsHubItemId.COLOR_MODE -> HugeIcons.Moon02
     SettingsHubItemId.FONTS -> HugeIcons.TextFont
     SettingsHubItemId.CHAT_LAYOUT -> HugeIcons.LayoutTop
+    SettingsHubItemId.CHAT_BUBBLE -> HugeIcons.Message01
     SettingsHubItemId.MESSAGE_DISPLAY -> HugeIcons.View
     SettingsHubItemId.INPUT -> HugeIcons.Keyboard
     SettingsHubItemId.TRANSLATION -> HugeIcons.LanguageCircle

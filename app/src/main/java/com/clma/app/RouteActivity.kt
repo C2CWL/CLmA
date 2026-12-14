@@ -166,6 +166,7 @@ import com.clma.app.ui.pages.setting.SettingPreferencesUIPage
 import com.clma.app.ui.pages.setting.SettingColorModePage
 import com.clma.app.ui.pages.setting.SettingFontsPage
 import com.clma.app.ui.pages.setting.SettingChatLayoutPage
+import com.clma.app.ui.pages.setting.SettingChatBubblePage
 import com.clma.app.ui.pages.setting.SettingRuntimePage
 import com.clma.app.ui.pages.setting.SettingsDetailSection
 import com.clma.app.ui.pages.setting.SettingThemePage
@@ -882,6 +883,12 @@ class RouteActivity : FragmentActivity() {
                                 }
                             }
 
+                            entry<Screen.SettingChatBubble> {
+                                SettingsChrome {
+                                    SettingChatBubblePage()
+                                }
+                            }
+
                             entry<Screen.SettingsDetail> { key ->
                                 SettingsChrome {
                                     when (key.section.parent) {
@@ -1386,6 +1393,9 @@ sealed interface Screen : NavKey {
 
     @Serializable
     data object SettingChatLayout : Screen
+
+    @Serializable
+    data object SettingChatBubble : Screen
 
     @Serializable
     data object SettingRuntime : Screen

@@ -89,7 +89,7 @@ class SettingsHubCatalogTest {
         val groups = settingsHubSections.single { it.id == SettingsHubSectionId.APPEARANCE }.itemGroups()
         assertEquals(listOf(
             R.string.setting_hub_subsection_theme_typography to listOf(SettingsHubItemId.VISUAL_STYLE, SettingsHubItemId.COLOR_MODE, SettingsHubItemId.FONTS),
-            R.string.setting_hub_subsection_chat_interface to listOf(SettingsHubItemId.CHAT_LAYOUT, SettingsHubItemId.MESSAGE_DISPLAY, SettingsHubItemId.INPUT),
+            R.string.setting_hub_subsection_chat_interface to listOf(SettingsHubItemId.CHAT_LAYOUT, SettingsHubItemId.CHAT_BUBBLE, SettingsHubItemId.MESSAGE_DISPLAY, SettingsHubItemId.INPUT),
             R.string.setting_hub_subsection_notifications_overlay to listOf(SettingsHubItemId.NOTIF_PREFS, SettingsHubItemId.FLOATING_BALL),
         ), groups)
     }

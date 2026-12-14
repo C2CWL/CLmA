@@ -1,5 +1,6 @@
 package com.clma.app.ui.pages.chat
 
+import com.clma.app.data.datastore.WallpaperPlateMode
 import com.clma.app.data.model.AssistantBackgroundMode
 
 /**
@@ -90,7 +91,8 @@ internal fun assistantTextNeedsPhotoPlate(
     darkTheme: Boolean,
     photoShown: Boolean,
     showAssistantBubble: Boolean,
-): Boolean = looseTextNeedsPhotoPlate(darkTheme, photoShown) && !showAssistantBubble
+    mode: WallpaperPlateMode = WallpaperPlateMode.AUTO,
+): Boolean = mode != WallpaperPlateMode.OFF && looseTextNeedsPhotoPlate(darkTheme, photoShown) && !showAssistantBubble
 
 /** Haze source key of the chat wallpaper, so the usage line blurs only the photo, not messages. */
 internal const val CHAT_WALLPAPER_HAZE_KEY = "chat_wallpaper"

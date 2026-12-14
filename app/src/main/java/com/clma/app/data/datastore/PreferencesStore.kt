@@ -1455,6 +1455,7 @@ data class DisplaySetting(
     val showUserAvatar: Boolean = false,
     val showAssistantBubble: Boolean = false,
     val bubbleOpacity: Float = 1.0f,
+    val chatBubble: ChatBubbleSetting = ChatBubbleSetting(),
     // 简洁布局：扁平顶栏 + 两行输入框。默认关，关时与原来完全一致。
     // 旧字段：布局选择由 chatLayout 接管；此处仅为兼容保留并与 ORIGINAL/CLEAN 同步，
     // MODERN（现代，存储值 "claude"）时也置 true（旧版本回退到简洁布局比回到原版更接近）。
