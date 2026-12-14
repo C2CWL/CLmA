@@ -19,6 +19,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import com.clma.app.ui.requestHighestRefreshRate
 import com.clma.app.ui.motion.Motion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -322,6 +323,7 @@ class RouteActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
+        requestHighestRefreshRate(this)
         com.clma.app.service.VirtualDisplayNotifications.refresh(this)
     }
 
