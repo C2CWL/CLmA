@@ -1,9 +1,7 @@
 package com.clma.app.ui.pages.setting
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import com.clma.app.ui.theme.SettingsSwitch as Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,11 +25,9 @@ import com.clma.app.ui.components.ui.CardGroup
 import com.clma.app.ui.components.ui.CleanInputPaddingMaxDp
 import com.clma.app.ui.components.ui.CleanInputPaddingMinDp
 import com.clma.app.ui.components.ui.PercentSlider
-import com.clma.app.ui.components.ui.Select
 import com.clma.app.ui.components.ui.SettingSlider
 import com.clma.app.ui.components.ui.parseIntInRange
 import com.clma.app.ui.components.ui.snapToInt
-import com.clma.app.ui.theme.CustomColors
 import com.clma.app.utils.plus
 import org.koin.androidx.compose.koinViewModel
 import kotlin.math.roundToInt
@@ -71,29 +67,25 @@ fun SettingChatLayoutPage(
                                     color = MaterialTheme.colorScheme.primary,
                                 )
                             }
+                            OptionPreviewRow(
+                                options = ChatLayout.entries.filter { it != ChatLayout.ORIGINAL },
+                                selected = displaySetting.effectiveChatLayout,
+                                onSelect = {
+                                    updateDisplaySetting(displaySetting.withChatLayout(it))
+                                },
+                                label = {
+                                    stringResource(
+                                        when (it) {
+                                            ChatLayout.GEMINI -> R.string.setting_display_page_chat_layout_gemini
+                                            ChatLayout.ORIGINAL -> R.string.setting_display_page_chat_layout_original
+                                            ChatLayout.CLEAN -> R.string.setting_display_page_chat_layout_clean
+                                            ChatLayout.MODERN -> R.string.setting_display_page_chat_layout_modern
+                                        }
+                                    )
+                                },
+                                preview = { ChatLayoutPreview(it) },
+                            )
                         }
-                    },
-                    trailingContent = {
-                        Select(
-                            options = ChatLayout.entries.filter { it != ChatLayout.ORIGINAL },
-                            selectedOption = displaySetting.effectiveChatLayout,
-                            onOptionSelected = {
-                                updateDisplaySetting(displaySetting.withChatLayout(it))
-                            },
-                            optionToString = {
-                                stringResource(
-                                    when (it) {
-                                        ChatLayout.GEMINI -> R.string.setting_display_page_chat_layout_gemini
-                                        ChatLayout.ORIGINAL -> R.string.setting_display_page_chat_layout_original
-                                        ChatLayout.CLEAN -> R.string.setting_display_page_chat_layout_clean
-                                        ChatLayout.MODERN -> R.string.setting_display_page_chat_layout_modern
-                                    }
-                                )
-                            },
-                            containerColor = CustomColors.listItemColors.containerColor,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.width(150.dp),
-                        )
                     },
                 )
             }
@@ -207,50 +199,50 @@ fun SettingChatLayoutPage(
             CardGroup(modifier = Modifier.padding(horizontal = 8.dp)) {
                 item(
                     headlineContent = { Text(stringResource(R.string.setting_display_page_drawer_opening_title)) },
-                    supportingContent = { Text(stringResource(R.string.setting_display_page_drawer_opening_desc)) },
-                    trailingContent = {
-                        Select(
-                            options = DrawerOpeningMode.entries,
-                            selectedOption = displaySetting.drawerOpeningMode,
-                            onOptionSelected = {
-                                updateDisplaySetting(displaySetting.copy(drawerOpeningMode = it))
-                            },
-                            optionToString = {
-                                stringResource(
-                                    when (it) {
-                                        DrawerOpeningMode.OVERLAY -> R.string.drawer_opening_overlay
-                                        DrawerOpeningMode.PUSH -> R.string.drawer_opening_push
-                                    }
-                                )
-                            },
-                            containerColor = CustomColors.listItemColors.containerColor,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.width(150.dp),
-                        )
+                    supportingContent = {
+                        Column {
+                            Text(stringResource(R.string.setting_display_page_drawer_opening_desc))
+                            OptionPreviewRow(
+                                options = DrawerOpeningMode.entries,
+                                selected = displaySetting.drawerOpeningMode,
+                                onSelect = {
+                                    updateDisplaySetting(displaySetting.copy(drawerOpeningMode = it))
+                                },
+                                label = {
+                                    stringResource(
+                                        when (it) {
+                                            DrawerOpeningMode.OVERLAY -> R.string.drawer_opening_overlay
+                                            DrawerOpeningMode.PUSH -> R.string.drawer_opening_push
+                                        }
+                                    )
+                                },
+                                preview = { DrawerOpeningModePreview(it) },
+                            )
+                        }
                     },
                 )
                 item(
                     headlineContent = { Text(stringResource(R.string.setting_display_page_drawer_style_title)) },
-                    supportingContent = { Text(stringResource(R.string.setting_display_page_drawer_style_desc)) },
-                    trailingContent = {
-                        Select(
-                            options = DrawerStyle.entries,
-                            selectedOption = displaySetting.drawerStyle,
-                            onOptionSelected = {
-                                updateDisplaySetting(displaySetting.copy(drawerStyle = it))
-                            },
-                            optionToString = {
-                                stringResource(
-                                    when (it) {
-                                        DrawerStyle.CARD -> R.string.drawer_style_card
-                                        DrawerStyle.RAIL -> R.string.drawer_style_rail
-                                    }
-                                )
-                            },
-                            containerColor = CustomColors.listItemColors.containerColor,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.width(150.dp),
-                        )
+                    supportingContent = {
+                        Column {
+                            Text(stringResource(R.string.setting_display_page_drawer_style_desc))
+                            OptionPreviewRow(
+                                options = DrawerStyle.entries,
+                                selected = displaySetting.drawerStyle,
+                                onSelect = {
+                                    updateDisplaySetting(displaySetting.copy(drawerStyle = it))
+                                },
+                                label = {
+                                    stringResource(
+                                        when (it) {
+                                            DrawerStyle.CARD -> R.string.drawer_style_card
+                                            DrawerStyle.RAIL -> R.string.drawer_style_rail
+                                        }
+                                    )
+                                },
+                                preview = { DrawerStylePreview(it) },
+                            )
+                        }
                     },
                 )
                 item(

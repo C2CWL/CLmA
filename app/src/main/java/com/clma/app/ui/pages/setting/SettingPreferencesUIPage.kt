@@ -294,27 +294,25 @@ fun SettingPreferencesUIPage(
                 item(
                     headlineContent = { Text(stringResource(R.string.setting_display_page_tool_call_style_title)) },
                     supportingContent = {
-                        Text(stringResource(R.string.setting_display_page_tool_call_style_desc))
-                    },
-                    trailingContent = {
-                        Select(
-                            options = ToolCallStyle.entries,
-                            selectedOption = displaySetting.toolCallStyle,
-                            onOptionSelected = {
-                                updateDisplaySetting(displaySetting.copy(toolCallStyle = it))
-                            },
-                            optionToString = {
-                                stringResource(
-                                    when (it) {
-                                        ToolCallStyle.CLASSIC -> R.string.setting_display_page_tool_call_style_classic
-                                        ToolCallStyle.CAPSULE -> R.string.setting_display_page_tool_call_style_capsule
-                                    }
-                                )
-                            },
-                            containerColor = CustomColors.listItemColors.containerColor,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.width(150.dp),
-                        )
+                        Column {
+                            Text(stringResource(R.string.setting_display_page_tool_call_style_desc))
+                            OptionPreviewRow(
+                                options = ToolCallStyle.entries,
+                                selected = displaySetting.toolCallStyle,
+                                onSelect = {
+                                    updateDisplaySetting(displaySetting.copy(toolCallStyle = it))
+                                },
+                                label = {
+                                    stringResource(
+                                        when (it) {
+                                            ToolCallStyle.CLASSIC -> R.string.setting_display_page_tool_call_style_classic
+                                            ToolCallStyle.CAPSULE -> R.string.setting_display_page_tool_call_style_capsule
+                                        }
+                                    )
+                                },
+                                preview = { ToolCallStylePreview(it) },
+                            )
+                        }
                     },
                 )
             }

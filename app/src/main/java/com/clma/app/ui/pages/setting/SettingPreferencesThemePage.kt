@@ -174,26 +174,26 @@ fun SettingPreferencesThemePage(
             ) {
                 item(
                     headlineContent = { Text(stringResource(R.string.setting_display_page_popup_menu_style_title)) },
-                    supportingContent = { Text(stringResource(R.string.setting_display_page_popup_menu_style_desc)) },
-                    trailingContent = {
-                        Select(
-                            options = PopupMenuStyle.entries,
-                            selectedOption = displaySetting.popupMenuStyle,
-                            onOptionSelected = {
-                                updateDisplaySetting(displaySetting.copy(popupMenuStyle = it))
-                            },
-                            optionToString = {
-                                stringResource(
-                                    when (it) {
-                                        PopupMenuStyle.CLASSIC -> R.string.setting_display_page_popup_menu_style_classic
-                                        PopupMenuStyle.EXPRESSIVE -> R.string.setting_display_page_popup_menu_style_expressive
-                                    }
-                                )
-                            },
-                            containerColor = CustomColors.listItemColors.containerColor,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.width(150.dp),
-                        )
+                    supportingContent = {
+                        Column {
+                            Text(stringResource(R.string.setting_display_page_popup_menu_style_desc))
+                            OptionPreviewRow(
+                                options = PopupMenuStyle.entries,
+                                selected = displaySetting.popupMenuStyle,
+                                onSelect = {
+                                    updateDisplaySetting(displaySetting.copy(popupMenuStyle = it))
+                                },
+                                label = {
+                                    stringResource(
+                                        when (it) {
+                                            PopupMenuStyle.CLASSIC -> R.string.setting_display_page_popup_menu_style_classic
+                                            PopupMenuStyle.EXPRESSIVE -> R.string.setting_display_page_popup_menu_style_expressive
+                                        }
+                                    )
+                                },
+                                preview = { PopupMenuStylePreview(it) },
+                            )
+                        }
                     },
                 )
             }
@@ -327,26 +327,23 @@ fun SettingPreferencesThemePage(
                 )
                 item(
                     headlineContent = { Text(stringResource(R.string.setting_display_page_app_icon_title)) },
-                    supportingContent = { Text(stringResource(R.string.setting_display_page_app_icon_desc)) },
-                    trailingContent = {
-                        Select(
-                            options = AppIconStyle.entries,
-                            selectedOption = appIcon,
-                            onOptionSelected = { style ->
-                                if (applyAppIcon(context, style)) {
-                                    appIcon = style
-                                    Toast.makeText(
-                                        context,
-                                        context.getString(R.string.setting_display_page_app_icon_applied),
-                                        Toast.LENGTH_SHORT,
-                                    ).show()
-                                }
-                            },
-                            optionToString = { stringResource(it.labelRes) },
-                            containerColor = CustomColors.listItemColors.containerColor,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.width(150.dp),
-                        )
+                    supportingContent = {
+                        Column {
+                            Text(stringResource(R.string.setting_display_page_app_icon_desc))
+                            AppIconPreviewRow(
+                                selected = appIcon,
+                                onSelect = { style ->
+                                    if (applyAppIcon(context, style)) {
+                                        appIcon = style
+                                        Toast.makeText(
+                                            context,
+                                            context.getString(R.string.setting_display_page_app_icon_applied),
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                    }
+                                },
+                            )
+                        }
                     },
                 )
             }
