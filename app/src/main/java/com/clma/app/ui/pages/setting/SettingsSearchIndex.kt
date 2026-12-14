@@ -136,6 +136,9 @@ val settingsSearchPages: List<SettingsSearchPageSpec> = listOf(
         row(R.string.setting_startup_motion_title, R.string.setting_startup_motion_desc),
         row(R.string.setting_startup_pace_title, R.string.setting_startup_pace_desc, R.string.setting_startup_pace_fast, R.string.setting_startup_pace_standard, R.string.setting_startup_pace_slow),
         row(R.string.setting_startup_custom_title, R.string.setting_startup_pace_custom),
+    ),
+    detailPage(
+        SettingsDetailSection.APP_ICON,
         row(R.string.setting_display_page_app_icon_title, R.string.setting_display_page_app_icon_desc),
     ),
     SettingsSearchPageSpec(

@@ -85,11 +85,18 @@ class SettingsHubCatalogTest {
     }
 
     @Test
+    fun `chat processing groups runtime input and translation in order`() {
+        val chat = settingsHubSections.single { it.id == SettingsHubSectionId.CHAT }
+        val processing = chat.itemGroups().single { it.first == R.string.setting_hub_subsection_chat_processing }
+        assertEquals(listOf(SettingsHubItemId.RUNTIME, SettingsHubItemId.INPUT, SettingsHubItemId.TRANSLATION), processing.second)
+    }
+
+    @Test
     fun `appearance groups existing entries by purpose without extra destinations`() {
         val groups = settingsHubSections.single { it.id == SettingsHubSectionId.APPEARANCE }.itemGroups()
         assertEquals(listOf(
             R.string.setting_hub_subsection_theme_typography to listOf(SettingsHubItemId.VISUAL_STYLE, SettingsHubItemId.COLOR_MODE, SettingsHubItemId.FONTS),
-            R.string.setting_hub_subsection_chat_interface to listOf(SettingsHubItemId.CHAT_LAYOUT, SettingsHubItemId.CHAT_BUBBLE, SettingsHubItemId.MESSAGE_DISPLAY, SettingsHubItemId.INPUT),
+            R.string.setting_hub_subsection_chat_interface to listOf(SettingsHubItemId.CHAT_LAYOUT, SettingsHubItemId.CHAT_BUBBLE, SettingsHubItemId.MESSAGE_DISPLAY),
             R.string.setting_hub_subsection_notifications_overlay to listOf(SettingsHubItemId.NOTIF_PREFS, SettingsHubItemId.FLOATING_BALL),
         ), groups)
     }

@@ -215,6 +215,7 @@ val settingsHubSections: List<SettingsHubSectionDef> = listOf(
             SettingsHubItemId.PROMPTS,
             SettingsHubItemId.QUICK_MESSAGES,
             SettingsHubItemId.RUNTIME,
+            SettingsHubItemId.INPUT,
             SettingsHubItemId.TRANSLATION,
         ),
         subsections = listOf(
@@ -274,7 +275,6 @@ val settingsHubSections: List<SettingsHubSectionDef> = listOf(
             SettingsHubItemId.CHAT_LAYOUT,
             SettingsHubItemId.CHAT_BUBBLE,
             SettingsHubItemId.MESSAGE_DISPLAY,
-            SettingsHubItemId.INPUT,
             SettingsHubItemId.NOTIF_PREFS,
             SettingsHubItemId.FLOATING_BALL,
         ),

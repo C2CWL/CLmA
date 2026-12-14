@@ -4,7 +4,6 @@ import com.clma.app.data.assistant.classicAssistants
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.widget.Toast
-import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -57,11 +56,14 @@ import me.rerere.hugeicons.stroke.Bell
 import me.rerere.hugeicons.stroke.Book03
 import me.rerere.hugeicons.stroke.Bookshelf01
 import me.rerere.hugeicons.stroke.Browser
+import me.rerere.hugeicons.stroke.CheckmarkCircle02
 import me.rerere.hugeicons.stroke.Clock02
 import me.rerere.hugeicons.stroke.ComputerTerminal01
+import me.rerere.hugeicons.stroke.CursorPointer01
 import me.rerere.hugeicons.stroke.Database02
 import me.rerere.hugeicons.stroke.Developer
 import me.rerere.hugeicons.stroke.Earth
+import me.rerere.hugeicons.stroke.Eye
 import me.rerere.hugeicons.stroke.Flow
 import me.rerere.hugeicons.stroke.Folder01
 import me.rerere.hugeicons.stroke.GlobalSearch
@@ -74,12 +76,13 @@ import me.rerere.hugeicons.stroke.LayoutTop
 import me.rerere.hugeicons.stroke.Link01
 import me.rerere.hugeicons.stroke.Lock
 import me.rerere.hugeicons.stroke.LookTop
+import me.rerere.hugeicons.stroke.McpServer
 import me.rerere.hugeicons.stroke.Message01
 import me.rerere.hugeicons.stroke.Mic01
 import me.rerere.hugeicons.stroke.Moon02
 import me.rerere.hugeicons.stroke.Notification01
 import me.rerere.hugeicons.stroke.Palette
-import me.rerere.hugeicons.stroke.Plug
+import me.rerere.hugeicons.stroke.Puzzle
 import me.rerere.hugeicons.stroke.Robot01
 import me.rerere.hugeicons.stroke.ServerStack01
 import me.rerere.hugeicons.stroke.Share04
@@ -326,16 +329,7 @@ private fun HubLeafGroup(
         rows.forEachIndexed { index, (itemId, def, summary) ->
             item(
                 onClick = { onOpen(itemId) },
-                leadingContent = {
-                    val tint = SettingsDesign.badgeTint(index)
-                    Box(
-                        Modifier.size(32.dp).clip(SettingsDesign.BadgeShape)
-                            .background(tint.copy(alpha = 0.15f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(hubItemIcon(itemId), null, Modifier.size(18.dp), tint = tint)
-                    }
-                },
+                leadingContent = { SettingsLinkBadge(hubItemIcon(itemId), index) },
                 headlineContent = {
                     Text(
                         text = stringResource(def.titleRes),
@@ -573,10 +567,10 @@ private fun hubItemIcon(id: SettingsHubItemId): ImageVector = when (id) {
     SettingsHubItemId.SPEECH -> HugeIcons.Mic01
     SettingsHubItemId.WORKSPACES -> HugeIcons.Folder01
     SettingsHubItemId.SKILLS -> HugeIcons.AiSparkles
-    SettingsHubItemId.MCP -> HugeIcons.Plug
-    SettingsHubItemId.PLUGINS -> HugeIcons.Plug
+    SettingsHubItemId.MCP -> HugeIcons.McpServer
+    SettingsHubItemId.PLUGINS -> HugeIcons.Puzzle
     SettingsHubItemId.SUB_AGENTS -> HugeIcons.LookTop
-    SettingsHubItemId.TOOL_APPROVALS -> HugeIcons.Shield01
+    SettingsHubItemId.TOOL_APPROVALS -> HugeIcons.CheckmarkCircle02
     SettingsHubItemId.RUNTIME -> HugeIcons.Timer01
     SettingsHubItemId.NETWORK -> HugeIcons.Internet
     SettingsHubItemId.TERMUX -> HugeIcons.ComputerTerminal01
@@ -584,10 +578,10 @@ private fun hubItemIcon(id: SettingsHubItemId): ImageVector = when (id) {
     SettingsHubItemId.BROWSER -> HugeIcons.Browser
     SettingsHubItemId.SECRETS -> HugeIcons.Lock
     SettingsHubItemId.PERMISSIONS -> HugeIcons.Shield01
-    SettingsHubItemId.ACCESSIBILITY -> HugeIcons.SmartPhone01
+    SettingsHubItemId.ACCESSIBILITY -> HugeIcons.Eye
     SettingsHubItemId.SHIZUKU -> HugeIcons.Zap
     SettingsHubItemId.NOTIF_ACCESS -> HugeIcons.Bell
-    SettingsHubItemId.FLOATING_BALL -> HugeIcons.Message01
+    SettingsHubItemId.FLOATING_BALL -> HugeIcons.CursorPointer01
     SettingsHubItemId.WORKFLOWS -> HugeIcons.Flow
     SettingsHubItemId.SCHEDULED -> HugeIcons.Clock02
     SettingsHubItemId.WEB -> HugeIcons.ServerStack01

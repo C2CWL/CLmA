@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.ArrowRight01
+import me.rerere.hugeicons.stroke.Colors
 import me.rerere.hugeicons.stroke.Tick01
 import com.clma.app.R
 import com.clma.app.Screen
@@ -161,6 +162,7 @@ fun SettingPreferencesThemePage(
                 )
                 item(
                     onClick = { navController.navigate(Screen.SettingTheme) },
+                    leadingContent = { SettingsLinkBadge(HugeIcons.Colors, 0) },
                     headlineContent = { Text(stringResource(R.string.setting_page_theme_setting)) },
                     supportingContent = { Text(stringResource(R.string.setting_page_theme_setting_desc)) },
                     trailingContent = { Icon(HugeIcons.ArrowRight01, contentDescription = null) },
@@ -325,6 +327,11 @@ fun SettingPreferencesThemePage(
                         )
                     },
                 )
+            }
+        }
+
+        if (section == SettingsDetailSection.APP_ICON) item {
+            CardGroup {
                 item(
                     headlineContent = { Text(stringResource(R.string.setting_display_page_app_icon_title)) },
                     supportingContent = {

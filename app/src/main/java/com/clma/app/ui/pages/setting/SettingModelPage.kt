@@ -39,6 +39,8 @@ import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.AiMagic
 import me.rerere.hugeicons.stroke.AiEditing
 import me.rerere.hugeicons.stroke.ArrowRight01
+import me.rerere.hugeicons.stroke.Cpu
+import me.rerere.hugeicons.stroke.Robot01
 import com.clma.app.R
 import com.clma.app.data.datastore.Settings
 import androidx.compose.foundation.layout.widthIn
@@ -202,6 +204,7 @@ private fun ModelSettingsPage(settings: Settings, vm: SettingVM, contentPadding:
                 )
                 item(
                     onClick = { navController.navigate(Screen.Assistant) },
+                    leadingContent = { SettingsLinkBadge(HugeIcons.Robot01, 0) },
                     headlineContent = { Text(stringResource(R.string.media_tools_manage)) },
                     trailingContent = { Icon(HugeIcons.ArrowRight01, null, Modifier.size(16.dp), tint = SettingsDesign.secondary()) },
                 )
@@ -213,6 +216,7 @@ private fun ModelSettingsPage(settings: Settings, vm: SettingVM, contentPadding:
                             ))
                         }
                     },
+                    leadingContent = { SettingsLinkBadge(HugeIcons.Cpu, 1) },
                     headlineContent = { Text(stringResource(R.string.local_llama_open_or_restore)) },
                     trailingContent = { Icon(HugeIcons.ArrowRight01, null, Modifier.size(16.dp), tint = SettingsDesign.secondary()) },
                 )
