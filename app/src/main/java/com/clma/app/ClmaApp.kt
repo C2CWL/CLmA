@@ -59,6 +59,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNot
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -137,10 +138,7 @@ class ClmaApp : Application() {
         com.clma.app.data.ai.tools.local.VirtualDisplayController.initialize(this)
         com.clma.app.service.VirtualDisplayNotifications.observe(this, get<AppScope>())
 
-        // Restore the Logs screen logging switches from settings (and keep them in sync):
-        // Logging and PromptCacheDiagnostics have no access to the DataStore, so the
-        // persisted values are pushed into them here. settingsFlowRaw (not settingsFlow)
-        // so the dummy pre-load snapshot is never applied.
+        // 日志开关持续跟随共享的设置快照，跳过启动占位值。
         restoreLoggingSettings()
 
         // Restore any headless conversation IDs that survived a process kill; must run
@@ -257,7 +255,8 @@ class ClmaApp : Application() {
 
     private fun restoreLoggingSettings() {
         get<AppScope>().launch(Dispatchers.IO) {
-            get<SettingsStore>().settingsFlowRaw
+            get<SettingsStore>().settingsFlow
+                .filterNot { it.init }
                 .map { it.recordRequests to it.promptCacheDiagnostics }
                 .distinctUntilChanged()
                 .catch { e -> Log.w(TAG, "Failed to restore logging settings", e) }
@@ -537,7 +536,8 @@ class ClmaApp : Application() {
                 Log.w(TAG, "legacy floating-ball icon cleanup failed", it)
             }
             runCatching {
-                val settings = get<SettingsStore>().settingsFlowRaw.first()
+                // 等待首份真实设置，避免重复解析 DataStore。
+                val settings = get<SettingsStore>().settingsFlow.first { !it.init }
                 if (!settings.floatingBallEnabled) return@runCatching
                 if (!Settings.canDrawOverlays(this@ClmaApp)) {
                     Log.w(TAG, "restoreFloatingBallIfEnabled: overlay permission not granted, skipping")
@@ -554,7 +554,8 @@ class ClmaApp : Application() {
         get<AppScope>().launch {
             runCatching {
                 delay(500)
-                val settings = get<SettingsStore>().settingsFlowRaw.first()
+                // 等待首份真实设置，避免重复解析 DataStore。
+                val settings = get<SettingsStore>().settingsFlow.first { !it.init }
                 if (settings.webServerEnabled) {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                         ContextCompat.checkSelfPermission(

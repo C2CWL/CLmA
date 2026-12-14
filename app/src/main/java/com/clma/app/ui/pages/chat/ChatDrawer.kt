@@ -226,9 +226,14 @@ fun ChatDrawerContent(
             selectedIds + conversation.id
         }
     }
-    val currentViewIds by drawerVm.currentViewConversationIds.collectAsStateWithLifecycle()
+    // 普通浏览只需要分页数据，进入多选后才查询全量 ID。
+    val currentViewIds = if (selectionMode) {
+        drawerVm.currentViewConversationIds.collectAsStateWithLifecycle(initialValue = emptyList()).value
+    } else emptyList()
     val isAllSelected = currentViewIds.isNotEmpty() && selectedIds.containsAll(currentViewIds)
     fun toggleSelectAll() {
+        // 首次查询尚未返回时保留长按选中的会话。
+        if (currentViewIds.isEmpty()) return
         selectedIds = if (isAllSelected) {
             emptySet()
         } else {

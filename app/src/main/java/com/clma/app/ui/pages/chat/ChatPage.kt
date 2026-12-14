@@ -463,7 +463,9 @@ internal fun ChatPageContent(
         // requestScrollToItem 在下一次布局才生效：等两帧确保已经落到底。
         withFrameNanos { }
         withFrameNanos { }
-        listReveal.animateTo(1f, Motion.enter(Motion.FAST))
+        // 冷启动定位完成后直接显示消息，普通会话切换仍淡入。
+        if (onStartupReady != null) listReveal.snapTo(1f)
+        else listReveal.animateTo(1f, Motion.enter(Motion.FAST))
     }
     val toaster = LocalToaster.current
     val context = LocalContext.current
