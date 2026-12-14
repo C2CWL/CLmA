@@ -97,8 +97,11 @@ class ChatVM(
     private val _conversationId: Uuid = Uuid.parse(id)
     val conversation: StateFlow<Conversation> = chatService.getConversationFlow(_conversationId)
     // Append-only text is batched per the chosen pace; immediate publishes every token.
-    val conversationForUi: StateFlow<Conversation> = settingsStore.settingsFlow
-        .map { it.displaySetting.streamingPace }
+    // 省电模式生效时固定用「省电」节奏，但不改用户保存的值。
+    val conversationForUi: StateFlow<Conversation> = combine(
+        settingsStore.settingsFlow.map { it.displaySetting.streamingPace },
+        com.clma.app.powersave.PowerSaving.effective,
+    ) { saved, powerSaving -> com.clma.app.powersave.effectiveStreamingPace(saved, powerSaving) }
         .distinctUntilChanged()
         .flatMapLatest { pace ->
             conversation.throttleAppendOnlyStreaming(windowMs = streamingPaceWindowMs(pace))

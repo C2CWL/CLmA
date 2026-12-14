@@ -19,7 +19,9 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import com.clma.app.ui.requestHighestRefreshRate
+import com.clma.app.ui.applyRefreshRatePolicy
+import com.clma.app.powersave.LocalPowerSaving
+import com.clma.app.powersave.PowerSaving
 import com.clma.app.ui.motion.Motion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -60,6 +62,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavKey
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -290,6 +294,12 @@ class RouteActivity : FragmentActivity() {
             splash.installStartupMotion(readStartupMotion(), readStartupPace(), readStartupCustomMs(), startup)
         }
         if (savedInstanceState == null) handleIntent(intent)
+        // 前台时按「省电模式」决定刷新率：普通请求最高刷新率，省电请求最低标准刷新率；开关变化立刻生效。
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                PowerSaving.effective.collect { applyRefreshRatePolicy(this@RouteActivity, it) }
+            }
+        }
         setContent {
             RikkahubTheme() {
                 @OptIn(coil3.annotation.ExperimentalCoilApi::class)
@@ -323,7 +333,7 @@ class RouteActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
-        requestHighestRefreshRate(this)
+        applyRefreshRatePolicy(this, PowerSaving.isOn)
         com.clma.app.service.VirtualDisplayNotifications.refresh(this)
     }
 
@@ -426,6 +436,7 @@ class RouteActivity : FragmentActivity() {
     internal fun AppRoutes(startup: StartupSplashGate? = null) {
         val toastState = rememberToasterState()
         val settings by settingsStore.settingsFlow.collectAsStateWithLifecycle()
+        val powerSaving by PowerSaving.effective.collectAsStateWithLifecycle()
         val colorMode = rememberCurrentColorMode()
         // Tell the system which splash to show on the next cold start (API 31+). Runs on start
         // and whenever the visual style / colour mode changes; skips the placeholder settings
@@ -532,6 +543,7 @@ class RouteActivity : FragmentActivity() {
                 LocalNavController provides Navigator(backStack),
                 LocalSharedTransitionScope provides this,
                 LocalSettings provides settings,
+                LocalPowerSaving provides powerSaving,
                 LocalChatWallpaperFrameCache provides wallpaperFrames,
                 LocalToaster provides toastState,
                 LocalTTSState provides tts,

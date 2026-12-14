@@ -89,7 +89,7 @@ fun ColumnScope.ChatMessageActionButtons(
     }
 
     // Over a photo wallpaper the row sits on the usage line's plate, in onSurface ink.
-    val style = messageActionsStyle(photoShown, sdkInt = Build.VERSION.SDK_INT, hasHazeState = hazeState != null)
+    val style = messageActionsStyle(photoShown, sdkInt = com.clma.app.powersave.rememberBlurSdkInt(), hasHazeState = hazeState != null)
     val ink = if (style.onSurfaceInk) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
     val plateShape = RoundedCornerShape(16.dp)
     val frost = style.frost
@@ -326,7 +326,7 @@ fun ChatMessageTimestamp(
 ) {
     val settings = LocalSettings.current
     if (!settings.displaySetting.showDateTimeInMessage) return
-    val style = messageActionsStyle(photoShown, sdkInt = Build.VERSION.SDK_INT, hasHazeState = hazeState != null)
+    val style = messageActionsStyle(photoShown, sdkInt = com.clma.app.powersave.rememberBlurSdkInt(), hasHazeState = hazeState != null)
     // The timestamp is standalone text: always the strong ink, never the faded secondary one.
     val ink = MaterialTheme.colorScheme.onSurface
     // Streaming: createdAt ≈ first-token time. After finish/stop: finishedAt when the

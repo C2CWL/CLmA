@@ -14,7 +14,8 @@ import kotlin.math.roundToInt
 
 @Composable
 fun rememberAvatarShape(loading: Boolean): Shape {
-    if (!loading) return CircleShape
+    val powerSaving = com.clma.app.powersave.LocalPowerSaving.current
+    if (!loading || powerSaving) return CircleShape
 
     val infiniteTransition = rememberInfiniteTransition()
     val rotateAngle = infiniteTransition.animateFloat(

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<resources>
+  <string name="power_saving_title">Power saving mode</string>
+  <string name="power_saving_desc">Turns off high refresh rate, animated backgrounds, frosted-glass blur and decorative animations, and streams replies at the power-saving pace, to use as little battery as possible. Scheduled tasks, MCP, the web server and notifications keep running.</string>
+  <string name="power_saving_follow_system_title">Follow system battery saver</string>
+  <string name="power_saving_follow_system_desc">Turn power saving mode on automatically while the phone's battery saver is on.</string>
+</resources>

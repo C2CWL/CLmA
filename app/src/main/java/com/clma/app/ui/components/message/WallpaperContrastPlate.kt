@@ -37,7 +37,7 @@ internal fun WallpaperContrastPlate(
     shape: Shape = RoundedCornerShape(16.dp),
     content: @Composable () -> Unit,
 ) {
-    val style = usageLineStyle(photoShown, sdkInt = Build.VERSION.SDK_INT, hasHazeState = hazeState != null)
+    val style = usageLineStyle(photoShown, sdkInt = com.clma.app.powersave.rememberBlurSdkInt(), hasHazeState = hazeState != null)
     if (style.frost != null && hazeState != null) {
         val backdrop = MaterialTheme.colorScheme.background
         val tint = MaterialTheme.colorScheme.surface.copy(alpha = frostTintAlpha)

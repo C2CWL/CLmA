@@ -264,16 +264,22 @@ fun CollapsibleTranslationText(
                             color = MaterialTheme.colorScheme.primary
                         )
 
-                        val infiniteTransition = rememberInfiniteTransition(label = "loading")
-                        val alpha by infiniteTransition.animateFloat(
-                            initialValue = 0.3f,
-                            targetValue = 1f,
-                            animationSpec = infiniteRepeatable(
-                                animation = tween(1000, easing = LinearEasing),
-                                repeatMode = RepeatMode.Reverse
-                            ),
-                            label = "alpha"
-                        )
+                        // 省电模式：不闪烁，固定透明度。
+                        val alpha = if (com.clma.app.powersave.LocalPowerSaving.current) {
+                            1f
+                        } else {
+                            val infiniteTransition = rememberInfiniteTransition(label = "loading")
+                            val pulse by infiniteTransition.animateFloat(
+                                initialValue = 0.3f,
+                                targetValue = 1f,
+                                animationSpec = infiniteRepeatable(
+                                    animation = tween(1000, easing = LinearEasing),
+                                    repeatMode = RepeatMode.Reverse
+                                ),
+                                label = "alpha"
+                            )
+                            pulse
+                        }
 
                         Text(
                             text = stringResource(R.string.translating),

@@ -203,6 +203,22 @@ fun SettingPage(
                         ProviderConfigWarningCard(navController)
                     }
                 }
+                item("power_saving") {
+                    PowerSavingCard(
+                        enabled = settings.displaySetting.powerSavingEnabled,
+                        followSystem = settings.displaySetting.powerSavingFollowSystem,
+                        onEnabledChange = { on ->
+                            vm.updateSettings {
+                                it.copy(displaySetting = it.displaySetting.copy(powerSavingEnabled = on))
+                            }
+                        },
+                        onFollowSystemChange = { on ->
+                            vm.updateSettings {
+                                it.copy(displaySetting = it.displaySetting.copy(powerSavingFollowSystem = on))
+                            }
+                        },
+                    )
+                }
                 item("categories_title") {
                     Text(
                         text = stringResource(R.string.setting_hub_categories),

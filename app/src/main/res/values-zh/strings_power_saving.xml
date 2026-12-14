@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<resources>
+  <string name="power_saving_title">省电模式</string>
+  <string name="power_saving_desc">关闭高刷新率、背景动画、毛玻璃模糊和装饰动画，回复按省电速度输出，尽量少耗电。定时任务、MCP、网页服务和通知照常运行。</string>
+  <string name="power_saving_follow_system_title">跟随系统省电</string>
+  <string name="power_saving_follow_system_desc">手机开启系统省电模式时，自动打开省电模式。</string>
+</resources>

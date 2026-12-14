@@ -121,6 +121,7 @@ class ClmaApp : Application() {
             androidContext(this@ClmaApp)
             modules(appModule, viewModelModule, dataSourceModule, repositoryModule)
         }
+        com.clma.app.powersave.PowerSaving.start(this, get<SettingsStore>().settingsFlow, get<AppScope>())
         installProxyAwareNetworkClients()
         observeLocalSnapshots()
         initWorkManager()

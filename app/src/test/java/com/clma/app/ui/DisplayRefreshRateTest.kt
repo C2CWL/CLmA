@@ -20,4 +20,17 @@ class DisplayRefreshRateTest {
     @Test fun `returns null when no resolution matches`() {
         assertNull(highestRefreshModeId(modes, 720, 1600))
     }
+
+    @Test fun `power saving selects the lowest standard refresh rate at the current resolution`() {
+        assertEquals(1, lowestStandardRefreshModeId(modes, 1080, 2400))
+    }
+
+    @Test fun `power saving skips modes below the standard rate`() {
+        val withLow = modes + RefreshMode(9, 1080, 2400, 30f)
+        assertEquals(1, lowestStandardRefreshModeId(withLow, 1080, 2400))
+    }
+
+    @Test fun `power saving returns null when no resolution matches`() {
+        assertNull(lowestStandardRefreshModeId(modes, 720, 1600))
+    }
 }

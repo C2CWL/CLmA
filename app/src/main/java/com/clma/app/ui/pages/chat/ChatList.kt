@@ -417,9 +417,9 @@ private fun ChatListNormal(
                 // 新消息淡入、删消息淡出、上方变高时下方平滑让位（统一节拍）。
                 Column(
                     modifier = messageModifier.animateItem(
-                        fadeInSpec = Motion.enter(Motion.FAST),
-                        placementSpec = Motion.placementSpring,
-                        fadeOutSpec = Motion.exit(Motion.FAST),
+                        fadeInSpec = if (com.clma.app.powersave.LocalPowerSaving.current) null else Motion.enter(Motion.FAST),
+                        placementSpec = if (com.clma.app.powersave.LocalPowerSaving.current) null else Motion.placementSpring,
+                        fadeOutSpec = if (com.clma.app.powersave.LocalPowerSaving.current) null else Motion.exit(Motion.FAST),
                     )
                 ) {
                     ListSelectableItem(
@@ -490,9 +490,9 @@ private fun ChatListNormal(
                 item(key = "ConversationSystemPrompt") {
                     Box(
                         modifier = Modifier.animateItem(
-                            fadeInSpec = Motion.enter(Motion.FAST),
+                            fadeInSpec = if (com.clma.app.powersave.LocalPowerSaving.current) null else Motion.enter(Motion.FAST),
                             placementSpec = null,
-                            fadeOutSpec = Motion.exit(Motion.FAST),
+                            fadeOutSpec = if (com.clma.app.powersave.LocalPowerSaving.current) null else Motion.exit(Motion.FAST),
                         )
                     ) {
                         ConversationSystemPromptButton(
@@ -525,9 +525,9 @@ private fun ChatListNormal(
                     // 只做淡入淡出，不做位移动画：流式时它每帧都在往下挪，位移动画会拖影。
                     Box(
                         modifier = messageModifier.animateItem(
-                            fadeInSpec = Motion.enter(Motion.FAST),
+                            fadeInSpec = if (com.clma.app.powersave.LocalPowerSaving.current) null else Motion.enter(Motion.FAST),
                             placementSpec = null,
-                            fadeOutSpec = Motion.exit(Motion.FAST),
+                            fadeOutSpec = if (com.clma.app.powersave.LocalPowerSaving.current) null else Motion.exit(Motion.FAST),
                         ),
                         contentAlignment = if (settings.displaySetting.loadingIndicatorCentered) {
                             Alignment.TopCenter

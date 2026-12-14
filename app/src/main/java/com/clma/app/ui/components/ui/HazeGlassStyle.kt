@@ -1,5 +1,6 @@
 package com.clma.app.ui.components.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -119,6 +120,12 @@ internal fun Modifier.chatChromeGlass(
     opacity: Float,
 ): Modifier {
     if (cleanPanelAlpha(opacity) == 0f) return this
+    // 省电模式：不做液态玻璃折射/模糊，退回一块半透明纯色底板（文字照样看得清）。
+    if (com.clma.app.powersave.LocalPowerSaving.current) {
+        return this.background(
+            MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.5f + 0.4f * opacity.coerceIn(0f, 1f)),
+        )
+    }
     return hazeGlass(
         input = HazeInput.Sources(
             hazeState,
