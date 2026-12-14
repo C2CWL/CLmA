@@ -18,7 +18,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import com.clma.app.ui.theme.LocalDarkMode
 import kotlin.math.PI
@@ -35,13 +34,9 @@ import kotlin.math.sin
  *
  * 不依赖 Modifier.blur,全 API 级别可用,性能也更好。
  *
- * 时钟节流:相位不再用 rememberInfiniteTransition(每个显示刷新率的 vsync 都重新计算,
- * 120Hz 屏幕上空闲时也是 120fps),而是用一个按 [FRAME_INTERVAL_MS] 限速的时间源推进,
- * 只在 Canvas 的绘制 lambda 里读取,这样状态更新只触发重绘,不触发重组。生命周期低于
- * STARTED(切后台、锁屏)时循环挂起,不再消耗 CPU。
+ * 生命周期达到 STARTED 时，每个 vsync 帧推进时间，暂停后从原相位继续。
+ * 仅在 Canvas 绘制阶段读取时间，更新只触发重绘，不触发重组。
  */
-private const val FRAME_INTERVAL_MS = 33L // 约 30fps 上限;漂移很慢,肉眼看不出和更高帧率的差别
-
 @Composable
 fun MeshGradientBackground(
     modifier: Modifier = Modifier,
@@ -56,7 +51,6 @@ fun MeshGradientBackground(
             while (isActive) {
                 val now = withInfiniteAnimationFrameMillis { it }
                 elapsedMillis.floatValue = (now - start).toFloat()
-                delay(FRAME_INTERVAL_MS)
             }
         }
     }
@@ -98,7 +92,6 @@ fun MeshGradientBackground(
             .background(Brush.verticalGradient(colorStops = baseGradient)),
     ) {
         Canvas(Modifier.fillMaxSize()) {
-            // 只在绘制阶段读取时间状态,避免每次限速更新触发重组
             val t = elapsedMillis.floatValue
             val p1 = phaseAtElapsed(t, 5_500, loops = 20) // 1.15 对应 20 圈 (总长 110秒)
             val p2 = phaseAtElapsed(t, 7_000, loops = 1) // 1.0  对应 1 圈

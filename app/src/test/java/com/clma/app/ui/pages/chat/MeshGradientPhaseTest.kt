@@ -6,7 +6,7 @@ import kotlin.math.PI
 
 /**
  * Coverage for [phaseAtElapsed], which replaced the per-frame
- * `rememberInfiniteTransition` + `tween` phases with a throttled time source (see
+ * `rememberInfiniteTransition` + `tween` phases with a frame clock (see
  * MeshGradientBackground.kt). Asserts it reproduces the same range endpoints and
  * period as the old `infiniteRepeatable(tween(durationMillis * loops, LinearEasing))`
  * animating from 0f to 2*PI*loops with RepeatMode.Restart.
