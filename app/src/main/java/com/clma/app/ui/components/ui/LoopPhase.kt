@@ -34,12 +34,14 @@ internal fun loopAnimationsEnabled(animatorDurationScale: Float): Boolean =
 @Composable
 internal fun rememberLoopAnimationsEnabled(): Boolean {
     val context = LocalContext.current
-    return remember(context) {
+    val systemEnabled = remember(context) {
         val scale = runCatching {
             Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
         }.getOrDefault(1f)
         loopAnimationsEnabled(scale)
     }
+    // 省电模式：循环装饰动画一律停成静态画面。
+    return systemEnabled && !com.clma.app.powersave.LocalPowerSaving.current
 }
 
 /** Work indicators have no active transition while their page is paused or disposed. */

@@ -293,7 +293,7 @@ fun ChatDrawerContent(
             ),
             drawerAssistant.useGradientBackground,
         ),
-        sdkInt = Build.VERSION.SDK_INT,
+        sdkInt = com.clma.app.powersave.rememberBlurSdkInt(),
         darkTheme = LocalDarkMode.current,
     )
     val drawerFrostBorder = if (drawerFrost != null) {

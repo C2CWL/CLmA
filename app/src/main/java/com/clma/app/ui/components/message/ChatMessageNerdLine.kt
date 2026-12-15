@@ -104,7 +104,7 @@ fun ChatMessageNerdLine(
     }
 
     // Frosted only where Haze blurs for real (API 31+) and the page gave us its haze state.
-    val style = usageLineStyle(photoShown, sdkInt = Build.VERSION.SDK_INT, hasHazeState = hazeState != null)
+    val style = usageLineStyle(photoShown, sdkInt = com.clma.app.powersave.rememberBlurSdkInt(), hasHazeState = hazeState != null)
     val ink = when (style.ink) {
         UsageLineInk.ON_SURFACE -> MaterialTheme.colorScheme.onSurface
         UsageLineInk.SECONDARY -> MaterialTheme.colorScheme.secondary

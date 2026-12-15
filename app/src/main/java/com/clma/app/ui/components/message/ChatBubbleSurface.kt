@@ -55,7 +55,8 @@ internal fun ChatBubbleSurface(
         }
     }
     // Reuse the wallpaper-only Haze source. The Surface supplies the tint even on pre-31 devices.
-    if (style.blur > 0.dp && hazeState != null) {
+    // 省电模式：毛玻璃退回普通半透明气泡。
+    if (style.blur > 0.dp && hazeState != null && !com.clma.app.powersave.LocalPowerSaving.current) {
         WallpaperContrastPlate(
             photoShown = true,
             hazeState = hazeState,

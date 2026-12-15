@@ -1422,7 +1422,7 @@ internal class EdgeBarChatBoxView(
         windowBackground = bg
         w.setBackgroundDrawable(bg)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            runCatching { w.setBackgroundBlurRadius(if (glass) dp(BLUR_DP) else 0) }
+            runCatching { w.setBackgroundBlurRadius(if (glass && !com.clma.app.powersave.PowerSaving.isOn) dp(BLUR_DP) else 0) }
         }
     }
 

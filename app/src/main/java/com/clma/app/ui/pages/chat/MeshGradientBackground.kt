@@ -44,7 +44,10 @@ fun MeshGradientBackground(
 ) {
     val elapsedMillis = remember { mutableFloatStateOf(0f) }
     val lifecycleOwner = LocalLifecycleOwner.current
-    LaunchedEffect(lifecycleOwner) {
+    // 省电模式：不起帧循环，背景停在当前画面（静态）。
+    val powerSaving = com.clma.app.powersave.LocalPowerSaving.current
+    LaunchedEffect(lifecycleOwner, powerSaving) {
+        if (powerSaving) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             // 从上次暂停处继续,回到前台时不会跳回初始画面
             val start = withInfiniteAnimationFrameMillis { it } - elapsedMillis.floatValue.toLong()

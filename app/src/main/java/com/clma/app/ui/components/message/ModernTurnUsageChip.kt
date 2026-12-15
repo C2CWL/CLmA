@@ -118,7 +118,7 @@ internal fun ModernTurnUsageChip(
         chinese = isChineseLocale(locale),
         traditional = isTraditionalChineseLocale(locale),
     )
-    val style = usageLineStyle(photoShown, sdkInt = Build.VERSION.SDK_INT, hasHazeState = hazeState != null)
+    val style = usageLineStyle(photoShown, sdkInt = com.clma.app.powersave.rememberBlurSdkInt(), hasHazeState = hazeState != null)
     val ink = when (style.ink) {
         UsageLineInk.ON_SURFACE -> MaterialTheme.colorScheme.onSurface
         UsageLineInk.SECONDARY -> MaterialTheme.colorScheme.onSurfaceVariant

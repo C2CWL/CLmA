@@ -547,7 +547,7 @@ internal fun ChatPageContent(
     Surface(
         color = MaterialTheme.colorScheme.background,
         modifier = Modifier.fillMaxSize()
-            .then(if (focusBlur > 0.dp) Modifier.blur(focusBlur) else Modifier)
+            .then(if (focusBlur > 0.dp && !com.clma.app.powersave.LocalPowerSaving.current) Modifier.blur(focusBlur) else Modifier)
             .drawWithContent {
                 drawContent()
                 if (focusDim.value > 0f) drawRect(Color.Black.copy(alpha = focusDim.value))
@@ -1157,7 +1157,7 @@ private fun TopBar(
             )
             // API 31+: a frosted pill, the same full rounding as the glass buttons beside it.
             // Older devices keep the flat 0.86 plate.
-            val titleFrost = frostedPlateSpec(titleOnPhoto, Build.VERSION.SDK_INT)
+            val titleFrost = frostedPlateSpec(titleOnPhoto, com.clma.app.powersave.rememberBlurSdkInt())
             val titleShape = if (titleFrost != null) RoundedCornerShape(percent = 50) else RoundedCornerShape(12.dp)
             Surface(
                 onClick = {
@@ -1302,6 +1302,8 @@ private fun GlassTopBarButton(
     glass: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    // 省电模式：玻璃按钮退回静态半透明圆盘。
+    val useGlass = glass && !com.clma.app.powersave.LocalPowerSaving.current
     // 液态玻璃是动态折射材质:每个挂载点都在每个 vsync 重新捕获源层并重算折射。
     // 干净/现代布局的顶栏本身已经是一块玻璃面板,再给每个按钮各叠一块,等于把同一次
     // 重算做三遍——聊天页完全静止也会持续出帧。只有顶栏没有面板兜底的布局(Gemini)
@@ -1313,7 +1315,7 @@ private fun GlassTopBarButton(
             .size(40.dp)
             .clip(CircleShape)
             .then(
-                if (glass) {
+                if (useGlass) {
                     Modifier.hazeGlass(
                         input = HazeInput.Sources(hazeState, selection = WallpaperOnlySelection),
                         style = rikkaGlassStyle(CircleShape, blurRadius = 12.dp, depth = 0.4f),
@@ -1323,7 +1325,7 @@ private fun GlassTopBarButton(
                 }
             ),
         shape = CircleShape,
-        color = if (glass) Color.Transparent else MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+        color = if (useGlass) Color.Transparent else MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
         tonalElevation = 0.dp,
     ) {
         Box(

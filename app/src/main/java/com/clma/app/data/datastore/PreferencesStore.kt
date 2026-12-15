@@ -1438,6 +1438,10 @@ data class BotChannel(
 data class DisplaySetting(
     /** How fast streamed reply text reaches the list. Immediate publishes every token. */
     val streamingPace: StreamingPace = StreamingPace.IMMEDIATE,
+    /** 省电模式总开关：开启后关掉高刷、背景动画、毛玻璃模糊等耗电效果。默认关。 */
+    val powerSavingEnabled: Boolean = false,
+    /** 系统省电模式开着时，自动按省电模式运行。默认开。 */
+    val powerSavingFollowSystem: Boolean = true,
     val userAvatar: Avatar = Avatar.Dummy,
     val userNickname: String = "",
     val useAppIconStyleLoadingIndicator: Boolean = true,

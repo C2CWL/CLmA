@@ -126,16 +126,22 @@ internal fun AsrButton(
                         modifier = Modifier.size(36.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        val infiniteTransition = rememberInfiniteTransition(label = "asr_pulse")
-                        val scale by infiniteTransition.animateFloat(
-                            initialValue = 0.8f,
-                            targetValue = 1.2f,
-                            animationSpec = infiniteRepeatable(
-                                animation = tween(600, easing = LinearEasing),
-                                repeatMode = RepeatMode.Reverse
-                            ),
-                            label = "asr_pulse_scale"
-                        )
+                        // 省电模式：不做脉冲，固定大小。
+                        val scale = if (com.clma.app.powersave.LocalPowerSaving.current) {
+                            1f
+                        } else {
+                            val infiniteTransition = rememberInfiniteTransition(label = "asr_pulse")
+                            val pulse by infiniteTransition.animateFloat(
+                                initialValue = 0.8f,
+                                targetValue = 1.2f,
+                                animationSpec = infiniteRepeatable(
+                                    animation = tween(600, easing = LinearEasing),
+                                    repeatMode = RepeatMode.Reverse
+                                ),
+                                label = "asr_pulse_scale"
+                            )
+                            pulse
+                        }
                         Box(
                             modifier = Modifier
                                 .size(8.dp)
