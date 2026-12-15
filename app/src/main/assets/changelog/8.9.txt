@@ -1,0 +1,18 @@
+## CLmA 8.9
+
+- 新增聊天气泡页一键预设与取色板 (#715)
+- 优化设置：选项加预览、整理分组、子页入口统一加图标 (#716)
+- 优化冷启动，聊天页与输入框更早显示 (#717)
+- 优化开屏：恢复原时长并在开屏期间并行加载聊天，修复多选全选 (#718)
+- 优化聊天界面刷新率并移除渐变背景限速 (#719)
+- 新增一键省电模式 (#720)
+- 优化输入框打字流畅度，补全与草稿保存移到后台 (#721)
+
+## Changes
+- Add one-tap presets and a color picker to chat bubble settings.
+- Add option previews, regroup settings, and add icons to sub-page entries.
+- Speed up cold starts so the chat page and input box appear earlier.
+- Restore original splash timing, load chat during splash, and fix select-all.
+- Request the highest refresh rate in chat and drop gradient background throttling.
+- Add a one-tap power saving mode that disables battery-heavy effects.
+- Make typing smoother by moving draft saves and completion off the main thread.
