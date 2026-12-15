@@ -7,6 +7,10 @@ internal enum class StartupMotion(val id: String, val durationMs: Long) {
     SILK("silk", 440L),
     ORBIT("orbit", 490L),
     OBSIDIAN("obsidian", 520L),
+    BLOOM("bloom", 500L),
+    RIPPLE("ripple", 520L),
+    SHEEN("sheen", 480L),
+    STARDUST("stardust", 520L),
     OFF("off", 0L);
 
     companion object {
@@ -46,6 +50,20 @@ internal enum class StartupPace(val id: String) {
 /** Standard system exit stays native; explicitly adjusting its pace gets a visible logo motion. */
 internal fun StartupMotion.exitVisual(): StartupMotion =
     if (this == StartupMotion.SYSTEM) StartupMotion.SILK else this
+
+/** How the splash logo itself moves at a given point of the exit. liftDp is in real-splash dp. */
+internal data class StartupIconPose(val scale: Float, val liftDp: Float, val rotationDeg: Float)
+
+internal fun StartupMotion.iconPose(movement: Float): StartupIconPose = when (this) {
+    StartupMotion.SILK -> StartupIconPose(1f - .105f * movement, 16f * movement, 0f)
+    StartupMotion.ORBIT -> StartupIconPose(1f + .040f * movement, 5f * movement, 7f * movement)
+    StartupMotion.OBSIDIAN -> StartupIconPose(1f - .065f * movement, 5f * movement, 0f)
+    StartupMotion.BLOOM -> StartupIconPose(1f + .100f * movement, 2f * movement, 0f)
+    StartupMotion.RIPPLE -> StartupIconPose(1f - .040f * movement, 3f * movement, 0f)
+    StartupMotion.SHEEN -> StartupIconPose(1f - .030f * movement, 4f * movement, 0f)
+    StartupMotion.STARDUST -> StartupIconPose(1f + .050f * movement, 4f * movement, 0f)
+    else -> StartupIconPose(1f, 5f * movement, 0f)
+}
 
 internal data class StartupExitFrame(
     val movement: Float,

@@ -6,6 +6,10 @@
     <string name="setting_startup_motion_silk">絲絨浮光</string>
     <string name="setting_startup_motion_orbit">極光環軌</string>
     <string name="setting_startup_motion_obsidian">黑曜金稜</string>
+    <string name="setting_startup_motion_bloom">柔光綻放</string>
+    <string name="setting_startup_motion_ripple">玻璃漣漪</string>
+    <string name="setting_startup_motion_sheen">流光掠影</string>
+    <string name="setting_startup_motion_stardust">星塵散逸</string>
     <string name="setting_startup_motion_off">關閉</string>
     <string name="setting_startup_pace_title">開屏動畫速度</string>
     <string name="setting_startup_pace_desc">僅調整開屏退出時的過場，不延長載入等待。下次啟動生效。</string>
@@ -17,4 +21,10 @@
     <string name="setting_startup_custom_unit">毫秒</string>
     <string name="setting_startup_pace_seconds_display">%1$s · %2$s 秒</string>
     <string name="setting_startup_pace_system_display">%1$s · 由系統決定</string>
+    <string name="setting_startup_preview_title">預覽</string>
+    <string name="setting_startup_preview_replay">重播</string>
+    <string name="setting_startup_preview_hint">依目前選擇的動畫與速度播放。實際啟動時，結束時刻還要看應用載入快慢。</string>
+    <string name="setting_startup_preview_system_note">系統預設由 Android 系統自行播放，這裡只是近似效果。</string>
+    <string name="setting_startup_preview_off_note">已關閉：開屏會直接消失。</string>
+    <string name="setting_startup_preview_saving">省電模式已開，只在點「重播」時播放。</string>
 </resources>
