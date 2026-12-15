@@ -42,6 +42,7 @@ import com.clma.app.ui.components.ui.CardGroup
 import com.clma.app.ui.components.ui.PercentSlider
 import com.clma.app.ui.components.ui.Select
 import com.clma.app.ui.context.LocalToaster
+import com.clma.app.ui.theme.ChatTextScaleScope
 import com.clma.app.ui.theme.FontScale
 import com.clma.app.ui.theme.rememberChatFontFamily
 import com.clma.app.ui.theme.resolveUiFontFamily
@@ -200,6 +201,7 @@ fun SettingFontsPage(vm: SettingVM = koinViewModel()) {
                         }
                     }
                 )
+                item(headlineContent = { ChatFontPreview(displaySetting) })
                 item(
                     headlineContent = { Text(stringResource(R.string.setting_display_page_ui_font_family_title)) },
                     supportingContent = {
@@ -276,6 +278,7 @@ fun SettingFontsPage(vm: SettingVM = koinViewModel()) {
                         }
                     }
                 )
+                item(headlineContent = { UiFontPreview(displaySetting) })
                 item(
                     headlineContent = { Text(stringResource(R.string.setting_display_page_font_size_title)) },
                     supportingContent = {
@@ -289,14 +292,17 @@ fun SettingFontsPage(vm: SettingVM = koinViewModel()) {
                                 title = stringResource(R.string.setting_display_page_font_size_title),
                             ) { ratio ->
                                 // Follows the thumb while dragging; the setting is saved on release.
-                                MarkdownBlock(
-                                    content = stringResource(R.string.setting_display_page_font_size_preview),
-                                    style = LocalTextStyle.current.copy(
-                                        fontSize = LocalTextStyle.current.fontSize * ratio,
-                                        lineHeight = LocalTextStyle.current.lineHeight * ratio,
-                                        fontFamily = chatFontFamily
+                                // Chat text ignores the UI font size, so draw it in the chat scale.
+                                ChatTextScaleScope {
+                                    MarkdownBlock(
+                                        content = stringResource(R.string.setting_display_page_font_size_preview),
+                                        style = LocalTextStyle.current.copy(
+                                            fontSize = LocalTextStyle.current.fontSize * ratio,
+                                            lineHeight = LocalTextStyle.current.lineHeight * ratio,
+                                            fontFamily = chatFontFamily
+                                        )
                                     )
-                                )
+                                }
                             }
                         }
                     }

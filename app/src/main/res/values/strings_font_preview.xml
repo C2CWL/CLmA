@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setting_font_preview_chat_label">Chat font preview</string>
+    <string name="setting_font_preview_chat_user">Can you write a short intro for me? 0123456789</string>
+    <string name="setting_font_preview_chat_reply">Sure! Here is a draft: Hello, I enjoy design and clear writing. Abc xyz 你好</string>
+    <string name="setting_font_preview_ui_label">Interface font preview</string>
+    <string name="setting_font_preview_ui_title">Notifications and floating window</string>
+    <string name="setting_font_preview_ui_summary">Reminders and quick access, Abc 0123</string>
+    <string name="setting_font_preview_ui_button">Save</string>
+    <string name="setting_font_preview_ui_hint">Menus, titles and settings</string>
+</resources>

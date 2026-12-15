@@ -954,7 +954,7 @@
   <string name="setting_display_page_ui_font_family_desc">Font for the app interface outside chat messages. Chat messages keep using the chat font.</string>
   <string name="setting_display_page_ui_custom_font_title">Custom UI Font</string>
   <string name="setting_display_page_ui_font_scale_title">UI Font Size</string>
-  <string name="setting_display_page_ui_font_scale_desc">Scales text across the whole app (on top of the system font size). Combined with the system font size it is capped at 200%. Layout spacing is unchanged.</string>
+  <string name="setting_display_page_ui_font_scale_desc">Scales text across the app interface (on top of the system font size), but not chat messages: their size is set by Chat Font Size above. Combined with the system font size it is capped at 200%. Layout spacing is unchanged.</string>
   <string name="setting_display_page_ui_font_scale_preview">Sample text at this size</string>
   <string name="setting_display_page_live_update_notification">Live Update Notification</string>
   <string name="setting_display_page_live_update_notification_desc">Show real-time notification updates during message generation (Android 15+)</string>

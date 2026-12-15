@@ -7,8 +7,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.Density
 import com.clma.app.data.datastore.ChatFontFamily
 import com.clma.app.data.datastore.DisplaySetting
 import java.io.File
@@ -22,6 +24,24 @@ fun ChatFontProvider(
 ) {
     val chatFontFamily = rememberChatFontFamily(displaySetting)
     CompositionLocalProvider(LocalChatFontFamily provides chatFontFamily) {
+        ChatTextScaleScope(content)
+    }
+}
+
+/**
+ * Runs [content] with the UI font size cancelled: `Density.fontScale` goes back to the system
+ * font scale, so text in here is sized by the system scale and the chat font size slider only.
+ * `dp` layout is untouched. Everything outside (top bar, input, settings, menus) keeps the UI
+ * font size.
+ */
+@Composable
+fun ChatTextScaleScope(content: @Composable () -> Unit) {
+    val density = LocalDensity.current
+    val chatScale = FontScale.chatAreaFontScale(density.fontScale, LocalBaseFontScale.current)
+    val chatDensity = remember(density, chatScale) {
+        if (chatScale == density.fontScale) density else Density(density.density, chatScale)
+    }
+    CompositionLocalProvider(LocalDensity provides chatDensity) {
         content()
     }
 }
