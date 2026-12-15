@@ -11,6 +11,9 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.RectF
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.os.SystemClock
@@ -130,16 +133,11 @@ private fun animateStartupExit(
         backdrop?.alpha = (originalBackgroundAlpha * frame.backdropAlpha).toInt()
         splash.alpha = frame.foregroundAlpha
         val movement = frame.movement
-        val scale = when (motion) {
-            StartupMotion.SILK -> 1f - .105f * movement
-            StartupMotion.ORBIT -> 1f + .040f * movement
-            StartupMotion.OBSIDIAN -> 1f - .065f * movement
-            else -> 1f
-        }
-        icon.translationY = originalY - (if (motion == StartupMotion.SILK) 16f else 5f) * density * movement
-        if (motion == StartupMotion.ORBIT) icon.rotation = originalRotation + 7f * movement
-        icon.scaleX = originalScaleX * scale
-        icon.scaleY = originalScaleY * scale
+        val pose = motion.iconPose(movement)
+        icon.translationY = originalY - pose.liftDp * density
+        if (pose.rotationDeg != 0f) icon.rotation = originalRotation + pose.rotationDeg
+        icon.scaleX = originalScaleX * pose.scale
+        icon.scaleY = originalScaleY * pose.scale
         decoration?.let { trace ->
             trace.progress = movement
             trace.visibility = frame.traceAlpha
@@ -175,10 +173,15 @@ internal class StartupTrace(
     }
     private val oval = RectF()
     private val facet = Path()
+    private val clip = Path()
 
     override fun draw(canvas: Canvas) {
         val phase = progress.coerceIn(0f, 1f)
         val size = radius * (1f + .22f * phase)
+        // Movement settles near .8, so the newer styles stretch it to a full 0..1 run.
+        val run = (phase / .8f).coerceIn(0f, 1f)
+        val out = 1f - (1f - run) * (1f - run)
+        paint.style = Paint.Style.STROKE
         when (motion) {
             StartupMotion.SILK -> {
                 paint.color = if (dark) Color.rgb(201, 208, 219) else Color.rgb(82, 93, 110)
@@ -208,6 +211,71 @@ internal class StartupTrace(
                 paint.strokeWidth = density * .85f
                 paint.alpha = (77 * visibility).toInt()
                 drawFacet(canvas, size * 1.12f, 1f)
+            }
+            StartupMotion.BLOOM -> {
+                // A soft warm glow: stacked translucent discs, brightest in the middle.
+                paint.style = Paint.Style.FILL
+                paint.color = if (dark) Color.rgb(255, 214, 170) else Color.rgb(226, 150, 110)
+                val base = (15f * visibility * (1f - .45f * run)).toInt()
+                for (i in 0 until 6) {
+                    paint.alpha = base
+                    canvas.drawCircle(centerX, centerY, radius * (.55f + .24f * i) * (1f + .6f * out), paint)
+                }
+            }
+            StartupMotion.RIPPLE -> {
+                // Three thin rings spreading outward one after another, like touching glass.
+                paint.color = if (dark) Color.rgb(170, 205, 235) else Color.rgb(70, 120, 170)
+                for (i in 0 until 3) {
+                    val local = (run * 1.3f - i * .24f).coerceIn(0f, 1f)
+                    if (local <= 0f) continue
+                    val ease = 1f - (1f - local) * (1f - local)
+                    paint.strokeWidth = density * 1.3f * (1f - .5f * local)
+                    paint.alpha = (140f * (1f - local) * visibility).toInt()
+                    canvas.drawCircle(centerX, centerY, radius * (.78f + 1.0f * ease), paint)
+                }
+            }
+            StartupMotion.SHEEN -> {
+                // A diagonal band of light glides across the logo disc.
+                paint.style = Paint.Style.FILL
+                paint.color = if (dark) Color.WHITE else Color.rgb(200, 125, 99)
+                val disc = radius * .9f
+                clip.rewind()
+                clip.addCircle(centerX, centerY, disc, Path.Direction.CW)
+                canvas.save()
+                canvas.clipPath(clip)
+                val glow = sin(PI.toFloat() * run)
+                val bandX = centerX + disc * (-1.5f + 3.0f * out)
+                val slant = disc * .55f
+                for (i in 0 until 4) {
+                    val half = disc * (.34f - .07f * i)
+                    paint.alpha = (34f * glow * visibility).toInt()
+                    facet.rewind()
+                    facet.moveTo(bandX - half + slant, centerY - disc)
+                    facet.lineTo(bandX + half + slant, centerY - disc)
+                    facet.lineTo(bandX + half - slant, centerY + disc)
+                    facet.lineTo(bandX - half - slant, centerY + disc)
+                    facet.close()
+                    canvas.drawPath(facet, paint)
+                }
+                canvas.restore()
+            }
+            StartupMotion.STARDUST -> {
+                // A few dozen specks drift off the logo and fade, like fine dust in light.
+                paint.style = Paint.Style.FILL
+                paint.color = if (dark) Color.rgb(236, 210, 160) else Color.rgb(200, 125, 99)
+                for (i in 0 until 16) {
+                    val seed = ((i * 53) % 11) / 10f
+                    val angle = i * 2.3999631f
+                    val reach = radius * (.95f + (.9f + .9f * seed) * out)
+                    val fade = (1f - .75f * run) * (.55f + .45f * seed)
+                    paint.alpha = (190f * fade * visibility).toInt()
+                    canvas.drawCircle(
+                        centerX + cos(angle) * reach,
+                        centerY + sin(angle) * reach,
+                        density * (1.0f + 1.3f * seed) * (1f - .5f * run),
+                        paint,
+                    )
+                }
             }
             else -> Unit
         }

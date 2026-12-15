@@ -6,6 +6,10 @@
     <string name="setting_startup_motion_silk">Silk</string>
     <string name="setting_startup_motion_orbit">Aurora Orbit</string>
     <string name="setting_startup_motion_obsidian">Obsidian</string>
+    <string name="setting_startup_motion_bloom">Soft Bloom</string>
+    <string name="setting_startup_motion_ripple">Glass Ripple</string>
+    <string name="setting_startup_motion_sheen">Light Sheen</string>
+    <string name="setting_startup_motion_stardust">Stardust</string>
     <string name="setting_startup_motion_off">Off</string>
     <string name="setting_startup_pace_title">Launch animation speed</string>
     <string name="setting_startup_pace_desc">Changes the exit transition length, without delaying loading. Applies on next launch.</string>

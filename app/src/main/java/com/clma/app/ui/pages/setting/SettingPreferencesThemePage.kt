@@ -257,6 +257,10 @@ fun SettingPreferencesThemePage(
                                         StartupMotion.SILK -> R.string.setting_startup_motion_silk
                                         StartupMotion.ORBIT -> R.string.setting_startup_motion_orbit
                                         StartupMotion.OBSIDIAN -> R.string.setting_startup_motion_obsidian
+                                        StartupMotion.BLOOM -> R.string.setting_startup_motion_bloom
+                                        StartupMotion.RIPPLE -> R.string.setting_startup_motion_ripple
+                                        StartupMotion.SHEEN -> R.string.setting_startup_motion_sheen
+                                        StartupMotion.STARDUST -> R.string.setting_startup_motion_stardust
                                         StartupMotion.OFF -> R.string.setting_startup_motion_off
                                     },
                                 )

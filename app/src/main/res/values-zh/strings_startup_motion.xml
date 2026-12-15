@@ -6,6 +6,10 @@
     <string name="setting_startup_motion_silk">丝绒浮光</string>
     <string name="setting_startup_motion_orbit">极光环轨</string>
     <string name="setting_startup_motion_obsidian">黑曜金棱</string>
+    <string name="setting_startup_motion_bloom">柔光绽放</string>
+    <string name="setting_startup_motion_ripple">玻璃涟漪</string>
+    <string name="setting_startup_motion_sheen">流光掠影</string>
+    <string name="setting_startup_motion_stardust">星尘散逸</string>
     <string name="setting_startup_motion_off">关闭</string>
     <string name="setting_startup_pace_title">开屏动画速度</string>
     <string name="setting_startup_pace_desc">只调整开屏退出时的过渡，不延长加载等待。下次启动生效。</string>

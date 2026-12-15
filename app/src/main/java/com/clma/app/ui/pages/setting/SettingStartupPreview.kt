@@ -49,6 +49,7 @@ import com.clma.app.ui.theme.StartupMotion
 import com.clma.app.ui.theme.StartupPace
 import com.clma.app.ui.theme.StartupTrace
 import com.clma.app.ui.theme.exitVisual
+import com.clma.app.ui.theme.iconPose
 import com.clma.app.ui.theme.startupExitFrame
 import kotlinx.coroutines.delay
 import me.rerere.hugeicons.HugeIcons
@@ -145,16 +146,12 @@ internal fun StartupMotionPreview(
 
             val center = Offset(w / 2f, h / 2f)
             val movement = frame.movement
-            val scaleBy = when (visual) {
-                StartupMotion.SILK -> 1f - .105f * movement
-                StartupMotion.ORBIT -> 1f + .040f * movement
-                StartupMotion.OBSIDIAN -> 1f - .065f * movement
-                else -> 1f
-            }
+            val pose = visual.iconPose(movement)
+            val scaleBy = pose.scale
             // Offsets are in dp on the real (larger) splash icon; shrink with the smaller preview icon.
             val shrink = iconDp / 192f
-            val lift = (if (visual == StartupMotion.SILK) 16f else 5f) * density.density * shrink * movement
-            val turn = if (visual == StartupMotion.ORBIT) 7f * movement else 0f
+            val lift = pose.liftDp * density.density * shrink
+            val turn = pose.rotationDeg
             translate(0f, -lift) {
                 scale(scaleBy, scaleBy, center) {
                     rotate(turn, center) {
