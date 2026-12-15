@@ -330,6 +330,21 @@ fun SettingPreferencesThemePage(
             }
         }
 
+        if (section == SettingsDetailSection.STARTUP_IDENTITY) item {
+            CardGroup {
+                item(
+                    headlineContent = { Text(stringResource(R.string.setting_startup_preview_title)) },
+                    supportingContent = {
+                        StartupMotionPreview(
+                            motion = startupMotion,
+                            pace = startupPace,
+                            customMs = startupCustomMs,
+                        )
+                    },
+                )
+            }
+        }
+
         if (section == SettingsDetailSection.APP_ICON) item {
             CardGroup {
                 item(

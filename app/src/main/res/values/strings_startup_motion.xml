@@ -17,4 +17,10 @@
     <string name="setting_startup_custom_unit">ms</string>
     <string name="setting_startup_pace_seconds_display">%1$s · %2$s s</string>
     <string name="setting_startup_pace_system_display">%1$s · System timing</string>
+    <string name="setting_startup_preview_title">Preview</string>
+    <string name="setting_startup_preview_replay">Replay</string>
+    <string name="setting_startup_preview_hint">Plays the selected animation at the selected speed. At a real launch the end also waits for the app to load.</string>
+    <string name="setting_startup_preview_system_note">System default is drawn by Android itself, so this is only a close imitation.</string>
+    <string name="setting_startup_preview_off_note">Off: the opening screen disappears right away.</string>
+    <string name="setting_startup_preview_saving">Power saving is on, so it only plays when you tap Replay.</string>
 </resources>

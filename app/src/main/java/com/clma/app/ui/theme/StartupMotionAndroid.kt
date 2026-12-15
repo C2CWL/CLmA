@@ -158,7 +158,7 @@ private fun animateStartupExit(
 }
 
 /** A single small, allocation-free motif on the existing Android splash, never a second screen. */
-private class StartupTrace(
+internal class StartupTrace(
     private val motion: StartupMotion,
     private val centerX: Float,
     private val centerY: Float,

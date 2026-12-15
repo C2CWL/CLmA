@@ -17,4 +17,10 @@
     <string name="setting_startup_custom_unit">毫秒</string>
     <string name="setting_startup_pace_seconds_display">%1$s · %2$s 秒</string>
     <string name="setting_startup_pace_system_display">%1$s · 由系统决定</string>
+    <string name="setting_startup_preview_title">预览</string>
+    <string name="setting_startup_preview_replay">重播</string>
+    <string name="setting_startup_preview_hint">按当前选择的动画和速度播放。真实启动时，结束时刻还要看应用加载快慢。</string>
+    <string name="setting_startup_preview_system_note">系统默认由安卓系统自己播放，这里只是近似效果。</string>
+    <string name="setting_startup_preview_off_note">已关闭：开屏会直接消失。</string>
+    <string name="setting_startup_preview_saving">省电模式已开，只在点「重播」时播放。</string>
 </resources>
