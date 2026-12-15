@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setting_font_preview_chat_label">聊天字体预览</string>
+    <string name="setting_font_preview_chat_user">帮我写一段简短的自我介绍。0123456789</string>
+    <string name="setting_font_preview_chat_reply">好的，草稿如下：你好，我喜欢设计，也喜欢把话说清楚。Abc xyz</string>
+    <string name="setting_font_preview_ui_label">界面字体预览</string>
+    <string name="setting_font_preview_ui_title">通知与悬浮</string>
+    <string name="setting_font_preview_ui_summary">消息提醒和快捷入口，Abc 0123</string>
+    <string name="setting_font_preview_ui_button">保存</string>
+    <string name="setting_font_preview_ui_hint">菜单、标题和设置项</string>
+</resources>

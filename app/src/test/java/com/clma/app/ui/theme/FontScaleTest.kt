@@ -111,4 +111,32 @@ class FontScaleTest {
         assertEquals(2.0f / 1.5f, FontScale.previewRatio(1.5f, currentFontScale = 1.5f, candidateUiScale = 2.0f), eps)
         assertEquals(1f, FontScale.previewRatio(1.0f, currentFontScale = 0f, candidateUiScale = 2.0f), eps)
     }
+
+    @Test
+    fun `chat text size ignores the UI font size`() {
+        for (system in listOf(0.85f, 1.0f, 1.3f)) {
+            for (chat in listOf(0.5f, 1.0f, 1.09f, 2.0f)) {
+                val expected = system * chat
+                for (ui in listOf(0.5f, 1.0f, 1.01f, 1.5f, 2.0f)) {
+                    val applied = FontScale.effectiveFontScale(system, ui)
+                    assertEquals(expected, FontScale.chatTextScale(applied, system, chat), 0.0001f)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `chat area scale goes back to the system scale`() {
+        assertEquals(1.0f, FontScale.chatAreaFontScale(1.5f, 1.0f), 0f)
+        assertEquals(1.3f, FontScale.chatAreaFontScale(1.3f, 1.3f), 0f)
+        // Capped combination: system 1.5 x UI 2.0 -> 2.0 applied, chat still 1.5.
+        assertEquals(1.5f, FontScale.chatAreaFontScale(FontScale.effectiveFontScale(1.5f, 2.0f), 1.5f), 0f)
+    }
+
+    @Test
+    fun `chat area scale keeps the current scale when system scale is unknown`() {
+        assertEquals(1.4f, FontScale.chatAreaFontScale(1.4f, null), 0f)
+        assertEquals(1.4f, FontScale.chatAreaFontScale(1.4f, 0f), 0f)
+        assertEquals(1.4f, FontScale.chatAreaFontScale(1.4f, Float.NaN), 0f)
+    }
 }

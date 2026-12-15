@@ -62,6 +62,23 @@ object FontScale {
     }
 
     /**
+     * `Density.fontScale` for the chat area. Chat text follows the system font scale and the chat
+     * font size slider only, so the UI font size ([storedUiScale] in [effectiveFontScale]) is
+     * cancelled there: the chat area goes back to [systemFontScale]. When the system scale is
+     * unknown (null, zero, NaN) the current scale is kept as is.
+     */
+    fun chatAreaFontScale(currentFontScale: Float, systemFontScale: Float?): Float {
+        if (systemFontScale == null || systemFontScale.isNaN() || systemFontScale.isInfinite() || systemFontScale <= 0f) {
+            return currentFontScale
+        }
+        return systemFontScale
+    }
+
+    /** Final size factor of chat text: the chat area font scale times the chat font size ratio. */
+    fun chatTextScale(currentFontScale: Float, systemFontScale: Float?, chatRatio: Float): Float =
+        chatAreaFontScale(currentFontScale, systemFontScale) * chatRatio
+
+    /**
      * Size factor for a preview line showing what [candidateUiScale] would look like, relative to
      * the font scale currently applied ([currentFontScale]). 1 when nothing would change.
      */
