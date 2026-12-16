@@ -74,6 +74,64 @@ class BackupManagerTest {
         directory.deleteRecursively()
     }
 
+    @Test fun localPlainZipSkipsSecretsAndRestoresWithoutAPassword() = runBlocking {
+        val local = manager.localBackups
+        val items = listOf(BackupItem.SECRETS)
+        assertFalse(local.hasPassword())
+        val archive = local.export(items, encryptedTarget = false)
+        ZipFile(archive).use { zip ->
+            assertTrue(zip.getEntry("settings.json") != null)
+            assertNull(zip.getEntry(BackupLayout.SECRETS_FILE))
+        }
+        assertEquals(LocalRestoreResult.STAGED, local.restore(archive, items))
+    }
+
+    @Test fun localPasswordSurvivesReopenAndOlderArchivesAllowManualUnlock() = runBlocking {
+        val password = "local-only fixture 456!"
+        manager.localBackups.setPassword(password)
+        val local = LocalBackups(context, manager)
+        assertTrue(local.hasPassword())
+        val stored = File(context.noBackupFilesDir, "local-backup-password.enc")
+        assertFalse(stored.readBytes().decodeToString().contains(password))
+        val items = listOf(BackupItem.CONFIG, BackupItem.SECRETS)
+        val archive = local.export(items, encryptedTarget = true)
+        assertTrue(WholeBackupEncryption.isEncrypted(archive))
+        val decoded = File(directory, "decoded.zip")
+        archive.inputStream().use { source ->
+            decoded.outputStream().use { out ->
+                WholeBackupEncryption.read(source, out, password.toCharArray(), {}, { Long.MAX_VALUE })
+            }
+        }
+        ZipFile(decoded).use { zip ->
+            assertTrue(zip.getEntry("settings.json") != null)
+            assertTrue(zip.getEntry(BackupLayout.SECRETS_FILE) != null)
+            for (entry in zip.entries()) {
+                assertFalse(entry.name.contains(stored.name))
+                val bytes = zip.getInputStream(entry).use { it.readBytes() }
+                assertFalse(bytes.decodeToString().contains(password))
+                assertFalse(bytes.contentEquals(stored.readBytes()))
+            }
+        }
+        local.setPassword("new fixture password")
+        assertEquals(LocalRestoreResult.ASK_ARCHIVE_PASSWORD, local.restore(archive, items))
+        assertEquals(LocalRestoreResult.ASK_SECRETS_PASSWORD, local.restore(decoded, items))
+        assertFalse(File(context.noBackupFilesDir, "backup-restore/pending").exists())
+        local.setPassword(null)
+        assertFalse(local.hasPassword())
+        assertTrue(runCatching { local.export(items, encryptedTarget = true) }.isFailure)
+        assertEquals(LocalRestoreResult.ASK_ARCHIVE_PASSWORD, local.restore(archive, items))
+        assertEquals(LocalRestoreResult.STAGED, local.restore(decoded, items, password))
+        assertFalse(local.hasPassword())
+    }
+
+    @Test fun savedPasswordAutomaticallyOpensLegacySecretsZip() = runBlocking {
+        val password = "legacy secrets fixture"
+        val items = listOf(BackupItem.SECRETS)
+        val archive = manager.createBackup(items, password, encryptEntireArchive = false)
+        manager.localBackups.setPassword(password)
+        assertEquals(LocalRestoreResult.STAGED, manager.localBackups.restore(archive, items))
+    }
+
     @Test fun localSafetySnapshotIsEncryptedAndRestoresAfterManagerReopen() = runBlocking {
         val settingsStore = GlobalContext.get().get<SettingsStore>()
         val writer = LocalSnapshotManager(context, manager, settingsStore)
@@ -177,7 +235,8 @@ class BackupManagerTest {
             assertTrue(protected.isFile)
             assertFalse(protected.readBytes().decodeToString().contains(providerKey))
 
-            val archive = manager.createBackup(emptyList(), password, encryptEntireArchive = true)
+            manager.localBackups.setPassword(password)
+            val archive = manager.localBackups.export(emptyList(), encryptedTarget = true)
             assertTrue(WholeBackupEncryption.isEncrypted(archive))
             val decodedZip = ByteArrayOutputStream()
             archive.inputStream().use {
@@ -194,7 +253,7 @@ class BackupManagerTest {
                 assertEquals(null, zip.nextEntry)
             }
 
-            manager.stageRestore(archive, emptyList(), password)
+            assertEquals(LocalRestoreResult.STAGED, manager.localBackups.restore(archive, emptyList()))
             val root = File(context.noBackupFilesDir, "backup-restore")
             val staged = File(root, "pending/settings.json")
             val protectedStage = File(root, "pending/settings.json.enc")

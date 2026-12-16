@@ -7,4 +7,12 @@
     <string name="backup_archive_plain_title">未整包加密的备份</string>
     <string name="backup_archive_plain_note">即使未勾选「密钥」，此 ZIP 也可能包含 API 密钥、已保存的 SSH 凭据及其他隐私数据。请启用整包加密来保护这些内容。</string>
     <string name="backup_archive_plain_confirm">不整包加密，继续</string>
+    <string name="backup_local_password">本地备份密码</string>
+    <string name="backup_local_saved">密码已保存在本机，本地导出时自动加密整个备份。点按可修改或清除密码。</string>
+    <string name="backup_local_plain">未保存密码。导出为未加密的 ZIP，即使已勾选「密钥」也会跳过该项。</string>
+    <string name="backup_local_help">请输入 12 至 256 个字符，并另行妥善保管密码。修改或清除后，已有备份仍需使用原密码恢复。</string>
+    <string name="backup_local_clear">清除已保存的密码</string>
+    <string name="backup_local_save_failed">无法更新已保存的密码。</string>
+    <string name="backup_local_changed">备份密码设置已更改，请重新导出。</string>
+    <string name="backup_local_export_failed">导出失败：%1$s</string>
 </resources>
