@@ -50,10 +50,15 @@ class RealtimeProtocolTest {
             parseRealtimeEvent("""{"type":"conversation.item.input_audio_transcription.completed","item_id":"b","transcript":" done "}"""),
         )
         assertEquals(
-            RealtimeEvent.Failed("bad audio"),
-            parseRealtimeEvent("""{"type":"conversation.item.input_audio_transcription.failed","error":{"message":"bad audio"}}"""),
+            RealtimeEvent.TranscriptionFailed("c", "bad audio"),
+            parseRealtimeEvent("""{"type":"conversation.item.input_audio_transcription.failed","item_id":"c","error":{"message":"bad audio"}}"""),
         )
-        assertEquals(RealtimeEvent.Failed("ASR realtime error"), parseRealtimeEvent("""{"type":"error"}"""))
+        assertEquals(RealtimeEvent.ServerError("ASR realtime error"), parseRealtimeEvent("""{"type":"error"}"""))
+        assertEquals(
+            RealtimeEvent.Preview("d", "你好世"),
+            parseRealtimeEvent("""{"type":"conversation.item.input_audio_transcription.text","item_id":"d","text":"你好","stash":"世"}"""),
+        )
+        assertEquals(RealtimeEvent.SessionFinished, parseRealtimeEvent("""{"type":"session.finished"}"""))
         assertTrue(parseRealtimeEvent("""{"type":"session.created"}""") is RealtimeEvent.Other)
     }
 
@@ -62,6 +67,8 @@ class RealtimeProtocolTest {
         val event = Json.parseToJsonElement(realtimeAudioAppend(byteArrayOf(1, 2, 3, 4), 2)).toString()
         val expected = Base64.getEncoder().encodeToString(byteArrayOf(1, 2))
         assertEquals("""{"type":"input_audio_buffer.append","audio":"$expected"}""", event)
+        val tagged = realtimeAudioAppend(byteArrayOf(1, 2), 2, eventId = "evt_1")
+        assertEquals("""{"event_id":"evt_1","type":"input_audio_buffer.append","audio":"$expected"}""", tagged)
     }
 
     @Test
@@ -72,6 +79,9 @@ class RealtimeProtocolTest {
         assertEquals("hello wor", book.addDelta("2", "wor"))
         assertEquals("Hello. wor", book.complete("1", "Hello."))
         assertEquals("Hello.", book.complete("2", ""))
+        assertEquals("Hello. draft", book.setDraft("3", "draft"))
+        assertEquals("Hello. preview", book.setDraft("3", "preview"))
+        assertEquals("Hello.", book.dropDraft("3"))
         book.reset()
         assertEquals("", book.complete("x", ""))
     }

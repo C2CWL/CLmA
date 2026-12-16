@@ -1,15 +1,13 @@
 package com.clma.asr.providers
 
-import android.Manifest
-import android.annotation.SuppressLint
 import android.content.Context
-import android.content.pm.PackageManager
-import android.media.AudioFormat
-import android.media.AudioRecord
-import android.media.MediaRecorder
-import android.util.Base64
 import android.util.Log
-import androidx.core.content.ContextCompat
+import com.clma.asr.ASRController
+import com.clma.asr.ASRProviderSetting
+import com.clma.asr.ASRState
+import com.clma.asr.ASRStatus
+import com.clma.asr.MicrophoneCapture
+import com.clma.asr.pushLevel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -22,378 +20,249 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import com.clma.asr.ASRController
-import com.clma.asr.ASRProviderSetting
-import com.clma.asr.ASRState
-import com.clma.asr.ASRStatus
-import com.clma.asr.appendAmplitude
-import com.clma.asr.calculateRmsAmplitude
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
-import org.json.JSONObject
-import java.util.Collections
-import java.util.concurrent.ConcurrentHashMap
 
-private const val TAG = "DashScopeASR"
-private const val MAX_WEBSOCKET_QUEUE_BYTES = 100_000L
-private const val SESSION_FINISH_TIMEOUT_MS = 10_000L
+private const val LOG_TAG = "DashScopeASR"
+private const val FINISH_WAIT_MS = 10_000L
 
+/**
+ * Alibaba Bailian realtime ASR via its OpenAI-Realtime-compatible WebSocket, with server VAD.
+ * stop() first lets the capture loop end, then sends session.finish and waits up to 10 s for
+ * session.finished before closing.
+ */
 class DashScopeASRController(
     private val context: Context,
     private val httpClient: OkHttpClient,
-    private val provider: ASRProviderSetting.DashScope
+    private val provider: ASRProviderSetting.DashScope,
 ) : ASRController {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val main = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val mic = MicrophoneCapture(provider.sampleRate)
+    private val book = RealtimeTranscriptBook()
 
     private val _state = MutableStateFlow(ASRState(isAvailable = true))
     override val state: StateFlow<ASRState> = _state.asStateFlow()
 
-    private var webSocket: WebSocket? = null
-    private var recorderJob: Job? = null
-    private var finishTimeoutJob: Job? = null
-    private var audioRecord: AudioRecord? = null
-    private var onTranscriptChange: ((String) -> Unit)? = null
-    private val completedTranscripts = Collections.synchronizedList(mutableListOf<String>())
-    private val partialTranscripts = ConcurrentHashMap<String, String>()
+    private var socket: WebSocket? = null
+    private var capture: Job? = null
+    private var finishing: Job? = null
+    private var listener: ((String) -> Unit)? = null
 
     override fun start(onTranscriptChange: (String) -> Unit) {
         if (state.value.isRecording) return
-        if (ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.RECORD_AUDIO
-            ) != PackageManager.PERMISSION_GRANTED
-        ) {
-            setError("Microphone permission is required")
+        if (!context.canRecordAudio()) {
+            fail(MIC_PERMISSION_MESSAGE)
             return
         }
+        listener = onTranscriptChange
+        book.reset()
+        _state.value = ASRState(status = ASRStatus.Connecting, isAvailable = true)
 
-        this.onTranscriptChange = onTranscriptChange
-        completedTranscripts.clear()
-        partialTranscripts.clear()
-        _state.update {
-            ASRState(
-                status = ASRStatus.Connecting,
-                isAvailable = true
-            )
-        }
-
-        val request = Request.Builder()
-            .url(provider.websocketEndpoint())
+        val handshake = Request.Builder()
+            .url(dashScopeRealtimeEndpoint(provider))
             .addHeader("Authorization", "Bearer ${provider.apiKey}")
             .build()
+        socket = httpClient.newWebSocket(handshake, Events())
+    }
 
-        webSocket = httpClient.newWebSocket(request, object : WebSocketListener() {
-            override fun onOpen(webSocket: WebSocket, response: Response) {
-                if (this@DashScopeASRController.webSocket !== webSocket ||
-                    state.value.status != ASRStatus.Connecting
-                ) {
-                    webSocket.close(1000, "cancelled")
-                    return
-                }
-                webSocket.send(provider.sessionUpdateEvent().toString())
-                _state.update { it.copy(status = ASRStatus.Listening, errorMessage = null) }
-                startRecorder(webSocket)
+    private inner class Events : WebSocketListener() {
+        override fun onOpen(webSocket: WebSocket, response: Response) {
+            if (socket !== webSocket || state.value.status != ASRStatus.Connecting) {
+                webSocket.close(1000, "cancelled")
+                return
             }
+            webSocket.send(dashScopeSessionUpdate(provider).toString())
+            _state.update { it.copy(status = ASRStatus.Listening, errorMessage = null) }
+            startCapture(webSocket)
+        }
 
-            override fun onMessage(webSocket: WebSocket, text: String) {
-                if (this@DashScopeASRController.webSocket === webSocket) {
-                    handleServerEvent(webSocket, text)
-                }
-            }
+        override fun onMessage(webSocket: WebSocket, text: String) {
+            if (socket === webSocket) onServerEvent(webSocket, text)
+        }
 
-            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                val handshakeResult = response?.let { " (HTTP ${it.code} ${it.message})" }.orEmpty()
-                Log.e(TAG, "DashScope ASR websocket failed$handshakeResult", t)
-                if (this@DashScopeASRController.webSocket !== webSocket) return
+        override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+            val http = response?.let { " (HTTP ${it.code} ${it.message})" }.orEmpty()
+            Log.e(LOG_TAG, "websocket failed$http", t)
+            if (socket !== webSocket) return
+            endSocketBookkeeping()
+            fail(t.message ?: "ASR websocket failed")
+        }
 
-                finishTimeoutJob?.cancel()
-                finishTimeoutJob = null
-                this@DashScopeASRController.webSocket = null
-                releaseRecorder()
-                setError(t.message ?: "ASR websocket failed")
-            }
+        override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+            Log.d(LOG_TAG, "websocket closed: code=$code, reason=$reason")
+            if (socket !== webSocket) return
+            endSocketBookkeeping()
+            _state.update { it.copy(status = ASRStatus.Idle, errorMessage = null) }
+        }
+    }
 
-            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                Log.d(TAG, "DashScope ASR websocket closed: code=$code, reason=$reason")
-                if (this@DashScopeASRController.webSocket !== webSocket) return
-
-                finishTimeoutJob?.cancel()
-                finishTimeoutJob = null
-                this@DashScopeASRController.webSocket = null
-                releaseRecorder()
-                _state.update {
-                    it.copy(
-                        status = ASRStatus.Idle,
-                        errorMessage = null
-                    )
-                }
-            }
-        })
+    private fun endSocketBookkeeping() {
+        finishing?.cancel()
+        finishing = null
+        socket = null
+        releaseMic()
     }
 
     override fun pauseCapture() {
-        recorderJob?.cancel()
-        runCatching { audioRecord?.stop() }
+        capture?.cancel()
+        mic.halt()
     }
 
     override fun stop() {
         val wasListening = state.value.status == ASRStatus.Listening
-        val activeRecorderJob = recorderJob
-        val socket = webSocket
-        if (socket == null && activeRecorderJob == null) {
-            releaseRecorder()
+        val running = capture
+        val current = socket
+        if (current == null && running == null) {
+            releaseMic()
             _state.update { it.copy(status = ASRStatus.Idle) }
             return
         }
-
         _state.update { it.copy(status = ASRStatus.Stopping) }
-        activeRecorderJob?.cancel()
-        // AudioRecord.read() is blocking, so stop it to let the cancelled recorder job finish.
-        runCatching { audioRecord?.stop() }
+        running?.cancel()
+        mic.halt() // unblocks a pending read so the loop can end
 
-        finishTimeoutJob?.cancel()
-        finishTimeoutJob = scope.launch {
-            // Do not enqueue session.finish until the capture loop can no longer send audio frames.
-            activeRecorderJob?.join()
-            releaseRecorder()
-
-            if (socket == null) {
+        finishing?.cancel()
+        finishing = main.launch {
+            running?.join() // no audio frame may follow session.finish
+            releaseMic()
+            if (current == null) {
                 _state.update { it.copy(status = ASRStatus.Idle) }
                 return@launch
             }
-            if (webSocket !== socket) return@launch
-
-            if (!wasListening) {
-                socket.cancel()
-                webSocket = null
+            if (socket !== current) return@launch
+            if (!wasListening || !current.send(dashScopeSessionFinish().toString())) {
+                if (wasListening) Log.w(LOG_TAG, "could not send session.finish; closing")
+                current.cancel()
+                socket = null
                 _state.update { it.copy(status = ASRStatus.Idle) }
                 return@launch
             }
-
-            val finishSent = socket.send(sessionFinishEvent().toString())
-            if (!finishSent) {
-                Log.w(TAG, "Failed to finish DashScope ASR session; closing websocket")
-                socket.cancel()
-                webSocket = null
-                _state.update { it.copy(status = ASRStatus.Idle) }
-                return@launch
-            }
-
-            delay(SESSION_FINISH_TIMEOUT_MS)
-            if (webSocket === socket) {
-                Log.w(TAG, "Timed out waiting for session.finished; closing websocket")
-                socket.close(1000, "session finish timeout")
-                webSocket = null
+            delay(FINISH_WAIT_MS)
+            if (socket === current) {
+                Log.w(LOG_TAG, "no session.finished in time; closing")
+                current.close(1000, "session finish timeout")
+                socket = null
                 _state.update { it.copy(status = ASRStatus.Idle) }
             }
         }
     }
 
     override fun dispose() {
-        recorderJob?.cancel()
-        releaseRecorder()
-        finishTimeoutJob?.cancel()
-        finishTimeoutJob = null
-        webSocket?.cancel()
-        webSocket = null
-        scope.cancel()
+        capture?.cancel()
+        releaseMic()
+        finishing?.cancel()
+        finishing = null
+        socket?.cancel()
+        socket = null
+        main.cancel()
     }
 
-    @SuppressLint("MissingPermission")
-    private fun startRecorder(socket: WebSocket) {
-        recorderJob?.cancel()
-        recorderJob = scope.launch(Dispatchers.IO) {
-            val minBufferSize = AudioRecord.getMinBufferSize(
-                provider.sampleRate,
-                AudioFormat.CHANNEL_IN_MONO,
-                AudioFormat.ENCODING_PCM_16BIT
-            )
-            val bufferSize = minBufferSize
-                .coerceAtLeast(provider.sampleRate / 10 * 2)
-                .coerceAtLeast(4096)
-
-            val recorder = AudioRecord(
-                MediaRecorder.AudioSource.VOICE_COMMUNICATION,
-                provider.sampleRate,
-                AudioFormat.CHANNEL_IN_MONO,
-                AudioFormat.ENCODING_PCM_16BIT,
-                bufferSize * 2
-            )
-            audioRecord = recorder
-
+    private fun startCapture(current: WebSocket) {
+        capture?.cancel()
+        capture = main.launch(Dispatchers.IO) {
+            val rate = provider.sampleRate
+            val frameBytes = mic.minBufferBytes.coerceAtLeast(rate / 10 * 2).coerceAtLeast(4096)
             try {
-                recorder.startRecording()
-                val buffer = ByteArray(bufferSize)
-                while (isActive) {
-                    val read = recorder.read(buffer, 0, buffer.size)
-                    if (read > 0) {
-                        val amplitude = calculateRmsAmplitude(buffer, read)
-                        _state.update { it.copy(amplitudes = it.amplitudes.appendAmplitude(amplitude)) }
-                        if (socket.queueSize() < MAX_WEBSOCKET_QUEUE_BYTES) {
-                            val encoded = Base64.encodeToString(buffer, 0, read, Base64.NO_WRAP)
-                            val event = JSONObject()
-                                .put("event_id", "evt_${System.currentTimeMillis()}")
-                                .put("type", "input_audio_buffer.append")
-                                .put("audio", encoded)
-                            socket.send(event.toString())
-                        } else {
-                            Log.w(TAG, "WebSocket queue full, dropping audio frame")
-                        }
-                    } else if (read < 0) {
-                        throw IllegalStateException("AudioRecord read error: $read")
+                mic.record(frameBytes) { buffer, length ->
+                    _state.pushLevel(buffer, length)
+                    if (current.queueSize() < SEND_QUEUE_LIMIT_BYTES) {
+                        current.send(realtimeAudioAppend(buffer, length, eventId = "evt_${System.currentTimeMillis()}"))
+                    } else {
+                        Log.w(LOG_TAG, "send queue full, dropping audio frame")
                     }
                 }
             } catch (e: Exception) {
                 if (isActive) {
-                    Log.e(TAG, "Audio recording failed", e)
-                    setError(e.message ?: "Audio recording failed")
+                    Log.e(LOG_TAG, "audio recording failed", e)
+                    fail(e.message ?: "Audio recording failed")
                 }
             } finally {
-                releaseRecorder()
+                releaseMic()
             }
         }
     }
 
-    private fun handleServerEvent(socket: WebSocket, text: String) {
-        val event = runCatching { JSONObject(text) }.getOrElse {
-            Log.w(TAG, "Invalid realtime event: $text", it)
-            return
-        }
-
-        when (val type = event.optString("type")) {
-            "input_audio_buffer.speech_started" -> {
-                val id = event.optString("item_id")
-                _state.update { it.copy(voiceTurn = it.voiceTurn.started(id)) }
+    private fun onServerEvent(current: WebSocket, frame: String) {
+        when (val event = parseRealtimeEvent(frame)) {
+            null -> Log.w(LOG_TAG, "unparseable realtime event")
+            is RealtimeEvent.SpeechStarted -> _state.update { it.copy(voiceTurn = it.voiceTurn.started(event.itemId)) }
+            is RealtimeEvent.SpeechStopped -> _state.update { it.copy(voiceTurn = it.voiceTurn.stopped(event.itemId)) }
+            is RealtimeEvent.Delta -> if (event.text.isNotEmpty()) publish(book.addDelta(event.itemId, event.text))
+            is RealtimeEvent.Preview -> if (event.text.isNotEmpty()) publish(book.setDraft(event.itemId, event.text))
+            is RealtimeEvent.Completed -> {
+                _state.update { it.copy(voiceTurn = it.voiceTurn.completed(event.itemId, event.transcript)) }
+                publish(book.complete(event.itemId, event.transcript))
             }
-
-            "input_audio_buffer.speech_stopped" -> {
-                val id = event.optString("item_id")
-                _state.update { it.copy(voiceTurn = it.voiceTurn.stopped(id)) }
+            is RealtimeEvent.TranscriptionFailed -> {
+                // One utterance failed: drop its draft and show the message, but keep listening.
+                Log.e(LOG_TAG, "transcription failed: ${event.message}")
+                publish(book.dropDraft(event.itemId))
+                _state.update { it.copy(errorMessage = event.message) }
             }
-
-            "conversation.item.input_audio_transcription.delta" -> {
-                val itemId = event.optString("item_id", "default")
-                val delta = event.optString("delta")
-                if (delta.isNotEmpty()) {
-                    partialTranscripts[itemId] = (partialTranscripts[itemId] ?: "") + delta
-                    publishTranscript()
-                }
+            is RealtimeEvent.ServerError -> {
+                Log.e(LOG_TAG, "server error: ${event.message}")
+                fail(event.message)
             }
-
-            "conversation.item.input_audio_transcription.text" -> {
-                val itemId = event.optString("item_id", "default")
-                val preview = event.optString("text") + event.optString("stash")
-                if (preview.isNotEmpty()) {
-                    partialTranscripts[itemId] = preview
-                    publishTranscript()
-                }
+            RealtimeEvent.SessionFinished -> {
+                finishing?.cancel()
+                finishing = null
+                current.close(1000, "session finished")
             }
-
-            "conversation.item.input_audio_transcription.completed" -> {
-                val itemId = event.optString("item_id", "default")
-                val transcript = event.optString("transcript").trim()
-                _state.update { it.copy(voiceTurn = it.voiceTurn.completed(itemId, transcript)) }
-                partialTranscripts.remove(itemId)
-                if (transcript.isNotEmpty()) {
-                    completedTranscripts.add(transcript)
-                }
-                publishTranscript()
-            }
-
-            "conversation.item.input_audio_transcription.failed" -> {
-                val itemId = event.optString("item_id", "default")
-                val error = event.optJSONObject("error")
-                val message = error?.optString("message") ?: "ASR transcription failed"
-                Log.e(TAG, "DashScope ASR transcription failed: $message")
-                partialTranscripts.remove(itemId)
-                publishTranscript()
-                _state.update { it.copy(errorMessage = message) }
-            }
-
-            "error" -> {
-                val error = event.optJSONObject("error")
-                val message = error?.optString("message") ?: "ASR realtime error"
-                Log.e(TAG, "DashScope ASR server error: $message")
-                setError(message)
-            }
-
-            "session.finished" -> {
-                finishTimeoutJob?.cancel()
-                finishTimeoutJob = null
-                socket.close(1000, "session finished")
-            }
-
-            else -> {
-                Log.v(TAG, "Ignored realtime event: $type")
-            }
+            is RealtimeEvent.Other -> Log.v(LOG_TAG, "ignored event ${event.type}")
         }
     }
 
-    private fun publishTranscript() {
-        val transcript = (completedTranscripts + partialTranscripts.values)
-            .filter { it.isNotBlank() }
-            .joinToString(" ")
+    private fun publish(transcript: String) {
         _state.update { it.copy(transcript = transcript, errorMessage = null) }
-        scope.launch {
-            onTranscriptChange?.invoke(transcript)
+        main.launch { listener?.invoke(transcript) }
+    }
+
+    private fun fail(message: String) {
+        _state.update { it.copy(status = ASRStatus.Error, errorMessage = message) }
+    }
+
+    private fun releaseMic() {
+        capture = null
+        mic.release()
+    }
+}
+
+/**
+ * The configured URL with any /inference path mapped to /realtime; ?model=<model> (or &model=) is
+ * added unless the URL already names one.
+ */
+internal fun dashScopeRealtimeEndpoint(setting: ASRProviderSetting.DashScope): String {
+    val url = setting.websocketUrl.trim().trimEnd('/').replace("/api-ws/v1/inference", "/api-ws/v1/realtime")
+    if ("model=" in url) return url
+    return url + (if ('?' in url) "&" else "?") + "model=" + setting.model
+}
+
+/** session.update: PCM at the configured rate, optional language, server VAD. */
+internal fun dashScopeSessionUpdate(setting: ASRProviderSetting.DashScope): JsonObject = buildJsonObject {
+    put("event_id", "evt_session_update")
+    put("type", "session.update")
+    putJsonObject("session") {
+        put("input_audio_format", "pcm")
+        put("sample_rate", setting.sampleRate)
+        putJsonObject("input_audio_transcription") {
+            if (setting.language.isNotBlank()) put("language", setting.language)
+        }
+        putJsonObject("turn_detection") {
+            put("type", "server_vad")
+            put("threshold", setting.vadThreshold)
+            put("silence_duration_ms", setting.silenceDurationMs)
         }
     }
-
-    private fun setError(message: String) {
-        _state.update {
-            it.copy(
-                status = ASRStatus.Error,
-                errorMessage = message
-            )
-        }
-    }
-
-    private fun releaseRecorder() {
-        recorderJob = null
-        runCatching { audioRecord?.stop() }
-        runCatching { audioRecord?.release() }
-        audioRecord = null
-    }
 }
 
-private fun sessionFinishEvent(): JSONObject {
-    return JSONObject()
-        .put("event_id", "evt_session_finish_${System.currentTimeMillis()}")
-        .put("type", "session.finish")
-}
-
-private fun ASRProviderSetting.DashScope.websocketEndpoint(): String {
-    val endpoint = websocketUrl
-        .trim()
-        .trimEnd('/')
-        .replace("/api-ws/v1/inference", "/api-ws/v1/realtime")
-    val separator = if (endpoint.contains("?")) "&" else "?"
-    return if (endpoint.contains("model=")) endpoint
-    else "${endpoint}${separator}model=${model}"
-}
-
-private fun ASRProviderSetting.DashScope.sessionUpdateEvent(): JSONObject {
-    val transcription = JSONObject()
-    if (language.isNotBlank()) transcription.put("language", language)
-
-    val session = JSONObject()
-        .put("input_audio_format", "pcm")
-        .put("sample_rate", sampleRate)
-        .put("input_audio_transcription", transcription)
-
-    session.put(
-        "turn_detection",
-        JSONObject()
-            .put("type", "server_vad")
-            .put("threshold", vadThreshold)
-            .put("silence_duration_ms", silenceDurationMs)
-    )
-
-    return JSONObject()
-        .put("event_id", "evt_session_update")
-        .put("type", "session.update")
-        .put("session", session)
+internal fun dashScopeSessionFinish(): JsonObject = buildJsonObject {
+    put("event_id", "evt_session_finish_${System.currentTimeMillis()}")
+    put("type", "session.finish")
 }

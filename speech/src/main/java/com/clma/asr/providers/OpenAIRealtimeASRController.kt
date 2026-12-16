@@ -167,8 +167,10 @@ class OpenAIRealtimeASRController(
                 _state.update { it.copy(voiceTurn = it.voiceTurn.completed(event.itemId, event.transcript)) }
                 publish(book.complete(event.itemId, event.transcript))
             }
-            is RealtimeEvent.Failed -> fail(event.message)
-            is RealtimeEvent.Other -> Log.v(LOG_TAG, "ignored event ${event.type}")
+            is RealtimeEvent.TranscriptionFailed -> fail(event.message)
+            is RealtimeEvent.ServerError -> fail(event.message)
+            is RealtimeEvent.Preview, RealtimeEvent.SessionFinished, is RealtimeEvent.Other ->
+                Log.v(LOG_TAG, "ignored event")
         }
     }
 

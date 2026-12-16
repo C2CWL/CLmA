@@ -15,8 +15,14 @@ internal sealed interface RealtimeEvent {
     data class SpeechStopped(val itemId: String) : RealtimeEvent
     data class Delta(val itemId: String, val text: String) : RealtimeEvent
     data class Completed(val itemId: String, val transcript: String) : RealtimeEvent
-    /** Transcription failure or protocol error, with a human-readable message. */
-    data class Failed(val message: String) : RealtimeEvent
+    /** Live preview: confirmed [text] plus not-yet-stable tail; replaces the item's draft. */
+    data class Preview(val itemId: String, val text: String) : RealtimeEvent
+    /** Recognition of one item failed; the session itself may continue. */
+    data class TranscriptionFailed(val itemId: String, val message: String) : RealtimeEvent
+    /** Protocol-level error for the whole session. */
+    data class ServerError(val message: String) : RealtimeEvent
+    /** The server finished the session after a session.finish request. */
+    data object SessionFinished : RealtimeEvent
     data class Other(val type: String, val raw: JsonObject) : RealtimeEvent
 }
 
@@ -37,14 +43,19 @@ internal fun parseRealtimeEvent(frame: String): RealtimeEvent? {
             RealtimeEvent.Delta(text("item_id") ?: "default", text("delta").orEmpty())
         "conversation.item.input_audio_transcription.completed" ->
             RealtimeEvent.Completed(text("item_id") ?: "default", text("transcript").orEmpty().trim())
-        "conversation.item.input_audio_transcription.failed" -> RealtimeEvent.Failed(errorMessage("ASR transcription failed"))
-        "error" -> RealtimeEvent.Failed(errorMessage("ASR realtime error"))
+        "conversation.item.input_audio_transcription.text" ->
+            RealtimeEvent.Preview(text("item_id") ?: "default", text("text").orEmpty() + text("stash").orEmpty())
+        "conversation.item.input_audio_transcription.failed" ->
+            RealtimeEvent.TranscriptionFailed(text("item_id") ?: "default", errorMessage("ASR transcription failed"))
+        "error" -> RealtimeEvent.ServerError(errorMessage("ASR realtime error"))
+        "session.finished" -> RealtimeEvent.SessionFinished
         else -> RealtimeEvent.Other(type, root)
     }
 }
 
 /** input_audio_buffer.append carrying the first [length] bytes of [pcm] as base64. */
-internal fun realtimeAudioAppend(pcm: ByteArray, length: Int): String = buildJsonObject {
+internal fun realtimeAudioAppend(pcm: ByteArray, length: Int, eventId: String? = null): String = buildJsonObject {
+    if (eventId != null) put("event_id", eventId)
     put("type", "input_audio_buffer.append")
     put("audio", Base64.getEncoder().encodeToString(pcm.copyOf(length)))
 }.toString()
@@ -66,6 +77,18 @@ internal class RealtimeTranscriptBook {
     @Synchronized
     fun addDelta(itemId: String, delta: String): String {
         drafts[itemId] = drafts[itemId].orEmpty() + delta
+        return joined()
+    }
+
+    @Synchronized
+    fun setDraft(itemId: String, text: String): String {
+        drafts[itemId] = text
+        return joined()
+    }
+
+    @Synchronized
+    fun dropDraft(itemId: String): String {
+        drafts.remove(itemId)
         return joined()
     }
 

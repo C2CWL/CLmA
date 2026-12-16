@@ -24,9 +24,9 @@
 | tts/controller：TextChunker、TtsSynthesizer、TtsAudioContainer、AudioPlayer、TtsController；tts/model/PlaybackState；重试辅助函数移到 SynthesisRetry.kt（CLmA 自己写的，原样保留） | 块 S3 | TextChunkerSpecTest（分段规则、WAV 头）；保留 TtsControllerAwaitWithRetryTest |
 | asr：ASRController、ASRState、ASRVoiceTurn、AudioAmplitude、ASRProviderSetting（声明逐字段不变）；新 MicrophoneCapture（各家共用的录音循环）、MicPermission | 块 S4 | ASRProviderSettingFormatTest（钉死持久化 JSON、音量换算）；保留旧 ASRProviderSetting*Test、ASRVoiceTurnTest |
 | asr/providers：VolcengineASRProtocol、VolcengineASRController、OpenAIRealtimeASRController；新 RealtimeProtocol.kt（OpenAI Realtime 事件解析与拼接） | 块 S4 | RealtimeProtocolTest；保留旧 VolcengineASRProtocolTest |
+| asr/providers：DashScopeASRController、DashScopeStreamingASRController、MiMoASRController、StepASRController；新 SegmentedRecognizer.kt（MiMo/Step 共用的分段上传逻辑） | 块 S5 | SegmentedAndTaskProtocolsTest（端点、指令 JSON、事件解析、分段、Step SSE 解析） |
 
 ## 待做
-- ASR：DashScope、DashScopeStreaming、MiMo、Step 的 Controller。
 - speech/build.gradle.kts。
 
 ## 行为上的细微差别（有意为之，均不影响结果）
@@ -38,3 +38,5 @@
 - 块 S2：MiniMax 流里只要 data.audio 存在就播放，不再要求每条事件都带 status/ced 字段；空音频片段直接跳过。
 - 块 S4：OpenAI Realtime 同时有多段未完成的识别草稿时，按开始先后拼接（原来用 ConcurrentHashMap，顺序不固定）。
 - 块 S4：Realtime 错误事件里没有 message 时显示默认文案（原来会显示空字符串）。
+- 块 S5：MiMo/Step 在用户主动停止录音时，不再可能短暂显示“录音失败”（原来录音循环被停掉时没判断是否已取消）。
+- 块 S5：Step 的 SSE 文本提取里遇到 JSON null 时跳过（原来会把字符串 "null" 当成识别结果）。
