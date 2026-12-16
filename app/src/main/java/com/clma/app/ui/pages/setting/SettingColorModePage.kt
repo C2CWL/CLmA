@@ -1,7 +1,6 @@
 package com.clma.app.ui.pages.setting
 
 import androidx.compose.foundation.layout.padding
-import com.clma.app.ui.theme.SettingsSwitch as Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -16,13 +15,14 @@ import com.clma.app.ui.context.LocalNavController
 import com.clma.app.ui.hooks.rememberAmoledDarkMode
 import com.clma.app.ui.hooks.rememberColorMode
 import com.clma.app.ui.theme.ColorMode
+import com.clma.app.ui.theme.SettingsSwitch as Switch
 
-/** 深浅色模式: colour mode and AMOLED black, moved out of the theme page. */
+/** Settings page for light/dark mode and the AMOLED black option (moved here from the theme page). */
 @Composable
 fun SettingColorModePage() {
-    var amoledDarkMode by rememberAmoledDarkMode()
-    var colorMode by rememberColorMode()
     val navController = LocalNavController.current
+    var colorMode by rememberColorMode()
+    var amoledDarkMode by rememberAmoledDarkMode()
 
     SettingSubPageScaffold(title = stringResource(R.string.setting_hub_color_mode)) {
         item {
@@ -33,10 +33,9 @@ fun SettingColorModePage() {
                         OptionPreviewRow(
                             options = ColorMode.entries,
                             selected = colorMode,
-                            onSelect = {
-                                colorMode = it
-                                // Re-open this page so it is redrawn with the new mode at once
-                                // (same trick the theme page used).
+                            onSelect = { chosen ->
+                                colorMode = chosen
+                                // Reopen this page so the new colour mode is applied immediately.
                                 navController.navigate(Screen.SettingColorMode) {
                                     popUpTo(Screen.SettingColorMode) { inclusive = true }
                                 }
@@ -62,8 +61,10 @@ fun SettingColorModePage() {
 }
 
 @Composable
-internal fun colorModeLabel(mode: ColorMode): String = when (mode) {
-    ColorMode.SYSTEM -> stringResource(R.string.setting_page_color_mode_system)
-    ColorMode.LIGHT -> stringResource(R.string.setting_page_color_mode_light)
-    ColorMode.DARK -> stringResource(R.string.setting_page_color_mode_dark)
-}
+internal fun colorModeLabel(mode: ColorMode): String = stringResource(
+    when (mode) {
+        ColorMode.SYSTEM -> R.string.setting_page_color_mode_system
+        ColorMode.LIGHT -> R.string.setting_page_color_mode_light
+        ColorMode.DARK -> R.string.setting_page_color_mode_dark
+    }
+)

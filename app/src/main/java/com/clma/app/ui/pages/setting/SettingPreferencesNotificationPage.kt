@@ -1,7 +1,6 @@
 package com.clma.app.ui.pages.setting
 
 import android.os.Build
-import com.clma.app.ui.theme.SettingsSwitch as Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -16,23 +15,23 @@ import com.clma.app.ui.components.ui.CardGroup
 import com.clma.app.ui.components.ui.permission.PermissionManager
 import com.clma.app.ui.components.ui.permission.PermissionNotification
 import com.clma.app.ui.components.ui.permission.rememberPermissionState
+import com.clma.app.ui.theme.SettingsSwitch as Switch
 import org.koin.androidx.compose.koinViewModel
 
+/** Settings page for the "message generated" notification and its live-update sub option. */
 @Composable
 fun SettingPreferencesNotificationPage(vm: SettingVM = koinViewModel()) {
     val settings by vm.settings.collectAsStateWithLifecycle()
-    var displaySetting by remember(settings) { mutableStateOf(settings.displaySetting) }
+    var display by remember(settings) { mutableStateOf(settings.displaySetting) }
 
-    fun updateDisplaySetting(setting: DisplaySetting) {
-        displaySetting = setting
-        vm.updateSettings(settings.copy(displaySetting = setting))
+    fun save(next: DisplaySetting) {
+        display = next
+        vm.updateSettings(settings.copy(displaySetting = next))
     }
 
-
+    val needsRuntimePermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     val permissionState = rememberPermissionState(
-        permissions = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) setOf(
-            PermissionNotification
-        ) else emptySet(),
+        permissions = if (needsRuntimePermission) setOf(PermissionNotification) else emptySet(),
     )
     PermissionManager(permissionState = permissionState)
 
@@ -44,32 +43,30 @@ fun SettingPreferencesNotificationPage(vm: SettingVM = koinViewModel()) {
                     supportingContent = { Text(stringResource(R.string.setting_display_page_notification_message_generated_desc)) },
                     trailingContent = {
                         Switch(
-                            checked = displaySetting.enableNotificationOnMessageGeneration,
-                            onCheckedChange = {
-                                if (it && !permissionState.allPermissionsGranted) {
+                            checked = display.enableNotificationOnMessageGeneration,
+                            onCheckedChange = { enabled ->
+                                if (enabled && !permissionState.allPermissionsGranted) {
                                     permissionState.requestPermissions()
                                 }
-                                updateDisplaySetting(displaySetting.copy(enableNotificationOnMessageGeneration = it))
-                            }
+                                save(display.copy(enableNotificationOnMessageGeneration = enabled))
+                            },
                         )
                     },
                 )
-                // 子开关随父开关平滑长出 / 收起（不再 if 硬增删）。
-                run {
-                    item(
-                        visible = displaySetting.enableNotificationOnMessageGeneration,
-                        headlineContent = { Text(stringResource(R.string.setting_display_page_live_update_notification)) },
-                        supportingContent = { Text(stringResource(R.string.setting_display_page_live_update_notification_desc)) },
-                        trailingContent = {
-                            Switch(
-                                checked = displaySetting.enableLiveUpdateNotification,
-                                onCheckedChange = {
-                                    updateDisplaySetting(displaySetting.copy(enableLiveUpdateNotification = it))
-                                }
-                            )
-                        },
-                    )
-                }
+                // The sub switch animates in and out together with the parent switch.
+                item(
+                    visible = display.enableNotificationOnMessageGeneration,
+                    headlineContent = { Text(stringResource(R.string.setting_display_page_live_update_notification)) },
+                    supportingContent = { Text(stringResource(R.string.setting_display_page_live_update_notification_desc)) },
+                    trailingContent = {
+                        Switch(
+                            checked = display.enableLiveUpdateNotification,
+                            onCheckedChange = { enabled ->
+                                save(display.copy(enableLiveUpdateNotification = enabled))
+                            },
+                        )
+                    },
+                )
             }
         }
     }
