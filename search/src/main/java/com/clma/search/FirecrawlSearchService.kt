@@ -1,251 +1,110 @@
 package com.clma.search
 
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.res.stringResource
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import com.clma.ai.core.InputSchema
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import com.clma.ai.core.InputSchema
-import com.clma.search.SearchResult.SearchResultItem
-import com.clma.search.SearchService.Companion.httpClient
-import com.clma.search.SearchService.Companion.json
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 
+/** Firecrawl v2: web/news search and single-page markdown scrape. The key is optional. */
 object FirecrawlSearchService : SearchService<SearchServiceOptions.FirecrawlOptions> {
+    private const val API = "https://api.firecrawl.dev/v2"
+    /** Accept cached page copies up to two days old. */
+    private const val CACHE_AGE_MS = 172_800_000
+
     override val name: String = "Firecrawl"
 
     @Composable
-    override fun Description() {
-        val urlHandler = LocalUriHandler.current
-        TextButton(
-            onClick = {
-                urlHandler.openUri("https://docs.firecrawl.dev/features/search")
-            }
-        ) {
-            Text(stringResource(R.string.click_to_get_api_key))
-        }
+    override fun Description() = ApiKeyLink("https://docs.firecrawl.dev/features/search")
+
+    override fun parameters(options: SearchServiceOptions.FirecrawlOptions): InputSchema? = toolSchema {
+        string("query", "Search query string", required = true)
+        stringArray("sources", "Optional list of sources: `web`, `news`, default value is `web`")
+        stringArray(
+            "categories",
+            "Optional list of categories to filter search results by: `github`, `research`, empty value means no filtering, default value is empty",
+        )
     }
 
-    override fun parameters(options: SearchServiceOptions.FirecrawlOptions): InputSchema? =
-        InputSchema.Obj(
-            properties = buildJsonObject {
-                put("query", buildJsonObject {
-                    put("type", "string")
-                    put("description", "Search query string")
-                })
-                put("sources", buildJsonObject {
-                    put("type", "array")
-                    put("description", "Optional list of sources: `web`, `news`, default value is `web`")
-                    put("items", buildJsonObject {
-                        put("type", "string")
-                    })
-                })
-                put("categories", buildJsonObject {
-                    put("type", "array")
-                    put(
-                        "description",
-                        "Optional list of categories to filter search results by: `github`, `research`, empty value means no filtering, default value is empty"
-                    )
-                    put("items", buildJsonObject {
-                        put("type", "string")
-                    })
-                })
-            },
-            required = listOf("query")
-        )
-
-    override fun scrapingParameters(options: SearchServiceOptions.FirecrawlOptions): InputSchema? =
-        InputSchema.Obj(
-            properties = buildJsonObject {
-                put("url", buildJsonObject {
-                    put("type", "string")
-                    put("description", "URL to scrape")
-                })
-                put("onlyMainContent", buildJsonObject {
-                    put("type", "boolean")
-                    put("description", "Whether to only scrape main content, default is true")
-                })
-            },
-            required = listOf("url")
-        )
+    override fun scrapingParameters(options: SearchServiceOptions.FirecrawlOptions): InputSchema? = toolSchema {
+        string("url", "URL to scrape", required = true)
+        boolean("onlyMainContent", "Whether to only scrape main content, default is true")
+    }
 
     override suspend fun search(
         params: JsonObject,
         commonOptions: SearchCommonOptions,
-        serviceOptions: SearchServiceOptions.FirecrawlOptions
-    ): Result<SearchResult> = withContext(Dispatchers.IO) {
-        runCatching {
-            val query = params["query"]?.jsonPrimitive?.content ?: error("query is required")
-
-            val sources = params["sources"].asStringList()
-            val categories = params["categories"].asStringList()
-
-            val body = buildJsonObject {
-                put("query", query)
-                put("limit", commonOptions.resultSize)
-                sources?.takeIf { it.isNotEmpty() }?.let { list ->
-                    put("sources", buildJsonArray {
-                        list.forEach { add(it) }
-                    })
-                }
-                categories?.takeIf { it.isNotEmpty() }?.let { list ->
-                    put("categories", buildJsonArray {
-                        list.forEach { add(it) }
-                    })
-                }
+        serviceOptions: SearchServiceOptions.FirecrawlOptions,
+    ): Result<SearchResult> = providerCall {
+        val query = params.requiredTextArg("query")
+        val payload = buildJsonObject {
+            put("query", query)
+            put("limit", commonOptions.resultSize)
+            for (key in listOf("sources", "categories")) {
+                val values = looseList(params, key)
+                if (!values.isNullOrEmpty()) put(key, buildJsonArray { values.forEach { add(JsonPrimitive(it)) } })
             }
-
-            val request = Request.Builder()
-                .url("https://api.firecrawl.dev/v2/search")
-                .post(body.toString().toRequestBody())
-                .addHeader("Content-Type", "application/json")
-                .apply {
-                    if (serviceOptions.apiKey.isNotBlank()) {
-                        addHeader("Authorization", "Bearer ${serviceOptions.apiKey}")
-                    }
-                }
-                .build()
-
-            val response = httpClient.newCall(request).await()
-            if (!response.isSuccessful) {
-                error("response failed #${response.code}")
-            }
-
-            val bodyString = response.body.string()
-            val payload = json.parseToJsonElement(bodyString).jsonObject
-            val data = payload["data"]?.jsonObject ?: error("empty response data")
-            val resultData = json.decodeFromJsonElement<FirecrawlSearchResultData>(data)
-            val result = buildList {
-                resultData.web?.forEach { item ->
-                    add(SearchResultItem(title = item.title, url = item.url, text = item.description))
-                }
-
-                resultData.news?.forEach { item ->
-                    add(
-                        SearchResultItem(
-                            title = item.title,
-                            url = item.url,
-                            text = """
-                                ${item.snippet}
-                                ${item.date}
-                            """.trimIndent()
-                        )
-                    )
-                }
-            }
-            SearchResult(
-                items = result
-            )
         }
+        val reply = send(jsonPost("$API/search", payload, headers(serviceOptions)))
+        check(reply.ok) { "response failed #${reply.code}" }
+        val root = SearchService.json.parseToJsonElement(reply.body) as JsonObject
+        val data = root["data"] as? JsonObject ?: error("empty response data")
+        val found = SearchService.json.decodeFromJsonElement<Found>(data)
+        val items = found.web.orEmpty().map {
+            SearchResult.SearchResultItem(title = it.title, url = it.url, text = it.description)
+        } + found.news.orEmpty().map {
+            SearchResult.SearchResultItem(title = it.title, url = it.url, text = it.snippet + "\n" + it.date)
+        }
+        SearchResult(items = items)
     }
 
     override suspend fun scrape(
         params: JsonObject,
         commonOptions: SearchCommonOptions,
-        serviceOptions: SearchServiceOptions.FirecrawlOptions
-    ): Result<ScrapedResult> = withContext(Dispatchers.IO) {
-        runCatching {
-            val url = params["url"]?.jsonPrimitive?.content ?: error("url is required")
-            val onlyMainContent = params["onlyMainContent"]?.jsonPrimitive?.contentOrNull?.toBoolean() ?: true
-
-            val body = buildJsonObject {
-                put("url", url)
-                put("onlyMainContent", onlyMainContent)
-                put("maxAge", 172800000)
-                put("parsers", buildJsonArray { })
-                put("formats", buildJsonArray {
-                    add("markdown")
-                })
-            }
-
-            val request = Request.Builder()
-                .url("https://api.firecrawl.dev/v2/scrape")
-                .post(body.toString().toRequestBody())
-                .addHeader("Content-Type", "application/json")
-                .apply {
-                    if (serviceOptions.apiKey.isNotBlank()) {
-                        addHeader("Authorization", "Bearer ${serviceOptions.apiKey}")
-                    }
-                }
-                .build()
-
-            val response = httpClient.newCall(request).await()
-            if (!response.isSuccessful) {
-                error("response failed #${response.code}")
-            }
-
-            val bodyString = response.body.string()
-            val payload = json.parseToJsonElement(bodyString).jsonObject
-
-            val success = payload["success"]?.jsonPrimitive?.contentOrNull?.toBoolean() ?: false
-            if (!success) {
-                error("scrape request failed")
-            }
-
-            val data = payload["data"]?.jsonObject ?: error("empty response data")
-            val markdown = data["markdown"]?.jsonPrimitive?.content ?: ""
-
-            ScrapedResult(
-                urls = listOf(
-                    ScrapedResultUrl(
-                        url = url,
-                        content = markdown
-                    )
-                )
-            )
+        serviceOptions: SearchServiceOptions.FirecrawlOptions,
+    ): Result<ScrapedResult> = providerCall {
+        val url = params.requiredTextArg("url")
+        val payload = buildJsonObject {
+            put("url", url)
+            put("onlyMainContent", params.textArg("onlyMainContent")?.toBoolean() ?: true)
+            put("maxAge", CACHE_AGE_MS)
+            put("parsers", JsonArray(emptyList()))
+            put("formats", buildJsonArray { add(JsonPrimitive("markdown")) })
         }
+        val reply = send(jsonPost("$API/scrape", payload, headers(serviceOptions)))
+        check(reply.ok) { "response failed #${reply.code}" }
+        val root = SearchService.json.parseToJsonElement(reply.body) as JsonObject
+        val succeeded = (root["success"] as? JsonPrimitive)?.contentOrNull?.toBoolean() ?: false
+        check(succeeded) { "scrape request failed" }
+        val data = root["data"] as? JsonObject ?: error("empty response data")
+        val markdown = (data["markdown"] as? JsonPrimitive)?.contentOrNull ?: ""
+        ScrapedResult(urls = listOf(ScrapedResultUrl(url = url, content = markdown)))
     }
 
-    private fun JsonElement?.asStringList(): List<String>? {
-        return when (this) {
-            is JsonArray -> this.mapNotNull { element ->
-                element.jsonPrimitive.contentOrNull?.takeIf { it.isNotBlank() }
-            }
-
-            is JsonPrimitive -> this.contentOrNull?.split(',')
-                ?.mapNotNull { it.trim().takeIf(String::isNotEmpty) }
-
-            else -> null
-        }
+    /** An array of strings, or a comma-separated string; blank entries dropped. */
+    private fun looseList(params: JsonObject, key: String): List<String>? = when (val raw = params[key]) {
+        is JsonArray -> params.textListArg(key)
+        is JsonPrimitive -> raw.contentOrNull?.split(',')?.map(String::trim)?.filter(String::isNotEmpty)
+        else -> null
     }
+
+    private fun headers(options: SearchServiceOptions.FirecrawlOptions): Map<String, String> = buildMap {
+        put("Content-Type", "application/json")
+        if (options.apiKey.isNotBlank()) put("Authorization", "Bearer ${options.apiKey}")
+    }
+
+    @Serializable
+    private class Found(val web: List<WebHit>? = null, val news: List<NewsHit>? = null)
+
+    @Serializable
+    private class WebHit(val url: String, val title: String, val description: String)
+
+    @Serializable
+    private class NewsHit(val title: String, val url: String, val snippet: String, val date: String)
 }
-
-@Serializable
-data class FirecrawlSearchResultWebItem(
-    val url: String,
-    val title: String,
-    val description: String,
-)
-
-@Serializable
-data class FirecrawlSearchResultNewsItem(
-    val title: String,
-    val url: String,
-    val snippet: String,
-    val date: String,
-)
-
-@Serializable
-data class FirecrawlSearchResultData(
-    val web: List<FirecrawlSearchResultWebItem>? = emptyList(),
-    val news: List<FirecrawlSearchResultNewsItem>? = emptyList(),
-)
-
-
-
