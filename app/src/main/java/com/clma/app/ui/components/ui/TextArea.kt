@@ -50,21 +50,6 @@ import com.clma.app.R
 import com.clma.app.ui.context.LocalToaster
 import com.clma.app.ui.modifier.onClick
 
-/**
- * A multi-line text input component with a header and file import functionality.
- *
- * @param state The TextFieldState to manage the text input
- * @param modifier Modifier for the component
- * @param label The header label text
- * @param placeholder Placeholder text for the input field
- * @param minLines Minimum number of lines to display
- * @param maxLines Maximum number of lines to display
- * @param enabled Whether the text field is enabled
- * @param readOnly Whether the text field is read-only
- * @param supportedFileTypes Array of MIME types to filter in file picker (default: text files)
- * @param enableFullscreen Whether to enable fullscreen editing mode
- * @param onImportError Callback when file import fails (optional)
- */
 @Composable
 fun TextArea(
     state: TextFieldState,
@@ -82,169 +67,103 @@ fun TextArea(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val toaster = LocalToaster.current
-    var isFullScreen by remember { mutableStateOf(false) }
-
-    val filePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? ->
-        uri?.let {
-            scope.launch {
-                try {
-                    val content = withContext(Dispatchers.IO) {
-                        context.contentResolver.openInputStream(uri)?.bufferedReader()
-                            ?.use { reader -> reader.readText() }
-                            ?: error("Failed to read file")
-                    }
-                    state.setTextAndPlaceCursorAtEnd(content)
-                    toaster.show(context.getString(R.string.text_area_import_success), type = ToastType.Success)
-                } catch (e: Exception) {
-                    e.printStackTrace()
-                    val errorMessage = e.message ?: context.getString(R.string.text_area_import_failed)
-                    onImportError?.invoke(errorMessage) ?: toaster.show(
-                        message = errorMessage,
-                        type = ToastType.Error
-                    )
+    var dialog by remember { mutableStateOf(false) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) scope.launch {
+            try {
+                val imported = withContext(Dispatchers.IO) {
+                    val stream = context.contentResolver.openInputStream(uri) ?: error("Failed to read file")
+                    stream.bufferedReader().use { it.readText() }
                 }
+                state.setTextAndPlaceCursorAtEnd(imported)
+                toaster.show(context.getString(R.string.text_area_import_success), type = ToastType.Success)
+            } catch (failure: Exception) {
+                failure.printStackTrace()
+                val reason = failure.message ?: context.getString(R.string.text_area_import_failed)
+                if (onImportError != null) onImportError(reason)
+                else toaster.show(message = reason, type = ToastType.Error)
             }
         }
     }
 
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (label.isEmpty()) return@Column
+        EditorActions(
+            label, enableFullscreen,
+            expand = { dialog = true },
+            importFile = { picker.launch(supportedFileTypes) },
+        )
+        OutlinedTextField(
+            state = state,
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = hint(placeholder),
+            lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = minLines, maxHeightInLines = maxLines),
+            enabled = enabled,
+            readOnly = readOnly,
+        )
+    }
+    if (dialog) DraftDialog(state, placeholder.ifEmpty { label }) { dialog = false }
+}
 
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        // Header with label, fullscreen and import button
-        if (label.isNotEmpty()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelLarge
+private fun hint(text: String): (@Composable () -> Unit)? =
+    if (text.isEmpty()) null else ({ Text(text) })
+
+@Composable
+private fun EditorActions(label: String, fullscreen: Boolean, expand: () -> Unit, importFile: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.labelLarge)
+        Row(
+            Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (fullscreen) {
+                Icon(
+                    HugeIcons.Fullscreen,
+                    stringResource(R.string.text_area_fullscreen_edit),
+                    Modifier.onClick(onClick = expand).size(24.dp),
                 )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    if (enableFullscreen) {
-                        Icon(
-                            imageVector = HugeIcons.Fullscreen,
-                            contentDescription = stringResource(R.string.text_area_fullscreen_edit),
-                            modifier = Modifier
-                                .onClick(onClick = {
-                                    isFullScreen = true
-                                })
-                                .size(24.dp)
-                        )
-                    }
-
-                    Icon(
-                        imageVector = HugeIcons.FileImport,
-                        contentDescription = stringResource(R.string.text_area_import_from_file),
-                        modifier = Modifier
-                            .onClick(onClick = {
-                                filePickerLauncher.launch(supportedFileTypes)
-                            })
-                            .size(24.dp)
-                    )
-                }
             }
-
-            // Multi-line text input
-            OutlinedTextField(
-                state = state,
-                modifier = Modifier
-                    .fillMaxWidth(),
-                placeholder = if (placeholder.isNotEmpty()) {
-                    { Text(placeholder) }
-                } else null,
-                lineLimits = TextFieldLineLimits.MultiLine(
-                    minHeightInLines = minLines,
-                    maxHeightInLines = maxLines
-                ),
-                enabled = enabled,
-                readOnly = readOnly
+            Icon(
+                HugeIcons.FileImport,
+                stringResource(R.string.text_area_import_from_file),
+                Modifier.onClick(onClick = importFile).size(24.dp),
             )
         }
-    }
-
-    // Fullscreen editor dialog
-    if (isFullScreen) {
-        FullScreenTextEditor(
-            state = state,
-            label = label,
-            placeholder = placeholder,
-            onDismiss = { isFullScreen = false }
-        )
     }
 }
 
 @Composable
-private fun FullScreenTextEditor(
-    state: TextFieldState,
-    label: String,
-    placeholder: String,
-    onDismiss: () -> Unit
-) {
-    var editingText by remember(state.text.toString()) {
-        mutableStateOf(state.text.toString())
-    }
-
-    BasicAlertDialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false
-        ),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.Bottom
-        ) {
+private fun DraftDialog(state: TextFieldState, prompt: String, close: () -> Unit) {
+    var draft by remember(state.text.toString()) { mutableStateOf(state.text.toString()) }
+    BasicAlertDialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Bottom) {
             Surface(
-                modifier = Modifier
-                    .widthIn(max = 800.dp)
-                    .fillMaxHeight(0.9f),
-                shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
+                modifier = Modifier.widthIn(max = 800.dp).fillMaxHeight(0.9f),
+                shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
             ) {
                 Column(
-                    modifier = Modifier
-                        .padding(8.dp)
-                        .fillMaxSize(),
+                    Modifier.padding(8.dp).fillMaxSize(),
                     horizontalAlignment = Alignment.End,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Row {
-                        TextButton(
-                            onClick = {
-                                state.setTextAndPlaceCursorAtEnd(editingText)
-                                onDismiss()
-                            }
-                        ) {
-                            Text(stringResource(R.string.text_area_save))
-                        }
+                        TextButton(onClick = {
+                            state.setTextAndPlaceCursorAtEnd(draft)
+                            close()
+                        }) { Text(stringResource(R.string.text_area_save)) }
                     }
                     TextField(
-                        value = editingText,
-                        onValueChange = { editingText = it },
-                        modifier = Modifier
-                            .imePadding()
-                            .fillMaxSize(),
+                        value = draft,
+                        onValueChange = { draft = it },
+                        modifier = Modifier.imePadding().fillMaxSize(),
                         shape = RoundedCornerShape(16.dp),
-                        placeholder = if (placeholder.isNotEmpty()) {
-                            { Text(placeholder) }
-                        } else if (label.isNotEmpty()) {
-                            { Text(label) }
-                        } else null,
+                        placeholder = hint(prompt),
                         colors = TextFieldDefaults.colors().copy(
-                            unfocusedIndicatorColor = Color.Transparent,
-                            focusedIndicatorColor = Color.Transparent,
                             focusedContainerColor = Color.Transparent,
                             unfocusedContainerColor = Color.Transparent,
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent,
                         ),
                     )
                 }

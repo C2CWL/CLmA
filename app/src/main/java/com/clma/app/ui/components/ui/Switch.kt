@@ -3,8 +3,6 @@ package com.clma.app.ui.components.ui
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -26,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -36,6 +36,24 @@ enum class SwitchSize {
     Large
 }
 
+private data class SwitchDimensions(
+    val trackWidth: Dp,
+    val trackHeight: Dp,
+    val thumbSize: Dp,
+    val thumbPadding: Dp
+)
+
+private fun dimensionsFor(size: SwitchSize): SwitchDimensions = when (size) {
+    SwitchSize.Small -> SwitchDimensions(36.dp, 20.dp, 16.dp, 2.dp)
+    SwitchSize.Medium -> SwitchDimensions(44.dp, 24.dp, 20.dp, 2.dp)
+    SwitchSize.Large -> SwitchDimensions(52.dp, 28.dp, 24.dp, 2.dp)
+}
+
+/**
+ * Custom toggle switch. The thumb slides between the left and right ends in 150 ms.
+ * Disabled switches use faded surface/outline colors and drop the thumb shadow.
+ * Taps report the new value through [onCheckedChange]; the caller owns [checked].
+ */
 @Composable
 fun Switch(
     checked: Boolean,
@@ -48,87 +66,54 @@ fun Switch(
     thumbColor: Color = MaterialTheme.colorScheme.onPrimary,
     thumbColorUnchecked: Color = MaterialTheme.colorScheme.outline
 ) {
-    val dimensions = when (size) {
-        SwitchSize.Small -> SwitchDimensions(
-            trackWidth = 36.dp,
-            trackHeight = 20.dp,
-            thumbSize = 16.dp,
-            thumbPadding = 2.dp
-        )
+    val dims = dimensionsFor(size)
+    val scheme = MaterialTheme.colorScheme
 
-        SwitchSize.Medium -> SwitchDimensions(
-            trackWidth = 44.dp,
-            trackHeight = 24.dp,
-            thumbSize = 20.dp,
-            thumbPadding = 2.dp
-        )
-
-        SwitchSize.Large -> SwitchDimensions(
-            trackWidth = 52.dp,
-            trackHeight = 28.dp,
-            thumbSize = 24.dp,
-            thumbPadding = 2.dp
-        )
-    }
-
-    val thumbOffset by animateDpAsState(
-        targetValue = if (checked) {
-            dimensions.trackWidth - dimensions.thumbSize - dimensions.thumbPadding * 2
-        } else {
-            0.dp
-        },
+    val travel = dims.trackWidth - dims.thumbSize - dims.thumbPadding * 2
+    val thumbX by animateDpAsState(
+        targetValue = if (checked) travel else 0.dp,
         animationSpec = tween(durationMillis = 150),
-        label = "thumbOffset"
+        label = "thumbOffset",
     )
 
-    val currentTrackColor = when {
-        !enabled -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+    val track = when {
+        !enabled -> scheme.surfaceVariant.copy(alpha = 0.5f)
         checked -> trackColor
         else -> trackColorUnchecked
     }
-
-    val currentThumbColor = when {
-        !enabled -> MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+    val thumb = when {
+        !enabled -> scheme.outline.copy(alpha = 0.5f)
         checked -> thumbColor
         else -> thumbColorUnchecked
     }
+    val interaction = remember { MutableInteractionSource() }
 
     Box(
         modifier = modifier
-            .size(width = dimensions.trackWidth, height = dimensions.trackHeight)
-            .clip(RoundedCornerShape(50))
-            .background(currentTrackColor)
+            .size(width = dims.trackWidth, height = dims.trackHeight)
+            .clip(RoundedCornerShape(percent = 50))
+            .background(track)
             .toggleable(
                 value = checked,
                 enabled = enabled,
                 role = Role.Switch,
+                interactionSource = interaction,
                 indication = null,
-                interactionSource = remember { MutableInteractionSource() },
-                onValueChange = { onCheckedChange?.invoke(it) }
+                onValueChange = { newValue -> onCheckedChange?.invoke(newValue) },
             ),
-        contentAlignment = Alignment.CenterStart
+        contentAlignment = Alignment.CenterStart,
     ) {
         Box(
             modifier = Modifier
-                .padding(dimensions.thumbPadding)
-                .offset(x = thumbOffset)
-                .size(dimensions.thumbSize)
-                .shadow(
-                    elevation = if (enabled) 2.dp else 0.dp,
-                    shape = CircleShape
-                )
+                .padding(dims.thumbPadding)
+                .offset(x = thumbX)
+                .size(dims.thumbSize)
+                .shadow(elevation = if (enabled) 2.dp else 0.dp, shape = CircleShape)
                 .clip(CircleShape)
-                .background(currentThumbColor)
+                .background(thumb),
         )
     }
 }
-
-private data class SwitchDimensions(
-    val trackWidth: Dp,
-    val trackHeight: Dp,
-    val thumbSize: Dp,
-    val thumbPadding: Dp
-)
 
 @Composable
 @Preview(showBackground = true)

@@ -7,11 +7,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import com.clma.app.R
 import com.clma.app.ui.components.ui.CardGroup
+import com.clma.app.ui.components.ui.CardGroupScope
 import com.clma.app.ui.theme.SettingsSwitch
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Zap
 
-/** 设置首页最上面的「省电模式」：总开关 + 「跟随系统省电」子开关。 */
 @Composable
 internal fun PowerSavingCard(
     enabled: Boolean,
@@ -20,46 +20,46 @@ internal fun PowerSavingCard(
     onFollowSystemChange: (Boolean) -> Unit,
 ) {
     CardGroup {
-        item(
-            leadingContent = { SettingsLinkBadge(HugeIcons.Zap, 0) },
-            headlineContent = {
-                Text(
-                    text = stringResource(R.string.power_saving_title),
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium,
-                    color = settingsPrimaryTextColor(),
-                )
-            },
-            supportingContent = {
-                Text(
-                    text = stringResource(R.string.power_saving_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = settingsSecondaryTextColor(),
-                )
-            },
-            trailingContent = {
-                SettingsSwitch(checked = enabled, onCheckedChange = onEnabledChange)
-            },
+        powerOption(
+            R.string.power_saving_title,
+            R.string.power_saving_desc,
+            enabled,
+            onEnabledChange,
+            badge = { SettingsLinkBadge(HugeIcons.Zap, 0) },
         )
-        item(
-            headlineContent = {
-                Text(
-                    text = stringResource(R.string.power_saving_follow_system_title),
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium,
-                    color = settingsPrimaryTextColor(),
-                )
-            },
-            supportingContent = {
-                Text(
-                    text = stringResource(R.string.power_saving_follow_system_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = settingsSecondaryTextColor(),
-                )
-            },
-            trailingContent = {
-                SettingsSwitch(checked = followSystem, onCheckedChange = onFollowSystemChange)
-            },
+        powerOption(
+            R.string.power_saving_follow_system_title,
+            R.string.power_saving_follow_system_desc,
+            followSystem,
+            onFollowSystemChange,
         )
     }
+}
+
+private fun CardGroupScope.powerOption(
+    title: Int,
+    description: Int,
+    checked: Boolean,
+    change: (Boolean) -> Unit,
+    badge: (@Composable () -> Unit)? = null,
+) {
+    item(
+        leadingContent = badge,
+        trailingContent = { SettingsSwitch(checked = checked, onCheckedChange = change) },
+        supportingContent = {
+            Text(
+                text = stringResource(description),
+                style = MaterialTheme.typography.bodySmall,
+                color = settingsSecondaryTextColor(),
+            )
+        },
+        headlineContent = {
+            Text(
+                text = stringResource(title),
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                color = settingsPrimaryTextColor(),
+            )
+        },
+    )
 }

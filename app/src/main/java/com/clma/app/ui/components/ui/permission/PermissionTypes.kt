@@ -9,10 +9,12 @@ import androidx.compose.ui.res.stringResource
 import com.clma.app.R
 
 /**
- * 权限信息数据类
- * @param permission Android权限字符串 (如 android.permission.CAMERA)
- * @param usage 权限使用说明的Composable内容
- * @param required 是否为必需权限
+ * Describes one Android runtime permission for the permission UI.
+ *
+ * @param permission permission string, e.g. android.permission.CAMERA
+ * @param displayName composable showing the permission name
+ * @param usage composable explaining why the permission is needed
+ * @param required whether the feature cannot work without it
  */
 data class PermissionInfo(
     val permission: String,
@@ -21,64 +23,62 @@ data class PermissionInfo(
     val required: Boolean = false
 )
 
-/**
- * 权限状态枚举
- */
 enum class PermissionStatus {
-    /** 未请求 */
+    /** Not asked yet. */
     NotRequested,
-    /** 已授权 */
+    /** Granted. */
     Granted,
-    /** 被拒绝但可以再次请求 */
+    /** Denied, but can be asked again. */
     Denied,
-    /** 被拒绝且用户选择"不再询问" */
+    /** Denied with "don't ask again". */
     DeniedPermanently
 }
 
-/**
- * 权限请求结果
- */
 data class PermissionResult(
     val permission: String,
     val status: PermissionStatus,
     val isGranted: Boolean = status == PermissionStatus.Granted
 )
 
-/**
- * 多个权限的请求结果
- */
 data class MultiplePermissionResult(
     val results: Map<String, PermissionResult>,
     val allGranted: Boolean = results.values.all { it.isGranted },
     val allRequiredGranted: Boolean
 )
 
-val PermissionCamera = PermissionInfo(
-    permission = Manifest.permission.CAMERA,
-    displayName = { Text(stringResource(R.string.permission_camera)) },
-    usage = { Text(stringResource(R.string.permission_camera_desc)) },
-    required = true
+private fun requiredPermission(
+    permission: String,
+    nameRes: Int,
+    descRes: Int,
+): PermissionInfo = PermissionInfo(
+    permission = permission,
+    displayName = { Text(stringResource(nameRes)) },
+    usage = { Text(stringResource(descRes)) },
+    required = true,
 )
 
-val PermissionRecordAudio = PermissionInfo(
-    permission = Manifest.permission.RECORD_AUDIO,
-    displayName = { Text(stringResource(R.string.permission_microphone)) },
-    usage = { Text(stringResource(R.string.permission_microphone_desc)) },
-    required = true
+val PermissionCamera = requiredPermission(
+    Manifest.permission.CAMERA,
+    R.string.permission_camera,
+    R.string.permission_camera_desc,
+)
+
+val PermissionRecordAudio = requiredPermission(
+    Manifest.permission.RECORD_AUDIO,
+    R.string.permission_microphone,
+    R.string.permission_microphone_desc,
 )
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-val PermissionNotification = PermissionInfo(
-    permission = Manifest.permission.POST_NOTIFICATIONS,
-    displayName = { Text(stringResource(R.string.permission_notification)) },
-    usage = { Text(stringResource(R.string.permission_notification_desc)) },
-    required = true
+val PermissionNotification = requiredPermission(
+    Manifest.permission.POST_NOTIFICATIONS,
+    R.string.permission_notification,
+    R.string.permission_notification_desc,
 )
 
 @RequiresApi(37)
-val PermissionLocalNetwork = PermissionInfo(
-    permission = Manifest.permission.ACCESS_LOCAL_NETWORK,
-    displayName = { Text(stringResource(R.string.permission_local_network)) },
-    usage = { Text(stringResource(R.string.permission_local_network_desc)) },
-    required = true
+val PermissionLocalNetwork = requiredPermission(
+    Manifest.permission.ACCESS_LOCAL_NETWORK,
+    R.string.permission_local_network,
+    R.string.permission_local_network_desc,
 )

@@ -216,3 +216,7 @@ agent-pure 里 C2CWL 新增、但 CLmA 已删除的文件（悬浮球相关、Sp
 
 ## 页面与文档解析 第 B 批
 - 重写（手写）：document/PdfParser.kt、document/EpubParser.kt。公开函数、输出文字格式（页眉 "---Page N:"、截断提示、EPUB 错误提示）不变；已有 EpubParserTest 作为等价检查。
+
+## 页面与文档解析 第 C 批
+- 重写（Codex gpt-6.3-astra 起草，已人工逐个核对 diff）：document/DocxParser.kt、document/PptxParser.kt、common/js/QuickJSFetch.kt、developer/DeveloperVM.kt、setting/PowerSavingCard.kt。
+- 人工修正：PptxParser 幻灯片恢复按编号排序；DeveloperVM 两个函数恢复返回 Unit。
