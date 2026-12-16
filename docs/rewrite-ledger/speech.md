@@ -21,9 +21,9 @@
 | tts/provider/providers/OpenAI、Groq、XAI、ElevenLabs、FishAudio + 新共用 SpeechCalls.kt | 块 S1 | SimpleVendorCallsTest（URL、请求头、JSON 请求体） |
 
 | tts/provider/providers/Gemini、MiniMax、Qwen、Step、MiMo、Volcengine、System；SpeechCalls.kt 增加流式通用部分 | 块 S2 | StreamingVendorCallsTest（请求形状、流式解析、错误码）；保留旧 MiMoTTSProviderTest |
+| tts/controller：TextChunker、TtsSynthesizer、TtsAudioContainer、AudioPlayer、TtsController；tts/model/PlaybackState；重试辅助函数移到 SynthesisRetry.kt（CLmA 自己写的，原样保留） | 块 S3 | TextChunkerSpecTest（分段规则、WAV 头）；保留 TtsControllerAwaitWithRetryTest |
 
 ## 待做
-- TTS：controller（AudioPlayer、TextChunker、TtsController、TtsSynthesizer、TtsAudioContainer）、PlaybackState。
 - ASR：ASRProviderSetting（序列化格式不能变）、各家 Controller、VolcengineASRProtocol、AudioAmplitude、ASRState/ASRVoiceTurn。
 - speech/build.gradle.kts。
 
