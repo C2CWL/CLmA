@@ -24,3 +24,18 @@
 | ui/theme/ChatFont.kt | 重写上游部分 | re-ovo 的字体解析部分重写；C2CWL 加的界面字体解析、#724 的 ChatTextScaleScope 聊天字号分离逻辑原样保留 |
 | ai/AgentControlCard.kt | 删除 | 全仓 rg 只有定义，无调用（2026-11-05 #217 后不再使用） |
 | ui/ViewText.kt | 删除 | 全仓 rg 只有定义和自身预览，无调用 |
+
+## 第 11 个 PR（用 Codex gpt-6.3-astra 改，人工逐个核对 diff）
+| 文件 | 处理 | 说明 |
+|---|---|---|
+| ai/ChatAttachmentPicker.kt | 重写 | 大小上限、HEIF 转换、临时文件清理、取消异常继续抛出不变；拆出 internal exceedsAttachmentLimit |
+| ai/FilesPicker.kt | 重写 | 工作区切换时清空 cwd 的逻辑不变 |
+| ai/McpPicker.kt | 重写 | 开关时仍清掉已不存在的服务器 id；拆出 internal updatedMcpIds |
+| message/ChatMessageActions.kt | 重写 | 底板、朗读过滤顺序不变；拆出 internal messageSpeechText |
+| message/ChatMessageCot.kt | 重写 | 分组、旁白折叠、shell 输出收起规则不变 |
+| message/ChatMessageNerdLine.kt | 重写 | formatCost 规则不变 |
+| message/ChatMessageTurnUsageLine.kt | 重写 | 用时和费用格式不变；拆出 internal turnDurationLabel/turnUsageCostLabel |
+| ui/CardGroup.kt | 重写 | 复用 scope、可见项分隔线、显隐动画不变 |
+| ui/ErrorCard.kt | 重写 | 5 秒自动关闭、展开详情时暂停不变；拆出 internal errorCardAction |
+| ui/HazeGlassStyle.kt | 重写 | 玻璃参数、省电模式退回纯色底板不变 |
+| 新增测试 | | PickerRulesTest、MessageFooterRulesTest、ErrorCardActionTest |
