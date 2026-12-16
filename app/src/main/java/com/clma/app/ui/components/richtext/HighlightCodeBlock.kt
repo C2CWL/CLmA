@@ -2,8 +2,8 @@ package com.clma.app.ui.components.richtext
 
 import android.content.ClipData
 import android.net.Uri
+import androidx.compose.ui.graphics.vector.ImageVector
 import android.util.Log
-import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
@@ -40,7 +40,6 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.ClipEntry
-import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -53,7 +52,6 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
@@ -83,7 +81,6 @@ import com.clma.app.ui.components.ui.modernHairline
 import com.clma.app.ui.components.ui.modernTonal
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import com.clma.app.ui.context.Navigator
 import com.clma.app.ui.modifier.onClick
 import com.clma.app.ui.theme.AtomOneDarkPalette
 import com.clma.app.ui.theme.AtomOneLightPalette
@@ -107,414 +104,206 @@ fun HighlightCodeBlock(
         lineHeight = 16.sp,
     ),
 ) {
-    val darkMode = LocalDarkMode.current
-    val colorPalette = if (darkMode) AtomOneDarkPalette else AtomOneLightPalette
-    val scrollState = rememberScrollState()
-    val clipboardManager = LocalClipboard.current
+    val palette = if (LocalDarkMode.current) AtomOneDarkPalette else AtomOneLightPalette
+    val scroll = rememberScrollState()
+    val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
-    val navController = LocalNavController.current
+    val navigator = LocalNavController.current
     val context = LocalContext.current
-    val settings = LocalSettings.current
-    val normalizedLanguage = remember(language) { language.lowercase() }
-    val canInlinePreview = completeCodeBlock && normalizedLanguage in PREVIEWABLE_LANGUAGES
-    var previewMode by remember(canInlinePreview, code, normalizedLanguage) {
-        mutableStateOf(false)
-    }
+    val display = LocalSettings.current.displaySetting
+    val format = remember(language) { language.lowercase() }
+    val previewable = completeCodeBlock && format in PREVIEWABLE_LANGUAGES
+    var preview by remember(previewable, code, format) { mutableStateOf(false) }
+    var expanded by remember(display.codeBlockAutoCollapse) { mutableStateOf(!display.codeBlockAutoCollapse) }
 
-    var isExpanded by remember(settings.displaySetting.codeBlockAutoCollapse) {
-        mutableStateOf(!settings.displaySetting.codeBlockAutoCollapse)
-    }
-    val autoWrap = settings.displaySetting.codeBlockAutoWrap
-    val showLineNumbers = settings.displaySetting.showLineNumbers
-
-    val createDocumentLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("*/*")
-    ) { uri: Uri? ->
-        uri?.let {
-            scope.launch(Dispatchers.IO) {
-                try {
-                    context.contentResolver.openOutputStream(it, "wt")?.use { outputStream ->
-                        outputStream.write(code.toByteArray(Charsets.UTF_8))
-                    }
-                } catch (e: Exception) {
-                    Log.e(TAG, "HighlightCodeBlock: failed to save code to document", e)
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri: Uri? ->
+        if (uri != null) scope.launch(Dispatchers.IO) {
+            try {
+                context.contentResolver.openOutputStream(uri, "wt")?.use { stream ->
+                    stream.write(code.toByteArray(Charsets.UTF_8))
                 }
+            } catch (e: Exception) {
+                Log.e(TAG, "HighlightCodeBlock: failed to save code to document", e)
             }
         }
     }
 
-    // 现代布局：没有外框，12dp 圆角浅灰底；标题栏和代码同一个底色，只在中间留一条极淡的细线。
-    val modern = settings.displaySetting.usesModernChatUi
-    val modernShape = RoundedCornerShape(ModernSurfaceCorner)
+    val modern = display.usesModernChatUi
+    val frame = if (modern) {
+        modifier.clip(RoundedCornerShape(ModernSurfaceCorner)).background(modernTonal())
+    } else {
+        val shape = MaterialTheme.shapes.large
+        modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+            .clip(shape).background(MaterialTheme.colorScheme.surfaceContainer)
+    }
     val hairline = modernHairline()
-    Column(
-        modifier = if (modern) {
-            modifier
-                .clip(modernShape)
-                .background(modernTonal())
-        } else {
-            modifier
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.large)
-                .clip(MaterialTheme.shapes.large)
-                .background(MaterialTheme.colorScheme.surfaceContainer)
-        },
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(
-                    if (modern) {
-                        Modifier.drawBehind {
-                            val stroke = 1.dp.toPx()
-                            drawLine(
-                                color = hairline,
-                                start = Offset(0f, size.height - stroke / 2),
-                                end = Offset(size.width, size.height - stroke / 2),
-                                strokeWidth = stroke,
-                            )
-                        }
-                    } else {
-                        Modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest)
+    Column(frame) {
+        val bar = if (modern) Modifier.drawBehind {
+            val stroke = 1.dp.toPx()
+            val y = size.height - stroke / 2
+            drawLine(hairline, Offset(0f, y), Offset(size.width, y), strokeWidth = stroke)
+        } else Modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest)
+        Box(Modifier.fillMaxWidth().then(bar).padding(horizontal = 12.dp, vertical = if (modern) 6.dp else 8.dp)) {
+            val host = LocalContext.current
+            CodeToolbar(language) {
+                CodeAction(HugeIcons.Download04, R.string.chat_page_save) {
+                    val extension = codeFileSuffix(language)
+                    val time = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
+                    save.launch("code_$time.$extension")
+                }
+                CodeAction(HugeIcons.Copy01, R.string.code_block_copy) {
+                    scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("code", code))) }
+                }
+                if (previewable) {
+                    CodeAction(
+                        if (preview) HugeIcons.Code else HugeIcons.View,
+                        if (preview) R.string.accessibility_code_view else R.string.code_block_preview,
+                    ) { preview = !preview }
+                    CodeAction(HugeIcons.Eye, R.string.code_block_preview) {
+                        val html = previewDocument(code, format)
+                        val id = WebViewContentCache.store(host.cacheDir, html)
+                        navigator.navigate(Screen.WebView(contentId = id))
                     }
-                )
-                .padding(horizontal = 12.dp, vertical = if (modern) 6.dp else 8.dp)
-        ) {
-            HighlightCodeActions(
-                language = language,
-                scope = scope,
-                clipboardManager = clipboardManager,
-                code = code,
-                createDocumentLauncher = createDocumentLauncher,
-                navController = navController,
-                completeCodeBlock = completeCodeBlock,
-                previewMode = previewMode,
-                canInlinePreview = canInlinePreview,
-                onTogglePreviewMode = {
-                    previewMode = !previewMode
-                },
-            )
+                }
+            }
         }
-        Column(
-            modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp)
-        ) {
+        Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp)) {
             when {
-                canInlinePreview && previewMode -> {
-                    CodeBlockPreview(
-                        code = code,
-                        language = normalizedLanguage,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(200.dp),
-                    )
-                }
-                completeCodeBlock && normalizedLanguage == "mermaid" -> {
-                    Mermaid(
-                        code = code,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                else -> {
-                    val textStyle = LocalTextStyle.current.merge(style)
-                    val codeLines = remember(code) { code.lines() }
-                    val collapsedCode = remember(codeLines) { codeLines.take(COLLAPSE_LINES).joinToString("\n") }
-                    val displayCode = if (isExpanded) code else collapsedCode
-                    val displayLines = remember(displayCode) { displayCode.lines() }
-
-                    // 如果显示行号且自动换行，需要逐行渲染以保持对齐
-                    when {
-                        showLineNumbers && autoWrap -> {
-                            CodeBlockWithLineNumbersWrapped(
-                                displayLines = displayLines,
-                                language = language,
-                                textStyle = textStyle,
-                                colorPalette = colorPalette,
-                            )
-                        }
-                        else -> {
-                            CodeBlockDefault(
-                                displayCode = displayCode,
-                                displayLines = displayLines,
-                                language = language,
-                                textStyle = textStyle,
-                                colorPalette = colorPalette,
-                                autoWrap = autoWrap,
-                                showLineNumbers = showLineNumbers,
-                                scrollState = scrollState,
-                            )
-                        }
-                    }
-
-                    Spacer(Modifier.height(4.dp))
-                    // 代码折叠按钮
-                    if (settings.displaySetting.codeBlockAutoCollapse && codeLines.size > COLLAPSE_LINES) {
-                        Box(
-                            modifier = Modifier
-                                .semantics { role = Role.Button }
-                                .onClick {
-                                    isExpanded = !isExpanded
-                                }
-                                .fillMaxWidth(),
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .align(Alignment.Center)
-                                    .padding(vertical = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = if (isExpanded) HugeIcons.ArrowUp01 else HugeIcons.ArrowDown01,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                                    modifier = Modifier.size(textStyle.fontSize.toDp())
-                                )
-                                Text(
-                                    text = if (isExpanded) {
-                                        stringResource(id = R.string.code_block_collapse)
-                                    } else {
-                                        stringResource(id = R.string.code_block_expand)
-                                    },
-                                    fontSize = textStyle.fontSize,
-                                    lineHeight = textStyle.lineHeight,
-                                )
-                            }
-                        }
-                    }
-                }
+                previewable && preview -> InlineDocument(code, format, Modifier.fillMaxWidth().height(200.dp))
+                completeCodeBlock && format == "mermaid" -> Mermaid(code = code, modifier = Modifier.fillMaxWidth())
+                else -> SourceListing(
+                    code, language, LocalTextStyle.current.merge(style), palette, scroll,
+                    display.codeBlockAutoWrap, display.showLineNumbers, display.codeBlockAutoCollapse, expanded,
+                ) { expanded = !expanded }
             }
         }
     }
 }
 
 @Composable
-private fun CodeBlockWithLineNumbersWrapped(
-    displayLines: List<String>,
-    language: String,
-    textStyle: TextStyle,
-    colorPalette: HighlightTextColorPalette,
-) {
-    val lineNumberWidth = remember(displayLines.size) {
-        displayLines.size.toString().length
-    }
-    SelectionContainer {
-        Column {
-            displayLines.forEachIndexed { index, line ->
-                Row(
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = (index + 1).toString().padStart(lineNumberWidth, ' '),
-                        fontSize = textStyle.fontSize,
-                        lineHeight = textStyle.lineHeight,
-                        fontFamily = JetbrainsMono,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                        softWrap = false,
-                        modifier = Modifier.padding(end = 8.dp)
-                    )
-                    CodeHighlightText(
-                        code = line,
-                        language = language,
-                        fontSize = textStyle.fontSize,
-                        lineHeight = textStyle.lineHeight,
-                        colors = colorPalette,
-                        overflow = TextOverflow.Visible,
-                        softWrap = true,
-                        fontFamily = JetbrainsMono,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CodeBlockDefault(
-    displayCode: String,
-    displayLines: List<String>,
-    language: String,
-    textStyle: TextStyle,
-    colorPalette: HighlightTextColorPalette,
-    autoWrap: Boolean,
-    showLineNumbers: Boolean,
-    scrollState: ScrollState,
-) {
-    Row(
-        modifier = Modifier.then(
-            if (autoWrap) {
-                Modifier
-            } else {
-                Modifier.horizontalScroll(scrollState)
-            }
-        )
-    ) {
-        // 行号列
-        if (showLineNumbers) {
-            val lineNumberWidth = remember(displayLines.size) {
-                displayLines.size.toString().length
-            }
-            Column(
-                modifier = Modifier.padding(end = 8.dp)
-            ) {
-                displayLines.forEachIndexed { index, _ ->
-                    Text(
-                        text = (index + 1).toString().padStart(lineNumberWidth, ' '),
-                        fontSize = textStyle.fontSize,
-                        lineHeight = textStyle.lineHeight,
-                        fontFamily = JetbrainsMono,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                        softWrap = false,
-                    )
-                }
-            }
-        }
-
-        // 代码列
-        SelectionContainer {
-            CodeHighlightText(
-                code = displayCode,
-                language = language,
-                modifier = Modifier.animateContentSize(),
-                fontSize = textStyle.fontSize,
-                lineHeight = textStyle.lineHeight,
-                colors = colorPalette,
-                overflow = TextOverflow.Visible,
-                softWrap = autoWrap,
-                fontFamily = JetbrainsMono
-            )
-        }
-    }
-}
-
-@Composable
-private fun HighlightCodeActions(
-    language: String,
-    scope: CoroutineScope,
-    clipboardManager: Clipboard,
-    code: String,
-    createDocumentLauncher: ManagedActivityResultLauncher<String, Uri?>,
-    navController: Navigator,
-    completeCodeBlock: Boolean = true,
-    previewMode: Boolean = false,
-    canInlinePreview: Boolean = false,
-    onTogglePreviewMode: () -> Unit = {},
-) {
-    val context = LocalContext.current
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
+private fun CodeToolbar(language: String, actions: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(
-            text = language,
-            fontSize = 12.sp,
-            lineHeight = 12.sp,
-            fontFamily = JetbrainsMono,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-                .copy(alpha = 0.5f),
+            language, fontSize = 12.sp, lineHeight = 12.sp, fontFamily = JetbrainsMono,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
         )
         Spacer(Modifier.weight(1f))
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val iconSize = 16.dp
-            val iconTint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-
-            Icon(
-                imageVector = HugeIcons.Download04,
-                contentDescription = stringResource(id = R.string.chat_page_save),
-                tint = iconTint,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(4.dp))
-                    .onClick {
-                        val extension = when (language.lowercase()) {
-                            "kotlin" -> "kt"
-                            "java" -> "java"
-                            "python" -> "py"
-                            "javascript" -> "js"
-                            "typescript" -> "ts"
-                            "cpp", "c++" -> "cpp"
-                            "c" -> "c"
-                            "html" -> "html"
-                            "css" -> "css"
-                            "xml" -> "xml"
-                            "json" -> "json"
-                            "yaml", "yml" -> "yml"
-                            "markdown", "md" -> "md"
-                            "sql" -> "sql"
-                            "sh", "bash" -> "sh"
-                            "svg" -> "svg"
-                            else -> "txt"
-                        }
-                        createDocumentLauncher.launch(
-                            "code_${
-                                Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
-                            }.$extension"
-                        )
-                    }
-                    .padding(4.dp)
-                    .size(iconSize)
-            )
-
-            Icon(
-                imageVector = HugeIcons.Copy01,
-                contentDescription = stringResource(id = R.string.code_block_copy),
-                tint = iconTint,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(4.dp))
-                    .onClick {
-                        scope.launch {
-                            clipboardManager.setClipEntry(ClipEntry(ClipData.newPlainText("code", code)))
-                        }
-                    }
-                    .padding(4.dp)
-                    .size(iconSize)
-            )
-
-            val normalizedLanguage = language.lowercase()
-            if (canInlinePreview) {
-                Icon(
-                    imageVector = if (previewMode) HugeIcons.Code else HugeIcons.View,
-                    contentDescription = if (previewMode) stringResource(id = R.string.accessibility_code_view) else stringResource(id = R.string.code_block_preview),
-                    tint = iconTint,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
-                        .onClick {
-                            onTogglePreviewMode()
-                        }
-                        .padding(4.dp)
-                        .size(iconSize)
-                )
-            }
-
-            if (completeCodeBlock && normalizedLanguage in PREVIEWABLE_LANGUAGES) {
-                Icon(
-                    imageVector = HugeIcons.Eye,
-                    contentDescription = stringResource(id = R.string.code_block_preview),
-                    tint = iconTint,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
-                        .onClick {
-                            val content = buildCodePreviewHtml(code = code, language = normalizedLanguage)
-                            val contentId = WebViewContentCache.store(context.cacheDir, content)
-                            navController.navigate(Screen.WebView(contentId = contentId))
-                        }
-                        .padding(4.dp)
-                        .size(iconSize)
-                )
-            }
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            actions()
         }
     }
 }
 
 @Composable
-private fun CodeBlockPreview(
+private fun CodeAction(glyph: ImageVector, description: Int, run: () -> Unit) {
+    Icon(
+        glyph, stringResource(description),
+        modifier = Modifier.clip(RoundedCornerShape(4.dp)).onClick { run() }.padding(4.dp).size(16.dp),
+        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+    )
+}
+
+internal fun codeFileSuffix(language: String): String = when (val key = language.lowercase()) {
+    "kotlin" -> "kt"
+    "python" -> "py"
+    "javascript" -> "js"
+    "typescript" -> "ts"
+    "cpp", "c++" -> "cpp"
+    "yaml", "yml" -> "yml"
+    "markdown", "md" -> "md"
+    "sh", "bash" -> "sh"
+    "java", "c", "html", "css", "xml", "json", "sql", "svg" -> key
+    else -> "txt"
+}
+
+@Composable
+private fun SourceListing(
+    code: String,
+    language: String,
+    style: TextStyle,
+    palette: HighlightTextColorPalette,
+    scroll: ScrollState,
+    wrap: Boolean,
+    numbered: Boolean,
+    collapsible: Boolean,
+    expanded: Boolean,
+    toggle: () -> Unit,
+) {
+    val all = remember(code) { code.lines() }
+    val prefix = remember(all) { all.take(COLLAPSE_LINES).joinToString("\n") }
+    val visible = if (expanded) code else prefix
+    val lines = remember(visible) { visible.lines() }
+    val source: @Composable (String, Modifier) -> Unit = { value, modifier ->
+        CodeHighlightText(
+            code = value, language = language, modifier = modifier,
+            fontSize = style.fontSize, lineHeight = style.lineHeight,
+            colors = palette, overflow = TextOverflow.Visible, softWrap = wrap, fontFamily = JetbrainsMono,
+        )
+    }
+    if (numbered && wrap) {
+        val digits = remember(lines.size) { lines.size.toString().length }
+        SelectionContainer {
+            Column {
+                lines.forEachIndexed { index, line ->
+                    Row(Modifier.fillMaxWidth()) {
+                        LineIndex(index, digits, style, Modifier.padding(end = 8.dp))
+                        source(line, Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    } else {
+        Row(if (wrap) Modifier else Modifier.horizontalScroll(scroll)) {
+            if (numbered) {
+                val digits = remember(lines.size) { lines.size.toString().length }
+                Column(Modifier.padding(end = 8.dp)) {
+                    for (index in lines.indices) LineIndex(index, digits, style)
+                }
+            }
+            SelectionContainer { source(visible, Modifier.animateContentSize()) }
+        }
+    }
+    Spacer(Modifier.height(4.dp))
+    if (collapsible && all.size > COLLAPSE_LINES) FoldControl(expanded, style, toggle)
+}
+
+@Composable
+private fun LineIndex(index: Int, digits: Int, style: TextStyle, modifier: Modifier = Modifier) {
+    Text(
+        (index + 1).toString().padStart(digits, ' '), modifier,
+        fontSize = style.fontSize, lineHeight = style.lineHeight, fontFamily = JetbrainsMono,
+        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f), softWrap = false,
+    )
+}
+
+@Composable
+private fun FoldControl(expanded: Boolean, style: TextStyle, toggle: () -> Unit) {
+    Box(Modifier.semantics { role = Role.Button }.onClick { toggle() }.fillMaxWidth()) {
+        Row(
+            Modifier.align(Alignment.Center).padding(vertical = 4.dp),
+            Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
+        ) {
+            Icon(
+                if (expanded) HugeIcons.ArrowUp01 else HugeIcons.ArrowDown01, null,
+                modifier = Modifier.size(style.fontSize.toDp()),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+            )
+            Text(
+                stringResource(if (expanded) R.string.code_block_collapse else R.string.code_block_expand),
+                fontSize = style.fontSize, lineHeight = style.lineHeight,
+            )
+        }
+    }
+}
+
+@Composable
+private fun InlineDocument(
     code: String,
     language: String,
     modifier: Modifier = Modifier,
 ) {
     val state = rememberWebViewState(
-        data = buildCodePreviewHtml(code = code, language = language),
+        data = previewDocument(code = code, language = language),
         baseUrl = "https://rikkahub.local",
         mimeType = "text/html",
         settings = {
@@ -531,7 +320,7 @@ private fun CodeBlockPreview(
     )
 }
 
-private fun buildCodePreviewHtml(code: String, language: String): String {
+private fun previewDocument(code: String, language: String): String {
     return if (language == "svg") {
         """<!DOCTYPE html><html><body style="margin:0;display:flex;justify-content:center;align-items:center;min-height:100vh;">$code</body></html>"""
     } else {
@@ -545,26 +334,21 @@ class HighlightCodeVisualTransformation(
     val darkMode: Boolean
 ) : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText {
-        val annotatedString = try {
-            val colorPalette = if (darkMode) AtomOneDarkPalette else AtomOneLightPalette
-            if (text.text.isEmpty()) {
-                AnnotatedString("")
-            } else {
-                val tokens = highlighter.highlight(text.text, language)
-                buildAnnotatedString {
-                    tokens.forEach { token ->
-                        buildHighlightText(token, colorPalette)
-                    }
-                }
-            }
+        val result = try {
+            highlight(text.text)
         } catch (e: Exception) {
             Log.e(TAG, "HighlightCodeVisualTransformation: failed to highlight code", e)
             AnnotatedString(text.text)
         }
+        return TransformedText(result, OffsetMapping.Identity)
+    }
 
-        return TransformedText(
-            text = annotatedString,
-            offsetMapping = OffsetMapping.Identity
-        )
+    private fun highlight(source: String): AnnotatedString {
+        val palette = if (darkMode) AtomOneDarkPalette else AtomOneLightPalette
+        if (source.isEmpty()) return AnnotatedString("")
+        val tokens = highlighter.highlight(source, language)
+        return buildAnnotatedString {
+            for (token in tokens) buildHighlightText(token, palette)
+        }
     }
 }

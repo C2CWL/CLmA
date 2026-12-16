@@ -55,30 +55,10 @@ import com.clma.app.data.datastore.ToolCallStyle
 
 private val LocalCardColor = staticCompositionLocalOf { Color.White }
 
-/** Active tool-call style. Classic unless a caller opts into capsule. */
 val LocalToolCallStyle = staticCompositionLocalOf { ToolCallStyle.CLASSIC }
 
-/**
- * Whether step icons sit on the opaque disc that hides the timeline.
- * Capsule tool-only groups turn this off; mixed reasoning groups keep it.
- */
 val LocalChainMaskIcons = staticCompositionLocalOf { true }
 
-/**
- * 以时间线/步骤卡片的形式展示一组思考过程。
- *
- * 适用于承载推理步骤、工具调用步骤，或两者混合的链式内容。组件支持：
- * - 在步骤较多时自动折叠，仅展示最后若干步
- * - 点击顶部控制条展开/收起全部步骤
- * - 通过 [collapsedAdaptiveWidth] 控制折叠态是否保持自适应宽度
- *
- * @param modifier 外层卡片的修饰符
- * @param cardColors 卡片配色
- * @param steps 需要渲染的步骤数据列表
- * @param collapsedVisibleCount 折叠时保留可见的尾部步骤数；为 0 时折叠态只剩一行“已执行 N 步”
- * @param collapsedAdaptiveWidth 是否在折叠态下使用内容自适应宽度
- * @param content 每个步骤的具体 UI，由 [ChainOfThoughtScope] 提供步骤构建能力
- */
 @Composable
 fun <T> ChainOfThought(
     modifier: Modifier = Modifier,
@@ -97,138 +77,93 @@ fun <T> ChainOfThought(
     hazeState: HazeState? = null,
     content: @Composable ChainOfThoughtScope.(T) -> Unit
 ) {
-    var userExpanded by remember { mutableStateOf(false) }
-    // forceExpanded overrides the user's collapse — used when one of the steps
-    // demands attention (e.g. a tool with a pending approval). Without this, on
-    // 3+ pending tool calls only the last 2 rows render and the first sits
-    // hidden under the "show more" arrow until the user notices and clicks it.
-    val expanded = userExpanded || forceExpanded
-    val canCollapse = steps.size > collapsedVisibleCount
-    val shouldFillCollapseControlWidth = expanded || !collapsedAdaptiveWidth
-
+    var requested by remember { mutableStateOf(false) }
+    val open = requested || forceExpanded
+    val backing = when {
+        bubbleStyle == null -> cardColors.containerColor
+        bubbleStyle.showBubble || bubbleStyle.showPlate -> bubbleStyle.background
+        else -> Color.Transparent
+    }
     CompositionLocalProvider(
-        LocalCardColor provides when {
-            bubbleStyle == null -> cardColors.containerColor
-            bubbleStyle.showBubble || bubbleStyle.showPlate -> bubbleStyle.background
-            else -> Color.Transparent
-        },
+        LocalCardColor provides backing,
         LocalToolCallStyle provides toolCallStyle,
         LocalChainMaskIcons provides maskIcons,
     ) {
-        val stepsContent = @Composable {
-            Column(
-                modifier = (if (bubbleStyle == null) Modifier.padding(horizontal = 12.dp, vertical = 4.dp) else Modifier)
-                    .animateContentSize(
-                        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec()
-                    ),
-            ) {
-                val visibleSteps = if (expanded || !canCollapse) {
-                    steps
-                } else {
-                    steps.takeLast(collapsedVisibleCount)
+        val body = @Composable {
+            val inset = if (bubbleStyle == null) Modifier.padding(horizontal = 12.dp, vertical = 4.dp) else Modifier
+            Column(inset.animateContentSize(animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec())) {
+                val visible = visibleChainSteps(steps, collapsedVisibleCount, open)
+                if (steps.size > collapsedVisibleCount) {
+                    ChainToggle(
+                        open, steps.size, collapsedVisibleCount, collapsedAdaptiveWidth,
+                        bubbleStyle?.textColor ?: MaterialTheme.colorScheme.primary,
+                    ) { requested = !open }
                 }
-
-                // 显示展开/折叠按钮（统一在顶部）
-                if (canCollapse) {
-                    Row(
-                        modifier = Modifier
-                            .then(
-                                if (shouldFillCollapseControlWidth) {
-                                    Modifier.fillMaxWidth()
-                                } else {
-                                    Modifier
-                                }
-                            )
-                            .clip(MaterialTheme.shapes.small)
-                            .clickable { userExpanded = !expanded }
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        // 左侧：图标区域（24.dp，和步骤图标对齐）
-                        Box(
-                            modifier = Modifier.width(24.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = if (expanded) HugeIcons.ArrowUp01 else HugeIcons.ArrowDown01,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-
-                        // 右侧：文字区域（8.dp 间距后开始，和步骤 label 对齐）
-                        Text(
-                            modifier = Modifier.padding(start = 8.dp),
-                            text = if (expanded) {
-                                stringResource(R.string.chain_of_thought_collapse)
-                            } else if (collapsedVisibleCount <= 0) {
-                                stringResource(R.string.chain_of_thought_collapsed_steps, steps.size)
-                            } else {
-                                stringResource(
-                                    R.string.chain_of_thought_show_more_steps,
-                                    steps.size - collapsedVisibleCount
-                                )
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = bubbleStyle?.textColor ?: MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                }
-
-                val lineColor = MaterialTheme.colorScheme.outlineVariant
-                val scope = remember { ChainOfThoughtScopeImpl() }
-                // 全部折叠时没有可见步骤，不画时间线（空 Box 高度为 0，线会画成反向的一截）
-                val timelineModifier = if (showTimeline) {
-                    Modifier.drawBehind {
-                        val x = 12.dp.toPx()
-                        val offsetPx = 18.dp.toPx()
-                        drawLine(
-                            color = lineColor,
-                            start = Offset(x, offsetPx),
-                            end = Offset(x, size.height - offsetPx),
-                            strokeWidth = 1.dp.toPx()
-                        )
-                    }
-                } else {
-                    Modifier
-                }
-                if (visibleSteps.isNotEmpty()) Box(
-                    modifier = timelineModifier
-                ) {
-                    Column {
-                        visibleSteps.fastForEach { step ->
-                            scope.content(step)
-                        }
-                    }
-                }
+                Timeline(visible, showTimeline, content)
             }
         }
-        if (bubbleStyle == null) {
-            Card(modifier = modifier, colors = cardColors, shape = shape) { stepsContent() }
+        if (bubbleStyle != null) {
+            ChatBubbleSurface(bubbleStyle, modifier, hazeState) { body() }
         } else {
-            ChatBubbleSurface(bubbleStyle, modifier, hazeState) { stepsContent() }
+            Card(modifier = modifier, colors = cardColors, shape = shape) { body() }
         }
     }
 }
 
-/**
- * [ChainOfThought] 内部使用的步骤渲染作用域。
- *
- * 通过该作用域可以声明单个步骤的图标、标题、附加信息以及可展开内容，
- * 并复用统一的时间线布局与交互行为。
- */
+internal fun <T> visibleChainSteps(steps: List<T>, limit: Int, expanded: Boolean): List<T> =
+    if (!expanded && steps.size > limit) steps.takeLast(limit) else steps
+
+private fun chainWidth(fill: Boolean): Modifier = if (fill) Modifier.fillMaxWidth() else Modifier
+
+@Composable
+private fun ChainToggle(
+    expanded: Boolean,
+    count: Int,
+    limit: Int,
+    adaptive: Boolean,
+    color: Color,
+    toggle: () -> Unit,
+) {
+    Row(
+        chainWidth(expanded || !adaptive).clip(MaterialTheme.shapes.small)
+            .clickable { toggle() }.padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) {
+            Icon(
+                if (expanded) HugeIcons.ArrowUp01 else HugeIcons.ArrowDown01,
+                null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary,
+            )
+        }
+        val caption = when {
+            expanded -> stringResource(R.string.chain_of_thought_collapse)
+            limit <= 0 -> stringResource(R.string.chain_of_thought_collapsed_steps, count)
+            else -> stringResource(R.string.chain_of_thought_show_more_steps, count - limit)
+        }
+        Text(caption, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelMedium, color = color)
+    }
+}
+
+@Composable
+private fun <T> Timeline(
+    items: List<T>,
+    draw: Boolean,
+    render: @Composable ChainOfThoughtScope.(T) -> Unit,
+) {
+    val ink = MaterialTheme.colorScheme.outlineVariant
+    val scope = remember { StepScope() }
+    if (items.isEmpty()) return
+    val line = if (!draw) Modifier else Modifier.drawBehind {
+        val center = 12.dp.toPx()
+        val inset = 18.dp.toPx()
+        drawLine(ink, Offset(center, inset), Offset(center, size.height - inset), strokeWidth = 1.dp.toPx())
+    }
+    Box(line) {
+        Column { items.fastForEach { item -> scope.render(item) } }
+    }
+}
+
 interface ChainOfThoughtScope {
-    /**
-     * 声明一个非受控步骤，由组件内部管理展开/折叠状态。
-     *
-     * @param icon 步骤图标
-     * @param label 步骤标题区域
-     * @param extra 标题右侧的附加信息
-     * @param onClick 自定义点击行为；设置后优先于展开/折叠逻辑
-     * @param collapsedAdaptiveWidth 是否在折叠且内容隐藏时使用自适应宽度
-     * @param content 步骤展开后显示的内容；为 `null` 时步骤不可展开
-     */
     @Composable
     fun ChainOfThoughtStep(
         icon: (@Composable () -> Unit)? = null,
@@ -239,21 +174,6 @@ interface ChainOfThoughtScope {
         content: (@Composable () -> Unit)? = null,
     )
 
-    /**
-     * 声明一个受控步骤，由外部传入展开状态。
-     *
-     * 适合需要与外部状态联动的场景，例如“推理中预览 / 完成后收起”。
-     *
-     * @param expanded 当前是否处于展开状态
-     * @param onExpandedChange 展开状态变化回调
-     * @param icon 步骤图标
-     * @param label 步骤标题区域
-     * @param extra 标题右侧的附加信息
-     * @param onClick 自定义点击行为；设置后优先于展开/折叠逻辑
-     * @param collapsedAdaptiveWidth 是否在折叠且内容隐藏时使用自适应宽度
-     * @param contentVisible 是否展示内容区域，可与 [expanded] 解耦
-     * @param content 步骤内容；为 `null` 时步骤不可展开
-     */
     @Composable
     fun ControlledChainOfThoughtStep(
         expanded: Boolean,
@@ -268,7 +188,7 @@ interface ChainOfThoughtScope {
     )
 }
 
-private class ChainOfThoughtScopeImpl : ChainOfThoughtScope {
+private class StepScope : ChainOfThoughtScope {
     @Composable
     override fun ChainOfThoughtStep(
         icon: @Composable (() -> Unit)?,
@@ -279,16 +199,10 @@ private class ChainOfThoughtScopeImpl : ChainOfThoughtScope {
         content: @Composable (() -> Unit)?
     ) {
         var expanded by remember { mutableStateOf(false) }
-        ChainOfThoughtStepContent(
-            icon = icon,
-            label = label,
-            extra = extra,
-            onClick = onClick,
-            collapsedAdaptiveWidth = collapsedAdaptiveWidth,
-            expanded = expanded,
-            onExpandedChange = { expanded = it },
-            contentVisible = expanded,
-            content = content,
+        ControlledChainOfThoughtStep(
+            expanded = expanded, onExpandedChange = { expanded = it },
+            icon = icon, label = label, extra = extra, onClick = onClick,
+            collapsedAdaptiveWidth = collapsedAdaptiveWidth, contentVisible = expanded, content = content,
         )
     }
 
@@ -304,161 +218,92 @@ private class ChainOfThoughtScopeImpl : ChainOfThoughtScope {
         contentVisible: Boolean,
         content: @Composable (() -> Unit)?
     ) {
-        ChainOfThoughtStepContent(
-            icon = icon,
-            label = label,
-            extra = extra,
-            onClick = onClick,
-            collapsedAdaptiveWidth = collapsedAdaptiveWidth,
-            expanded = expanded,
-            onExpandedChange = onExpandedChange,
-            contentVisible = contentVisible,
-            content = content,
-        )
-    }
-
-    @Composable
-    private fun ChainOfThoughtStepContent(
-        icon: @Composable (() -> Unit)?,
-        label: @Composable (() -> Unit),
-        extra: @Composable (() -> Unit)?,
-        onClick: (() -> Unit)?,
-        collapsedAdaptiveWidth: Boolean,
-        expanded: Boolean,
-        onExpandedChange: (Boolean) -> Unit,
-        contentVisible: Boolean,
-        content: @Composable (() -> Unit)?
-    ) {
-        val hasContent = content != null
-        val shouldFillMaxWidth = !collapsedAdaptiveWidth || contentVisible
-
-        Column(
-            modifier = Modifier.then(
-                if (shouldFillMaxWidth) {
-                    Modifier.fillMaxWidth()
-                } else {
-                    Modifier
-                }
-            ),
-        ) {
-            // Label 行：Icon + Label + Extra + 指示器
-            Row(
-                modifier = Modifier
-                    .then(
-                        if (shouldFillMaxWidth) {
-                            Modifier.fillMaxWidth()
-                        } else {
-                            Modifier
-                        }
-                    )
-                    .then(
-                        if (onClick != null) {
-                            Modifier
-                                .clip(MaterialTheme.shapes.small)
-                                .clickable { onClick() }
-                        } else if (hasContent) {
-                            Modifier
-                                .clip(MaterialTheme.shapes.small)
-                                .clickable { onExpandedChange(!expanded) }
-                        } else {
-                            Modifier
-                        }
-                    )
-                    .padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // Icon. The disc hides the timeline; capsule tool-only groups skip it
-                // and draw the glyph at the size the step itself requested.
-                Box(
-                    modifier = Modifier.width(24.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (LocalChainMaskIcons.current) {
-                        Box(
-                            modifier = Modifier
-                                .size(20.dp)
-                                .background(LocalCardColor.current),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            ChainOfThoughtStepIcon(icon)
-                        }
-                    } else if (icon != null) {
-                        icon()
-                    }
-                }
-
-                // Label
-                Box(
-                    modifier = Modifier.then(
-                        if (shouldFillMaxWidth) {
-                            Modifier.weight(1f)
-                        } else {
-                            Modifier
-                        }
-                    )
-                ) {
-                    label()
-                }
-
-                // Extra
-                if (extra != null) {
-                    extra()
-                }
-
-                // 指示器：onClick 显示向右箭头，content 显示展开/折叠箭头
-                if (onClick != null) {
-                    Icon(
-                        imageVector = HugeIcons.ArrowRight01,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else if (hasContent) {
-                    Icon(
-                        imageVector = if (expanded) HugeIcons.ArrowUp01 else HugeIcons.ArrowDown01,
-                        contentDescription = stringResource(if (expanded) R.string.code_block_collapse else R.string.code_block_expand),
-                        modifier = Modifier.size(16.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+        val fill = contentVisible || !collapsedAdaptiveWidth
+        val width = chainWidth(fill)
+        Column(width) {
+            val action: (() -> Unit)? = when {
+                onClick != null -> onClick
+                content != null -> ({ onExpandedChange(!expanded) })
+                else -> null
             }
-
-            // 展开内容（缩进对齐 label）
-            if (contentVisible && hasContent) {
-                Box(
-                    modifier = Modifier
-                        .then(
-                            if (shouldFillMaxWidth) {
-                                Modifier.fillMaxWidth()
-                            } else {
-                                Modifier
-                            }
-                        )
-                        .padding(start = 32.dp, top = 4.dp, bottom = 8.dp)
-                ) {
-                    content()
-                }
+            val header = if (action == null) width else width.clip(MaterialTheme.shapes.small).clickable { action() }
+            Row(
+                header.padding(vertical = 8.dp),
+                Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+            ) {
+                StepMarker(icon)
+                Box(if (fill) Modifier.weight(1f) else Modifier) { label() }
+                extra?.invoke()
+                if (action != null) StepArrow(onClick != null, expanded)
+            }
+            if (contentVisible && content != null) {
+                Box(width.padding(start = 32.dp, top = 4.dp, bottom = 8.dp)) { content() }
             }
         }
     }
 }
 
 @Composable
-private fun ChainOfThoughtStepIcon(icon: (@Composable () -> Unit)?) {
-    if (icon != null) {
-        Box(
-            modifier = Modifier.size(14.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            icon()
+private fun StepArrow(opensDetails: Boolean, expanded: Boolean) {
+    val glyph = when {
+        opensDetails -> HugeIcons.ArrowRight01
+        expanded -> HugeIcons.ArrowUp01
+        else -> HugeIcons.ArrowDown01
+    }
+    val description = if (opensDetails) null else stringResource(
+        if (expanded) R.string.code_block_collapse else R.string.code_block_expand
+    )
+    Icon(glyph, description, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+private fun StepMarker(icon: (@Composable () -> Unit)?) {
+    Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) {
+        if (!LocalChainMaskIcons.current) {
+            icon?.invoke()
+        } else {
+            Box(Modifier.size(20.dp).background(LocalCardColor.current), contentAlignment = Alignment.Center) {
+                if (icon == null) {
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurfaceVariant))
+                } else {
+                    Box(Modifier.size(14.dp), contentAlignment = Alignment.Center) { icon() }
+                }
+            }
         }
-    } else {
-        Box(
-            modifier = Modifier
-                .size(8.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+private data class DemoStep(
+    val title: String,
+    val glyph: ImageVector?,
+    val status: String?,
+    val details: (@Composable () -> Unit)? = null,
+    val click: (() -> Unit)? = null,
+    val controlled: Boolean = false,
+)
+
+@Composable
+private fun DemoResults() {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val links = listOf(
+            "example.com - Example Domain",
+            "docs.example.com - Documentation",
+            "blog.example.com - Blog Post",
+        )
+        for (link in links) {
+            Text("• $link", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun DemoAnalysis() {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            "This is expandable content showing detailed analysis. " +
+                "It can contain multiple lines of text, code snippets, " +
+                "or any other composable content.",
+            style = MaterialTheme.typography.bodySmall,
         )
     }
 }
@@ -466,125 +311,42 @@ private fun ChainOfThoughtStepIcon(icon: (@Composable () -> Unit)?) {
 @Preview(showBackground = true)
 @Composable
 private fun ChainOfThoughtPreview() {
-    // 定义步骤数据类
-    data class StepData(
-        val label: String,
-        val icon: ImageVector?,
-        val status: String?,
-        val hasContent: Boolean = false,
-        val hasOnClick: Boolean = false,
-        val controlled: Boolean = false,
-    )
-
     MaterialTheme {
-        Scaffold(
-            topBar = {
-                TopAppBar(
-                    title = {
-                        Text("Chain of thought")
-                    }
-                )
-            }
-        ) { innerPadding ->
-            Column(
-                modifier = Modifier.padding(innerPadding),
-            ) {
-                // 受控状态示例
-                var controlledExpanded by remember { mutableStateOf(false) }
-
-                ChainOfThought(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    steps = listOf(
-                        StepData("Searching the web", HugeIcons.Search01, "3 results", hasContent = true),
-                        StepData("Reading documents", HugeIcons.Sparkles, "Completed", hasOnClick = true),
-                        StepData(
-                            "Analyzing results (controlled)",
-                            HugeIcons.Sparkles,
-                            "In progress",
-                            hasContent = true,
-                            controlled = true
-                        ),
-                        StepData("Step without icon", null, null),
-                        StepData("Final step", HugeIcons.Sparkles, "Done"),
+        Scaffold(topBar = { TopAppBar(title = { Text("Chain of thought") }) }) { padding ->
+            Column(Modifier.padding(padding)) {
+                var open by remember { mutableStateOf(false) }
+                val samples = listOf(
+                    DemoStep("Searching the web", HugeIcons.Search01, "3 results", details = { DemoResults() }),
+                    DemoStep("Reading documents", HugeIcons.Sparkles, "Completed", click = {}),
+                    DemoStep(
+                        "Analyzing results (controlled)", HugeIcons.Sparkles, "In progress",
+                        details = { DemoAnalysis() }, controlled = true,
                     ),
-                    collapsedVisibleCount = 2,
-                ) { step ->
-                    val iconComposable: (@Composable () -> Unit)? = step.icon?.let {
-                        {
-                            Icon(
-                                imageVector = it,
-                                contentDescription = null,
-                                modifier = Modifier.fillMaxSize(),
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                        }
+                    DemoStep("Step without icon", null, null),
+                    DemoStep("Final step", HugeIcons.Sparkles, "Done"),
+                )
+                ChainOfThought(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    steps = samples, collapsedVisibleCount = 2,
+                ) { sample ->
+                    val icon: (@Composable () -> Unit)? = sample.glyph?.let { glyph ->
+                        { Icon(glyph, null, Modifier.fillMaxSize(), tint = MaterialTheme.colorScheme.primary) }
                     }
-                    val labelComposable: @Composable () -> Unit = {
-                        Text(step.label, style = MaterialTheme.typography.bodyMedium)
-                    }
-                    val extraComposable: (@Composable () -> Unit)? = step.status?.let {
+                    val label = @Composable { Text(sample.title, style = MaterialTheme.typography.bodyMedium) }
+                    val extra: (@Composable () -> Unit)? = sample.status?.let { status ->
                         {
                             Text(
-                                it,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                status, style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
-                    val onClickHandler: (() -> Unit)? = if (step.hasOnClick) {
-                        { /* Open bottom sheet */ }
-                    } else null
-                    val contentComposable: (@Composable () -> Unit)? = if (step.hasContent) {
-                        {
-                            Column(
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                if (step.label.contains("Search")) {
-                                    listOf(
-                                        "example.com - Example Domain",
-                                        "docs.example.com - Documentation",
-                                        "blog.example.com - Blog Post"
-                                    ).forEach { result ->
-                                        Text(
-                                            text = "• $result",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                } else {
-                                    Text(
-                                        text = "This is expandable content showing detailed analysis. " +
-                                            "It can contain multiple lines of text, code snippets, " +
-                                            "or any other composable content.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
-                                }
-                            }
-                        }
-                    } else null
-
-                    if (step.controlled) {
-                        // 受控版本
+                    if (sample.controlled) {
                         ControlledChainOfThoughtStep(
-                            expanded = controlledExpanded,
-                            onExpandedChange = { controlledExpanded = it },
-                            icon = iconComposable,
-                            label = labelComposable,
-                            extra = extraComposable,
-                            onClick = onClickHandler,
-                            content = contentComposable,
+                            open, { open = it }, icon, label, extra, sample.click, content = sample.details,
                         )
                     } else {
-                        // 非受控版本
-                        ChainOfThoughtStep(
-                            icon = iconComposable,
-                            label = labelComposable,
-                            extra = extraComposable,
-                            onClick = onClickHandler,
-                            content = contentComposable,
-                        )
+                        ChainOfThoughtStep(icon, label, extra, sample.click, content = sample.details)
                     }
                 }
             }

@@ -26,7 +26,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.clma.search.SearchServiceOptions
 import androidx.compose.ui.draw.clip
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -50,7 +50,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -88,95 +87,40 @@ fun SearchControlCard(
     onUpdateSearchService: (Int) -> Unit,
     model: Model?,
 ) {
-    var showSearchPicker by remember { mutableStateOf(false) }
-    val currentService = settings.searchServices.getOrNull(settings.searchServiceSelected)
-    val builtIn = model.effectiveBuiltInSearch(model?.findProvider(settings.providers))
-    val insetStyle = LocalSettingsChrome.current
-    val serviceOn = builtIn || (enableSearch && currentService != null)
-
-    val serviceSubtitle = when {
-        builtIn -> stringResource(R.string.use_web_search) + " (内置)"
-        serviceOn && currentService != null -> currentService.displayName
-        else -> stringResource(R.string.reasoning_off)
-    }
-
-    Surface(
-        onClick = { showSearchPicker = true },
-        shape = SettingsDesign.SearchShape,
-        color = when {
-            insetStyle -> Color.Transparent
-            serviceOn -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-            else -> MaterialTheme.colorScheme.surfaceContainerHighest
-        },
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+    SearchLauncher(enableSearch, settings, model, onUpdateSearchMode, onUpdateSearchService) { active, native, service, open ->
+        val title = stringResource(R.string.use_web_search)
+        val subtitle = when {
+            native -> "$title (内置)"
+            active && service != null -> service.displayName
+            else -> stringResource(R.string.reasoning_off)
+        }
+        val inset = LocalSettingsChrome.current
+        val colors = MaterialTheme.colorScheme
+        Surface(
+            onClick = open,
+            modifier = modifier.fillMaxWidth(),
+            shape = SettingsDesign.SearchShape,
+            color = when {
+                inset -> Color.Transparent
+                active -> colors.primaryContainer.copy(alpha = 0.5f)
+                else -> colors.surfaceContainerHighest
+            },
         ) {
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                Arrangement.SpaceBetween, Alignment.CenterVertically,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(if (insetStyle) SettingsDesign.BadgeShape else CircleShape)
-                        .background(
-                            when {
-                                insetStyle && serviceOn -> MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-                                serviceOn -> MaterialTheme.colorScheme.primary
-                                insetStyle -> MaterialTheme.colorScheme.surfaceVariant
-                                else -> MaterialTheme.colorScheme.surfaceContainer
-                            }
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = if (serviceOn) HugeIcons.AiSearch02 else HugeIcons.Search01,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                        tint = when {
-                            insetStyle && serviceOn -> MaterialTheme.colorScheme.primary
-                            serviceOn -> MaterialTheme.colorScheme.onPrimary
-                            else -> MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SearchBadge(active, inset)
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    }
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = stringResource(R.string.use_web_search),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        text = serviceSubtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                Icon(HugeIcons.ArrowRight01, null, Modifier.size(16.dp), tint = colors.onSurfaceVariant)
             }
-            Icon(
-                imageVector = HugeIcons.ArrowRight01,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
-
-    SearchPickerSheet(
-        visible = showSearchPicker,
-        onDismiss = { showSearchPicker = false },
-        enableSearch = enableSearch,
-        settings = settings,
-        onUpdateSearchMode = onUpdateSearchMode,
-        onUpdateSearchService = onUpdateSearchService,
-        model = model,
-    )
 }
 
 @Composable
@@ -188,51 +132,28 @@ fun SearchControlChip(
     onUpdateSearchService: (Int) -> Unit,
     model: Model?,
 ) {
-    var showSearchPicker by remember { mutableStateOf(false) }
-    val currentService = settings.searchServices.getOrNull(settings.searchServiceSelected)
-    val builtIn = model.effectiveBuiltInSearch(model?.findProvider(settings.providers))
-    val serviceOn = builtIn || (enableSearch && currentService != null)
-
-    val label = when {
-        builtIn -> stringResource(R.string.use_web_search)
-        serviceOn && currentService != null -> stringResource(R.string.use_web_search) + " · " + currentService.displayName
-        else -> stringResource(R.string.use_web_search) + " · " + stringResource(R.string.reasoning_off)
-    }
-
-    Surface(
-        onClick = { showSearchPicker = true },
-        shape = CircleShape,
-        color = if (serviceOn) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
-        contentColor = if (serviceOn) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-        modifier = modifier,
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+    SearchLauncher(enableSearch, settings, model, onUpdateSearchMode, onUpdateSearchService) { active, native, service, open ->
+        val title = stringResource(R.string.use_web_search)
+        val label = when {
+            native -> title
+            active && service != null -> "$title · ${service.displayName}"
+            else -> "$title · ${stringResource(R.string.reasoning_off)}"
+        }
+        val colors = MaterialTheme.colorScheme
+        Surface(
+            onClick = open, modifier = modifier, shape = CircleShape,
+            color = if (active) colors.primaryContainer else colors.surfaceContainerHighest,
+            contentColor = if (active) colors.onPrimaryContainer else colors.onSurface,
         ) {
-            Icon(
-                imageVector = if (serviceOn) HugeIcons.AiSearch02 else HugeIcons.Search01,
-                contentDescription = null,
-                modifier = Modifier.size(14.dp),
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-            )
+            Row(
+                Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
+            ) {
+                Icon(searchGlyph(active), null, Modifier.size(14.dp))
+                Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+            }
         }
     }
-
-    SearchPickerSheet(
-        visible = showSearchPicker,
-        onDismiss = { showSearchPicker = false },
-        enableSearch = enableSearch,
-        settings = settings,
-        onUpdateSearchMode = onUpdateSearchMode,
-        onUpdateSearchService = onUpdateSearchService,
-        model = model,
-    )
 }
 
 @Composable
@@ -244,61 +165,63 @@ fun SearchPickerButton(
     onUpdateSearchService: (Int) -> Unit,
     model: Model?,
 ) {
-    var showSearchPicker by remember { mutableStateOf(false) }
-    val currentService = settings.searchServices.getOrNull(settings.searchServiceSelected)
-
-    val builtIn = model.effectiveBuiltInSearch(model?.findProvider(settings.providers))
-    val serviceOn = builtIn || (enableSearch && currentService != null)
-    ToggleSurface(
-        modifier = modifier.size(30.dp),
-        shape = CircleShape,
-        checked = serviceOn,
-        onClick = { showSearchPicker = true },
-    ) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            when {
-                builtIn -> Icon(
-                    imageVector = HugeIcons.AiSearch02,
-                    contentDescription = stringResource(R.string.use_web_search),
-                    modifier = Modifier.size(20.dp),
-                )
-                serviceOn && currentService != null -> AutoAIIconFill(
-                    name = currentService.displayName,
-                    modifier = Modifier.size(20.dp),
-                    color = Color.Transparent,
-                    iconPadding = 2.dp,
-                )
-                else -> Icon(
-                    imageVector = HugeIcons.Search01,
-                    contentDescription = stringResource(R.string.use_web_search),
-                    modifier = Modifier.size(20.dp),
-                )
+    SearchLauncher(enableSearch, settings, model, onUpdateSearchMode, onUpdateSearchService) { active, native, service, open ->
+        ToggleSurface(modifier = modifier.size(30.dp), checked = active, shape = CircleShape, onClick = open) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                val size = Modifier.size(20.dp)
+                if (!native && active && service != null) {
+                    AutoAIIconFill(name = service.displayName, modifier = size, color = Color.Transparent, iconPadding = 2.dp)
+                } else {
+                    Icon(searchGlyph(native), stringResource(R.string.use_web_search), size)
+                }
             }
         }
     }
+}
 
-    SearchPickerSheet(
-        visible = showSearchPicker,
-        onDismiss = { showSearchPicker = false },
-        enableSearch = enableSearch,
-        settings = settings,
-        onUpdateSearchMode = onUpdateSearchMode,
-        onUpdateSearchService = onUpdateSearchService,
-        model = model,
-    )
+internal fun searchIndicatorActive(builtIn: Boolean, enabled: Boolean, available: Boolean): Boolean =
+    builtIn || (enabled && available)
+
+private fun searchGlyph(active: Boolean) = if (active) HugeIcons.AiSearch02 else HugeIcons.Search01
+
+@Composable
+private fun SearchBadge(active: Boolean, inset: Boolean) {
+    val palette = MaterialTheme.colorScheme
+    val fill = when {
+        inset && active -> palette.primary.copy(alpha = 0.12f)
+        active -> palette.primary
+        inset -> palette.surfaceVariant
+        else -> palette.surfaceContainer
+    }
+    val ink = when {
+        !active -> palette.onSurfaceVariant
+        inset -> palette.primary
+        else -> palette.onPrimary
+    }
+    Box(
+        Modifier.size(32.dp).clip(if (inset) SettingsDesign.BadgeShape else CircleShape).background(fill),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(searchGlyph(active), null, Modifier.size(18.dp), tint = ink)
+    }
 }
 
 @Composable
-private fun SearchPickerSheet(
-    visible: Boolean,
-    onDismiss: () -> Unit,
+private fun SearchLauncher(
     enableSearch: Boolean,
     settings: Settings,
+    model: Model?,
     onUpdateSearchMode: (SearchMode) -> Unit,
     onUpdateSearchService: (Int) -> Unit,
-    model: Model?,
+    control: @Composable (Boolean, Boolean, SearchServiceOptions?, () -> Unit) -> Unit,
 ) {
-    if (!visible) return
+    var showing by remember { mutableStateOf(false) }
+    val service = settings.searchServices.getOrNull(settings.searchServiceSelected)
+    val native = model.effectiveBuiltInSearch(model?.findProvider(settings.providers))
+    control(searchIndicatorActive(native, enableSearch, service != null), native, service) { showing = true }
+    if (!showing) return
+
+    val onDismiss = { showing = false }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberBottomSheetState(
@@ -310,13 +233,9 @@ private fun SearchPickerSheet(
         AnimatedContent(
             targetState = selectingProvider,
             transitionSpec = {
-                if (targetState) {
-                    slideInHorizontally { it } + fadeIn() togetherWith
-                        slideOutHorizontally { -it } + fadeOut()
-                } else {
-                    slideInHorizontally { -it } + fadeIn() togetherWith
-                        slideOutHorizontally { it } + fadeOut()
-                }
+                val direction = if (targetState) 1 else -1
+                (slideInHorizontally { it * direction } + fadeIn()) togetherWith
+                    (slideOutHorizontally { -it * direction } + fadeOut())
             },
             label = "SearchPickerPage"
         ) { selecting ->
@@ -352,206 +271,112 @@ private fun SearchPicker(
     onSelectProvider: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val navBackStack = LocalNavController.current
-
+    val navigation = LocalNavController.current
     val provider = model?.findProvider(settings.providers)
-    val showModelSearch = provider?.enabled == true && provider.supportsNativeWebSearch()
-    val hasBuiltInSearchEnabled = model.effectiveBuiltInSearch(provider)
-    val hasSearchFlag = model?.tools?.contains(BuiltInTools.Search) == true
-    val isLocalSearchSelected = enableSearch && !hasBuiltInSearchEnabled
+    val supportsModel = provider?.enabled == true && provider.supportsNativeWebSearch()
+    val native = model.effectiveBuiltInSearch(provider)
+    val flagged = model?.tools?.contains(BuiltInTools.Search) == true
+    val local = enableSearch && !native
 
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .padding(bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = stringResource(R.string.search_picker_title),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f)
+                stringResource(R.string.search_picker_title), Modifier.weight(1f),
+                style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
             )
-            IconButton(
-                onClick = {
-                    onDismiss()
-                    navBackStack.navigate(Screen.SettingSearch)
-                }
-            ) {
-                Icon(HugeIcons.Settings03, contentDescription = null)
-            }
+            IconButton(onClick = {
+                onDismiss()
+                navigation.navigate(Screen.SettingSearch)
+            }) { Icon(HugeIcons.Settings03, contentDescription = null) }
         }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Min),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            SearchModeCard(
-                title = stringResource(R.string.search_picker_local_title),
-                description = stringResource(R.string.search_picker_local_description),
-                icon = HugeIcons.GlobalSearch,
-                selected = isLocalSearchSelected,
-                onClick = {
-                    if (isLocalSearchSelected) {
-                        onUpdateSearchMode(SearchMode.OFF)
-                    } else {
-                        onUpdateSearchMode(SearchMode.LOCAL)
-                    }
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-            )
-            if (showModelSearch) {
-                SearchModeCard(
-                    title = stringResource(R.string.search_picker_model_title),
-                    description = stringResource(R.string.search_picker_model_description),
-                    icon = HugeIcons.AiSearch02,
-                    selected = hasBuiltInSearchEnabled,
-                    onClick = {
-                        onUpdateSearchMode(
-                            if (hasBuiltInSearchEnabled) SearchMode.OFF else SearchMode.BUILT_IN
-                        )
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                )
-            }
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(12.dp)) {
+            val tile = Modifier.weight(1f).fillMaxHeight()
+            ModeOption(tile, SearchMode.LOCAL, local, onUpdateSearchMode)
+            if (supportsModel) ModeOption(tile, SearchMode.BUILT_IN, native, onUpdateSearchMode)
         }
+        if (enableSearch || flagged) {
+            SearchFooter(settings, local, onSelectProvider) { onUpdateSearchMode(SearchMode.OFF) }
+        }
+    }
+}
 
-        if (enableSearch || hasSearchFlag) {
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center
-            ) {
-                if (isLocalSearchSelected) {
-                    val currentService = settings.searchServices.getOrNull(settings.searchServiceSelected)
-                    TextButton(onClick = onSelectProvider) {
-                        Text(
-                            text = buildString {
-                                append(stringResource(R.string.search_picker_select_provider))
-                                currentService?.let { append(" · ${it.displayName}") }
-                            },
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Icon(
-                            imageVector = HugeIcons.ArrowRight01,
-                            contentDescription = null,
-                            modifier = Modifier
-                                .padding(start = 4.dp)
-                                .size(16.dp)
-                        )
-                    }
+@Composable
+private fun ModeOption(modifier: Modifier, mode: SearchMode, selected: Boolean, update: (SearchMode) -> Unit) {
+    val local = mode == SearchMode.LOCAL
+    val title = if (local) R.string.search_picker_local_title else R.string.search_picker_model_title
+    val detail = if (local) R.string.search_picker_local_description else R.string.search_picker_model_description
+    val symbol = if (local) HugeIcons.GlobalSearch else HugeIcons.AiSearch02
+    val colors = MaterialTheme.colorScheme
+    val fill by animateColorAsState(if (selected) colors.primaryContainer else colors.surfaceContainerHigh)
+    Card(
+        onClick = { update(if (selected) SearchMode.OFF else mode) },
+        modifier = modifier,
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = fill),
+        border = if (selected) BorderStroke(2.dp, colors.primary) else null,
+    ) {
+        Box(Modifier.fillMaxWidth().padding(16.dp)) {
+            Column {
+                val ink = if (selected) colors.primary else colors.onSurface
+                val badge = ink.copy(alpha = if (selected) 0.12f else 0.06f)
+                Box(Modifier.size(40.dp).background(badge, CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(symbol, null, Modifier.size(22.dp), tint = ink)
                 }
-                TextButton(
-                    onClick = { onUpdateSearchMode(SearchMode.OFF) },
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                ) {
-                    Icon(
-                        imageVector = HugeIcons.Cancel01,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = stringResource(R.string.search_picker_turn_off),
-                        modifier = Modifier.padding(start = 4.dp)
-                    )
-                }
+                Spacer(Modifier.height(12.dp))
+                Text(stringResource(title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(stringResource(detail), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            }
+            if (selected) {
+                Icon(HugeIcons.CheckmarkCircle02, null, Modifier.align(Alignment.TopEnd).size(20.dp), tint = colors.primary)
             }
         }
     }
 }
 
 @Composable
-private fun SearchModeCard(
-    title: String,
-    description: String,
-    icon: ImageVector,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val containerColor by animateColorAsState(
-        if (selected) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
-        }
-    )
-    Card(
-        onClick = onClick,
-        modifier = modifier,
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = containerColor),
-        border = if (selected) {
-            BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
-        } else {
-            null
-        }
+private fun SearchFooter(settings: Settings, local: Boolean, choose: () -> Unit, disable: () -> Unit) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.Center
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp)
-        ) {
-            Column {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .background(
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-                            } else {
-                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
-                            },
-                            shape = CircleShape
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        modifier = Modifier.size(22.dp),
-                        tint = if (selected) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        }
-                    )
-                }
-                Spacer(modifier = Modifier.height(12.dp))
+        if (local) {
+            val currentService = settings.searchServices.getOrNull(settings.searchServiceSelected)
+            TextButton(onClick = choose) {
                 Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
+                    text = buildString {
+                        append(stringResource(R.string.search_picker_select_provider))
+                        currentService?.let { append(" · ${it.displayName}") }
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
-                Text(
-                    text = description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            if (selected) {
                 Icon(
-                    imageVector = HugeIcons.CheckmarkCircle02,
+                    imageVector = HugeIcons.ArrowRight01,
                     contentDescription = null,
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .size(20.dp),
-                    tint = MaterialTheme.colorScheme.primary
+                        .padding(start = 4.dp)
+                        .size(16.dp)
                 )
             }
+        }
+        TextButton(
+            onClick = disable,
+            colors = ButtonDefaults.textButtonColors(
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        ) {
+            Icon(
+                imageVector = HugeIcons.Cancel01,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = stringResource(R.string.search_picker_turn_off),
+                modifier = Modifier.padding(start = 4.dp)
+            )
         }
     }
 }
@@ -592,55 +417,30 @@ private fun SearchProviderPicker(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             itemsIndexed(settings.searchServices, key = { _, service -> service.id }) { index, service ->
-                val containerColor = animateColorAsState(
-                    if (settings.searchServiceSelected == index) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surface
-                    }
-                )
-                val textColor = animateColorAsState(
-                    if (settings.searchServiceSelected == index) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    }
-                )
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = containerColor.value,
-                        contentColor = textColor.value,
-                    ),
-                    onClick = {
-                        onUpdateSearchService(index)
-                    },
-                    shape = MaterialTheme.shapes.large
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .padding(horizontal = 16.dp, vertical = 12.dp)
-                            .fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        AutoAIIcon(
-                            name = service.displayName,
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Column(
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Text(
-                                text = service.displayName,
-                                style = MaterialTheme.typography.titleMedium,
-                            )
-                            SearchAbilityTagLine(
-                                options = service,
-                                modifier = Modifier
-                            )
-                        }
-                    }
-                }
+                ProviderTile(service, settings.searchServiceSelected == index) { onUpdateSearchService(index) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProviderTile(service: SearchServiceOptions, selected: Boolean, choose: () -> Unit) {
+    val palette = MaterialTheme.colorScheme
+    val fill by animateColorAsState(if (selected) palette.primaryContainer else palette.surface)
+    val ink by animateColorAsState(if (selected) palette.onPrimaryContainer else palette.onSurface)
+    Card(
+        colors = CardDefaults.cardColors(containerColor = fill, contentColor = ink),
+        onClick = choose,
+        shape = MaterialTheme.shapes.large,
+    ) {
+        Row(
+            Modifier.padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth(),
+            Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
+        ) {
+            AutoAIIcon(name = service.displayName, modifier = Modifier.size(24.dp))
+            Column(Modifier.weight(1f)) {
+                Text(service.displayName, style = MaterialTheme.typography.titleMedium)
+                SearchAbilityTagLine(options = service, modifier = Modifier)
             }
         }
     }

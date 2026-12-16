@@ -100,3 +100,15 @@
 | richtext/Markdown.kt | 重写 | 流式前后段拆分、代码块内公式不替换、块级公式换行折叠、引用角标、行内公式拆分、表格复制/导出 CSV 不变；拆出 internal markdownSource/markdownCsv 等 |
 | richtext/MarkdownNew.kt | 重写 | HTML 渲染路径：块级公式不折叠空白、数字区间波浪号保护、CSS 解析（rem 仍按 em 后缀处理）、进度条、任务列表不变；拆出 internal markdownCss/htmlProgressFraction |
 | 新增测试 | | MarkdownRenderingTest |
+
+## 第 12 个 PR（用 Codex gpt-6.3-astra 改，人工逐个核对 diff）
+| 文件 | 处理 | 说明 |
+|---|---|---|
+| ai/SearchPicker.kt | 重写 | 卡片/胶囊/按钮三种入口共用面板；开关状态判断不变；拆出 internal searchIndicatorActive |
+| message/ChatMessageReasoning.kt | 重写 | 流式预览、200ms 计时、旁白展开阈值不变；拆出 internal reasoningToggle/narrationHeading/narrationNeedsDetails |
+| message/tools/WorkspaceToolUIs.kt | 重写 | 编辑/读取/写入/Shell 的摘要和详情、运行中快照规则不变；删掉未使用的私有 long()；拆出 internal shellCaption/shellExcerpt/workspaceLanguage |
+| richtext/HighlightCodeBlock.kt | 重写 | 折叠 10 行、行号、保存后缀、预览按钮不变；拆出 internal codeFileSuffix |
+| richtext/SimpleHtmlBlock.kt | 重写 | 标签渲染、CSS 颜色、进度条宽度、表格表头规则不变；链接仍只存注解不响应点击；拆出 internal htmlProperties/htmlProgress |
+| ui/ChainOfThought.kt | 重写 | 折叠只显示尾部若干步、forceExpanded、时间线不变；拆出 internal visibleChainSteps |
+| ui/UIAvatar.kt | 重写 | 选图复制到临时文件再裁剪、失败时直接裁剪原图、SHA-1 色相不变；拆出 internal avatarHue |
+| 新增测试 | | ComponentRulesTest |

@@ -26,7 +26,8 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.longOrNull
+import com.clma.app.ui.components.richtext.DiffStats
+import androidx.compose.ui.text.TextStyle
 import com.clma.ai.ui.DiffMetadata
 import com.clma.ai.ui.metadataAs
 import com.clma.common.http.jsonObjectOrNull
@@ -47,374 +48,244 @@ import com.clma.app.ui.modifier.shimmer
 import com.clma.app.utils.generateUnifiedDiff
 import com.clma.app.utils.jsonPrimitiveOrNull
 
-/**
- * 工作空间编辑文件: 摘要显示增删统计与精简 diff, 详情为完整 diff view
- */
-object EditFileToolUI : ToolUIRenderer {
-    private const val SUMMARY_MAX_LINES = 10
+private const val FILE_SUMMARY_MAX_LINES = 10
+private const val TITLE_MAX_CHARS = 40
 
-    override val toolName: String = "workspace_edit_file"
-
-    override fun icon(context: ToolUIContext): ImageVector = HugeIcons.FileEdit
-
-    @Composable
-    override fun title(context: ToolUIContext): String {
-        val path = context.arguments.getStringContent("path")
-        return if (path != null) stringResource(R.string.tool_ui_edit_file, path) else stringResource(R.string.tool_ui_edit_file_default)
-    }
-
-    /**
-     * 执行后读取输出部件 metadata 中的全文件 diff;
-     * 未执行 (如等待审批) 时基于入参的 old_text/new_text 片段生成预览 diff
-     */
-    private fun diffOf(context: ToolUIContext): String? {
-        if (context.tool.isExecuted) {
-            return context.tool.output.firstOrNull()?.metadataAs<DiffMetadata>()?.diff
-        }
-        val path = context.arguments.getStringContent("path") ?: return null
-        val oldText = context.arguments.getStringContent("old_text") ?: return null
-        val newText = context.arguments.getStringContent("new_text") ?: return null
-        return generateUnifiedDiff(oldText, newText, path)
-    }
-
-    override fun hasSummary(context: ToolUIContext): Boolean = diffOf(context) != null
-
-    @Composable
-    override fun Summary(context: ToolUIContext) {
-        val diff = remember(context) { diffOf(context) } ?: return
-        val stats = remember(diff) { parseDiffStats(diff) }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                text = "+${stats.additions}",
-                style = MaterialTheme.typography.labelSmall,
-                color = DiffAddedColor,
-            )
-            Text(
-                text = "-${stats.deletions}",
-                style = MaterialTheme.typography.labelSmall,
-                color = DiffRemovedColor,
-            )
-        }
-        DiffView(
-            diff = diff,
-            modifier = Modifier.fillMaxWidth(),
-            maxLines = SUMMARY_MAX_LINES,
-            showFileHeader = false,
-        )
-    }
-
-    @Composable
-    override fun Preview(context: ToolUIContext, onDismissRequest: () -> Unit) {
-        val diff = remember(context) { diffOf(context) }
-        if (diff == null) {
-            DefaultToolPreview(context = context)
-            return
-        }
-        val stats = remember(diff) { parseDiffStats(diff) }
-        Column(
-            modifier = Modifier
-                .fillMaxHeight(0.8f)
-                .padding(16.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = context.arguments.getStringContent("path") ?: toolName,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = "+${stats.additions}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = DiffAddedColor,
-                )
-                Text(
-                    text = "-${stats.deletions}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = DiffRemovedColor,
-                )
-            }
-            DiffView(
-                diff = diff,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-    }
+internal fun shellCaption(command: String): String {
+    val line = command.replace('\n', ' ').trim()
+    return line.take(TITLE_MAX_CHARS) + if (line.length > TITLE_MAX_CHARS) "…" else ""
 }
 
-/**
- * 工作空间读取文件: 摘要显示内容首部预览, 详情为带语法高亮的完整内容
- */
-object ReadFileToolUI : ToolUIRenderer {
-    override val toolName: String = "workspace_read_file"
+internal fun shellExcerpt(stdout: String?, stderr: String?): String =
+    listOfNotNull(stdout, stderr).filter { it.isNotBlank() }.joinToString("\n").trim()
 
-    override fun icon(context: ToolUIContext): ImageVector = HugeIcons.FileView
+private val ToolUIContext.filePath get() = arguments.getStringContent("path")
 
-    @Composable
-    override fun title(context: ToolUIContext): String {
-        val path = context.arguments.getStringContent("path")
-        return if (path != null) stringResource(R.string.tool_ui_read_file, path) else stringResource(R.string.tool_ui_read_file_default)
-    }
-
-    /** 已执行时从输出 JSON 读取文件内容 */
-    private fun textOf(context: ToolUIContext): String? =
-        context.content.getStringContent("text")
-
-    override fun hasSummary(context: ToolUIContext): Boolean = textOf(context) != null
-
-    @Composable
-    override fun Summary(context: ToolUIContext) {
-        val text = remember(context) { textOf(context) } ?: return
-        FileContentSummary(
-            text = text,
-            path = context.arguments.getStringContent("path"),
-            loading = context.loading,
-        )
-    }
-
-    @Composable
-    override fun Preview(context: ToolUIContext, onDismissRequest: () -> Unit) {
-        val text = remember(context) { textOf(context) }
-        if (text == null) {
-            DefaultToolPreview(context = context)
-            return
-        }
-        FileContentPreview(path = context.arguments.getStringContent("path"), code = text)
-    }
-}
-
-/**
- * 工作空间写入文件: 内容取自入参 (未执行也可预览), 摘要为内容首部, 详情为完整内容
- */
-object WriteFileToolUI : ToolUIRenderer {
-    override val toolName: String = "workspace_write_file"
-
-    override fun icon(context: ToolUIContext): ImageVector = HugeIcons.FileAdd
-
-    @Composable
-    override fun title(context: ToolUIContext): String {
-        val path = context.arguments.getStringContent("path")
-        return if (path != null) stringResource(R.string.tool_ui_write_file, path) else stringResource(R.string.tool_ui_write_file_default)
-    }
-
-    private fun textOf(context: ToolUIContext): String? =
-        context.arguments.getStringContent("text")
-
-    override fun hasSummary(context: ToolUIContext): Boolean = EditFileToolUI.hasSummary(context) || textOf(context) != null
-
-    @Composable
-    override fun Summary(context: ToolUIContext) {
-        if (context.tool.isExecuted && EditFileToolUI.hasSummary(context)) {
-            EditFileToolUI.Summary(context)
-            return
-        }
-        val text = remember(context) { textOf(context) } ?: return
-        FileContentSummary(
-            text = text,
-            path = context.arguments.getStringContent("path"),
-            loading = context.loading,
-        )
-    }
-
-    @Composable
-    override fun Preview(context: ToolUIContext, onDismissRequest: () -> Unit) {
-        if (context.tool.isExecuted && EditFileToolUI.hasSummary(context)) {
-            EditFileToolUI.Preview(context, onDismissRequest)
-            return
-        }
-        val text = remember(context) { textOf(context) }
-        if (text == null) {
-            DefaultToolPreview(context = context)
-            return
-        }
-        FileContentPreview(path = context.arguments.getStringContent("path"), code = text)
-    }
-}
-
-/** 内联摘要: 按扩展名语法高亮展示文件内容首部若干行 */
 @Composable
-private fun FileContentSummary(text: String, path: String?, loading: Boolean) {
-    val preview = remember(text) {
-        text.lineSequence().take(FILE_SUMMARY_MAX_LINES).joinToString("\n")
-    }
+private fun ToolUIContext.fileTitle(named: Int, fallback: Int): String {
+    val path = filePath ?: return stringResource(fallback)
+    return stringResource(named, path)
+}
+
+private fun ToolUIContext.patch(): String? {
+    if (tool.isExecuted) return tool.output.firstOrNull()?.metadataAs<DiffMetadata>()?.diff
+    val name = filePath ?: return null
+    val before = arguments.getStringContent("old_text") ?: return null
+    val after = arguments.getStringContent("new_text") ?: return null
+    return generateUnifiedDiff(before, after, name)
+}
+
+@Composable
+private fun DetailPane(body: @Composable () -> Unit) {
+    Column(
+        Modifier.fillMaxHeight(0.8f).padding(16.dp).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) { body() }
+}
+
+@Composable
+private fun ExcerptPane(loading: Boolean, body: @Composable () -> Unit) {
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.small)
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small)
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .padding(horizontal = 8.dp, vertical = 6.dp)
             .shimmer(isLoading = loading),
-    ) {
-        CodeHighlightText(
-            code = preview,
-            language = languageOf(path),
-            fontSize = 11.sp,
-            lineHeight = 14.sp,
-            maxLines = FILE_SUMMARY_MAX_LINES,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
+    ) { body() }
 }
 
-/** BottomSheet 详情: 文件路径 + 按扩展名语法高亮的完整内容 */
 @Composable
-private fun FileContentPreview(path: String?, code: String) {
-    Column(
-        modifier = Modifier
-            .fillMaxHeight(0.8f)
-            .padding(16.dp)
-            .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+private fun ChangeCounts(stats: DiffStats, path: String? = null) {
+    Row(
+        modifier = if (path == null) Modifier else Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(
-            text = path ?: stringResource(R.string.tool_ui_file),
-            style = MaterialTheme.typography.titleMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        HighlightCodeBlock(
-            code = code,
-            language = languageOf(path),
-            modifier = Modifier.fillMaxWidth(),
+        if (path != null) FileHeading(path, Modifier.weight(1f))
+        val label = if (path == null) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium
+        Text("+${stats.additions}", style = label, color = DiffAddedColor)
+        Text("-${stats.deletions}", style = label, color = DiffRemovedColor)
+    }
+}
+
+@Composable
+private fun FileHeading(path: String, modifier: Modifier) {
+    Text(path, modifier, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
+object EditFileToolUI : ToolUIRenderer {
+    private const val SUMMARY_MAX_LINES = 10
+    override val toolName: String = "workspace_edit_file"
+    override fun icon(context: ToolUIContext): ImageVector = HugeIcons.FileEdit
+
+    @Composable
+    override fun title(context: ToolUIContext): String =
+        context.fileTitle(R.string.tool_ui_edit_file, R.string.tool_ui_edit_file_default)
+
+    override fun hasSummary(context: ToolUIContext): Boolean = context.patch() != null
+
+    @Composable
+    override fun Summary(context: ToolUIContext) {
+        val patch = remember(context) { context.patch() } ?: return
+        ChangeCounts(remember(patch) { parseDiffStats(patch) })
+        DiffView(diff = patch, modifier = Modifier.fillMaxWidth(), maxLines = SUMMARY_MAX_LINES, showFileHeader = false)
+    }
+
+    @Composable
+    override fun Preview(context: ToolUIContext, onDismissRequest: () -> Unit) {
+        val patch = remember(context) { context.patch() } ?: return DefaultToolPreview(context)
+        val counts = remember(patch) { parseDiffStats(patch) }
+        DetailPane {
+            ChangeCounts(counts, context.filePath ?: toolName)
+            DiffView(diff = patch, modifier = Modifier.fillMaxWidth())
+        }
+    }
+}
+
+object ReadFileToolUI : ToolUIRenderer {
+    override val toolName: String = "workspace_read_file"
+    override fun icon(context: ToolUIContext): ImageVector = HugeIcons.FileView
+
+    @Composable
+    override fun title(context: ToolUIContext): String =
+        context.fileTitle(R.string.tool_ui_read_file, R.string.tool_ui_read_file_default)
+
+    override fun hasSummary(context: ToolUIContext): Boolean =
+        context.content.getStringContent("text") != null
+
+    @Composable
+    override fun Summary(context: ToolUIContext) {
+        FileOutput(context, context.content, full = false)
+    }
+
+    @Composable
+    override fun Preview(context: ToolUIContext, onDismissRequest: () -> Unit) {
+        FileOutput(context, context.content, full = true)
+    }
+}
+
+object WriteFileToolUI : ToolUIRenderer {
+    override val toolName: String = "workspace_write_file"
+    override fun icon(context: ToolUIContext): ImageVector = HugeIcons.FileAdd
+
+    @Composable
+    override fun title(context: ToolUIContext): String =
+        context.fileTitle(R.string.tool_ui_write_file, R.string.tool_ui_write_file_default)
+
+    override fun hasSummary(context: ToolUIContext): Boolean =
+        EditFileToolUI.hasSummary(context) || context.arguments.getStringContent("text") != null
+
+    @Composable
+    override fun Summary(context: ToolUIContext) {
+        if (context.hasRecordedPatch()) return EditFileToolUI.Summary(context)
+        FileOutput(context, context.arguments, full = false)
+    }
+
+    @Composable
+    override fun Preview(context: ToolUIContext, onDismissRequest: () -> Unit) {
+        if (context.hasRecordedPatch()) return EditFileToolUI.Preview(context, onDismissRequest)
+        FileOutput(context, context.arguments, full = true)
+    }
+}
+
+private fun ToolUIContext.hasRecordedPatch() = tool.isExecuted && EditFileToolUI.hasSummary(this)
+
+@Composable
+private fun FileOutput(context: ToolUIContext, source: JsonElement?, full: Boolean) {
+    val code = remember(context) { source.getStringContent("text") }
+    if (code == null) {
+        if (full) DefaultToolPreview(context)
+        return
+    }
+    val path = context.filePath
+    if (full) {
+        DetailPane {
+            FileHeading(path ?: stringResource(R.string.tool_ui_file), Modifier.fillMaxWidth())
+            HighlightCodeBlock(code, workspaceLanguage(path), Modifier.fillMaxWidth())
+        }
+        return
+    }
+    val excerpt = remember(code) { code.lineSequence().take(FILE_SUMMARY_MAX_LINES).joinToString("\n") }
+    ExcerptPane(context.loading) {
+        CodeHighlightText(
+            code = excerpt, language = workspaceLanguage(path),
+            fontSize = 11.sp, lineHeight = 14.sp, maxLines = FILE_SUMMARY_MAX_LINES,
+            overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth(),
         )
     }
 }
 
-/**
- * 工作空间执行 Shell: 摘要显示退出状态与输出首部, 详情为命令 + stdout/stderr
- */
+private fun ToolUIContext.shellResult(): JsonElement? {
+    content?.let { return it }
+    if (tool.isExecuted) return null
+    return tool.metadata?.takeIf { it["running"]?.jsonPrimitive?.booleanOrNull == true }
+}
+
 object ShellToolUI : ToolUIRenderer {
-    private const val TITLE_MAX_CHARS = 40
     private const val SUMMARY_MAX_LINES = 8
-
     override val toolName: String = "workspace_shell"
-
     override fun icon(context: ToolUIContext): ImageVector = HugeIcons.ComputerTerminal01
 
     @Composable
     override fun title(context: ToolUIContext): String {
-        val command = context.arguments.getStringContent("command") ?: return stringResource(R.string.tool_ui_shell_default)
-        val preview = command.replace("\n", " ").trim()
-        val truncated = if (preview.length > TITLE_MAX_CHARS) preview.take(TITLE_MAX_CHARS) + "…" else preview
-        return stringResource(R.string.tool_ui_shell, truncated)
+        val raw = context.arguments.getStringContent("command") ?: return stringResource(R.string.tool_ui_shell_default)
+        return stringResource(R.string.tool_ui_shell, shellCaption(raw))
     }
 
-    override fun hasSummary(context: ToolUIContext): Boolean =
-        context.content != null || liveSnapshot(context) != null
-
-    /** Metadata snapshot while output is still empty. A finished call uses its real output. */
-    private fun liveSnapshot(context: ToolUIContext): JsonElement? =
-        if (context.tool.isExecuted) null else context.tool.metadata?.takeIf {
-            it["running"]?.jsonPrimitive?.booleanOrNull == true
-        }
+    override fun hasSummary(context: ToolUIContext): Boolean = context.shellResult() != null
 
     @Composable
     override fun Summary(context: ToolUIContext) {
-        val content = context.content ?: liveSnapshot(context) ?: return
-        val combined = remember(content) {
-            listOf(content.getStringContent("stdout"), content.getStringContent("stderr"))
-                .filterNot { it.isNullOrBlank() }
-                .joinToString("\n")
-                .trim()
+        val result = context.shellResult() ?: return
+        val output = remember(result) {
+            shellExcerpt(result.getStringContent("stdout"), result.getStringContent("stderr"))
         }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            ShellExitStatus(content, MaterialTheme.typography.labelSmall)
-            if (combined.isNotEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(MaterialTheme.shapes.small)
-                        .background(MaterialTheme.colorScheme.surfaceContainer)
-                        .padding(horizontal = 8.dp, vertical = 6.dp)
-                        .shimmer(isLoading = context.loading),
-                ) {
-                    Text(
-                        text = combined.lineSequence().take(SUMMARY_MAX_LINES).joinToString("\n"),
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                        fontSize = 11.sp,
-                        lineHeight = 14.sp,
-                        maxLines = SUMMARY_MAX_LINES,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+            ExitLabel(result, MaterialTheme.typography.labelSmall)
+            if (output.isNotEmpty()) ExcerptPane(context.loading) {
+                Text(
+                    output.lineSequence().take(SUMMARY_MAX_LINES).joinToString("\n"),
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                    fontSize = 11.sp, lineHeight = 14.sp,
+                    maxLines = SUMMARY_MAX_LINES, overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
 
     @Composable
     override fun Preview(context: ToolUIContext, onDismissRequest: () -> Unit) {
-        val content = context.content ?: liveSnapshot(context)
-        if (content == null) {
-            DefaultToolPreview(context = context)
-            return
-        }
+        val result = context.shellResult() ?: return DefaultToolPreview(context)
         val command = context.arguments.getStringContent("command").orEmpty()
         val cwd = context.arguments.getStringContent("cwd")
-        val stdout = content.getStringContent("stdout").orEmpty()
-        val stderr = content.getStringContent("stderr").orEmpty()
-        Column(
-            modifier = Modifier
-                .fillMaxHeight(0.8f)
-                .padding(16.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+        val stdout = result.getStringContent("stdout").orEmpty()
+        val stderr = result.getStringContent("stderr").orEmpty()
+        DetailPane {
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 Text(
-                    text = stringResource(R.string.tool_ui_shell_default),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.weight(1f),
+                    stringResource(R.string.tool_ui_shell_default),
+                    Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
                 )
-                ShellExitStatus(content, MaterialTheme.typography.labelMedium)
+                ExitLabel(result, MaterialTheme.typography.labelMedium)
             }
-            HighlightCodeBlock(
-                code = if (cwd.isNullOrBlank()) command else "# cwd: $cwd\n$command",
-                language = "bash",
-                modifier = Modifier.fillMaxWidth(),
-            )
-            if (stdout.isNotEmpty()) {
-                Text(text = "stdout", style = MaterialTheme.typography.labelMedium)
-                HighlightCodeBlock(
-                    code = stdout,
-                    language = "plaintext",
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            if (stderr.isNotEmpty()) {
-                Text(
-                    text = "stderr",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.error,
-                )
-                HighlightCodeBlock(
-                    code = stderr,
-                    language = "plaintext",
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+            val script = if (cwd.isNullOrBlank()) command else "# cwd: $cwd\n$command"
+            HighlightCodeBlock(script, "bash", Modifier.fillMaxWidth())
+            StreamBlock(stdout, error = false)
+            StreamBlock(stderr, error = true)
         }
     }
 }
 
-/** Shell 退出状态文本: exit code 为 0 显示绿色, 超时或非零显示错误色 */
 @Composable
-private fun ShellExitStatus(content: JsonElement, style: androidx.compose.ui.text.TextStyle) {
+private fun StreamBlock(value: String, error: Boolean) {
+    if (value.isEmpty()) return
+    val style = MaterialTheme.typography.labelMedium
+    if (error) Text("stderr", style = style, color = MaterialTheme.colorScheme.error)
+    else Text("stdout", style = style)
+    HighlightCodeBlock(value, "plaintext", Modifier.fillMaxWidth())
+}
+
+@Composable
+private fun ExitLabel(content: JsonElement, style: TextStyle) {
     val running = content.boolean("running") == true && content.int("exitCode") == null
     val exitCode = content.int("exitCode")
     val timedOut = content.boolean("timedOut") ?: false
@@ -430,22 +301,13 @@ private fun ShellExitStatus(content: JsonElement, style: androidx.compose.ui.tex
     )
 }
 
-/** 从工具输出 JSON 读取布尔字段 */
 private fun JsonElement?.boolean(key: String): Boolean? =
     this?.jsonObjectOrNull?.get(key)?.jsonPrimitiveOrNull?.booleanOrNull
 
-/** 从工具输出 JSON 读取整型字段 */
 private fun JsonElement?.int(key: String): Int? =
     this?.jsonObjectOrNull?.get(key)?.jsonPrimitiveOrNull?.intOrNull
 
-/** 从工具输出 JSON 读取长整型字段 */
-private fun JsonElement?.long(key: String): Long? =
-    this?.jsonObjectOrNull?.get(key)?.jsonPrimitiveOrNull?.longOrNull
-
-private const val FILE_SUMMARY_MAX_LINES = 10
-
-/** 由文件扩展名推断语法高亮语言 */
-private fun languageOf(path: String?): String = when (
+internal fun workspaceLanguage(path: String?): String = when (
     path?.substringAfterLast('.', "")?.lowercase().orEmpty()
 ) {
     "kt", "kts" -> "kotlin"
