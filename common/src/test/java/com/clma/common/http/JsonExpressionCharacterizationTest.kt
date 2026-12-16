@@ -12,7 +12,7 @@ class JsonExpressionCharacterizationTest {
     private val root = Json.parseToJsonElement(
         """
         {"data":{"total_credits":10.0,"total_usage":3.5,"name":"abc","flag":true,"nothing":null,
-          "obj":{"k":"v"},"arr":[1,{"x":"y"},[5,6]],"numstr":"42","bad":"zz","big":1234567},
+          "obj":{"k":"v"},"arr":[1,{"y":"z"},[5,6]],"numstr":"42","bad":"zz","big":1234567},
          "top":7}
         """.trimIndent()
     ).jsonObject
@@ -28,7 +28,7 @@ class JsonExpressionCharacterizationTest {
         assertEquals("", ev("data.nothing"))
         assertEquals("", ev("data.missing"))
         assertEquals("", ev("data.name.deeper"))
-        assertEquals("y", ev("data.arr[1].x"))
+        assertEquals("z", ev("data.arr[1].y"))
         assertEquals("6", ev("data.arr[2][1]"))
         assertEquals("", ev("data.arr[9]"))
         assertEquals("", ev("data.name[0]"))
@@ -36,6 +36,12 @@ class JsonExpressionCharacterizationTest {
         assertEquals("""[1,{"x":"y"},[5,6]]""", ev("data.arr"))
         assertEquals("42", ev("data.numstr"))
         assertEquals("1234567", ev("data.big"))
+    }
+
+    // x/X are always lexed as the multiply operator, so a field named x cannot be addressed.
+    @Test(expected = RuntimeException::class)
+    fun fieldNamedXIsParsedAsMultiply() {
+        ev("data.arr[1].y.x")
     }
 
     @Test
