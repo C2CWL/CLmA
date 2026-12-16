@@ -9,35 +9,39 @@ import com.clma.app.ui.theme.ColorMode
 /** SharedPreferences key of the app's own light / dark / follow-system choice ([ColorMode] name). */
 const val COLOR_MODE_KEY = "colorMode"
 
+private const val AMOLED_DARK_KEY = "amoledDark"
+
+/** Unknown or missing stored names fall back to following the system. */
+internal fun colorModeFromStoredName(stored: String?): ColorMode =
+    ColorMode.entries.singleOrNull { entry -> entry.name == stored } ?: ColorMode.SYSTEM
+
+/** Writable state of the stored light / dark / system choice. */
+private class StoredColorMode(
+    private val storedName: MutableState<String?>,
+) : MutableState<ColorMode> {
+    override var value: ColorMode
+        get() = colorModeFromStoredName(storedName.value)
+        set(value) {
+            storedName.value = value.name
+        }
+
+    override fun component1(): ColorMode = value
+
+    override fun component2(): (ColorMode) -> Unit = { newValue -> value = newValue }
+}
+
 @Composable
 fun rememberColorMode(): MutableState<ColorMode> {
-    val colorModeState = rememberSharedPreferenceString(COLOR_MODE_KEY, ColorMode.SYSTEM.name)
-    return remember(colorModeState) {
-        object : MutableState<ColorMode> {
-            override var value: ColorMode
-                get() = colorModeState.value.toColorMode()
-                set(value) {
-                    colorModeState.value = value.name
-                }
-
-            override fun component1(): ColorMode = value
-
-            override fun component2(): (ColorMode) -> Unit = { value = it }
-        }
-    }
+    val storedName = rememberSharedPreferenceString(COLOR_MODE_KEY, ColorMode.SYSTEM.name)
+    return remember(storedName) { StoredColorMode(storedName) }
 }
 
 @Composable
 fun rememberCurrentColorMode(): ColorMode {
-    val colorModeValue by rememberSharedPreferenceString(COLOR_MODE_KEY, ColorMode.SYSTEM.name)
-    return colorModeValue.toColorMode()
+    val storedName by rememberSharedPreferenceString(COLOR_MODE_KEY, ColorMode.SYSTEM.name)
+    return colorModeFromStoredName(storedName)
 }
 
 @Composable
-fun rememberAmoledDarkMode(): MutableState<Boolean> {
-    return rememberSharedPreferenceBoolean("amoledDark", false)
-}
-
-private fun String?.toColorMode(): ColorMode {
-    return ColorMode.entries.firstOrNull { it.name == this } ?: ColorMode.SYSTEM
-}
+fun rememberAmoledDarkMode(): MutableState<Boolean> =
+    rememberSharedPreferenceBoolean(AMOLED_DARK_KEY, false)

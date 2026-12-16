@@ -7,10 +7,9 @@ import com.clma.app.data.datastore.Settings
 import com.clma.app.data.datastore.SettingsStore
 import org.koin.compose.koinInject
 
+/** Current app settings as Compose state; starts as placeholder settings until the store loads. */
 @Composable
 fun rememberUserSettingsState(): State<Settings> {
     val store = koinInject<SettingsStore>()
-    return store.settingsFlow.collectAsStateWithLifecycle(
-        initialValue = Settings.dummy(),
-    )
+    return store.settingsFlow.collectAsStateWithLifecycle(initialValue = Settings.dummy())
 }
