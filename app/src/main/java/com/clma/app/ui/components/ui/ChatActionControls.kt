@@ -36,6 +36,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.window.WindowDialog
 import top.yukonga.miuix.kmp.window.WindowListPopup
 
+/** Miuix dialog that is shown while composed; buttons are laid out at the end and wrap if needed. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ChatActionDialog(
@@ -83,12 +84,15 @@ internal fun ChatActionButton(
         minHeight = 48.dp,
         cornerRadius = 14.dp,
         insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-    ) {
-        content()
-    }
+        content = { content() },
+    )
 }
 
 // Keep the existing draft state, input filters and password transformation at the call sites.
+/**
+ * Miuix text field. When both [label] and [placeholder] are given, the label is drawn above the
+ * field and the placeholder is used inside it; otherwise [label] is the field's own label.
+ */
 @Suppress("DEPRECATION")
 @Composable
 internal fun ChatActionTextField(
@@ -109,17 +113,16 @@ internal fun ChatActionTextField(
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         val colors = MiuixTheme.colorScheme
-        val hasSeparateLabel = label.isNotEmpty() && placeholder != null
-        if (hasSeparateLabel) {
+        val separateLabel = label.isNotEmpty() && placeholder != null
+        if (separateLabel) {
             MiuixText(label, style = MiuixTheme.textStyles.footnote1)
         }
-        val fieldModifier = Modifier.fillMaxWidth().then(
-            if (hasSeparateLabel) Modifier.semantics { contentDescription = label } else Modifier,
-        )
         MiuixTextField(
             value = value,
             onValueChange = onValueChange,
-            modifier = fieldModifier,
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (separateLabel) Modifier.semantics { contentDescription = label } else Modifier),
             label = placeholder ?: label,
             useLabelAsPlaceholder = placeholder != null,
             enabled = enabled,
@@ -141,7 +144,8 @@ internal fun ChatActionTextField(
         )
         if (supportingText != null) {
             CompositionLocalProvider(
-                LocalContentColor provides if (isError) colors.error else colors.onSurfaceVariantSummary,
+                LocalContentColor provides
+                    if (isError) colors.error else colors.onSurfaceVariantSummary,
                 content = supportingText,
             )
         }
@@ -159,7 +163,9 @@ internal fun ChatActionFilterButton(
     MiuixButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = Modifier.padding(vertical = 2.dp).semantics { this.selected = selected },
+        modifier = Modifier
+            .padding(vertical = 2.dp)
+            .semantics { this.selected = selected },
         minWidth = 40.dp,
         minHeight = 36.dp,
         insideMargin = PaddingValues(horizontal = 10.dp, vertical = 6.dp),

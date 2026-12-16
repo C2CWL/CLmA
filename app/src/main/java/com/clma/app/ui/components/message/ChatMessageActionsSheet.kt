@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import com.clma.app.ui.components.ui.AppBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
@@ -32,6 +31,7 @@ import com.clma.ai.provider.Model
 import com.clma.ai.ui.UIMessage
 import com.clma.ai.ui.UIMessagePart
 import com.clma.app.R
+import com.clma.app.ui.components.ui.AppBottomSheet
 import com.clma.app.ui.theme.SettingsDesign
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.CheckmarkSquare02
@@ -44,6 +44,11 @@ import me.rerere.hugeicons.stroke.WebDesign01
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
+/**
+ * Bottom sheet with the actions for one message. Each action first closes the sheet and then
+ * runs. "Render with webview" appears only when the message has non-blank text; pin and favorite
+ * rows appear only when their callbacks are given. Delete is shown last in the error color.
+ */
 @Composable
 fun ChatMessageActionsSheet(
     message: UIMessage,
@@ -63,24 +68,27 @@ fun ChatMessageActionsSheet(
     val scheme = MiuixTheme.colorScheme
     val hasText = message.parts.any { it is UIMessagePart.Text && it.text.isNotBlank() }
     val modelLabel = model?.displayName?.takeIf { it.isNotBlank() }
-    val dismissThen: (() -> Unit) -> Unit = { action ->
+    fun closeThen(action: () -> Unit) {
         onDismissRequest()
         action()
     }
-    AppBottomSheet(
-        onDismissRequest = onDismissRequest,
-        sheetState = rememberBottomSheetState(
-            initialValue = SheetValue.Hidden,
-            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
-        ),
-    ) {
+
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+    )
+    AppBottomSheet(onDismissRequest = onDismissRequest, sheetState = sheetState) {
         Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 8.dp),
         ) {
             Column(
-                Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 3.dp, bottom = 8.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, end = 12.dp, top = 3.dp, bottom = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(
@@ -99,36 +107,42 @@ fun ChatMessageActionsSheet(
                     )
                 }
             }
-            Spacer(Modifier.fillMaxWidth().height(1.dp).background(scheme.outline.copy(alpha = 0.55f)))
+            SheetDivider()
             MessageSheetRow(stringResource(R.string.select_and_copy), HugeIcons.CheckmarkSquare02) {
-                dismissThen(onSelectAndCopy)
+                closeThen(onSelectAndCopy)
             }
             if (hasText) {
                 MessageSheetRow(stringResource(R.string.render_with_webview), HugeIcons.WebDesign01) {
-                    dismissThen(onWebViewPreview)
+                    closeThen(onWebViewPreview)
                 }
             }
-            MessageSheetRow(stringResource(R.string.edit), HugeIcons.Edit01) { dismissThen(onEdit) }
-            MessageSheetRow(stringResource(R.string.share), HugeIcons.Share04) { dismissThen(onShare) }
-            MessageSheetRow(stringResource(R.string.create_fork), HugeIcons.GitFork) { dismissThen(onFork) }
+            MessageSheetRow(stringResource(R.string.edit), HugeIcons.Edit01) { closeThen(onEdit) }
+            MessageSheetRow(stringResource(R.string.share), HugeIcons.Share04) { closeThen(onShare) }
+            MessageSheetRow(stringResource(R.string.create_fork), HugeIcons.GitFork) { closeThen(onFork) }
             if (onTogglePin != null) {
-                MessageSheetRow(
-                    stringResource(if (isPinnedMessage) R.string.bot_pinned_unpin_message else R.string.bot_pinned_pin_message),
-                    null,
-                ) { dismissThen(onTogglePin) }
+                val label = if (isPinnedMessage) R.string.bot_pinned_unpin_message else R.string.bot_pinned_pin_message
+                MessageSheetRow(stringResource(label), null) { closeThen(onTogglePin) }
             }
             if (onToggleFavorite != null) {
-                MessageSheetRow(
-                    stringResource(if (isFavorite) R.string.chat_message_remove_favorite else R.string.chat_message_add_favorite),
-                    HugeIcons.FavouriteCircle,
-                ) { dismissThen(onToggleFavorite) }
+                val label = if (isFavorite) R.string.chat_message_remove_favorite else R.string.chat_message_add_favorite
+                MessageSheetRow(stringResource(label), HugeIcons.FavouriteCircle) { closeThen(onToggleFavorite) }
             }
-            Spacer(Modifier.fillMaxWidth().height(1.dp).background(scheme.outline.copy(alpha = 0.55f)))
+            SheetDivider()
             MessageSheetRow(stringResource(R.string.delete), HugeIcons.Delete01, destructive = true) {
-                dismissThen(onDelete)
+                closeThen(onDelete)
             }
         }
     }
+}
+
+@Composable
+private fun SheetDivider() {
+    Spacer(
+        Modifier
+            .fillMaxWidth()
+            .height(1.dp)
+            .background(MiuixTheme.colorScheme.outline.copy(alpha = 0.55f)),
+    )
 }
 
 @Composable
@@ -140,7 +154,9 @@ private fun MessageSheetRow(
 ) {
     val tint = if (destructive) MiuixTheme.colorScheme.error else SettingsDesign.primary()
     Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
