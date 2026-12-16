@@ -23,6 +23,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration
 
+/** What the browser delivered to the redirect URI. Exactly one of [code] / [error] is meaningful. */
 data class OAuthCallback(
     val code: String?,
     val state: String,
@@ -31,421 +32,268 @@ data class OAuthCallback(
 )
 
 /**
- * 临时 OAuth loopback 回调服务器。
+ * A short-lived HTTP listener on 127.0.0.1 that receives OAuth redirects.
  *
- * 服务器只绑定 IPv4 回环地址；首个授权会话打开时启动，最后一个会话关闭时停止。
- * 同一实例可以承载多个并发授权，并通过 state 将回调路由到对应会话。
- *
- * redirect URI 使用 localhost 而非 127.0.0.1：部分授权服务器前置的 WAF 会拦截请求体中
- * 带 IPv4 主机的 URL，导致动态客户端注册直接 403。
+ * - The listener starts with the first open session and stops when the last one closes.
+ * - Several sessions can be open at once; the `state` query parameter picks the session.
+ * - The advertised redirect URI uses the host name `localhost` (not the IP literal), because
+ *   some authorization servers sit behind firewalls that reject IP-literal URLs during dynamic
+ *   client registration. Its exact form is `http://localhost:<port><callbackPath>`.
  */
 class OAuthLoopbackCallbackServer(
     private val port: Int = 0,
     callbackPath: String = "/oauth/callback",
 ) {
-    private class CallbackRegistration {
-        val result = CompletableDeferred<OAuthCallback>()
-        val claimed = AtomicBoolean(false)
-    }
-
-    private val callbackPath = callbackPath.requireValidCallbackPath()
-    private val lifecycleMutex = Mutex()
-    private val callbacks = ConcurrentHashMap<String, CallbackRegistration>()
-
-    private var server: EmbeddedServer<CIOApplicationEngine, CIOApplicationEngine.Configuration>? = null
-    private var redirectUri: String? = null
-    @Volatile
-    private var localizedContext: Context? = null
+    private val path: String = callbackPath
 
     init {
         require(port in 0..65535) { "非法的 OAuth 回调端口: $port" }
+        require(path.startsWith("/") && !path.startsWith("//")) {
+            "OAuth callbackPath 必须是以单个 / 开头的绝对路径"
+        }
+        require(path.none { it == '?' || it == '#' }) {
+            "OAuth callbackPath 不能包含 query 或 fragment"
+        }
     }
 
-    suspend fun openSession(expectedState: String): OAuthLoopbackCallbackSession {
-        return openSession(expectedState, foregroundServiceContext = null)
+    private class Pending {
+        val outcome = CompletableDeferred<OAuthCallback>()
+        val answered = AtomicBoolean(false)
     }
+
+    private val guard = Mutex()
+    private val pending = ConcurrentHashMap<String, Pending>()
+    private var engine: EmbeddedServer<CIOApplicationEngine, CIOApplicationEngine.Configuration>? = null
+    private var activeUri: String? = null
+
+    @Volatile
+    private var uiContext: Context? = null
+
+    /** Opens a session without a foreground service (the caller keeps the process alive). */
+    suspend fun openSession(expectedState: String): OAuthLoopbackCallbackSession =
+        open(expectedState, null)
 
     /**
-     * 打开由前台服务保活的授权会话。
-     *
-     * 应在应用仍处于用户可见状态时调用；返回时前台服务已经成功启动，可以安全打开浏览器。
+     * Opens a session backed by [OAuthCallbackForegroundService]. Call while the app is visible;
+     * when this returns the service is already in the foreground and the browser can be opened.
+     * The context is also used to localize the pages shown in the browser.
      */
-    suspend fun openSession(
-        context: Context,
-        expectedState: String,
-    ): OAuthLoopbackCallbackSession {
-        return openSession(expectedState, context.applicationContext)
-    }
+    suspend fun openSession(context: Context, expectedState: String): OAuthLoopbackCallbackSession =
+        open(expectedState, context.applicationContext)
 
-    private suspend fun openSession(
-        expectedState: String,
-        foregroundServiceContext: Context?,
-    ): OAuthLoopbackCallbackSession {
-        require(expectedState.isNotBlank()) { "OAuth state 不能为空" }
-        val registration = CallbackRegistration()
-        return lifecycleMutex.withLock {
-            foregroundServiceContext?.let { localizedContext = it }
-            check(callbacks.putIfAbsent(expectedState, registration) == null) {
-                "OAuth state 已存在待处理的授权会话"
-            }
+    private suspend fun open(state: String, appContext: Context?): OAuthLoopbackCallbackSession {
+        require(state.isNotBlank()) { "OAuth state 不能为空" }
+        val entry = Pending()
+        return guard.withLock {
+            if (appContext != null) uiContext = appContext
+            check(pending.putIfAbsent(state, entry) == null) { "OAuth state 已存在待处理的授权会话" }
             try {
-                val uri = ensureStarted()
-                if (foregroundServiceContext != null) {
-                    check(
-                        OAuthCallbackForegroundService.acquire(
-                            context = foregroundServiceContext,
-                            sessionId = expectedState,
-                        )
-                    ) { "无法启动 OAuth 回调前台服务" }
+                val uri = startIfNeeded()
+                if (appContext != null) {
+                    check(OAuthCallbackForegroundService.acquire(appContext, state)) {
+                        "无法启动 OAuth 回调前台服务"
+                    }
                 }
-                OAuthLoopbackCallbackSession(
-                    redirectUri = uri,
-                    expectedState = expectedState,
-                    callback = registration.result,
-                    foregroundServiceContext = foregroundServiceContext,
-                    owner = this,
-                )
+                OAuthLoopbackCallbackSession(uri, state, entry.outcome, appContext, this)
             } catch (e: Exception) {
-                callbacks.remove(expectedState, registration)
-                foregroundServiceContext?.let {
-                    OAuthCallbackForegroundService.release(it, expectedState)
-                }
-                stopServerIfIdle()
+                pending.remove(state, entry)
+                if (appContext != null) OAuthCallbackForegroundService.release(appContext, state)
+                shutdownWhenEmpty()
                 throw e
             }
         }
     }
 
-    private suspend fun ensureStarted(): String {
-        redirectUri?.let { return it }
-
-        val newServer = embeddedServer(CIO, host = LOOPBACK_HOST, port = port) {
-            routing {
-                get(callbackPath) {
-                    handleCallback(call)
-                }
-            }
+    private suspend fun startIfNeeded(): String {
+        activeUri?.let { return it }
+        val created = embeddedServer(CIO, host = BIND_ADDRESS, port = port) {
+            routing { get(path) { onRedirect(call) } }
         }
         try {
-            newServer.startSuspend(wait = false)
-            val resolvedPort = newServer.engine.resolvedConnectors().single().port
-            return "http://$REDIRECT_HOST:$resolvedPort$callbackPath".also {
-                server = newServer
-                redirectUri = it
-            }
+            created.startSuspend(wait = false)
+            val boundPort = created.engine.resolvedConnectors().single().port
+            val uri = "http://$ADVERTISED_HOST:$boundPort$path"
+            engine = created
+            activeUri = uri
+            return uri
         } catch (e: Exception) {
-            runCatching { newServer.stop(gracePeriodMillis = 0, timeoutMillis = 1_000) }
+            runCatching { created.stop(gracePeriodMillis = 0, timeoutMillis = 1_000) }
             throw e
         }
     }
 
-    private suspend fun handleCallback(call: ApplicationCall) {
+    private suspend fun onRedirect(call: ApplicationCall) {
         call.response.header(HttpHeaders.CacheControl, "no-store")
-        val state = call.request.queryParameters["state"]
-        val registration = state?.let(callbacks::get)
-        if (state.isNullOrBlank() || registration == null) {
-            call.respondText(
-                text = invalidCallbackHtml(),
-                contentType = ContentType.Text.Html,
-                status = HttpStatusCode.BadRequest,
-            )
+        val query = call.request.queryParameters
+        val state = query["state"]
+        val entry = if (state.isNullOrBlank()) null else pending[state]
+        val code = query["code"]
+        val error = query["error"]
+
+        if (entry == null || state == null || (code.isNullOrBlank() && error.isNullOrBlank())) {
+            respond(call, HttpStatusCode.BadRequest, Page.INVALID)
             return
         }
-
-        val code = call.request.queryParameters["code"]
-        val error = call.request.queryParameters["error"]
-        if (code.isNullOrBlank() && error.isNullOrBlank()) {
-            call.respondText(
-                text = invalidCallbackHtml(),
-                contentType = ContentType.Text.Html,
-                status = HttpStatusCode.BadRequest,
-            )
+        if (!entry.answered.compareAndSet(false, true)) {
+            respond(call, HttpStatusCode.Conflict, Page.ALREADY_HANDLED)
             return
         }
-
-        val result = OAuthCallback(
+        val delivered = OAuthCallback(
             code = code,
             state = state,
             error = error,
-            errorDescription = call.request.queryParameters["error_description"],
+            errorDescription = query["error_description"],
         )
-        val responseHtml = if (error == null) successHtml() else errorHtml()
-        if (!registration.claimed.compareAndSet(false, true)) {
-            call.respondText(
-                text = callbackAlreadyHandledHtml(),
-                contentType = ContentType.Text.Html,
-                status = HttpStatusCode.Conflict,
-            )
-            return
-        }
-
         try {
-            call.respondText(
-                text = responseHtml,
-                contentType = ContentType.Text.Html,
-                status = HttpStatusCode.OK,
-            )
+            respond(call, HttpStatusCode.OK, if (error != null) Page.DENIED else Page.SUCCESS)
         } finally {
-            registration.result.complete(result)
+            entry.outcome.complete(delivered)
         }
     }
 
-    internal suspend fun closeSession(
-        expectedState: String,
-        callback: CompletableDeferred<OAuthCallback>,
-        foregroundServiceContext: Context?,
+    private suspend fun respond(call: ApplicationCall, status: HttpStatusCode, page: Page) {
+        call.respondText(render(page), ContentType.Text.Html, status)
+    }
+
+    internal suspend fun finish(
+        state: String,
+        outcome: CompletableDeferred<OAuthCallback>,
+        appContext: Context?,
     ) {
-        lifecycleMutex.withLock {
-            callbacks[expectedState]
-                ?.takeIf { it.result === callback }
-                ?.let { callbacks.remove(expectedState, it) }
-            callback.cancel()
-            foregroundServiceContext?.let {
-                OAuthCallbackForegroundService.release(it, expectedState)
+        guard.withLock {
+            val entry = pending[state]
+            if (entry != null && entry.outcome === outcome) pending.remove(state, entry)
+            outcome.cancel()
+            if (appContext != null) OAuthCallbackForegroundService.release(appContext, state)
+            shutdownWhenEmpty()
+        }
+    }
+
+    private suspend fun shutdownWhenEmpty() {
+        if (pending.isNotEmpty()) return
+        engine?.stopSuspend(gracePeriodMillis = 0, timeoutMillis = 1_000)
+        engine = null
+        activeUri = null
+        uiContext = null
+    }
+
+    // ---- browser pages ----
+
+    private enum class Page(
+        val css: String,
+        val glyph: String,
+        @StringRes val title: Int,
+        val titleEn: String,
+        @StringRes val body: Int,
+        val bodyEn: String,
+        @StringRes val hint: Int,
+        val hintEn: String,
+    ) {
+        SUCCESS(
+            "ok", "&#10003;",
+            R.string.oauth_callback_success_title, "Authorization complete",
+            R.string.oauth_callback_success_message, "The account has been connected successfully.",
+            R.string.oauth_callback_success_hint, "You can close this tab and return to CLmA.",
+        ),
+        DENIED(
+            "bad", "&#10005;",
+            R.string.oauth_callback_error_title, "Authorization failed",
+            R.string.oauth_callback_error_message, "The authorization provider did not approve this request.",
+            R.string.oauth_callback_error_hint, "Close this tab and try again from CLmA.",
+        ),
+        INVALID(
+            "warn", "!",
+            R.string.oauth_callback_invalid_title, "Invalid authorization callback",
+            R.string.oauth_callback_invalid_message, "The authorization callback is missing information or has expired.",
+            R.string.oauth_callback_invalid_hint, "Return to CLmA and start the authorization again.",
+        ),
+        ALREADY_HANDLED(
+            "info", "i",
+            R.string.oauth_callback_handled_title, "Authorization already handled",
+            R.string.oauth_callback_handled_message, "This authorization callback has already been handled.",
+            R.string.oauth_callback_handled_hint, "You can safely close this tab and return to CLmA.",
+        ),
+    }
+
+    private fun text(@StringRes id: Int, fallback: String): String =
+        uiContext?.getString(id) ?: fallback
+
+    private fun render(page: Page): String {
+        val title = text(page.title, page.titleEn).html()
+        val body = text(page.body, page.bodyEn).html()
+        val hint = text(page.hint, page.hintEn).html()
+        val lang = uiContext?.resources?.configuration?.locales?.get(0)?.toLanguageTag()?.html() ?: "en"
+        return buildString {
+            append("<!doctype html>\n<html lang=\"").append(lang).append("\">\n<head>\n")
+            append("<meta charset=\"utf-8\">\n")
+            append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\">\n")
+            append("<meta name=\"color-scheme\" content=\"light dark\">\n")
+            append("<title>").append(title).append(" · CLmA</title>\n")
+            append("<style>").append(PAGE_CSS).append("</style>\n</head>\n")
+            append("<body class=\"").append(page.css).append("\">\n")
+            append("<main role=\"status\" aria-live=\"polite\">\n")
+            append("<p class=\"app\">CLmA</p>\n")
+            append("<div class=\"head\"><span class=\"badge\" aria-hidden=\"true\">")
+                .append(page.glyph).append("</span><h1>").append(title).append("</h1></div>\n")
+            append("<p class=\"msg\">").append(body).append("</p>\n")
+            append("<p class=\"tip\">").append(hint).append("</p>\n")
+            append("</main>\n</body>\n</html>")
+        }
+    }
+
+    private fun String.html(): String = buildString(length) {
+        for (c in this@html) {
+            when (c) {
+                '&' -> append("&amp;")
+                '<' -> append("&lt;")
+                '>' -> append("&gt;")
+                '"' -> append("&quot;")
+                '\'' -> append("&#39;")
+                else -> append(c)
             }
-            stopServerIfIdle()
         }
-    }
-
-    private suspend fun stopServerIfIdle() {
-        if (callbacks.isEmpty()) {
-            server?.stopSuspend(gracePeriodMillis = 0, timeoutMillis = 1_000)
-            server = null
-            redirectUri = null
-            localizedContext = null
-        }
-    }
-
-    private fun String.requireValidCallbackPath(): String {
-        require(startsWith('/') && !startsWith("//")) {
-            "OAuth callbackPath 必须是以单个 / 开头的绝对路径"
-        }
-        require('?' !in this && '#' !in this) {
-            "OAuth callbackPath 不能包含 query 或 fragment"
-        }
-        return this
     }
 
     private companion object {
-        const val LOOPBACK_HOST = "127.0.0.1"
-        const val REDIRECT_HOST = "localhost"
-    }
+        const val BIND_ADDRESS = "127.0.0.1"
+        const val ADVERTISED_HOST = "localhost"
 
-    private fun successHtml() = callbackPage(
-        tone = "success",
-        symbol = "&#10003;",
-        title = localizedString(R.string.oauth_callback_success_title, "Authorization complete"),
-        message = localizedString(
-            R.string.oauth_callback_success_message,
-            "The account has been connected successfully.",
-        ),
-        hint = localizedString(
-            R.string.oauth_callback_success_hint,
-            "You can close this tab and return to CLmA.",
-        ),
-    )
-
-    private fun errorHtml() = callbackPage(
-        tone = "error",
-        symbol = "&#10005;",
-        title = localizedString(R.string.oauth_callback_error_title, "Authorization failed"),
-        message = localizedString(
-            R.string.oauth_callback_error_message,
-            "The authorization provider did not approve this request.",
-        ),
-        hint = localizedString(
-            R.string.oauth_callback_error_hint,
-            "Close this tab and try again from CLmA.",
-        ),
-    )
-
-    private fun invalidCallbackHtml() = callbackPage(
-        tone = "warning",
-        symbol = "!",
-        title = localizedString(
-            R.string.oauth_callback_invalid_title,
-            "Invalid authorization callback",
-        ),
-        message = localizedString(
-            R.string.oauth_callback_invalid_message,
-            "The authorization callback is missing information or has expired.",
-        ),
-        hint = localizedString(
-            R.string.oauth_callback_invalid_hint,
-            "Return to CLmA and start the authorization again.",
-        ),
-    )
-
-    private fun callbackAlreadyHandledHtml() = callbackPage(
-        tone = "info",
-        symbol = "i",
-        title = localizedString(
-            R.string.oauth_callback_handled_title,
-            "Authorization already handled",
-        ),
-        message = localizedString(
-            R.string.oauth_callback_handled_message,
-            "This authorization callback has already been handled.",
-        ),
-        hint = localizedString(
-            R.string.oauth_callback_handled_hint,
-            "You can safely close this tab and return to CLmA.",
-        ),
-    )
-
-    private fun localizedString(@StringRes resourceId: Int, fallback: String): String =
-        localizedContext?.getString(resourceId) ?: fallback
-
-    private fun callbackPage(
-        tone: String,
-        symbol: String,
-        title: String,
-        message: String,
-        hint: String,
-    ): String {
-        val safeTitle = title.escapeHtml()
-        val safeMessage = message.escapeHtml()
-        val safeHint = hint.escapeHtml()
-        val languageTag = localizedContext
-            ?.resources
-            ?.configuration
-            ?.locales
-            ?.get(0)
-            ?.toLanguageTag()
-            ?.escapeHtml()
-            ?: "en"
-        return """
-            <!doctype html>
-            <html lang="$languageTag">
-            <head>
-              <meta charset="utf-8">
-              <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-              <meta name="color-scheme" content="light dark">
-              <title>$safeTitle · CLmA</title>
-              <style>
-                :root {
-                  color-scheme: light dark;
-                  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-                  --page: #ffffff;
-                  --text: #202124;
-                  --muted: #5f6368;
-                  --border: #dadce0;
-                }
-                @media (prefers-color-scheme: dark) {
-                  :root {
-                    --page: #202124;
-                    --text: #f1f3f4;
-                    --muted: #bdc1c6;
-                    --border: #3c4043;
-                  }
-                }
-                * { box-sizing: border-box; }
-                body {
-                  --accent: #1a73e8;
-                  min-height: 100vh;
-                  min-height: 100svh;
-                  margin: 0;
-                  display: grid;
-                  place-items: center;
-                  padding: max(32px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right))
-                    max(32px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
-                  color: var(--text);
-                  background: var(--page);
-                }
-                body.success { --accent: #188038; }
-                body.error { --accent: #d93025; }
-                body.warning { --accent: #b06000; }
-                main {
-                  width: min(100%, 520px);
-                }
-                .brand {
-                  margin: 0 0 44px;
-                  font-size: 20px;
-                  font-weight: 600;
-                }
-                .status {
-                  display: flex;
-                  align-items: flex-start;
-                  gap: 18px;
-                }
-                .icon {
-                  flex: 0 0 46px;
-                  width: 46px;
-                  height: 46px;
-                  display: grid;
-                  place-items: center;
-                  color: var(--accent);
-                  border: 2px solid currentColor;
-                  border-radius: 50%;
-                  font-size: 24px;
-                  font-weight: 700;
-                  line-height: 1;
-                }
-                h1 {
-                  margin: 4px 0 0;
-                  font-size: clamp(28px, 7vw, 34px);
-                  font-weight: 600;
-                  line-height: 1.2;
-                  letter-spacing: -.015em;
-                }
-                .message {
-                  margin: 26px 0 0 64px;
-                  color: var(--muted);
-                  font-size: clamp(18px, 4.6vw, 20px);
-                  line-height: 1.6;
-                }
-                .hint {
-                  margin: 34px 0 0 64px;
-                  padding-top: 24px;
-                  color: var(--muted);
-                  border-top: 1px solid var(--border);
-                  font-size: clamp(17px, 4.3vw, 18px);
-                  line-height: 1.55;
-                }
-                @media (max-width: 420px) {
-                  .brand { margin-bottom: 36px; }
-                  .message, .hint { margin-left: 0; }
-                }
-              </style>
-            </head>
-            <body class="$tone">
-              <main role="status" aria-live="polite">
-                <p class="brand">CLmA</p>
-                <div class="status">
-                  <div class="icon" aria-hidden="true">$symbol</div>
-                  <h1>$safeTitle</h1>
-                </div>
-                <p class="message">$safeMessage</p>
-                <p class="hint">$safeHint</p>
-              </main>
-            </body>
-            </html>
+        val PAGE_CSS = """
+            :root{color-scheme:light dark;font-family:system-ui,-apple-system,Roboto,"Segoe UI",sans-serif;
+              --bg:#fafafa;--fg:#1f1f1f;--sub:#616161;--line:#e0e0e0;--tint:#1e66d0}
+            @media (prefers-color-scheme:dark){:root{--bg:#1b1b1d;--fg:#ececec;--sub:#b4b4b4;--line:#38383c}}
+            body{margin:0;min-height:100svh;display:flex;align-items:center;justify-content:center;
+              background:var(--bg);color:var(--fg);padding:max(28px,env(safe-area-inset-top)) 22px max(28px,env(safe-area-inset-bottom))}
+            body.ok{--tint:#1f8a43}body.bad{--tint:#cf3a2e}body.warn{--tint:#a85d00}
+            main{width:100%;max-width:500px}
+            .app{margin:0 0 40px;font-weight:600;font-size:19px}
+            .head{display:flex;align-items:center;gap:16px}
+            .badge{flex:none;width:44px;height:44px;border-radius:999px;border:2px solid var(--tint);color:var(--tint);
+              display:flex;align-items:center;justify-content:center;font-weight:700;font-size:22px}
+            h1{margin:0;font-size:clamp(26px,7vw,32px);font-weight:600;line-height:1.25}
+            .msg{margin:24px 0 0;color:var(--sub);font-size:clamp(17px,4.5vw,19px);line-height:1.6}
+            .tip{margin:30px 0 0;padding-top:22px;border-top:1px solid var(--line);color:var(--sub);
+              font-size:clamp(16px,4.2vw,17px);line-height:1.55}
         """.trimIndent()
     }
-
-    private fun String.escapeHtml(): String = this
-        .replace("&", "&amp;")
-        .replace("<", "&lt;")
-        .replace(">", "&gt;")
-        .replace("\"", "&quot;")
-        .replace("'", "&#39;")
 }
 
+/** One pending authorization. Always [close] it, whether or not a callback arrived. */
 class OAuthLoopbackCallbackSession internal constructor(
     val redirectUri: String,
-    private val expectedState: String,
-    private val callback: CompletableDeferred<OAuthCallback>,
-    private val foregroundServiceContext: Context?,
-    private val owner: OAuthLoopbackCallbackServer,
+    private val state: String,
+    private val outcome: CompletableDeferred<OAuthCallback>,
+    private val appContext: Context?,
+    private val server: OAuthLoopbackCallbackServer,
 ) {
-    private val closed = AtomicBoolean(false)
+    private val done = AtomicBoolean(false)
 
+    /** The callback for this session, or null if none arrived within [timeout]. */
     suspend fun awaitCallback(timeout: Duration): OAuthCallback? =
-        withTimeoutOrNull(timeout) { callback.await() }
+        withTimeoutOrNull(timeout) { outcome.await() }
 
+    /** Idempotent; releases the state, the foreground hold and (if idle) the listener. */
     suspend fun close() {
-        if (closed.compareAndSet(false, true)) {
-            owner.closeSession(expectedState, callback, foregroundServiceContext)
-        }
+        if (done.compareAndSet(false, true)) server.finish(state, outcome, appContext)
     }
 }

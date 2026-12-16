@@ -5,17 +5,16 @@ import android.content.Intent
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.net.toUri
 
+/** Opens an OAuth authorization page for the user. */
 fun interface OAuthAuthorizationLauncher {
     fun launch(context: Context, authorizationUrl: String)
 }
 
-/** 使用 Custom Tabs 打开 OAuth 授权页面。 */
+/** Shows the authorization page in a Custom Tab, started as a new task so any context works. */
 object CustomTabsOAuthAuthorizationLauncher : OAuthAuthorizationLauncher {
     override fun launch(context: Context, authorizationUrl: String) {
-        val intent = CustomTabsIntent.Builder()
-            .setShowTitle(true)
-            .build()
-        intent.intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        intent.launchUrl(context, authorizationUrl.toUri())
+        val tab = CustomTabsIntent.Builder().setShowTitle(true).build()
+        tab.intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        tab.launchUrl(context, authorizationUrl.toUri())
     }
 }
