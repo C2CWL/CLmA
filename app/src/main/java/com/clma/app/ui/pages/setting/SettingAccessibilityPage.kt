@@ -33,7 +33,6 @@ import androidx.compose.runtime.DisposableEffect
 import com.dokar.sonner.ToastType
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import com.clma.app.R
 import com.clma.app.data.ai.tools.local.AccessibilityServiceHandle
@@ -53,425 +52,257 @@ import com.clma.app.ui.context.LocalToaster
 import com.clma.app.ui.theme.CustomColors
 import java.io.File
 import java.io.FileOutputStream
+import android.content.Context
+import android.graphics.Bitmap
+import com.clma.app.service.RikkaAccessibilityService.ScreenshotOutcome
+import com.clma.app.ui.components.ui.CardGroupScope
 
-/**
- * Settings page for the screen-automation AccessibilityService.
- * Shows live running status, last 50 actions, deep-link to system settings, and a
- * diagnostic-screenshot button so the user can verify capture works without going through
- * the LLM.
- */
 @Composable
 fun SettingAccessibilityPage() {
     val context = LocalContext.current
     val toaster = LocalToaster.current
     val scope = rememberCoroutineScope()
+    var service by remember { mutableStateOf(RikkaAccessibilityService.instance) }
+    var enabled by remember { mutableStateOf(AccessibilityServiceHandle.isEnabledInSettings(context)) }
+    var overlay by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
+    var exempt by remember { mutableStateOf(PermissionHelper.ignoresBatteryOptimizations(context)) }
+    val stopped = remember { MutableStateFlow(false) }
+    val emptyLog = remember { MutableStateFlow<List<ActionLogEntry>>(emptyList()) }
+    val running by (service?.running ?: stopped).collectAsStateWithLifecycle()
+    val log by (service?.lastActions ?: emptyLog).collectAsStateWithLifecycle()
 
-    // The live service singleton is absent for a moment after every process restart, and a
-    // `remember` whose key never changes would latch that first miss for the whole visit: the
-    // page would then say "Not running" while the system switch is on and the tools still work.
-    // So the three facts that make up the status are kept in state, re-read on resume and on a
-    // light tick, and "is it enabled at all" falls back to the system setting - the page then
-    // corrects itself within a second instead of lying until it is reopened.
-    var liveService by remember { mutableStateOf(RikkaAccessibilityService.instance) }
-    var enabledInSettings by remember {
-        mutableStateOf(AccessibilityServiceHandle.isEnabledInSettings(context))
-    }
-    var overlayGranted by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
-    // OEM power-management state; re-read on resume because the user grants it on a system page.
-    var ignoresBatteryOpt by remember {
-        mutableStateOf(PermissionHelper.ignoresBatteryOptimizations(context))
-    }
+    val captureSuccess = stringResource(R.string.setting_page_accessibility_capture_ok_toast)
+    val captureError = stringResource(R.string.setting_page_accessibility_capture_fail_toast)
+    val repairSuccess = stringResource(R.string.setting_page_accessibility_repair_ok_toast)
+    val repairError = stringResource(R.string.setting_page_accessibility_repair_fail_toast)
+    val missing = stringResource(R.string.setting_page_accessibility_repair_shizuku_not_installed)
+    val offline = stringResource(R.string.setting_page_accessibility_repair_shizuku_not_running)
+    val denied = stringResource(R.string.setting_page_accessibility_repair_shizuku_permission_denied)
 
-    // Pull StateFlows from the live service if present; otherwise show empty defaults.
-    val idleRunningFlow = remember { MutableStateFlow(false) }
-    val idleActionsFlow = remember { MutableStateFlow<List<ActionLogEntry>>(emptyList()) }
-    val runningFlow: StateFlow<Boolean> = liveService?.running ?: idleRunningFlow
-    val running by runningFlow.collectAsStateWithLifecycle()
-
-    val actionsFlow: StateFlow<List<ActionLogEntry>> = liveService?.lastActions ?: idleActionsFlow
-    val actions by actionsFlow.collectAsStateWithLifecycle()
-
-    val captureOkFmt = stringResource(R.string.setting_page_accessibility_capture_ok_toast)
-    val captureFailFmt = stringResource(R.string.setting_page_accessibility_capture_fail_toast)
-    val repairOkFmt = stringResource(R.string.setting_page_accessibility_repair_ok_toast)
-    val repairFailFmt = stringResource(R.string.setting_page_accessibility_repair_fail_toast)
-    val repairShizukuNotInstalled =
-        stringResource(R.string.setting_page_accessibility_repair_shizuku_not_installed)
-    val repairShizukuNotRunning =
-        stringResource(R.string.setting_page_accessibility_repair_shizuku_not_running)
-    val repairShizukuPermissionDenied =
-        stringResource(R.string.setting_page_accessibility_repair_shizuku_permission_denied)
-
-    // Re-check on resume so the rows update immediately after the user returns from a system
-    // settings deep-link.
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                liveService = RikkaAccessibilityService.instance
-                enabledInSettings = AccessibilityServiceHandle.isEnabledInSettings(context)
-                overlayGranted = Settings.canDrawOverlays(context)
-                ignoresBatteryOpt = PermissionHelper.ignoresBatteryOptimizations(context)
-            }
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val listener = LifecycleEventObserver { _, event ->
+            if (event != Lifecycle.Event.ON_RESUME) return@LifecycleEventObserver
+            service = RikkaAccessibilityService.instance
+            enabled = AccessibilityServiceHandle.isEnabledInSettings(context)
+            overlay = Settings.canDrawOverlays(context)
+            exempt = PermissionHelper.ignoresBatteryOptimizations(context)
         }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        owner.lifecycle.addObserver(listener)
+        onDispose { owner.lifecycle.removeObserver(listener) }
     }
-
-    // ...and while the page is on screen, so a service that attaches a beat after the first
-    // composition still flips the status without the user having to reopen the page.
     LaunchedEffect(Unit) {
         while (true) {
-            val svc = RikkaAccessibilityService.instance
-            if (svc != liveService) liveService = svc
-            if (svc == null) {
-                val enabled = AccessibilityServiceHandle.isEnabledInSettings(context)
-                if (enabled != enabledInSettings) enabledInSettings = enabled
+            val current = RikkaAccessibilityService.instance
+            if (current != service) service = current
+            if (current == null) {
+                val configured = AccessibilityServiceHandle.isEnabledInSettings(context)
+                if (configured != enabled) enabled = configured
             }
             delay(1_000)
         }
     }
 
-    // Vendor-specific wording for the keep-alive card (the menu path differs per ROM). Kept as
-    // a plain mapping so the vendor enum, not the composable, decides.
-    val keepAliveVendor = remember { keepAliveVendorOf(Build.MANUFACTURER, Build.BRAND) }
-    val keepAliveTitleRes = when (keepAliveVendor) {
-        KeepAliveVendor.VIVO -> R.string.setting_page_accessibility_keepalive_title_vivo
-        KeepAliveVendor.XIAOMI -> R.string.setting_page_accessibility_keepalive_title_xiaomi
-        KeepAliveVendor.HUAWEI -> R.string.setting_page_accessibility_keepalive_title_huawei
-        KeepAliveVendor.OPPO -> R.string.setting_page_accessibility_keepalive_title_oppo
-        KeepAliveVendor.GENERIC -> R.string.setting_page_accessibility_keepalive_title_generic
+    val vendor = remember { keepAliveVendorOf(Build.MANUFACTURER, Build.BRAND) }
+
+    fun repair() {
+        scope.launch {
+            val problem = when (ShizukuManager.status(context)) {
+                ShizukuStatus.NOT_INSTALLED -> missing
+                ShizukuStatus.NOT_RUNNING -> offline
+                ShizukuStatus.PERMISSION_DENIED -> denied
+                ShizukuStatus.READY -> null
+            }
+            if (problem != null) {
+                toaster.show(problem, type = ToastType.Error)
+                return@launch
+            }
+
+            val output = requestRepair(context)
+            val verified = AccessibilityServiceHandle.isEnabledInSettings(context)
+            enabled = verified
+            service = RikkaAccessibilityService.instance
+            if (verified) {
+                toaster.show(repairSuccess)
+            } else {
+                toaster.show(String.format(repairError, output.toString().take(200)), type = ToastType.Error)
+            }
+        }
     }
-    val keepAliveBodyRes = when (keepAliveVendor) {
-        KeepAliveVendor.VIVO -> R.string.setting_page_accessibility_keepalive_body_vivo
-        KeepAliveVendor.XIAOMI -> R.string.setting_page_accessibility_keepalive_body_xiaomi
-        KeepAliveVendor.HUAWEI -> R.string.setting_page_accessibility_keepalive_body_huawei
-        KeepAliveVendor.OPPO -> R.string.setting_page_accessibility_keepalive_body_oppo
-        KeepAliveVendor.GENERIC -> R.string.setting_page_accessibility_keepalive_body_generic
+
+    fun capture() {
+        scope.launch {
+            when (val result = RikkaAccessibilityService.instance?.captureScreenshot(0)) {
+                is ScreenshotOutcome.Success -> {
+                    val name = saveDiagnostic(context, result.bitmap)
+                    toaster.show(String.format(captureSuccess, name))
+                }
+                is ScreenshotOutcome.Failure ->
+                    toaster.show(String.format(captureError, result.reason), type = ToastType.Error)
+                null -> toaster.show(String.format(captureError, "service not active"), type = ToastType.Error)
+            }
+        }
     }
 
     Scaffold(
+        containerColor = CustomColors.topBarColors.containerColor,
         topBar = {
             SettingsTopBar(
-                title = { Text(stringResource(R.string.setting_page_accessibility)) },
                 navigationIcon = { BackButton() },
-
-
+                title = { Text(stringResource(R.string.setting_page_accessibility)) },
             )
         },
-
-        containerColor = CustomColors.topBarColors.containerColor,
-    ) { innerPadding ->
+    ) { padding ->
         Column(
-            modifier = Modifier
-                .padding(innerPadding)
-                .padding(16.dp)
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(padding).padding(16.dp).fillMaxSize().verticalScroll(rememberScrollState()),
         ) {
-            // Status card
-            Text(
-                text = stringResource(R.string.setting_page_accessibility_status_section),
-                style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.padding(start = 16.dp)
-            )
-            CardGroup {
-                when {
-                    running -> item(
-                        headlineContent = {
-                            Text(stringResource(R.string.setting_page_accessibility_status_running))
-                        }
-                    )
+            ServiceStatus(context, running, enabled, ::repair)
+            PowerSettings(context, vendor, exempt)
+            OverlaySettings(context, overlay)
+            SectionLabel(R.string.setting_page_accessibility_diagnostics_section)
+            CardGroup { row(R.string.setting_page_accessibility_capture_diag, click = ::capture) }
+            SectionLabel(R.string.setting_page_accessibility_recent_section)
+            RecentActions(log)
+        }
+    }
+}
 
-                    // Enabled in the system but not attached to this process yet: reporting that
-                    // as "not running" is what made a working setup look broken.
-                    enabledInSettings -> item(
-                        headlineContent = {
-                            Text(stringResource(R.string.setting_page_accessibility_status_enabled_not_connected))
-                        },
-                        supportingContent = {
-                            Text(stringResource(R.string.setting_page_accessibility_status_enabled_help))
-                        },
-                    )
+private suspend fun requestRepair(context: Context) = ShizukuManager.exec(
+    context,
+    buildAccessibilityRepairCommand(LegacyComponentNames.accessibilityService(context).flattenToString()),
+    ACCESSIBILITY_REPAIR_TIMEOUT_MS,
+)
 
-                    else -> item(
-                        headlineContent = {
-                            Text(stringResource(R.string.setting_page_accessibility_status_not_running))
-                        },
-                        supportingContent = {
-                            Text(stringResource(R.string.setting_page_accessibility_status_help))
-                        }
-                    )
-                }
-                item(
-                    onClick = {
-                        context.startActivity(
-                            PermissionHelper.accessibilitySettingsIntent()
-                        )
-                    },
-                    headlineContent = {
-                        Text(stringResource(R.string.setting_page_accessibility_open_settings))
-                    },
-                )
-                // The system Accessibility page can rewrite the enabled list out from under us
-                // (on some OEM builds the toggle "springs back" the moment you leave that page)
-                // and the only cure used to be a trip back through that same page. With Shizuku
-                // already granted, this re-asserts the entry in place.
-                item(
-                    onClick = {
-                        scope.launch {
-                            val needShizuku = when (ShizukuManager.status(context)) {
-                                ShizukuStatus.READY -> null
-                                ShizukuStatus.NOT_INSTALLED -> repairShizukuNotInstalled
-                                ShizukuStatus.NOT_RUNNING -> repairShizukuNotRunning
-                                ShizukuStatus.PERMISSION_DENIED -> repairShizukuPermissionDenied
-                            }
-                            if (needShizuku != null) {
-                                toaster.show(needShizuku, type = ToastType.Error)
-                                return@launch
-                            }
-                            val component = LegacyComponentNames.accessibilityService(context)
-                                .flattenToString()
-                            val result = ShizukuManager.exec(
-                                context,
-                                buildAccessibilityRepairCommand(component),
-                                ACCESSIBILITY_REPAIR_TIMEOUT_MS,
-                            )
-                            // The command cannot report whether its write landed - that is the
-                            // whole reason it carries two write paths - so ask the system instead.
-                            val repaired = AccessibilityServiceHandle.isEnabledInSettings(context)
-                            enabledInSettings = repaired
-                            liveService = RikkaAccessibilityService.instance
-                            if (repaired) {
-                                toaster.show(repairOkFmt)
-                            } else {
-                                toaster.show(
-                                    String.format(repairFailFmt, result.toString().take(200)),
-                                    type = ToastType.Error,
-                                )
-                            }
-                        }
-                    },
-                    headlineContent = {
-                        Text(stringResource(R.string.setting_page_accessibility_repair))
-                    },
-                    supportingContent = {
-                        Text(stringResource(R.string.setting_page_accessibility_repair_desc))
-                    },
-                )
-                // Android 13+ greys out this toggle for apps installed outside an app store until
-                // the user allows restricted settings. Without spelling that out, the greyed switch
-                // is a dead end, so surface the recovery path and hand over the shortcut straight to
-                // the app info page where the ⋮ menu lives.
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    item(
-                        headlineContent = {
-                            Text(stringResource(R.string.setting_page_accessibility_restricted_title))
-                        },
-                        supportingContent = {
-                            Text(stringResource(R.string.setting_page_accessibility_restricted_help))
-                        },
-                    )
-                    item(
-                        onClick = {
-                            context.startActivity(
-                                Intent(
-                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                    Uri.parse("package:${context.packageName}")
-                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            )
-                        },
-                        headlineContent = {
-                            Text(stringResource(R.string.setting_page_accessibility_open_app_info))
-                        },
-                    )
-                }
-            }
+private fun saveDiagnostic(context: Context, bitmap: Bitmap): String {
+    val directory = File(context.cacheDir, "screenshots")
+    directory.mkdirs()
+    val destination = File(directory, "diag-${System.currentTimeMillis()}.png")
+    try {
+        FileOutputStream(destination).use { stream ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
+        }
+    } finally {
+        bitmap.recycle()
+    }
+    return destination.name
+}
 
-            // Keep-alive card: aggressive OEM power management kills the app, and the bound
-            // accessibility service silently disappears with it (tools then fail with "not
-            // active" while the system toggle still reads ON). No API can prevent this, so the
-            // best we can do is spell out the vendor's allow-list and offer the two shortcuts
-            // we do have: the battery-optimization prompt and the app-info page.
-            Text(
-                text = stringResource(R.string.setting_page_accessibility_keepalive_section),
-                style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.padding(start = 16.dp, top = 8.dp)
-            )
-            CardGroup {
-                item(
-                    headlineContent = {
-                        Text(stringResource(keepAliveTitleRes))
-                    },
-                    supportingContent = {
-                        Text(stringResource(keepAliveBodyRes))
-                    },
-                )
-                item(
-                    onClick = {
-                        context.startActivity(
-                            PermissionHelper.requestIgnoreBatteryOptimizationsIntent(context)
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        )
-                    },
-                    headlineContent = {
-                        Text(
-                            if (ignoresBatteryOpt) {
-                                stringResource(R.string.setting_page_accessibility_keepalive_battery_ok)
-                            } else {
-                                stringResource(R.string.setting_page_accessibility_keepalive_battery_needed)
-                            }
-                        )
-                    },
-                )
-                item(
-                    onClick = {
-                        context.startActivity(
-                            Intent(
-                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                Uri.parse("package:${context.packageName}")
-                            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        )
-                    },
-                    headlineContent = {
-                        Text(stringResource(R.string.setting_page_accessibility_keepalive_open_app_info))
-                    },
-                )
-            }
+@Composable
+private fun SectionLabel(label: Int, first: Boolean = false) {
+    Text(
+        stringResource(label),
+        modifier = if (first) Modifier.padding(start = 16.dp) else Modifier.padding(start = 16.dp, top = 8.dp),
+        style = MaterialTheme.typography.titleSmall,
+    )
+}
 
-            // Activity overlay card
-            Text(
-                text = stringResource(R.string.setting_page_accessibility_overlay_section),
-                style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.padding(start = 16.dp, top = 8.dp)
-            )
-            CardGroup {
-                if (overlayGranted) {
-                    item(
-                        headlineContent = {
-                            Text(stringResource(R.string.setting_page_accessibility_overlay_granted))
-                        }
-                    )
-                } else {
-                    item(
-                        headlineContent = {
-                            Text(stringResource(R.string.setting_page_accessibility_overlay_not_granted))
-                        },
-                        supportingContent = {
-                            Text(stringResource(R.string.setting_page_accessibility_overlay_help))
-                        }
-                    )
-                    item(
-                        onClick = {
-                            val intent = Intent(
-                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                Uri.parse("package:${context.packageName}")
-                            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            context.startActivity(intent)
-                        },
-                        headlineContent = {
-                            Text(stringResource(R.string.setting_page_accessibility_overlay_open_settings))
-                        },
-                    )
-                }
-            }
+private fun CardGroupScope.row(title: Int, help: Int? = null, click: (() -> Unit)? = null) {
+    val description: (@Composable () -> Unit)? = if (help == null) null else {
+        { Text(stringResource(help)) }
+    }
+    item(
+        onClick = click,
+        supportingContent = description,
+        headlineContent = { Text(stringResource(title)) },
+    )
+}
 
-            // Diagnostics card
-            Text(
-                text = stringResource(R.string.setting_page_accessibility_diagnostics_section),
-                style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.padding(start = 16.dp, top = 8.dp)
-            )
-            CardGroup {
-                item(
-                    onClick = {
-                        scope.launch {
-                            val live = RikkaAccessibilityService.instance
-                            if (live == null) {
-                                toaster.show(
-                                    String.format(captureFailFmt, "service not active"),
-                                    type = ToastType.Error,
-                                )
-                                return@launch
-                            }
-                            val result = live.captureScreenshot(0)
-                            when (result) {
-                                is RikkaAccessibilityService.ScreenshotOutcome.Success -> {
-                                    val cacheDir = File(context.cacheDir, "screenshots")
-                                        .apply { mkdirs() }
-                                    val ts = System.currentTimeMillis()
-                                    val file = File(cacheDir, "diag-$ts.png")
-                                    try {
-                                        FileOutputStream(file).use { os ->
-                                            result.bitmap.compress(
-                                                android.graphics.Bitmap.CompressFormat.PNG, 100, os
-                                            )
-                                        }
-                                    } finally {
-                                        result.bitmap.recycle()
-                                    }
-                                    toaster.show(String.format(captureOkFmt, file.name))
-                                }
-                                is RikkaAccessibilityService.ScreenshotOutcome.Failure -> {
-                                    toaster.show(
-                                        String.format(captureFailFmt, result.reason),
-                                        type = ToastType.Error,
-                                    )
-                                }
-                            }
-                        }
-                    },
-                    headlineContent = {
-                        Text(stringResource(R.string.setting_page_accessibility_capture_diag))
-                    },
-                )
-            }
+private fun Context.openPackageSettings(action: String) {
+    val address = Uri.parse("package:$packageName")
+    startActivity(Intent(action, address).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+}
 
-            // Recent actions card
-            Text(
-                text = stringResource(R.string.setting_page_accessibility_recent_section),
-                style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.padding(start = 16.dp, top = 8.dp)
-            )
-            if (actions.isEmpty()) {
-                CardGroup {
-                    item(
-                        headlineContent = {
-                            Text(stringResource(R.string.setting_page_accessibility_no_actions))
-                        }
-                    )
-                }
-            } else {
-                CardGroup {
-                    actions.asReversed().forEach { entry ->
-                        item(
-                            headlineContent = { Text("${entry.type}: ${entry.paramsSummary}") },
-                            supportingContent = {
-                                Text(formatRelativeTime(System.currentTimeMillis() - entry.timestampMs))
-                            },
-                            trailingContent = {
-                                Text(
-                                    text = if (entry.success) "OK" else "FAIL",
-                                    color = if (entry.success)
-                                        MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.error
-                                )
-                            }
-                        )
-                    }
-                }
+@Composable
+private fun ServiceStatus(context: Context, running: Boolean, configured: Boolean, repair: () -> Unit) {
+    SectionLabel(R.string.setting_page_accessibility_status_section, first = true)
+    CardGroup {
+        when {
+            running -> row(R.string.setting_page_accessibility_status_running)
+            configured -> row(R.string.setting_page_accessibility_status_enabled_not_connected, R.string.setting_page_accessibility_status_enabled_help)
+            else -> row(R.string.setting_page_accessibility_status_not_running, R.string.setting_page_accessibility_status_help)
+        }
+        row(R.string.setting_page_accessibility_open_settings) {
+            context.startActivity(PermissionHelper.accessibilitySettingsIntent())
+        }
+        row(R.string.setting_page_accessibility_repair, R.string.setting_page_accessibility_repair_desc, repair)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            row(R.string.setting_page_accessibility_restricted_title, R.string.setting_page_accessibility_restricted_help)
+            row(R.string.setting_page_accessibility_open_app_info) { context.openPackageSettings(Settings.ACTION_APPLICATION_DETAILS_SETTINGS) }
+        }
+    }
+}
+
+@Composable
+private fun PowerSettings(context: Context, vendor: KeepAliveVendor, exempt: Boolean) {
+    val (title, body) = when (vendor) {
+        KeepAliveVendor.VIVO -> R.string.setting_page_accessibility_keepalive_title_vivo to
+            R.string.setting_page_accessibility_keepalive_body_vivo
+        KeepAliveVendor.XIAOMI -> R.string.setting_page_accessibility_keepalive_title_xiaomi to
+            R.string.setting_page_accessibility_keepalive_body_xiaomi
+        KeepAliveVendor.HUAWEI -> R.string.setting_page_accessibility_keepalive_title_huawei to
+            R.string.setting_page_accessibility_keepalive_body_huawei
+        KeepAliveVendor.OPPO -> R.string.setting_page_accessibility_keepalive_title_oppo to
+            R.string.setting_page_accessibility_keepalive_body_oppo
+        KeepAliveVendor.GENERIC -> R.string.setting_page_accessibility_keepalive_title_generic to
+            R.string.setting_page_accessibility_keepalive_body_generic
+    }
+    val battery = if (exempt) R.string.setting_page_accessibility_keepalive_battery_ok else R.string.setting_page_accessibility_keepalive_battery_needed
+    SectionLabel(R.string.setting_page_accessibility_keepalive_section)
+    CardGroup {
+        row(title, body)
+        row(battery) {
+            val request = PermissionHelper.requestIgnoreBatteryOptimizationsIntent(context)
+            context.startActivity(request.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+        row(R.string.setting_page_accessibility_keepalive_open_app_info) {
+            context.openPackageSettings(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+        }
+    }
+}
+
+@Composable
+private fun OverlaySettings(context: Context, granted: Boolean) {
+    SectionLabel(R.string.setting_page_accessibility_overlay_section)
+    CardGroup {
+        if (granted) {
+            row(R.string.setting_page_accessibility_overlay_granted)
+        } else {
+            row(R.string.setting_page_accessibility_overlay_not_granted, R.string.setting_page_accessibility_overlay_help)
+            row(R.string.setting_page_accessibility_overlay_open_settings) {
+                context.openPackageSettings(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)
             }
         }
     }
 }
 
 @Composable
-private fun formatRelativeTime(deltaMs: Long): String {
-    val s = deltaMs / 1000
-    return when {
-        s < 60 -> stringResource(R.string.setting_page_accessibility_action_ago_seconds, s.toInt().coerceAtLeast(0))
-        s < 3600 -> stringResource(R.string.setting_page_accessibility_action_ago_minutes, (s / 60).toInt())
-        else -> stringResource(R.string.setting_page_accessibility_action_ago_hours, (s / 3600).toInt())
+private fun RecentActions(entries: List<ActionLogEntry>) {
+    if (entries.isEmpty()) {
+        CardGroup { row(R.string.setting_page_accessibility_no_actions) }
+        return
     }
+    CardGroup {
+        for (entry in entries.asReversed()) {
+            item(
+                headlineContent = { Text("${entry.type}: ${entry.paramsSummary}") },
+                supportingContent = { ActionAge(entry.timestampMs) },
+                trailingContent = {
+                    val colors = MaterialTheme.colorScheme
+                    if (entry.success) Text("OK", color = colors.primary) else Text("FAIL", color = colors.error)
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ActionAge(timestamp: Long) {
+    val elapsed = (System.currentTimeMillis() - timestamp) / 1000
+    val (label, count) = when {
+        elapsed < 60 -> R.string.setting_page_accessibility_action_ago_seconds to elapsed.toInt().coerceAtLeast(0)
+        elapsed < 3600 -> R.string.setting_page_accessibility_action_ago_minutes to (elapsed / 60).toInt()
+        else -> R.string.setting_page_accessibility_action_ago_hours to (elapsed / 3600).toInt()
+    }
+    Text(stringResource(label, count))
 }
