@@ -6,12 +6,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,13 +22,11 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ProvideTextStyle
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,7 +55,6 @@ import me.rerere.hugeicons.stroke.Folder01
 import me.rerere.hugeicons.stroke.Image02
 import me.rerere.hugeicons.stroke.MusicNote03
 import me.rerere.hugeicons.stroke.Settings02
-import me.rerere.hugeicons.stroke.Video01
 import com.clma.app.R
 import com.clma.app.Screen
 import com.clma.app.data.datastore.Settings
@@ -69,17 +63,12 @@ import com.clma.app.data.datastore.findProvider
 import com.clma.app.data.db.entity.WorkspaceEntity
 import com.clma.app.data.model.Assistant
 import com.clma.app.data.model.Conversation
-import com.clma.app.data.repository.WorkspaceRepository
 import com.clma.app.ui.components.ui.ExtensionSelector
-import com.clma.app.ui.components.ui.permission.PermissionCamera
-import com.clma.app.ui.components.ui.permission.PermissionManager
-import com.clma.app.ui.components.ui.permission.rememberPermissionState
 import com.clma.app.ui.context.LocalNavController
 import com.clma.app.ui.context.LocalSettings
 import com.clma.app.ui.hooks.ChatInputState
 import com.clma.app.ui.theme.LocalDarkMode
 import com.clma.workspace.WorkspaceShellStatus
-import org.koin.compose.koinInject
 import kotlin.uuid.Uuid
 
 @Composable
@@ -94,43 +83,28 @@ internal fun FilesPicker(
     onPickFile: () -> Unit,
     onStartVoiceMode: (() -> Unit)? = null,
 ) {
-    val settings = LocalSettings.current
-    val currentModel = settings.resolveChatModel(conversation.chatModelId, conversation.assistantId)
-    val provider = currentModel?.findProvider(providers = settings.providers)
-    val supportsAudio = provider is ProviderSetting.Google ||
-        Modality.AUDIO in (currentModel?.inputModalities ?: emptyList())
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
+    val audioEnabled = LocalSettings.current.allowsAudio(conversation)
+    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         FlowRow(
             modifier = Modifier.fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally),
             horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.Start),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            TakePicButton(onLaunchCamera = onTakePic)
-
-            VisualMediaPickButton(onClick = onPickVisualMedia)
-
-            if (supportsAudio) {
-                AudioPickButton(onClick = onPickAudio)
-            }
-
-            FilePickButton(onClick = onPickFile)
-
-            onStartVoiceMode?.let { start ->
-                BigIconTextButton(
-                    tone = AttachmentTone.VOICE,
-                    icon = { Icon(HugeIcons.Voice, contentDescription = null) },
-                    text = { Text(stringResource(R.string.chat_page_voice_title)) },
-                    onClick = start,
-                )
+            TakePicButton(onTakePic)
+            AttachmentButton(AttachmentTone.GALLERY, R.string.chat_pick_photos_and_videos, onPickVisualMedia)
+            if (audioEnabled) AudioPickButton(onPickAudio)
+            FilePickButton(onPickFile)
+            if (onStartVoiceMode != null) {
+                AttachmentButton(AttachmentTone.VOICE, R.string.chat_page_voice_title, onStartVoiceMode)
             }
         }
     }
+}
+
+private fun Settings.allowsAudio(conversation: Conversation): Boolean {
+    val model = resolveChatModel(conversation.chatModelId, conversation.assistantId)
+    return model?.findProvider(providers = providers) is ProviderSetting.Google ||
+        Modality.AUDIO in (model?.inputModalities ?: emptyList())
 }
 
 @Composable
@@ -146,114 +120,89 @@ internal fun WorkspacePickerListItem(
     modifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
 ) {
-    var showSheet by remember { mutableStateOf(false) }
-    var showCwdSheet by remember { mutableStateOf(false) }
-    val boundWorkspace = remember(workspaces, assistant.workspaceId) {
+    var selectorOpen by remember { mutableStateOf(false) }
+    var directoryOpen by remember { mutableStateOf(false) }
+    val bound = remember(workspaces, assistant.workspaceId) {
         workspaces.find { it.id == assistant.workspaceId?.toString() }
     }
 
-    if (showCwdSheet && boundWorkspace != null) {
+    if (directoryOpen && bound != null) {
         WorkspaceCwdPickerSheet(
-            workspaceId = boundWorkspace.id,
+            workspaceId = bound.id,
             currentCwd = conversation.workspaceCwd,
             onSelectCwd = { newCwd ->
                 onUpdateConversation(conversation.copy(workspaceCwd = newCwd))
-                showCwdSheet = false
+                directoryOpen = false
             },
-            onDismiss = { showCwdSheet = false },
+            onDismiss = { directoryOpen = false },
         )
     }
 
+    val ready = bound?.shellStatus == WorkspaceShellStatus.READY.name
+    val directory = conversation.workspaceCwd ?: "/workspace"
     ListItem(
-        leadingContent = {
-            Icon(
-                imageVector = HugeIcons.Codesandbox,
-                contentDescription = stringResource(R.string.assistant_page_workspace),
-            )
-        },
-        headlineContent = {
-            Text(stringResource(R.string.assistant_page_workspace))
-        },
+        modifier = modifier.clip(MaterialTheme.shapes.large).clickable { selectorOpen = true },
+        colors = ListItemDefaults.colors(containerColor = containerColor),
+        leadingContent = { Icon(HugeIcons.Codesandbox, stringResource(R.string.assistant_page_workspace)) },
+        headlineContent = { Text(stringResource(R.string.assistant_page_workspace)) },
         supportingContent = {
-            val name = boundWorkspace?.name ?: stringResource(R.string.assistant_page_workspace_unbound)
-            val cwdReady = boundWorkspace != null &&
-                boundWorkspace.shellStatus == WorkspaceShellStatus.READY.name
-            val cwd = conversation.workspaceCwd ?: "/workspace"
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = name,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (cwdReady) {
-                    Text(
-                        text = cwd,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+            WorkspaceSummary(bound?.name, if (ready) directory else null)
         },
         trailingContent = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (boundWorkspace != null) {
-                    if (boundWorkspace.shellStatus == WorkspaceShellStatus.READY.name) {
-                        IconButton(onClick = { showCwdSheet = true }) {
-                            Icon(
-                                imageVector = HugeIcons.Folder01,
-                                contentDescription = conversation.workspaceCwd ?: "/workspace",
-                            )
-                        }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                bound?.let { workspace ->
+                    if (ready) {
+                        IconButton(onClick = { directoryOpen = true }) { Icon(HugeIcons.Folder01, directory) }
                     }
-                    IconButton(onClick = { onNavigateToDetail(boundWorkspace.id) }) {
-                        Icon(
-                            imageVector = HugeIcons.Settings02,
-                            contentDescription = stringResource(R.string.workspace_detail),
-                        )
+                    IconButton(onClick = { onNavigateToDetail(workspace.id) }) {
+                        Icon(HugeIcons.Settings02, stringResource(R.string.workspace_detail))
                     }
-                    if (boundWorkspace.shellStatus != WorkspaceShellStatus.DISABLED.name) {
-                        IconButton(onClick = { onNavigateToTerminal(boundWorkspace.id) }) {
-                            Icon(
-                                imageVector = HugeIcons.ComputerTerminal01,
-                                contentDescription = stringResource(R.string.workspace_terminal),
-                            )
+                    if (workspace.shellStatus != WorkspaceShellStatus.DISABLED.name) {
+                        IconButton(onClick = { onNavigateToTerminal(workspace.id) }) {
+                            Icon(HugeIcons.ComputerTerminal01, stringResource(R.string.workspace_terminal))
                         }
                     }
                 }
             }
         },
-        colors = ListItemDefaults.colors(
-            containerColor = containerColor,
-        ),
-        modifier = modifier
-            .clip(MaterialTheme.shapes.large)
-            .clickable { showSheet = true },
     )
+    if (!selectorOpen) return
+    WorkspaceSelectSheet(
+        assistant = assistant,
+        workspaces = workspaces,
+        onSelect = { selection ->
+            val id = selection?.let { Uuid.parse(it) }
+            if (assistant.workspaceId != id) {
+                onUpdateAssistant(assistant.copy(workspaceId = id))
+                if (conversation.workspaceCwd != null) onUpdateConversation(conversation.copy(workspaceCwd = null))
+            }
+            selectorOpen = false
+        },
+        onManage = {
+            selectorOpen = false
+            onNavigateToManage()
+        },
+        onDismiss = { selectorOpen = false },
+    )
+}
 
-    if (showSheet) {
-        WorkspaceSelectSheet(
-            assistant = assistant,
-            workspaces = workspaces,
-            onSelect = { workspaceId ->
-                val newId = workspaceId?.let { Uuid.parse(it) }
-                if (newId != assistant.workspaceId) {
-                    onUpdateAssistant(assistant.copy(workspaceId = newId))
-                    if (conversation.workspaceCwd != null) {
-                        onUpdateConversation(conversation.copy(workspaceCwd = null))
-                    }
-                }
-                showSheet = false
-            },
-            onManage = {
-                showSheet = false
-                onNavigateToManage()
-            },
-            onDismiss = { showSheet = false },
+@Composable
+private fun WorkspaceSummary(name: String?, directory: String?) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            name ?: stringResource(R.string.assistant_page_workspace_unbound),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
+        if (directory != null) {
+            Text(
+                directory,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -267,86 +216,46 @@ internal fun InjectionQuickConfigSheet(
     onDismiss: () -> Unit,
     onDismissAll: () -> Unit,
 ) {
-    val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
-    val navController = LocalNavController.current
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(0.75f)
-                .padding(horizontal = 16.dp),
-        ) {
+    val sheet = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+    )
+    val nav = LocalNavController.current
+    fun leave(navigate: () -> Unit) {
+        onDismissAll()
+        navigate()
+    }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet) {
+        Column(Modifier.fillMaxWidth().fillMaxHeight(0.75f).padding(horizontal = 16.dp)) {
             ExtensionSelector(
+                modifier = Modifier.weight(1f),
                 assistant = assistant,
                 settings = settings,
-                onUpdate = onUpdateAssistant,
                 conversation = conversation,
+                onUpdate = onUpdateAssistant,
                 onUpdateConversation = onUpdateConversation,
-                modifier = Modifier.weight(1f),
-                onNavigateToQuickMessages = {
-                    onDismissAll()
-                    navController.navigate(Screen.QuickMessages)
-                },
-                onNavigateToPrompts = {
-                    onDismissAll()
-                    navController.navigate(Screen.Prompts())
-                },
-                onNavigateToSkills = {
-                    onDismissAll()
-                    navController.navigate(Screen.Skills)
-                })
-
-            Spacer(modifier = Modifier.height(16.dp))
+                onNavigateToQuickMessages = { leave { nav.navigate(Screen.QuickMessages) } },
+                onNavigateToPrompts = { leave { nav.navigate(Screen.Prompts()) } },
+                onNavigateToSkills = { leave { nav.navigate(Screen.Skills) } },
+            )
+            Spacer(Modifier.height(16.dp))
         }
     }
 }
 
 @Composable
-private fun VisualMediaPickButton(onClick: () -> Unit = {}) {
-    BigIconTextButton(tone = AttachmentTone.GALLERY, icon = {
-        Icon(HugeIcons.Image02, null)
-    }, text = {
-        Text(stringResource(R.string.chat_pick_photos_and_videos))
-    }) {
-        onClick()
-    }
-}
-
-@Composable
 fun TakePicButton(onLaunchCamera: () -> Unit = {}) {
-    BigIconTextButton(tone = AttachmentTone.CAMERA, icon = {
-        Icon(HugeIcons.Camera01, null)
-    }, text = {
-        Text(stringResource(R.string.take_picture))
-    }) {
-        onLaunchCamera()
-    }
+    AttachmentButton(AttachmentTone.CAMERA, R.string.take_picture, onLaunchCamera)
 }
 
 @Composable
 fun AudioPickButton(onClick: () -> Unit = {}) {
-    BigIconTextButton(tone = AttachmentTone.AUDIO, icon = {
-        Icon(HugeIcons.MusicNote03, null)
-    }, text = {
-        Text(stringResource(R.string.audio))
-    }) {
-        onClick()
-    }
+    AttachmentButton(AttachmentTone.AUDIO, R.string.audio, onClick)
 }
 
 @Composable
 fun FilePickButton(onClick: () -> Unit = {}) {
-    BigIconTextButton(tone = AttachmentTone.FILE, icon = {
-        Icon(HugeIcons.Files02, null)
-    }, text = {
-        Text(stringResource(R.string.upload_file))
-    }) {
-        onClick()
-    }
+    AttachmentButton(AttachmentTone.FILE, R.string.upload_file, onClick)
 }
 
 internal enum class AttachmentTone(private val light: Color, private val dark: Color) {
@@ -356,61 +265,52 @@ internal enum class AttachmentTone(private val light: Color, private val dark: C
     FILE(Color(0xFF875410), Color(0xFFFFCB83)),
     VOICE(Color(0xFF9A4562), Color(0xFFF3A8C4));
 
-    fun icon(darkTheme: Boolean): Color = if (darkTheme) dark else light
+    fun icon(darkTheme: Boolean): Color = when (darkTheme) {
+        true -> dark
+        false -> light
+    }
 
-    fun tile(base: Color, darkTheme: Boolean): Color =
-        icon(darkTheme).copy(alpha = if (darkTheme) 0.14f else 0.10f).compositeOver(base)
+    fun tile(base: Color, darkTheme: Boolean): Color {
+        val opacity = if (darkTheme) 0.14f else 0.10f
+        return icon(darkTheme).copy(alpha = opacity).compositeOver(base)
+    }
 }
 
 @Composable
-private fun BigIconTextButton(
-    tone: AttachmentTone,
-    modifier: Modifier = Modifier,
-    icon: @Composable () -> Unit,
-    text: @Composable () -> Unit,
-    onClick: () -> Unit,
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val darkTheme = LocalDarkMode.current
+private fun AttachmentButton(tone: AttachmentTone, label: Int, onClick: () -> Unit) {
+    val interactions = remember { MutableInteractionSource() }
+    val dark = LocalDarkMode.current
+    val corners = RoundedCornerShape(8.dp)
     Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
-            .clickable(
-                interactionSource = interactionSource, indication = LocalIndication.current, onClick = onClick
-            )
-            .semantics {
-                role = Role.Button
-            }
+        modifier = Modifier.clip(corners)
+            .clickable(interactionSource = interactions, indication = LocalIndication.current, onClick = onClick)
+            .semantics { role = Role.Button }
             .wrapContentWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
         Surface(
-            color = tone.tile(MaterialTheme.colorScheme.surfaceContainer, darkTheme),
-            contentColor = tone.icon(darkTheme),
-            shape = RoundedCornerShape(8.dp),
+            shape = corners,
+            color = tone.tile(MaterialTheme.colorScheme.surfaceContainer, dark),
+            contentColor = tone.icon(dark),
         ) {
-            Box(
-                modifier = Modifier.padding(horizontal = 32.dp, vertical = 16.dp)
-            ) {
-                icon()
+            Box(Modifier.padding(horizontal = 32.dp, vertical = 16.dp)) {
+                val glyph = when (tone) {
+                    AttachmentTone.CAMERA -> HugeIcons.Camera01
+                    AttachmentTone.GALLERY -> HugeIcons.Image02
+                    AttachmentTone.AUDIO -> HugeIcons.MusicNote03
+                    AttachmentTone.FILE -> HugeIcons.Files02
+                    AttachmentTone.VOICE -> HugeIcons.Voice
+                }
+                Icon(glyph, null)
             }
         }
-        ProvideTextStyle(MaterialTheme.typography.bodySmall) {
-            text()
-        }
+        ProvideTextStyle(MaterialTheme.typography.bodySmall) { Text(stringResource(label)) }
     }
 }
 
 @Preview(showBackground = true)
 @Composable
-private fun BigIconTextButtonPreview() {
-    Row(
-        modifier = Modifier.padding(16.dp)
-    ) {
-        BigIconTextButton(tone = AttachmentTone.GALLERY, icon = {
-            Icon(HugeIcons.Image02, null)
-        }, text = {
-            Text(stringResource(R.string.photo))
-        }) {}
-    }
+private fun GalleryPreview() {
+    Row(Modifier.padding(16.dp)) { AttachmentButton(AttachmentTone.GALLERY, R.string.photo) {} }
 }

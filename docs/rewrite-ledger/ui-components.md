@@ -71,3 +71,25 @@
 | richtext/Mermaid.kt | 重写 | 导出文件名 mermaid_<时间>.png、桥名 AndroidInterface 不变 |
 | webview/WebView.kt | 重写 | 控制台最多 64 条、释放顺序不变；拆出 internal needsUrlLoad |
 | 新增测试 | | InputComponentLogicTest、EditedPathTest、TranslationChoicesTest、WebRequestTest |
+
+## 第 13 个 PR（用 Codex gpt-6.3-astra 改，人工逐个核对 diff）
+| 文件 | 处理 | 说明 |
+|---|---|---|
+| ai/ModelList.kt | 重写 | 收藏排序拖拽范围、选中项定位、供应商角标跟随、长按进供应商设置不变；拆出 internal pickerSelectionIndex/favoriteMove |
+| message/tools/BuiltinToolUIs.kt | 重写 | 19 个内置工具渲染器的标题、摘要、详情不变；屏幕时间格式和搜索参数显示不变；拆出 internal speechExcerpt/usageMinutes/usageDuration/usageTimestamp/searchParameterText |
+| 新增测试 | | ModelPickerLogicTest、BuiltinToolLogicTest |
+
+## 第 11 个 PR（用 Codex gpt-6.3-astra 改，人工逐个核对 diff）
+| 文件 | 处理 | 说明 |
+|---|---|---|
+| ai/ChatAttachmentPicker.kt | 重写 | 大小上限、HEIF 转换、临时文件清理、取消异常继续抛出不变；拆出 internal exceedsAttachmentLimit |
+| ai/FilesPicker.kt | 重写 | 工作区切换时清空 cwd 的逻辑不变 |
+| ai/McpPicker.kt | 重写 | 开关时仍清掉已不存在的服务器 id；拆出 internal updatedMcpIds |
+| message/ChatMessageActions.kt | 重写 | 底板、朗读过滤顺序不变；拆出 internal messageSpeechText |
+| message/ChatMessageCot.kt | 重写 | 分组、旁白折叠、shell 输出收起规则不变 |
+| message/ChatMessageNerdLine.kt | 重写 | formatCost 规则不变 |
+| message/ChatMessageTurnUsageLine.kt | 重写 | 用时和费用格式不变；拆出 internal turnDurationLabel/turnUsageCostLabel |
+| ui/CardGroup.kt | 重写 | 复用 scope、可见项分隔线、显隐动画不变 |
+| ui/ErrorCard.kt | 重写 | 5 秒自动关闭、展开详情时暂停不变；拆出 internal errorCardAction |
+| ui/HazeGlassStyle.kt | 重写 | 玻璃参数、省电模式退回纯色底板不变 |
+| 新增测试 | | PickerRulesTest、MessageFooterRulesTest、ErrorCardActionTest |

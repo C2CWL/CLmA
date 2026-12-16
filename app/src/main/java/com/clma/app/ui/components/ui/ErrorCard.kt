@@ -46,6 +46,7 @@ import com.clma.app.service.ChatError
 import com.clma.app.service.ChatErrorSolution
 import com.clma.app.ui.context.LocalNavController
 import com.clma.app.ui.context.LocalSettings
+import com.clma.app.utils.UserFacingError
 import com.clma.app.utils.ErrorAction
 import com.clma.app.utils.explainForUser
 import kotlin.uuid.Uuid
@@ -63,47 +64,37 @@ fun ErrorCardsDisplay(
         enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
         exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
     ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            horizontalAlignment = Alignment.End,
-        ) {
-            // 清除全部按钮（当有多个错误时显示）
-            if (errors.size > 1) {
-                Surface(
-                    onClick = onClearAllErrors,
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.8f),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector = HugeIcons.Delete01,
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp),
-                            tint = MaterialTheme.colorScheme.onErrorContainer,
-                        )
-                        Text(
-                            text = stringResource(R.string.chat_page_clear_all_errors),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                        )
-                    }
-                }
-            }
-
-            // 错误卡片列表
-            errors.forEach { error ->
-                ErrorCard(
-                    error = error,
-                    onDismiss = { onDismissError(error.id) },
-                )
-            }
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (errors.size > 1) ClearErrors(onClearAllErrors)
+            for (item in errors) ErrorCard(item, onDismiss = { onDismissError(item.id) })
         }
     }
 }
+
+@Composable
+private fun ClearErrors(clear: () -> Unit) {
+    Surface(
+        onClick = clear,
+        shape = RoundedCornerShape(8.dp),
+        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.8f),
+    ) {
+        Row(
+            Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val ink = MaterialTheme.colorScheme.onErrorContainer
+            Icon(HugeIcons.Delete01, null, Modifier.size(14.dp), tint = ink)
+            Text(stringResource(R.string.chat_page_clear_all_errors), style = MaterialTheme.typography.labelSmall, color = ink)
+        }
+    }
+}
+
+internal fun errorCardAction(solution: ChatErrorSolution?, inferred: ErrorAction?): ErrorAction? =
+    when (solution) {
+        ChatErrorSolution.CheckFastModelSettings -> ErrorAction.OpenModelSettings
+        else -> inferred
+    }
 
 @Composable
 fun ErrorCard(
@@ -112,29 +103,17 @@ fun ErrorCard(
     modifier: Modifier = Modifier,
 ) {
     val clipboard = LocalClipboard.current
-    val navController = LocalNavController.current
+    val nav = LocalNavController.current
     val settings = LocalSettings.current
     val scope = rememberCoroutineScope()
-
-    // Plain-language rendering of the raw throwable. Providers word errors differently, so this
-    // is a best guess — the card says so, and the raw text stays one tap away.
-    val explained = remember(error.error) { error.error.explainForUser() }
-    // A caller-supplied solution (e.g. "check fast model settings") wins over the heuristic.
-    val action = if (error.solution == ChatErrorSolution.CheckFastModelSettings) {
-        ErrorAction.OpenModelSettings
-    } else {
-        explained.action
-    }
-
-    var detailsExpanded by remember(error.id) { mutableStateOf(false) }
-    val autoDismiss = settings.errorCardAutoDismiss
-
-    // Auto-dismiss is opt-in and paused while the user is reading the details.
-    LaunchedEffect(error.id, autoDismiss, detailsExpanded) {
-        if (autoDismiss && !detailsExpanded) {
-            delay(5000)
-            onDismiss()
-        }
+    val explanation = remember(error.error) { error.error.explainForUser() }
+    val action = errorCardAction(error.solution, explanation.action)
+    var open by remember(error.id) { mutableStateOf(false) }
+    val timed = settings.errorCardAutoDismiss
+    LaunchedEffect(error.id, timed, open) {
+        if (!timed || open) return@LaunchedEffect
+        delay(5000)
+        onDismiss()
     }
 
     Surface(
@@ -144,149 +123,101 @@ fun ErrorCard(
         shadowElevation = 4.dp,
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 4.dp),
+            Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 4.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top,
-            ) {
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(top = 2.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    if (error.title != null) {
-                        Text(
-                            text = error.title,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.7f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+            ErrorSummary(error.title, explanation, onDismiss)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                when (action) {
+                    ErrorAction.OpenModelSettings -> ErrorLink(R.string.error_action_open_model_settings) {
+                        nav.navigate(Screen.SettingModels())
                     }
-                    Text(
-                        text = stringResource(explained.title),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                    )
-                    Text(
-                        text = stringResource(explained.reason),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f),
-                    )
+                    ErrorAction.OpenLogs -> ErrorLink(R.string.error_action_view_logs) { nav.navigate(Screen.Log) }
+                    null -> Unit
                 }
-                IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.size(32.dp),
-                ) {
-                    Icon(
-                        imageVector = HugeIcons.Cancel01,
-                        contentDescription = stringResource(R.string.chat_page_dismiss_error),
-                        tint = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
+                val label = if (open) R.string.error_action_hide_details else R.string.error_action_details
+                ErrorLink(label) { open = !open }
             }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (action != null) {
-                    TextButton(
-                        onClick = {
-                            when (action) {
-                                ErrorAction.OpenModelSettings -> navController.navigate(Screen.SettingModels())
-                                ErrorAction.OpenLogs -> navController.navigate(Screen.Log)
-                            }
-                        },
-                    ) {
-                        Text(
-                            text = stringResource(
-                                when (action) {
-                                    ErrorAction.OpenModelSettings -> R.string.error_action_open_model_settings
-                                    ErrorAction.OpenLogs -> R.string.error_action_view_logs
-                                }
-                            ),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                        )
-                    }
-                }
-                TextButton(onClick = { detailsExpanded = !detailsExpanded }) {
-                    Text(
-                        text = if (detailsExpanded) {
-                            stringResource(R.string.error_action_hide_details)
-                        } else {
-                            stringResource(R.string.error_action_details)
-                        },
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                    )
-                }
-            }
-
-            // "Best guess" disclaimer: every provider words its errors differently, so the
-            // explanation above can be wrong even when the raw error is right.
             Text(
-                text = stringResource(R.string.error_explain_disclaimer),
+                stringResource(R.string.error_explain_disclaimer),
+                Modifier.padding(bottom = 6.dp),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.6f),
-                modifier = Modifier.padding(bottom = 6.dp),
             )
-
-            AnimatedVisibility(visible = detailsExpanded) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(end = 8.dp, bottom = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                    ) {
-                        IconButton(
-                            onClick = {
-                                scope.launch {
-                                    clipboard.setClipEntry(
-                                        ClipEntry(
-                                            clipData = ClipData.newPlainText(
-                                                "Error details",
-                                                explained.detail,
-                                            )
-                                        )
-                                    )
-                                }
-                            },
-                            modifier = Modifier.size(32.dp),
-                        ) {
-                            Icon(
-                                imageVector = HugeIcons.Copy01,
-                                contentDescription = stringResource(R.string.accessibility_copy_error_message),
-                                tint = MaterialTheme.colorScheme.onErrorContainer,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                    ) {
-                        Text(
-                            text = explained.detail,
-                            modifier = Modifier.padding(10.dp),
-                            style = MaterialTheme.typography.bodySmall,
-                            fontFamily = FontFamily.Monospace,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+            AnimatedVisibility(visible = open) {
+                ErrorDetails(explanation.detail) {
+                    scope.launch {
+                        val clip = ClipData.newPlainText("Error details", explanation.detail)
+                        clipboard.setClipEntry(ClipEntry(clipData = clip))
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ErrorLink(label: Int, click: () -> Unit) {
+    TextButton(onClick = click) {
+        Text(
+            stringResource(label),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onErrorContainer,
+        )
+    }
+}
+
+@Composable
+private fun ErrorSummary(title: String?, explanation: UserFacingError, dismiss: () -> Unit) {
+    val ink = MaterialTheme.colorScheme.onErrorContainer
+    val type = MaterialTheme.typography
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+        Column(Modifier.weight(1f).padding(top = 2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (title != null) {
+                Text(
+                    title,
+                    style = type.labelSmall,
+                    color = ink.copy(alpha = 0.7f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(stringResource(explanation.title), style = type.titleSmall, color = ink)
+            Text(stringResource(explanation.reason), style = type.bodySmall, color = ink.copy(alpha = 0.85f))
+        }
+        IconButton(onClick = dismiss, modifier = Modifier.size(32.dp)) {
+            Icon(HugeIcons.Cancel01, stringResource(R.string.chat_page_dismiss_error), Modifier.size(18.dp), tint = ink)
+        }
+    }
+}
+
+@Composable
+private fun ErrorDetails(detail: String, copy: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().padding(end = 8.dp, bottom = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            IconButton(onClick = copy, modifier = Modifier.size(32.dp)) {
+                Icon(
+                    HugeIcons.Copy01,
+                    stringResource(R.string.accessibility_copy_error_message),
+                    Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                )
+            }
+        }
+        Surface(
+            shape = RoundedCornerShape(8.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+        ) {
+            Text(
+                detail,
+                Modifier.padding(10.dp),
+                style = MaterialTheme.typography.bodySmall,
+                fontFamily = FontFamily.Monospace,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

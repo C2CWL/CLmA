@@ -46,153 +46,132 @@ import com.clma.app.ui.hooks.writeBooleanPreference
 import com.clma.app.ui.theme.CustomColors
 import com.clma.app.utils.plus
 
-/** Preference key: once the user has seen (or dismissed) the first-run guide, never show it again. */
 const val GETTING_STARTED_SEEN_KEY = "getting_started_seen"
 
 enum class GettingStartedStep { Model, Tools, Permissions, Workspace }
 
-/**
- * A model is "configured" when at least one enabled provider carries at least one model.
- * That is exactly what the user sees after pasting an API key: the provider light flips on
- * and its model list stops being empty.
- */
-fun Settings.hasConfiguredModel(): Boolean =
-    providers.any { it.enabled && it.models.isNotEmpty() }
+fun Settings.hasConfiguredModel(): Boolean {
+    for (provider in providers) {
+        if (!provider.enabled) continue
+        if (provider.models.isNotEmpty()) return true
+    }
+    return false
+}
 
-/**
- * Pure Kotlin so it can be unit-tested on the JVM — the caller supplies [deniedPermissions]
- * from [PermissionInventory] (which needs a Context). False means "still to do".
- */
 fun evaluateGettingStartedSteps(settings: Settings, deniedPermissions: Int): Map<GettingStartedStep, Boolean> =
-    mapOf(
-        GettingStartedStep.Model to settings.hasConfiguredModel(),
-        GettingStartedStep.Tools to settings.assistants.any { a ->
-            a.localTools.any { it != LocalToolOption.TimeInfo }
-        },
-        GettingStartedStep.Permissions to (deniedPermissions == 0),
-        GettingStartedStep.Workspace to settings.assistants.any { it.workspaceId != null },
-    )
+    GettingStartedStep.entries.associateWith { step ->
+        when (step) {
+            GettingStartedStep.Model -> settings.hasConfiguredModel()
+            GettingStartedStep.Tools -> settings.assistants.any { assistant ->
+                assistant.localTools.any { tool -> tool != LocalToolOption.TimeInfo }
+            }
+            GettingStartedStep.Permissions -> deniedPermissions == 0
+            GettingStartedStep.Workspace -> settings.assistants.any { assistant -> assistant.workspaceId != null }
+        }
+    }
 
-/**
- * First-run guide. The stock RikkaHub opens straight into an empty chat with no model, no
- * tools and no permissions — so the single most common complaint is "I installed it and
- * don't know what to do". This page turns that dead end into an ordered, tappable checklist
- * that points at the exact setting each capability lives in.
- */
+private class GuideRow(
+    val step: GettingStartedStep,
+    val key: String,
+    val title: Int,
+    val description: Int,
+)
+
+private val guideRows = listOf(
+    GuideRow(
+        GettingStartedStep.Model, "step-model",
+        R.string.getting_started_step_model_title, R.string.getting_started_step_model_desc,
+    ),
+    GuideRow(
+        GettingStartedStep.Tools, "step-tools",
+        R.string.getting_started_step_tools_title, R.string.getting_started_step_tools_desc,
+    ),
+    GuideRow(
+        GettingStartedStep.Permissions, "step-permissions",
+        R.string.getting_started_step_permissions_title, R.string.getting_started_step_permissions_desc,
+    ),
+    GuideRow(
+        GettingStartedStep.Workspace, "step-workspace",
+        R.string.getting_started_step_workspace_title, R.string.getting_started_step_workspace_desc,
+    ),
+)
+
 @Composable
 fun GettingStartedPage() {
     val settings = LocalSettings.current
     val nav = LocalNavController.current
-    val ctx = LocalContext.current
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-
-    // Only the two service bindings (accessibility + notification listener) gate the app's
-    // headline capabilities and are the ones users can never find on their own. The other
-    // runtime permissions stay "ask when needed", so we don't count them here.
-    val pendingServicePermissions = remember(settings, ctx) {
+    val context = LocalContext.current
+    val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val denied = remember(settings, context) {
         runCatching {
-            PermissionInventory.build(ctx).count { row ->
-                row.group == PermissionInventory.Group.ServicesAndIntegrations &&
-                    row.status == PermissionInventory.Status.DENIED
+            PermissionInventory.build(context).count {
+                it.group == PermissionInventory.Group.ServicesAndIntegrations &&
+                    it.status == PermissionInventory.Status.DENIED
             }
-        }.getOrDefault(0)
+        }.getOrElse { 0 }
     }
-
-    val steps = evaluateGettingStartedSteps(settings, pendingServicePermissions)
-    val doneCount = steps.count { it.value }
-    val assistantId = settings.getCurrentAssistant().id.toString()
-    // Only aggressive OEM ROMs reap the accessibility service in the background; for everyone
-    // else the tip is noise, so gate it on the vendor.
-    val keepAliveVendor = keepAliveVendorOf(Build.MANUFACTURER, Build.BRAND)
-
-    fun finish() {
-        ctx.writeBooleanPreference(GETTING_STARTED_SEEN_KEY, true)
-        nav.popBackStack()
-    }
+    val completion = evaluateGettingStartedSteps(settings, denied)
+    val completed = completion.values.count { it }
+    val assistant = settings.getCurrentAssistant().id.toString()
+    val vendor = keepAliveVendorOf(Build.MANUFACTURER, Build.BRAND)
 
     Scaffold(
+        modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
+        containerColor = CustomColors.topBarColors.containerColor,
         topBar = {
             LargeFlexibleTopAppBar(
                 title = { Text(stringResource(R.string.getting_started_title)) },
-                scrollBehavior = scrollBehavior,
                 colors = CustomColors.topBarColors,
+                scrollBehavior = scroll,
             )
         },
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        containerColor = CustomColors.topBarColors.containerColor,
-    ) { innerPadding ->
+    ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = innerPadding + PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+            contentPadding = padding + PaddingValues(horizontal = 12.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "intro") {
-                IntroCard(done = doneCount, total = steps.size)
-            }
-
-            item(key = "step-model") {
-                StepCard(
-                    index = 1,
-                    titleRes = R.string.getting_started_step_model_title,
-                    descRes = R.string.getting_started_step_model_desc,
-                    done = steps[GettingStartedStep.Model] == true,
-                    onAction = { nav.navigate(Screen.SettingProvider) },
-                )
-            }
-
-            item(key = "step-tools") {
-                StepCard(
-                    index = 2,
-                    titleRes = R.string.getting_started_step_tools_title,
-                    descRes = R.string.getting_started_step_tools_desc,
-                    done = steps[GettingStartedStep.Tools] == true,
-                    onAction = { nav.navigate(Screen.AssistantLocalTool(assistantId)) },
-                )
-            }
-
-            item(key = "step-permissions") {
-                StepCard(
-                    index = 3,
-                    titleRes = R.string.getting_started_step_permissions_title,
-                    descRes = R.string.getting_started_step_permissions_desc,
-                    done = steps[GettingStartedStep.Permissions] == true,
-                    onAction = { nav.navigate(Screen.SettingPermissions) },
-                )
-            }
-
-            if (keepAliveVendor.isAggressive) {
-                item(key = "keepalive") {
-                    KeepAliveTip(onAction = { nav.navigate(Screen.SettingAccessibility) })
-                }
-            }
-
-            item(key = "step-workspace") {
-                StepCard(
-                    index = 4,
-                    titleRes = R.string.getting_started_step_workspace_title,
-                    descRes = R.string.getting_started_step_workspace_desc,
-                    done = steps[GettingStartedStep.Workspace] == true,
-                    onAction = { nav.navigate(Screen.AssistantBasic(assistantId)) },
-                )
-            }
-
-            item(key = "actions") {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                GuideNote(
+                    R.string.getting_started_intro_title,
+                    R.string.getting_started_intro_desc,
+                    large = true,
                 ) {
-                    Button(
-                        onClick = { finish() },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(stringResource(R.string.getting_started_finish))
+                    PrimaryLabel(stringResource(R.string.getting_started_progress, completed, completion.size))
+                }
+            }
+            guideRows.forEachIndexed { index, row ->
+                item(key = row.key) {
+                    GuideStep(row, index + 1, completion[row.step] == true) {
+                        when (row.step) {
+                            GettingStartedStep.Model -> nav.navigate(Screen.SettingProvider)
+                            GettingStartedStep.Tools -> nav.navigate(Screen.AssistantLocalTool(assistant))
+                            GettingStartedStep.Permissions -> nav.navigate(Screen.SettingPermissions)
+                            GettingStartedStep.Workspace -> nav.navigate(Screen.AssistantBasic(assistant))
+                        }
                     }
-                    TextButton(onClick = { finish() }) {
-                        Text(stringResource(R.string.getting_started_later))
+                }
+                if (row.step == GettingStartedStep.Permissions && vendor.isAggressive) {
+                    item(key = "keepalive") {
+                        GuideNote(
+                            R.string.getting_started_keepalive_title,
+                            R.string.getting_started_keepalive_desc,
+                            large = false,
+                        ) {
+                            TextButton(
+                                onClick = { nav.navigate(Screen.SettingAccessibility) },
+                                contentPadding = PaddingValues(0.dp),
+                            ) {
+                                Text(stringResource(R.string.getting_started_keepalive_open))
+                            }
+                        }
                     }
+                }
+            }
+            item(key = "actions") {
+                GuideActions {
+                    context.writeBooleanPreference(GETTING_STARTED_SEEN_KEY, true)
+                    nav.popBackStack()
                 }
             }
         }
@@ -200,97 +179,69 @@ fun GettingStartedPage() {
 }
 
 @Composable
-private fun IntroCard(done: Int, total: Int) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 4.dp)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(20.dp))
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
+private fun guideSurface(): Modifier = Modifier
+    .fillMaxWidth()
+    .padding(horizontal = 4.dp)
+    .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(20.dp))
+    .padding(16.dp)
+
+@Composable
+private fun GuideText(title: Int, description: Int, large: Boolean) {
+    val type = MaterialTheme.typography
+    Text(
+        text = stringResource(title),
+        fontWeight = FontWeight.SemiBold,
+        style = if (large) type.titleMedium else type.titleSmall,
+    )
+    Text(
+        text = stringResource(description),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = if (large) type.bodyMedium else type.bodySmall,
+    )
+}
+
+@Composable
+private fun GuideNote(title: Int, description: Int, large: Boolean, footer: @Composable () -> Unit) {
+    Column(guideSurface(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        GuideText(title, description, large)
+        footer()
+    }
+}
+
+@Composable
+private fun PrimaryLabel(label: String) {
+    Text(label, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
+}
+
+@Composable
+private fun StepNumber(number: Int, complete: Boolean) {
+    val palette = MaterialTheme.colorScheme
+    val fill = if (complete) palette.primary else palette.surfaceContainerHighest
+    val ink = if (complete) palette.onPrimary else palette.onSurfaceVariant
+    Box(Modifier.size(28.dp).background(fill, CircleShape), contentAlignment = Alignment.Center) {
         Text(
-            stringResource(R.string.getting_started_intro_title),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-        )
-        Text(
-            stringResource(R.string.getting_started_intro_desc),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            stringResource(R.string.getting_started_progress, done, total),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.primary,
+            text = if (complete) "✓" else number.toString(),
+            color = ink,
+            style = MaterialTheme.typography.labelLarge,
         )
     }
 }
 
 @Composable
-private fun StepCard(
-    index: Int,
-    titleRes: Int,
-    descRes: Int,
-    done: Boolean,
-    onAction: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 4.dp)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(20.dp))
-            .padding(16.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(28.dp)
-                .background(
-                    color = if (done) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.surfaceContainerHighest,
-                    shape = CircleShape,
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = if (done) "✓" else index.toString(),
-                style = MaterialTheme.typography.labelLarge,
-                color = if (done) MaterialTheme.colorScheme.onPrimary
-                else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
+private fun GuideStep(row: GuideRow, number: Int, complete: Boolean, open: () -> Unit) {
+    Row(guideSurface(), verticalAlignment = Alignment.Top) {
+        StepNumber(number, complete)
         Spacer(Modifier.width(14.dp))
-
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Text(
-                stringResource(titleRes),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                stringResource(descRes),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            GuideText(row.title, row.description, large = false)
         }
-
         Spacer(Modifier.width(8.dp))
-
-        if (done) {
-            Text(
-                stringResource(R.string.getting_started_done),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
+        if (complete) {
+            PrimaryLabel(stringResource(R.string.getting_started_done))
         } else {
-            TextButton(onClick = onAction) {
+            TextButton(onClick = open) {
                 Text(
-                    stringResource(R.string.getting_started_go),
+                    text = stringResource(R.string.getting_started_go),
                     style = MaterialTheme.typography.labelMedium,
                 )
             }
@@ -298,33 +249,18 @@ private fun StepCard(
     }
 }
 
-/**
- * Shown on the first-run guide for OEMs that reap background apps (Vivo/Xiaomi/Huawei/OPPO):
- * the accessibility service they just enabled can be dropped by the system a few minutes
- * later, which reads as a bug. Points them at the keep-alive steps before it happens.
- */
 @Composable
-private fun KeepAliveTip(onAction: () -> Unit) {
+private fun GuideActions(close: () -> Unit) {
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 4.dp)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(20.dp))
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(
-            stringResource(R.string.getting_started_keepalive_title),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-        )
-        Text(
-            stringResource(R.string.getting_started_keepalive_desc),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        TextButton(onClick = onAction, contentPadding = PaddingValues(0.dp)) {
-            Text(stringResource(R.string.getting_started_keepalive_open))
+        Button(onClick = close, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.getting_started_finish))
+        }
+        TextButton(onClick = close) {
+            Text(stringResource(R.string.getting_started_later))
         }
     }
 }
