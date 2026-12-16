@@ -2,20 +2,22 @@ package com.clma.app.web
 
 import android.content.Context
 import android.util.Log
+import com.clma.app.AppScope
 import com.clma.app.R
+import com.clma.app.data.datastore.SettingsStore
+import com.clma.app.data.files.FilesManager
+import com.clma.app.data.repository.ConversationRepository
+import com.clma.app.data.repository.FolderRepository
+import com.clma.app.service.ChatService
 import io.ktor.server.cio.CIOApplicationEngine
 import io.ktor.server.engine.EmbeddedServer
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import com.clma.app.AppScope
-import com.clma.app.data.datastore.SettingsStore
-import com.clma.app.data.files.FilesManager
-import com.clma.app.data.repository.ConversationRepository
-import com.clma.app.data.repository.FolderRepository
-import com.clma.app.service.ChatService
+import java.net.InetAddress
 import java.net.ServerSocket
 
 private const val TAG = "WebServerManager"
@@ -30,9 +32,10 @@ data class WebServerState(
     // intermediate emission entirely (see WebServerService.shouldStopOnError); comparing
     // this id against the one seen at subscribe time still detects a genuinely new
     // attempt even when that happens.
-    val startId: Long = 0
+    val startId: Long = 0,
 )
 
+/** Starts and stops the embedded loopback web server and publishes its state. */
 class WebServerManager(
     private val context: Context,
     private val appScope: AppScope,
@@ -40,14 +43,14 @@ class WebServerManager(
     private val conversationRepo: ConversationRepository,
     private val folderRepo: FolderRepository,
     private val settingsStore: SettingsStore,
-    private val filesManager: FilesManager
+    private val filesManager: FilesManager,
 ) {
     private var server: EmbeddedServer<CIOApplicationEngine, CIOApplicationEngine.Configuration>? = null
 
     private val _state = MutableStateFlow(WebServerState())
     val state: StateFlow<WebServerState> = _state.asStateFlow()
 
-    private var nextStartId = 0L
+    private var startAttempts = 0L
 
     fun start(port: Int = 8080) {
         if (server != null) {
@@ -55,71 +58,72 @@ class WebServerManager(
             return
         }
 
-        // Assigned synchronously (before the async body below runs) so a caller that reads
-        // state.value.startId right before calling start() gets a baseline that's guaranteed
-        // to differ from every state this attempt writes, regardless of coroutine scheduling.
-        val startId = ++nextStartId
+        // Bumped synchronously so that a caller reading state.value.startId just before start()
+        // always sees a baseline different from anything this attempt will publish.
+        val attempt = ++startAttempts
 
         appScope.launch {
-            val baseState = WebServerState(
-                port = port,
-                startId = startId
-            )
+            fun publish(state: WebServerState) {
+                _state.value = state
+            }
+            val idle = WebServerState(port = port, startId = attempt)
             try {
-                _state.value = _state.value.copy(isLoading = true, startId = startId)
-                val settings = settingsStore.settingsFlowRaw.first()
-                if (settings.webServerAccessPassword.isBlank()) {
-                    _state.value = baseState.copy(error = context.getString(R.string.web_server_auth_password_required))
+                _state.update { it.copy(isLoading = true, startId = attempt) }
+
+                val password = settingsStore.settingsFlowRaw.first().webServerAccessPassword
+                if (password.isBlank()) {
+                    publish(idle.copy(error = context.getString(R.string.web_server_auth_password_required)))
                     return@launch
                 }
+
                 Log.i(TAG, "Starting web server on 127.0.0.1:$port")
-                if (!isPortAvailable(port)) {
+                if (!loopbackPortFree(port)) {
                     Log.w(TAG, "Port $port is already in use")
-                    _state.value = baseState.copy(error = "Port $port is already in use")
+                    publish(idle.copy(error = "Port $port is already in use"))
                     return@launch
                 }
+
                 server = startWebServer(port = port) {
                     configureWebApi(
                         context, chatService, conversationRepo, folderRepo, settingsStore, filesManager,
                         port = port,
                     )
-                }.start(wait = false)
+                }.also { it.start(wait = false) }
 
-                _state.value = baseState.copy(isRunning = true)
+                publish(idle.copy(isRunning = true))
                 Log.i(TAG, "Web server started successfully on 127.0.0.1:$port")
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to start web server", e)
-                _state.value = baseState.copy(error = e.message)
+                publish(idle.copy(error = e.message))
             }
         }
     }
 
     fun reportError(message: String) {
-        _state.value = _state.value.copy(isRunning = false, isLoading = false, error = message)
+        _state.update { it.copy(isRunning = false, isLoading = false, error = message) }
     }
 
     fun stop() {
-        _state.value =
-            _state.value.copy(isRunning = false, isLoading = true, error = null)
+        _state.update { it.copy(isRunning = false, isLoading = true, error = null) }
         appScope.launch {
             try {
                 Log.i(TAG, "Stopping web server")
                 server?.stop(1000, 2000)
                 server = null
-                _state.value = _state.value.copy(isLoading = false)
+                _state.update { it.copy(isLoading = false) }
                 Log.i(TAG, "Web server stopped")
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to stop web server", e)
-                _state.value = _state.value.copy(isLoading = false, error = e.message)
+                _state.update { it.copy(isLoading = false, error = e.message) }
             }
         }
     }
 
-    private fun isPortAvailable(port: Int): Boolean {
-        return try {
-            ServerSocket(port, 1, java.net.InetAddress.getByName("127.0.0.1")).use { true }
-        } catch (e: Exception) {
+    private fun loopbackPortFree(port: Int): Boolean =
+        try {
+            ServerSocket(port, 1, InetAddress.getByName("127.0.0.1")).close()
+            true
+        } catch (_: Exception) {
             false
         }
-    }
 }

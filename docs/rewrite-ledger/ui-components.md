@@ -57,6 +57,21 @@
 - C2CWL 自己写的：message/ChatMessagePartVisibility, ChatMessageStepCollapse, MessageActionsStyle, ToolCallPresentation, UsageLineStyle, WallpaperContrastPlate, richtext/HtmlEntities, ui/CleanPanel, ExpressiveMenu, FrostedPlate, FrostedPlateSpec, LoopPhase, PercentSlider, SettingSlider, ai/ToolDisplay, ai/ModelProviderChip, ai/ChatConversationSettingsPanel, ai/ChatToolPresetSheet, message/BotVoiceNote, message/ChatMessageTimeline, message/MessageActionFooter, message/ModernTurnUsageChip, message/SecretResultCard, ui/AppAlertDialog, ui/SheetListOverscroll, ui/ThinkingIndicators, update/VersionChangelog
 - 图标（规定不碰）：ui/icons/Heart.kt, ui/icons/Reasoning.kt
 
+## 第 10 个 PR（用 Codex gpt-6.3-astra 改，人工逐个核对 diff）
+| 文件 | 处理 | 说明 |
+|---|---|---|
+| ai/AsrButton.kt | 重写 | 省电模式不脉冲、颜色/动画参数不变；拆出 internal meterSamples |
+| ai/AssistantPicker.kt | 重写 | 关闭前先收起面板的逻辑不变；拆出 internal matchesAssistantTags |
+| ai/AttachmentChips.kt | 重写 | 删除附件仍先从消息里移除，再按 shouldDeleteFileOnRemove 决定是否删文件；拆出 internal attachmentLabel |
+| ai/CompressContextDialog.kt | 重写 | 失败时保持打开并显示错误；拆出 internal compressionTokens |
+| ai/ExtensionContent.kt | 重写 | 快捷消息仍没有管理入口 |
+| ai/WorkspaceCwdPicker.kt | 重写 | 取消异常继续抛出；拆出 internal pickerRelativePath/pickerAbsolutePath/childDirectory |
+| message/ChatMessageEditedFiles.kt | 重写 | 缓存目录 workspace_open/workspace_share 不变；拆出 internal editedFileLocation |
+| message/ChatMessageTranslation.kt | 重写 | 语言顺序不变；拆出 internal translationChoices |
+| richtext/Mermaid.kt | 重写 | 导出文件名 mermaid_<时间>.png、桥名 AndroidInterface 不变 |
+| webview/WebView.kt | 重写 | 控制台最多 64 条、释放顺序不变；拆出 internal needsUrlLoad |
+| 新增测试 | | InputComponentLogicTest、EditedPathTest、TranslationChoicesTest、WebRequestTest |
+
 ## 第 11 个 PR（用 Codex gpt-6.3-astra 改，人工逐个核对 diff）
 | 文件 | 处理 | 说明 |
 |---|---|---|

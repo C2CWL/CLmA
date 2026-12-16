@@ -48,8 +48,20 @@ import com.clma.asr.ASRStatus
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Voice
 
-private enum class AsrDisplayState {
-    Idle, Connecting, Active
+private enum class VoiceFace { Microphone, Pulse, Meter }
+
+private data class VoiceAppearance(val face: VoiceFace, val fill: Color, val ink: Color)
+
+@Composable
+private fun voiceAppearance(status: ASRStatus): VoiceAppearance {
+    val palette = MaterialTheme.colorScheme
+    return when (status) {
+        ASRStatus.Idle -> VoiceAppearance(VoiceFace.Microphone, Color.Transparent, LocalContentColor.current)
+        ASRStatus.Error -> VoiceAppearance(VoiceFace.Microphone, palette.errorContainer, palette.onErrorContainer)
+        ASRStatus.Connecting -> VoiceAppearance(VoiceFace.Pulse, palette.secondaryContainer, palette.onSecondaryContainer)
+        ASRStatus.Listening -> VoiceAppearance(VoiceFace.Meter, palette.primaryContainer, palette.onPrimaryContainer)
+        ASRStatus.Stopping -> VoiceAppearance(VoiceFace.Meter, palette.tertiaryContainer, palette.onTertiaryContainer)
+    }
 }
 
 @Composable
@@ -57,119 +69,32 @@ internal fun AsrButton(
     state: ASRState,
     onClick: () -> Unit,
 ) {
-    val isIdle = state.status == ASRStatus.Idle
-    val targetContainerColor = when (state.status) {
-        ASRStatus.Idle -> Color.Transparent
-        ASRStatus.Connecting -> MaterialTheme.colorScheme.secondaryContainer
-        ASRStatus.Listening -> MaterialTheme.colorScheme.primaryContainer
-        ASRStatus.Stopping -> MaterialTheme.colorScheme.tertiaryContainer
-        ASRStatus.Error -> MaterialTheme.colorScheme.errorContainer
-    }
-    val targetContentColor = when (state.status) {
-        ASRStatus.Idle -> LocalContentColor.current
-        ASRStatus.Connecting -> MaterialTheme.colorScheme.onSecondaryContainer
-        ASRStatus.Listening -> MaterialTheme.colorScheme.onPrimaryContainer
-        ASRStatus.Stopping -> MaterialTheme.colorScheme.onTertiaryContainer
-        ASRStatus.Error -> MaterialTheme.colorScheme.onErrorContainer
-    }
-    val containerColor by animateColorAsState(
-        targetValue = targetContainerColor,
-        animationSpec = tween(300),
-        label = "asr_container"
-    )
-    val contentColor by animateColorAsState(
-        targetValue = targetContentColor,
-        animationSpec = tween(300),
-        label = "asr_content"
-    )
-
-    val displayState = when (state.status) {
-        ASRStatus.Idle, ASRStatus.Error -> AsrDisplayState.Idle
-        ASRStatus.Connecting -> AsrDisplayState.Connecting
-        ASRStatus.Listening, ASRStatus.Stopping -> AsrDisplayState.Active
-    }
-
+    val appearance = voiceAppearance(state.status)
+    val fill by animateColorAsState(appearance.fill, tween(300), label = "asr_container")
+    val ink by animateColorAsState(appearance.ink, tween(300), label = "asr_content")
     Surface(
         onClick = onClick,
-        modifier = Modifier
-            .height(36.dp)
-            .widthIn(min = 36.dp)
-            .animateContentSize(animationSpec = MotionScheme.expressive().defaultSpatialSpec()),
         shape = CircleShape,
-        tonalElevation = if (isIdle) 0.dp else 2.dp,
-        color = containerColor,
+        color = fill,
+        tonalElevation = if (state.status == ASRStatus.Idle) 0.dp else 2.dp,
+        modifier = Modifier.height(36.dp).widthIn(min = 36.dp)
+            .animateContentSize(animationSpec = MotionScheme.expressive().defaultSpatialSpec()),
     ) {
         AnimatedContent(
-            targetState = displayState,
+            targetState = appearance.face,
+            label = "asr_content_switch",
             transitionSpec = {
-                (fadeIn(tween(200)) togetherWith fadeOut(tween(200)))
-                    .using(SizeTransform(clip = false))
+                (fadeIn(tween(200)) togetherWith fadeOut(tween(200))).using(SizeTransform(clip = false))
             },
-            label = "asr_content_switch"
-        ) { display ->
-            when (display) {
-                AsrDisplayState.Idle -> {
-                    Box(
-                        modifier = Modifier.size(36.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = HugeIcons.Voice,
-                            contentDescription = stringResource(R.string.asr_button_content_description),
-                            tint = contentColor
-                        )
-                    }
-                }
-
-                AsrDisplayState.Connecting -> {
-                    Box(
-                        modifier = Modifier.size(36.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        // 省电模式：不做脉冲，固定大小。
-                        val scale = if (com.clma.app.powersave.LocalPowerSaving.current) {
-                            1f
-                        } else {
-                            val infiniteTransition = rememberInfiniteTransition(label = "asr_pulse")
-                            val pulse by infiniteTransition.animateFloat(
-                                initialValue = 0.8f,
-                                targetValue = 1.2f,
-                                animationSpec = infiniteRepeatable(
-                                    animation = tween(600, easing = LinearEasing),
-                                    repeatMode = RepeatMode.Reverse
-                                ),
-                                label = "asr_pulse_scale"
-                            )
-                            pulse
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .scale(scale)
-                                .clip(CircleShape)
-                                .background(contentColor)
-                        )
-                    }
-                }
-
-                AsrDisplayState.Active -> {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .padding(horizontal = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        AudioLevelDots(
-                            amplitudes = state.amplitudes,
-                            color = contentColor,
-                        )
-                        Text(
-                            text = stringResource(R.string.asr_button_stop),
-                            color = contentColor,
-                            style = MaterialTheme.typography.labelLarge,
-                            maxLines = 1
-                        )
+        ) { face ->
+            if (face == VoiceFace.Meter) {
+                RecordingLabel(state.amplitudes, ink)
+            } else {
+                Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+                    if (face == VoiceFace.Pulse) {
+                        ConnectingDot(ink)
+                    } else {
+                        Icon(HugeIcons.Voice, stringResource(R.string.asr_button_content_description), tint = ink)
                     }
                 }
             }
@@ -178,45 +103,60 @@ internal fun AsrButton(
 }
 
 @Composable
-private fun AudioLevelDots(
-    amplitudes: List<Float>,
-    color: Color,
-    modifier: Modifier = Modifier,
-) {
-    val recent = amplitudes.takeLast(3)
-    val values = when {
-        recent.size >= 3 -> recent
-        recent.size == 2 -> listOf(recent[0] * 0.6f, recent[1], recent[1] * 0.8f)
-        recent.size == 1 -> listOf(recent[0] * 0.5f, recent[0], recent[0] * 0.7f)
-        else -> listOf(0f, 0f, 0f)
+private fun ConnectingDot(color: Color) {
+    val scale = if (com.clma.app.powersave.LocalPowerSaving.current) 1f else {
+        rememberInfiniteTransition(label = "asr_pulse").animateFloat(
+            initialValue = 0.8f,
+            targetValue = 1.2f,
+            animationSpec = infiniteRepeatable(tween(600, easing = LinearEasing), RepeatMode.Reverse),
+            label = "asr_pulse_scale",
+        ).value
     }
+    Box(Modifier.size(8.dp).scale(scale).clip(CircleShape).background(color))
+}
 
-    val barWidth = 3.5.dp
-    val minHeight = 4.dp
-    val maxHeight = 16.dp
+internal fun meterSamples(samples: List<Float>): List<Float> = when (samples.size) {
+    0 -> listOf(0f, 0f, 0f)
+    1 -> samples.first().let { listOf(it * 0.5f, it, it * 0.7f) }
+    2 -> listOf(samples.first() * 0.6f, samples.last(), samples.last() * 0.8f)
+    else -> samples.takeLast(3)
+}
 
+@Composable
+private fun RecordingLabel(samples: List<Float>, color: Color) {
     Row(
-        modifier = modifier.height(maxHeight),
-        horizontalArrangement = Arrangement.spacedBy(2.5.dp),
+        Modifier.fillMaxHeight().padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        values.forEachIndexed { index, amp ->
-            val animatedAmp by animateFloatAsState(
-                targetValue = amp.coerceIn(0f, 1f),
-                animationSpec = spring(
-                    dampingRatio = 0.6f,
-                    stiffness = 400f,
-                ),
-                label = "bar_$index"
-            )
-            val barHeight = minHeight + (maxHeight - minHeight) * animatedAmp
-            Box(
-                modifier = Modifier
-                    .width(barWidth)
-                    .height(barHeight)
-                    .clip(RoundedCornerShape(barWidth / 2))
-                    .background(color)
-            )
+        Row(
+            Modifier.height(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            meterSamples(samples).forEachIndexed { index, level ->
+                MeterBar(index, level, color)
+            }
         }
+        Text(
+            stringResource(R.string.asr_button_stop),
+            style = MaterialTheme.typography.labelLarge,
+            color = color,
+            maxLines = 1,
+        )
     }
+}
+
+@Composable
+private fun MeterBar(index: Int, level: Float, color: Color) {
+    val fraction by animateFloatAsState(
+        targetValue = level.coerceIn(0f, 1f),
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = 400f),
+        label = "bar_$index",
+    )
+    val width = 3.5.dp
+    Box(
+        Modifier.width(width).height(4.dp + (16.dp - 4.dp) * fraction)
+            .clip(RoundedCornerShape(width / 2)).background(color)
+    )
 }
