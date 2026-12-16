@@ -1,136 +1,64 @@
 package com.clma.search
 
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.res.stringResource
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import com.clma.ai.core.InputSchema
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import com.clma.ai.core.InputSchema
-import com.clma.search.SearchResult.SearchResultItem
-import com.clma.search.SearchService.Companion.httpClient
-import com.clma.search.SearchService.Companion.json
-import com.clma.search.SearchService.Companion.keyRoulette
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 
-private const val TAG = "SerperSearchService"
-
+/** Serper (Google results API). Answer comes from the answer box, else the knowledge graph. */
 object SerperSearchService : SearchService<SearchServiceOptions.SerperOptions> {
     override val name: String = "Serper"
 
     @Composable
-    override fun Description() {
-        val urlHandler = LocalUriHandler.current
-        TextButton(
-            onClick = {
-                urlHandler.openUri("https://serper.dev/api-keys")
-            }
-        ) {
-            Text(stringResource(R.string.click_to_get_api_key))
-        }
-    }
+    override fun Description() = ApiKeyLink("https://serper.dev/api-keys")
 
-    override fun parameters(options: SearchServiceOptions.SerperOptions): InputSchema? =
-        InputSchema.Obj(
-            properties = buildJsonObject {
-                put("query", buildJsonObject {
-                    put("type", "string")
-                    put("description", "search keyword")
-                })
-            },
-            required = listOf("query")
-        )
+    override fun parameters(options: SearchServiceOptions.SerperOptions): InputSchema? = querySchema()
 
     override fun scrapingParameters(options: SearchServiceOptions.SerperOptions): InputSchema? = null
 
     override suspend fun search(
         params: JsonObject,
         commonOptions: SearchCommonOptions,
-        serviceOptions: SearchServiceOptions.SerperOptions
-    ): Result<SearchResult> = withContext(Dispatchers.IO) {
-        runCatching {
-            val query = params["query"]?.jsonPrimitive?.content ?: error("query is required")
-
-            val body = buildJsonObject {
-                put("q", query)
-                put("num", commonOptions.resultSize)
-            }
-            val apiKey = keyRoulette.next(serviceOptions.apiKey, serviceOptions.id.toString())
-
-            val request = Request.Builder()
-                .url("https://google.serper.dev/search")
-                .post(body.toString().toRequestBody())
-                .addHeader("X-API-KEY", apiKey)
-                .addHeader("Content-Type", "application/json")
-                .build()
-
-            val response = httpClient.newCall(request).await()
-            if (response.isSuccessful) {
-                val responseBody = response.body.string()
-                val searchResponse = json.decodeFromString<SerperSearchResponse>(responseBody)
-
-                val answer = searchResponse.answerBox?.let { it.answer ?: it.snippet }
-                    ?: searchResponse.knowledgeGraph?.description
-
-                val items = searchResponse.organic.map { result ->
-                    SearchResultItem(
-                        title = result.title,
-                        url = result.link,
-                        text = result.snippet ?: ""
-                    )
-                }
-
-                return@withContext Result.success(
-                    SearchResult(
-                        answer = answer,
-                        items = items
-                    )
-                )
-            } else {
-                error("Serper search failed with code ${response.code}: ${response.message}")
-            }
+        serviceOptions: SearchServiceOptions.SerperOptions,
+    ): Result<SearchResult> = providerCall {
+        val payload = buildJsonObject {
+            put("q", params.requiredTextArg("query"))
+            put("num", commonOptions.resultSize)
         }
+        val headers = mapOf(
+            "X-API-KEY" to rotatedKey(serviceOptions.apiKey, serviceOptions.id),
+            "Content-Type" to "application/json",
+        )
+        val reply = send(jsonPost("https://google.serper.dev/search", payload, headers))
+        check(reply.ok) { "Serper search failed with code ${reply.code}: ${reply.message}" }
+        val page = reply.decoded<Page>()
+        SearchResult(
+            answer = page.answerBox?.answer ?: page.answerBox?.snippet ?: page.knowledgeGraph?.description,
+            items = page.organic.map { SearchResult.SearchResultItem(title = it.title, url = it.link, text = it.snippet ?: "") },
+        )
     }
 
     override suspend fun scrape(
         params: JsonObject,
         commonOptions: SearchCommonOptions,
-        serviceOptions: SearchServiceOptions.SerperOptions
-    ): Result<ScrapedResult> {
-        return Result.failure(Exception("Scraping is not supported for Serper"))
-    }
+        serviceOptions: SearchServiceOptions.SerperOptions,
+    ): Result<ScrapedResult> = scrapeUnsupported("Serper")
 
     @Serializable
-    data class SerperSearchResponse(
-        val answerBox: AnswerBox? = null,
-        val knowledgeGraph: KnowledgeGraph? = null,
-        val organic: List<OrganicResult> = emptyList(),
+    private class Page(
+        val answerBox: Box? = null,
+        val knowledgeGraph: Graph? = null,
+        val organic: List<Link> = emptyList(),
     )
 
     @Serializable
-    data class AnswerBox(
-        val answer: String? = null,
-        val snippet: String? = null,
-        val title: String? = null,
-    )
+    private class Box(val answer: String? = null, val snippet: String? = null)
 
     @Serializable
-    data class KnowledgeGraph(
-        val title: String? = null,
-        val description: String? = null,
-    )
+    private class Graph(val description: String? = null)
 
     @Serializable
-    data class OrganicResult(
-        val title: String,
-        val link: String,
-        val snippet: String? = null,
-    )
+    private class Link(val title: String, val link: String, val snippet: String? = null)
 }
