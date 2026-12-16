@@ -33,7 +33,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.clma.app.R
 import com.clma.app.data.datastore.Settings
-import com.clma.app.data.db.entity.WorkspaceEntity
 import com.clma.app.data.files.SkillManager
 import com.clma.app.data.files.SkillMetadata
 import com.clma.app.data.repository.WorkspaceRepository
@@ -48,147 +47,50 @@ import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 import java.util.Locale
 
-/** Rendering a few hundred rows inside one CardGroup is fine; thousands is not. */
 private const val MAX_RESULTS = 200
 
 @Composable
-fun SettingsSearchPage(vm: SettingVM = koinViewModel()) = SettingsChrome {
-    val navController = LocalNavController.current
-    val context = LocalContext.current
-    val settings by vm.settings.collectAsStateWithLifecycle()
-    val pageColor = settingsPageContainerColor()
-    val title = stringResource(R.string.settings_search_page_title)
-    val focusRequester = remember { FocusRequester() }
-    var query by rememberSaveable { mutableStateOf("") }
-    var requestedInitialFocus by rememberSaveable { mutableStateOf(false) }
+fun SettingsSearchPage(vm: SettingVM = koinViewModel()) {
+    SettingsChrome {
+        val nav = LocalNavController.current
+        val context = LocalContext.current
+        val settings by vm.settings.collectAsStateWithLifecycle()
+        val color = settingsPageContainerColor()
+        val heading = stringResource(R.string.settings_search_page_title)
+        val focus = remember { FocusRequester() }
+        var input by rememberSaveable { mutableStateOf("") }
+        var focusedOnce by rememberSaveable { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
-        // Returning from a result (or restoring the app) must not reopen the keyboard.
-        if (!requestedInitialFocus) {
-            requestedInitialFocus = true
-            focusRequester.requestFocus()
+        LaunchedEffect(Unit) {
+            if (focusedOnce) return@LaunchedEffect
+            focusedOnce = true
+            focus.requestFocus()
         }
-    }
 
-    // User-created content that does not live in Settings.
-    val workspaceRepository: WorkspaceRepository = koinInject()
-    val skillManager: SkillManager = koinInject()
-    val workspaceFlow = remember(workspaceRepository) { workspaceRepository.listFlow() }
-    val workspaces by workspaceFlow.collectAsStateWithLifecycle(initialValue = emptyList())
-    val skills by produceState(initialValue = emptyList<SkillMetadata>(), skillManager) {
-        value = withContext(Dispatchers.IO) {
-            runCatching { skillManager.listSkills() }.getOrDefault(emptyList())
-        }
-    }
-
-    // Current-language strings plus English, both memoised: ranking reads every entry's strings
-    // on each keystroke.
-    val text = remember(context) { cachedStrings(context) }
-    val englishText = remember(context) { cachedStrings(englishContext(context)) }
-
-    val entries = remember(settings.developerMode) {
-        settingsSearchIndex(developerMode = settings.developerMode)
-    }
-    val dynamicEntries = remember(entries, settings, workspaces, skills) {
-        settingsSearchDynamicEntries(userContentOf(settings, workspaces, skills), entries)
-    }
-    val filtered: List<SettingsSearchItem> = remember(entries, dynamicEntries, query) {
-        val q = query.trim()
-        if (q.isEmpty()) {
-            // Empty query: hub pages only — nested rows would drown the list.
-            entries.filter { it.parentTitleRes == null }
-        } else {
-            rankSettingsSearch(q, entries + dynamicEntries, text, englishText).take(MAX_RESULTS)
-        }
-    }
-
-    MiuixScaffold(
-        topBar = {
-            SettingsTopBar(
-                title = { androidx.compose.material3.Text(title) },
-                navigationIcon = { SettingsBackButton() },
-            )
-        },
-        containerColor = pageColor,
-    ) { contentPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(contentPadding)
-        ) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = SettingsDesign.PageInset, vertical = 6.dp)
-                    .focusRequester(focusRequester),
-                placeholder = { Text(stringResource(R.string.settings_search_placeholder)) },
-                shape = SettingsDesign.SearchShape,
-                singleLine = true,
-            )
-
-            Box(modifier = Modifier.weight(1f)) {
-                if (filtered.isEmpty()) {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = stringResource(R.string.settings_search_no_results),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(horizontal = SettingsDesign.PageInset, vertical = 8.dp),
-                    ) {
-                        item {
-                            CardGroup {
-                                // CardGroupScope.item is a plain builder — stringResource must
-                                // live inside the @Composable content lambdas, not the forEach body.
-                                filtered.forEach { result ->
-                                    val descriptionRes = (result as? SettingsSearchEntry)?.descriptionRes
-                                    val subtitle = (result as? SettingsSearchDynamicEntry)?.subtitle
-                                    item(
-                                        onClick = { navController.navigate(result.route) { launchSingleTop = true } },
-                                        overlineContent = {
-                                            val group = stringResource(result.groupRes)
-                                            val crumbs = result.breadcrumbRes.map { stringResource(it) }
-                                            Text(
-                                                text = (listOf(group) + crumbs).joinToString(" · "),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        },
-                                        headlineContent = {
-                                            Text(
-                                                when (result) {
-                                                    is SettingsSearchEntry -> stringResource(result.titleRes)
-                                                    is SettingsSearchDynamicEntry ->
-                                                        if (result.titleRes != 0) stringResource(result.titleRes) else result.title
-                                                }
-                                            )
-                                        },
-                                        supportingContent = if (descriptionRes != null) {
-                                            { Text(stringResource(descriptionRes)) }
-                                        } else if (subtitle != null) {
-                                            {
-                                                Text(
-                                                    text = subtitle,
-                                                    maxLines = 2,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                            }
-                                        } else {
-                                            null
-                                        },
-                                    )
-                                }
-                            }
-                        }
+        val results = searchResults(context, settings, input)
+        MiuixScaffold(
+            containerColor = color,
+            topBar = {
+                SettingsTopBar(
+                    title = { Text(heading) },
+                    navigationIcon = { SettingsBackButton() },
+                )
+            },
+        ) { insets ->
+            Column(Modifier.fillMaxSize().padding(insets)) {
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { input = it },
+                    singleLine = true,
+                    shape = SettingsDesign.SearchShape,
+                    placeholder = { Text(stringResource(R.string.settings_search_placeholder)) },
+                    modifier = Modifier.fillMaxWidth()
+                        .padding(horizontal = SettingsDesign.PageInset, vertical = 6.dp)
+                        .focusRequester(focus),
+                )
+                Box(Modifier.weight(1f)) {
+                    ResultList(results) { row ->
+                        nav.navigate(row.route) { launchSingleTop = true }
                     }
                 }
             }
@@ -196,31 +98,112 @@ fun SettingsSearchPage(vm: SettingVM = koinViewModel()) = SettingsChrome {
     }
 }
 
-private fun cachedStrings(context: Context): (Int) -> String {
-    val cache = HashMap<Int, String>()
-    return { id -> cache.getOrPut(id) { context.getString(id) } }
+@Composable
+private fun searchResults(context: Context, settings: Settings, input: String): List<SettingsSearchItem> {
+    val repository = koinInject<WorkspaceRepository>()
+    val manager = koinInject<SkillManager>()
+    val flow = remember(repository) { repository.listFlow() }
+    val workspaces by flow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val skills by produceState(emptyList<SkillMetadata>(), manager) {
+        value = withContext(Dispatchers.IO) {
+            runCatching { manager.listSkills() }.getOrElse { emptyList() }
+        }
+    }
+
+    val localized = remember(context) { context.stringLookup() }
+    val fallback = remember(context) {
+        val english = Configuration(context.resources.configuration).apply { setLocale(Locale.ENGLISH) }
+        context.createConfigurationContext(english).stringLookup()
+    }
+    val index = remember(settings.developerMode) {
+        settingsSearchIndex(developerMode = settings.developerMode)
+    }
+    val extra = remember(index, settings, workspaces, skills) {
+        val content = with(settings) {
+            SettingsSearchUserContent(
+                workspaces = workspaces.map { SettingsSearchUserItem(it.id, it.name, it.root) },
+                skills = skills.map { SettingsSearchUserItem(it.name, it.name, it.description) },
+                quickMessages = quickMessages.map { SettingsSearchUserItem(it.id.toString(), it.title, it.content) },
+                modeInjections = modeInjections.map { SettingsSearchUserItem(it.id.toString(), it.name) },
+                lorebooks = lorebooks.map { SettingsSearchUserItem(it.id.toString(), it.name, it.description) },
+                mcpServers = mcpServers.map { SettingsSearchUserItem(it.id.toString(), it.commonOptions.name) },
+                providers = providers.map { SettingsSearchUserItem(it.id.toString(), it.name) },
+                searchServices = searchServices.map { SettingsSearchUserItem(it.id.toString(), it.displayName) },
+                assistants = assistants.filter { settings.isInActiveLibrary(it.id) }
+                    .map { SettingsSearchUserItem(it.id.toString(), it.name) },
+                ttsProviders = ttsProviders.map { SettingsSearchUserItem(it.id.toString(), it.name) },
+                asrProviders = asrProviders.map { SettingsSearchUserItem(it.id.toString(), it.name) },
+            )
+        }
+        settingsSearchDynamicEntries(content, index)
+    }
+    return remember(index, extra, input) {
+        val term = input.trim()
+        when {
+            term.isEmpty() -> index.filter { it.parentTitleRes == null }
+            else -> rankSettingsSearch(term, index + extra, localized, fallback).take(MAX_RESULTS)
+        }
+    }
 }
 
-private fun englishContext(context: Context): Context {
-    val config = Configuration(context.resources.configuration)
-    config.setLocale(Locale.ENGLISH)
-    return context.createConfigurationContext(config)
+private fun Context.stringLookup(): (Int) -> String {
+    val strings = mutableMapOf<Int, String>()
+    return { resource -> strings.getOrPut(resource) { getString(resource) } }
 }
 
-private fun userContentOf(
-    settings: Settings,
-    workspaces: List<WorkspaceEntity>,
-    skills: List<SkillMetadata>,
-) = SettingsSearchUserContent(
-    workspaces = workspaces.map { SettingsSearchUserItem(it.id, it.name, it.root) },
-    skills = skills.map { SettingsSearchUserItem(it.name, it.name, it.description) },
-    quickMessages = settings.quickMessages.map { SettingsSearchUserItem(it.id.toString(), it.title, it.content) },
-    modeInjections = settings.modeInjections.map { SettingsSearchUserItem(it.id.toString(), it.name) },
-    lorebooks = settings.lorebooks.map { SettingsSearchUserItem(it.id.toString(), it.name, it.description) },
-    mcpServers = settings.mcpServers.map { SettingsSearchUserItem(it.id.toString(), it.commonOptions.name) },
-    providers = settings.providers.map { SettingsSearchUserItem(it.id.toString(), it.name) },
-    searchServices = settings.searchServices.map { SettingsSearchUserItem(it.id.toString(), it.displayName) },
-    assistants = settings.assistants.filter { settings.isInActiveLibrary(it.id) }.map { SettingsSearchUserItem(it.id.toString(), it.name) },
-    ttsProviders = settings.ttsProviders.map { SettingsSearchUserItem(it.id.toString(), it.name) },
-    asrProviders = settings.asrProviders.map { SettingsSearchUserItem(it.id.toString(), it.name) },
-)
+@Composable
+private fun ResultList(rows: List<SettingsSearchItem>, open: (SettingsSearchItem) -> Unit) {
+    if (rows.isEmpty()) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(
+                stringResource(R.string.settings_search_no_results),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+        return
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = SettingsDesign.PageInset, vertical = 8.dp),
+    ) {
+        item {
+            CardGroup {
+                for (row in rows) {
+                    item(
+                        onClick = { open(row) },
+                        overlineContent = { ResultPath(row) },
+                        headlineContent = { Text(row.displayTitle()) },
+                        supportingContent = row.supportingText(),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ResultPath(row: SettingsSearchItem) {
+    val labels = (listOf(row.groupRes) + row.breadcrumbRes).map { stringResource(it) }
+    Text(labels.joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
+@Composable
+private fun SettingsSearchItem.displayTitle(): String = when (this) {
+    is SettingsSearchEntry -> stringResource(titleRes)
+    is SettingsSearchDynamicEntry -> if (titleRes == 0) title else stringResource(titleRes)
+}
+
+private fun SettingsSearchItem.supportingText(): (@Composable () -> Unit)? {
+    when (this) {
+        is SettingsSearchEntry -> {
+            val description = descriptionRes ?: return null
+            return { Text(stringResource(description)) }
+        }
+        is SettingsSearchDynamicEntry -> {
+            val detail = subtitle ?: return null
+            return { Text(detail, overflow = TextOverflow.Ellipsis, maxLines = 2) }
+        }
+    }
+}
