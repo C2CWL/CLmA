@@ -209,6 +209,7 @@ import com.clma.app.ui.theme.readStartupCustomMs
 import com.clma.app.ui.theme.readStartupMotion
 import com.clma.app.ui.theme.readStartupPace
 import com.clma.app.ui.theme.syncSplashTheme
+import com.clma.app.utils.currentAppIcon
 import com.clma.app.utils.CrashHandler
 import com.clma.app.utils.openUsageAccessSettings
 import com.clma.app.utils.resolveInitialChatLaunch
@@ -272,6 +273,10 @@ class RouteActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         // Keep the system splash over the initial layout, never over an unbounded load.
         // installSplashScreen must still run before super.onCreate on every creation.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            val themeId = SplashStyle.CLAUDE.themeFor(currentAppIcon(this))
+            if (themeId != SplashStyle.CLAUDE.styleRes) setTheme(themeId)
+        }
         val splash = installSplashScreen()
         val startup = if (startupSplashSession.shouldAnimate(savedInstanceState != null)) {
             StartupSplashGate(SystemClock.uptimeMillis())

@@ -34,6 +34,14 @@ class SplashStyleTest {
         val styles = File("src/main/res/values/themes_splash.xml").readText()
         SplashStyle.entries.forEach { style ->
             assertTrue("missing style ${style.styleName}", styles.contains("<style name=\"${style.styleName}\""))
+            for (icon in listOf("Obsidian", "Aurora", "Prism")) {
+                val name = "${style.styleName}.$icon"
+                val tag = """<style name="$name" parent="${style.styleName}">"""
+                assertTrue("missing style $name", styles.contains(tag))
+                val body = styles.substringAfter(tag).substringBefore("</style>")
+                val mipmap = "@mipmap/ic_launcher_${icon.lowercase()}"
+                assertEquals(2, body.split(mipmap).size - 1)
+            }
         }
         val night = File("src/main/res/values-night/themes_splash.xml").readText()
         assertTrue(night.contains("<style name=\"${SplashStyle.CLAUDE.styleName}\""))
