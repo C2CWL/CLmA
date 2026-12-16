@@ -1,2 +1,2 @@
-export { useSettingsStore } from "~/stores/app-store";
-export { useSettingsSubscription } from "~/stores/hooks/use-settings-subscription";
+export { useSettingsStore } from "./app-store";
+export { useSettingsSubscription } from "./hooks/use-settings-subscription";

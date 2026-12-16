@@ -1,18 +1,17 @@
+import type { ComponentProps } from "react";
 import { cn } from "~/lib/utils";
-
-function TypingIndicator({ className, ...props }: React.ComponentProps<"div">) {
+const dots = [
+  "size-1.5 animate-bounce rounded-full bg-muted-foreground/60 [animation-delay:0ms]",
+  "size-1.5 animate-bounce rounded-full bg-muted-foreground/60 [animation-delay:150ms]",
+  "size-1.5 animate-bounce rounded-full bg-muted-foreground/60 [animation-delay:300ms]",
+];
+export function TypingIndicator(options: ComponentProps<"div">) {
+  const { className, ...status } = options;
   return (
-    <div
-      role="status"
-      aria-label="Typing"
-      className={cn("flex items-center gap-1", className)}
-      {...props}
-    >
-      <span className="size-1.5 animate-bounce rounded-full bg-muted-foreground/60 [animation-delay:0ms]" />
-      <span className="size-1.5 animate-bounce rounded-full bg-muted-foreground/60 [animation-delay:150ms]" />
-      <span className="size-1.5 animate-bounce rounded-full bg-muted-foreground/60 [animation-delay:300ms]" />
+    <div role="status" aria-label="Typing" className={cn("flex items-center gap-1", className)} {...status}>
+      {dots.map((animation) => (
+        <span key={animation} className={animation} />
+      ))}
     </div>
   );
 }
-
-export { TypingIndicator };

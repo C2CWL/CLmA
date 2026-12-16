@@ -19,122 +19,72 @@ interface ConversationQuickJumpProps {
   items: ConversationQuickJumpItem[];
 }
 
-function getRoleLineClass(role: string): string {
-  const normalizedRole = role.toUpperCase();
-  if (normalizedRole === "USER") {
-    return "bg-primary/35 hover:bg-primary/60";
+function markerFor(role: string) {
+  switch (role.toUpperCase()) {
+    case "USER":
+      return { line: "bg-primary/35 hover:bg-primary/60", dot: "bg-primary", key: "quick_jump.role_user" };
+    case "ASSISTANT":
+      return { line: "bg-foreground/25 hover:bg-foreground/50", dot: "bg-foreground", key: "quick_jump.role_assistant" };
+    default:
+      return { line: "bg-muted hover:bg-foreground/40", dot: "bg-foreground/80", key: "quick_jump.role_message" };
   }
-
-  if (normalizedRole === "ASSISTANT") {
-    return "bg-foreground/25 hover:bg-foreground/50";
-  }
-
-  return "bg-muted hover:bg-foreground/40";
 }
 
-function getRoleDotClass(role: string): string {
-  const normalizedRole = role.toUpperCase();
-  if (normalizedRole === "USER") {
-    return "bg-primary";
-  }
-
-  if (normalizedRole === "ASSISTANT") {
-    return "bg-foreground";
-  }
-
-  return "bg-foreground/80";
+function anchorFor(id: string) {
+  return document.getElementById(getConversationMessageAnchorId(id));
 }
 
-function getRoleLabel(
-  role: string,
-  t: (key: string, options?: Record<string, unknown>) => string,
-): string {
-  const normalizedRole = role.toUpperCase();
-  if (normalizedRole === "USER") return t("quick_jump.role_user");
-  if (normalizedRole === "ASSISTANT") return t("quick_jump.role_assistant");
-  return t("quick_jump.role_message");
+function messageAtTop(items: ConversationQuickJumpItem[], container: HTMLElement | null) {
+  if (!container) return items.at(-1)?.id ?? null;
+  const threshold = container.getBoundingClientRect().top + 24;
+  let current = items[0]?.id ?? null;
+  items.some(({ id }) => {
+    const node = anchorFor(id);
+    if (!node) return false;
+    if (!(node.getBoundingClientRect().top <= threshold)) return true;
+    current = id;
+    return false;
+  });
+  return current;
 }
 
 export function ConversationQuickJump({ items }: ConversationQuickJumpProps) {
   const { t } = useTranslation();
   const { scrollRef } = useStickToBottomContext();
-  const [activeMessageId, setActiveMessageId] = React.useState<string | null>(null);
-  const canQuickJump = items.length > 1 && items.length <= 128;
-  const activeIndex = React.useMemo(() => {
-    if (!activeMessageId) return 0;
-    const index = items.findIndex((item) => item.id === activeMessageId);
-    return index >= 0 ? index + 1 : 0;
-  }, [activeMessageId, items]);
-
-  const resolveActiveMessageId = React.useCallback(() => {
-    const scrollElement = scrollRef.current;
-    if (!scrollElement || items.length === 0) {
-      return items[items.length - 1]?.id ?? null;
-    }
-
-    const scrollTopLine = scrollElement.getBoundingClientRect().top + 24;
-    let activeId = items[0]?.id ?? null;
-
-    for (const item of items) {
-      const anchor = document.getElementById(getConversationMessageAnchorId(item.id));
-      if (!anchor) continue;
-
-      if (anchor.getBoundingClientRect().top <= scrollTopLine) {
-        activeId = item.id;
-      } else {
-        break;
-      }
-    }
-
-    return activeId;
-  }, [items, scrollRef]);
+  const [current, select] = React.useState<string | null>(null);
+  const enabled = items.length >= 2 && items.length <= 128;
 
   React.useEffect(() => {
-    if (!canQuickJump) {
-      setActiveMessageId(null);
-      return;
+    const container = scrollRef.current;
+    const sync = () => select(enabled ? messageAtTop(items, scrollRef.current) : null);
+    sync();
+    if (!enabled || !container) return;
+
+    let pending: number | undefined;
+    function schedule() {
+      pending ??= window.requestAnimationFrame(() => {
+        pending = undefined;
+        sync();
+      });
     }
 
-    const scrollElement = scrollRef.current;
-    if (!scrollElement) {
-      setActiveMessageId(resolveActiveMessageId());
-      return;
-    }
-
-    let frameId: number | null = null;
-    const updateActive = () => {
-      frameId = null;
-      const nextActiveId = resolveActiveMessageId();
-      setActiveMessageId((prev) => (prev === nextActiveId ? prev : nextActiveId));
-    };
-    const scheduleUpdate = () => {
-      if (frameId !== null) return;
-      frameId = window.requestAnimationFrame(updateActive);
-    };
-
-    updateActive();
-    scrollElement.addEventListener("scroll", scheduleUpdate, { passive: true });
-    window.addEventListener("resize", scheduleUpdate);
-
+    container.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
     return () => {
-      scrollElement.removeEventListener("scroll", scheduleUpdate);
-      window.removeEventListener("resize", scheduleUpdate);
-      if (frameId !== null) {
-        window.cancelAnimationFrame(frameId);
-      }
+      container.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+      if (pending !== undefined) window.cancelAnimationFrame(pending);
     };
-  }, [canQuickJump, resolveActiveMessageId, scrollRef]);
+  }, [items, scrollRef, enabled]);
 
-  const handleQuickJump = React.useCallback((messageId: string) => {
-    const anchor = document.getElementById(getConversationMessageAnchorId(messageId));
-    if (!anchor) return;
-
-    setActiveMessageId(messageId);
-    anchor.scrollIntoView({ behavior: "smooth", block: "start" });
-  }, []);
-
-  if (!canQuickJump) {
-    return null;
+  if (!enabled) return null;
+  const position = current ? items.findIndex(item => item.id === current) + 1 : 0;
+  function jump(id: string) {
+    const target = anchorFor(id);
+    if (target) {
+      select(id);
+      target.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
   }
 
   return (
@@ -142,8 +92,9 @@ export function ConversationQuickJump({ items }: ConversationQuickJumpProps) {
       <div className="pointer-events-auto absolute top-1/2 -right-5 -translate-y-1/2">
         <div className="flex flex-col items-start gap-1">
           {items.map((item, index) => {
-            const isActive = activeMessageId === item.id;
-            const roleLabel = getRoleLabel(item.role, t);
+            const isActive = current === item.id;
+            const marker = markerFor(item.role);
+            const roleLabel = t(marker.key);
 
             return (
               <Tooltip key={`quick-jump-${item.id}`}>
@@ -157,20 +108,20 @@ export function ConversationQuickJump({ items }: ConversationQuickJumpProps) {
                     })}
                     title={t("quick_jump.message_title", { index: index + 1, role: roleLabel })}
                     onClick={() => {
-                      handleQuickJump(item.id);
+                      jump(item.id);
                     }}
                   >
                     <span
                       className={cn(
                         "h-1.5 w-5 rounded-full transition-colors",
-                        getRoleLineClass(item.role),
+                        marker.line,
                         isActive && "bg-foreground/80",
                       )}
                     />
                     <span
                       className={cn(
                         "size-1.5 rounded-full transition-opacity duration-200",
-                        getRoleDotClass(item.role),
+                        marker.dot,
                         isActive ? "animate-pulse opacity-100" : "opacity-0",
                       )}
                     />
@@ -188,7 +139,7 @@ export function ConversationQuickJump({ items }: ConversationQuickJumpProps) {
             );
           })}
           <div className="mt-1 w-5 text-center text-[10px] text-muted-foreground/80 tabular-nums">
-            {activeIndex}/{items.length}
+            {position}/{items.length}
           </div>
         </div>
       </div>

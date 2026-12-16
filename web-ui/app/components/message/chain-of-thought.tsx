@@ -49,47 +49,47 @@ function ChainOfThought<T>({
   className,
   ...props
 }: ChainOfThoughtProps<T>) {
-  const [expanded, setExpanded] = React.useState(false);
-  const canCollapse = steps.length > collapsedVisibleCount;
-  const visibleSteps = expanded || !canCollapse ? steps : steps.slice(-collapsedVisibleCount);
-  const hiddenCount = Math.max(steps.length - collapsedVisibleCount, 0);
-  const shouldFillCollapseControlWidth = expanded || !collapsedAdaptiveWidth;
+  const [expanded, toggle] = React.useReducer(value => !value, false);
+  const overflow = steps.length - collapsedVisibleCount;
+  const narrow = collapsedAdaptiveWidth && !expanded;
+  const rows = !expanded && overflow > 0 ? steps.slice(-collapsedVisibleCount) : steps;
+  const Arrow = expanded ? ChevronUp : ChevronDown;
 
   return (
     <Card
       className={cn(
         "gap-0 border-muted bg-muted/50 px-2 py-2 shadow-none",
-        collapsedAdaptiveWidth && !expanded && "w-fit max-w-full self-start",
+        narrow && "w-fit max-w-full self-start",
         className,
       )}
       {...props}
     >
-      {canCollapse && (
+      {overflow > 0 && (
         <button
           type="button"
           className={cn(
             "text-primary hover:bg-muted/60 focus-visible:ring-ring/50 mb-1 flex items-center gap-2 rounded-md px-1 py-1 text-left text-sm outline-none focus-visible:ring-[3px]",
-            shouldFillCollapseControlWidth ? "w-full" : "w-fit self-start",
+            narrow ? "w-fit self-start" : "w-full",
           )}
-          onClick={() => setExpanded((prev) => !prev)}
+          onClick={toggle}
         >
           <span className="flex w-6 items-center justify-center">
-            {expanded ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
+            <Arrow className="size-4" />
           </span>
           <span>
             {expanded
               ? collapseLabel
-              : (showMoreLabel?.(hiddenCount) ?? `Show ${hiddenCount} more steps`)}
+              : (showMoreLabel?.(overflow) ?? `Show ${overflow} more steps`)}
           </span>
         </button>
       )}
 
       <div>
-        {visibleSteps.map((step, index) => (
+        {rows.map((step, index) => (
           <React.Fragment key={index}>
             {renderStep(step, index, {
               isFirst: index === 0,
-              isLast: index === visibleSteps.length - 1,
+              isLast: index === rows.length - 1,
             })}
           </React.Fragment>
         ))}
@@ -103,129 +103,79 @@ function ChainOfThoughtStep({
   contentVisible,
   ...props
 }: ChainOfThoughtStepProps) {
-  const [expanded, setExpanded] = React.useState(defaultExpanded);
+  const [open, setOpen] = React.useState(defaultExpanded);
   return (
-    <ChainOfThoughtStepContent
+    <ControlledChainOfThoughtStep
       {...props}
-      expanded={expanded}
-      onExpandedChange={setExpanded}
-      contentVisible={contentVisible ?? expanded}
+      expanded={open}
+      onExpandedChange={setOpen}
+      contentVisible={contentVisible}
     />
   );
 }
 
 function ControlledChainOfThoughtStep({
-  expanded,
-  onExpandedChange,
-  contentVisible,
-  ...props
+  icon, label, extra, onClick, children, expanded, onExpandedChange,
+  contentVisible, collapsedAdaptiveWidth, className, isFirst, isLast,
 }: ControlledChainOfThoughtStepProps) {
-  return (
-    <ChainOfThoughtStepContent
-      {...props}
-      expanded={expanded}
-      onExpandedChange={onExpandedChange}
-      contentVisible={contentVisible ?? expanded}
-    />
+  const visible = contentVisible ?? expanded;
+  const fill = !collapsedAdaptiveWidth || visible;
+  const width = fill ? "w-full" : "w-fit max-w-full";
+  const activate = onClick ? () => onClick() : children ? () => onExpandedChange(!expanded) : undefined;
+  const interactive = Boolean(activate);
+  const Arrow = onClick ? ChevronRight : expanded ? ChevronUp : ChevronDown;
+  const heading = (
+    <>
+      <span className={cn("min-w-0", fill && "flex-1")}>{label}</span>
+      {extra}
+      {interactive && <Arrow className="text-muted-foreground size-4" />}
+    </>
   );
-}
 
-interface ChainOfThoughtStepContentProps extends ChainOfThoughtStepBaseProps {
-  expanded: boolean;
-  onExpandedChange: (expanded: boolean) => void;
-  contentVisible: boolean;
-}
-
-function ChainOfThoughtStepContent({
-  icon,
-  label,
-  extra,
-  onClick,
-  children,
-  expanded,
-  onExpandedChange,
-  contentVisible,
-  collapsedAdaptiveWidth = false,
-  className,
-  isFirst,
-  isLast,
-}: ChainOfThoughtStepContentProps) {
-  const hasContent = Boolean(children);
-  const clickable = Boolean(onClick || hasContent);
-  const shouldFillMaxWidth = !collapsedAdaptiveWidth || contentVisible;
-
-  const handleActivate = () => {
-    if (onClick) {
-      onClick();
-      return;
-    }
-    if (hasContent) {
-      onExpandedChange(!expanded);
-    }
-  };
-
-  const rowClassName = cn(
+  const headerStyle = cn(
     "flex items-center gap-2 px-1 py-2 text-left",
-    shouldFillMaxWidth ? "w-full" : "w-fit max-w-full",
-    clickable && "cursor-pointer outline-none",
+    width,
+    interactive && "cursor-pointer outline-none",
     className,
   );
 
-  const stepClassName = cn(
+  const containerStyle = cn(
     "flex gap-2 rounded-md",
-    shouldFillMaxWidth ? "w-full" : "w-fit max-w-full",
-    clickable && "hover:bg-muted/60 focus-within:ring-ring/50 focus-within:ring-[3px]",
+    width,
+    interactive && "hover:bg-muted/60 focus-within:ring-ring/50 focus-within:ring-[3px]",
   );
 
-  const iconContent = icon ? (
+  const marker = icon ? (
     <div className="size-3.5">{icon}</div>
   ) : (
     <div className="bg-muted-foreground size-2 rounded-full" />
   );
 
-  const indicator = onClick ? (
-    <ChevronRight className="text-muted-foreground size-4" />
-  ) : hasContent ? (
-    expanded ? (
-      <ChevronUp className="text-muted-foreground size-4" />
-    ) : (
-      <ChevronDown className="text-muted-foreground size-4" />
-    )
-  ) : null;
-
   return (
-    <div className={stepClassName}>
+    <div className={containerStyle}>
       <div
-        className={cn("flex w-6 shrink-0 flex-col items-center", clickable && "cursor-pointer")}
-        onClick={clickable ? handleActivate : undefined}
+        className={cn("flex w-6 shrink-0 flex-col items-center", interactive && "cursor-pointer")}
+        onClick={activate}
       >
         <div className={cn("h-2 w-px shrink-0", isFirst === false && "bg-border/80")} />
-        <div className="flex h-5 shrink-0 items-center justify-center">{iconContent}</div>
+        <div className="flex h-5 shrink-0 items-center justify-center">{marker}</div>
         <div className={cn("w-px flex-1", isLast === false && "bg-border/80")} />
       </div>
 
-      <div className={cn("min-w-0", shouldFillMaxWidth && "flex-1")}>
-        {clickable ? (
-          <button type="button" className={rowClassName} onClick={handleActivate}>
-            <span className={cn("min-w-0", shouldFillMaxWidth && "flex-1")}>{label}</span>
-            {extra}
-            {indicator}
-          </button>
+      <div className={cn("min-w-0", fill && "flex-1")}>
+        {activate ? (
+          <button type="button" className={headerStyle} onClick={activate}>{heading}</button>
         ) : (
-          <div className={rowClassName}>
-            <span className={cn("min-w-0", shouldFillMaxWidth && "flex-1")}>{label}</span>
-            {extra}
-            {indicator}
-          </div>
+          <div className={headerStyle}>{heading}</div>
         )}
 
-        {hasContent && !(collapsedAdaptiveWidth && !contentVisible) && (
+        {Boolean(children) && fill && (
           <div
             className={cn(
               "grid transition-all duration-200 ease-out",
-              shouldFillMaxWidth && "w-full",
+              fill && "w-full",
             )}
-            style={{ gridTemplateRows: contentVisible ? "1fr" : "0fr" }}
+            style={{ gridTemplateRows: visible ? "1fr" : "0fr" }}
           >
             <div className="overflow-hidden">
               <div className="px-1 pb-2 pt-1">{children}</div>

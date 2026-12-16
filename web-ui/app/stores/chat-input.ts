@@ -1,1 +1,1 @@
-export { useChatInputStore } from "~/stores/app-store";
+export { useChatInputStore } from "./app-store";

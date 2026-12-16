@@ -11,51 +11,26 @@ import { useOptionalWorkbench } from "~/components/workbench/workbench-context";
 import { useSettingsStore } from "~/stores";
 import { CodeBlock } from "./code-block";
 import "katex/dist/katex.min.css";
-// mhchem 扩展: 支持 \ce{} 等化学公式语法
 import "katex/dist/contrib/mhchem.mjs";
 import "./markdown.css";
 import "streamdown/styles.css";
 
-// Regex patterns for preprocessing
-const INLINE_LATEX_REGEX = /\\\((.+?)\\\)/g;
-const BLOCK_LATEX_REGEX = /\\\[(.+?)\\\]/gs;
-const CODE_BLOCK_REGEX = /```[\s\S]*?```|`[^`\n]*`/g;
-
-// Preprocess markdown content
-function preProcess(content: string): string {
-  // Find all code block positions
-  const codeBlocks: { start: number; end: number }[] = [];
-  let match;
-  const codeBlockRegex = new RegExp(CODE_BLOCK_REGEX.source, "g");
-  while ((match = codeBlockRegex.exec(content)) !== null) {
-    codeBlocks.push({ start: match.index, end: match.index + match[0].length });
-  }
-
-  // Check if position is inside a code block
-  const isInCodeBlock = (position: number): boolean => {
-    return codeBlocks.some((range) => position >= range.start && position < range.end);
-  };
-
-  // Replace inline formulas \( ... \) to $ ... $, skip code blocks
-  let result = content.replace(
-    new RegExp(INLINE_LATEX_REGEX.source, "g"),
-    (match, group1, offset) => {
-      if (isInCodeBlock(offset)) {
-        return match;
-      }
-      return `$${group1}$`;
-    },
+function delimitMath(source: string) {
+  const ranges = Array.from(source.matchAll(/```[\s\S]*?```|`[^`\n]*`/g),
+    match => ({ from: match.index, until: match.index + match[0].length }),
   );
 
-  // Replace block formulas \[ ... \] to $$ ... $$, skip code blocks
-  result = result.replace(new RegExp(BLOCK_LATEX_REGEX.source, "gs"), (match, group1, offset) => {
-    if (isInCodeBlock(offset)) {
-      return match;
-    }
-    return `$$${group1}$$`;
-  });
+  function convert(input: string, pattern: RegExp, fence: string) {
+    let cursor = 0;
+    return input.replace(pattern, (raw, formula, offset) => {
+      while (cursor < ranges.length && ranges[cursor].until <= offset) cursor++;
+      if (cursor < ranges.length && ranges[cursor].from <= offset) return raw;
+      return fence + formula + fence;
+    });
+  }
 
-  return result;
+  const inline = convert(source, /\\\((.+?)\\\)/g, "$");
+  return convert(inline, /\\\[(.+?)\\\]/gs, "$$");
 }
 
 type MarkdownProps = {
@@ -66,14 +41,10 @@ type MarkdownProps = {
   isAnimating?: boolean;
 };
 
-function getNodeText(node: React.ReactNode): string {
-  if (node == null || typeof node === "boolean") return "";
-  if (typeof node === "string" || typeof node === "number") return String(node);
-  if (Array.isArray(node)) return node.map(getNodeText).join("");
-  if (React.isValidElement<{ children?: React.ReactNode }>(node)) {
-    return getNodeText(node.props.children);
-  }
-  return "";
+function linkText(value: React.ReactNode): string {
+  if (Array.isArray(value)) return value.reduce<string>((text, child) => text + linkText(child), "");
+  if (React.isValidElement<React.PropsWithChildren>(value)) return linkText(value.props.children);
+  return typeof value === "number" || typeof value === "string" ? String(value) : "";
 }
 
 export default function Markdown({
@@ -86,34 +57,21 @@ export default function Markdown({
   const { t } = useTranslation("markdown");
   const workbench = useOptionalWorkbench();
   const displaySetting = useSettingsStore((state) => state.settings?.displaySetting);
-  const processedContent = React.useMemo(() => preProcess(content), [content]);
-  const handlePreviewCode = React.useCallback(
-    (language: string, code: string) => {
-      if (!allowCodePreview || !workbench) return;
-
-      const previewLanguage = getCodePreviewLanguage(language);
-      if (!previewLanguage) return;
-
-      workbench.openPanel({
-        type: "code-preview",
-        title: t("markdown.code_preview_title", {
-          language: previewLanguage.toUpperCase(),
-        }),
-        payload: {
-          language: previewLanguage,
-          code,
-        },
-      });
-    },
-    [allowCodePreview, t, workbench],
-  );
+  const source = React.useMemo(() => delimitMath(content), [content]);
+  function preview(raw: string, code: string) {
+    const language = getCodePreviewLanguage(raw);
+    if (workbench && language && allowCodePreview) {
+      const title = t("markdown.code_preview_title", { language: language.toUpperCase() });
+      workbench.openPanel({ type: "code-preview", title, payload: { language, code } });
+    }
+  }
 
   return (
     <div className={cn("markdown", className)}>
       <Streamdown
         remarkPlugins={[remarkGfm, remarkMath]}
         rehypePlugins={[[rehypeKatex, { trust: false, strict: false }]]}
-        plugins={{ cjk: cjk }}
+        plugins={{ cjk }}
         animated={{ animation: "fadeIn", sep: 'word', duration: 150 }}
         isAnimating={isAnimating}
         skipHtml
@@ -121,80 +79,38 @@ export default function Markdown({
         components={{
           pre: ({ children }) => <>{children}</>,
           code: ({ className, children, ...props }) => {
-            const match = /language-([A-Za-z0-9_-]+)/.exec(className || "");
+            const language = className?.match(/language-([\w-]+)/)?.[1] ?? "";
             const code = String(children).replace(/\n$/, "");
-            const isBlock = code.includes("\n");
-
-            if (match || isBlock) {
-              const language = match?.[1] || "";
-              return (
-                <CodeBlock
-                  language={language}
-                  code={code}
-                  showLineNumbers={displaySetting?.showLineNumbers ?? false}
-                  wrapLines={displaySetting?.codeBlockAutoWrap ?? false}
-                  onPreview={
-                    allowCodePreview && workbench
-                      ? () => {
-                          handlePreviewCode(language, code);
-                        }
-                      : undefined
-                  }
-                />
-              );
+            if (!language && !code.includes("\n")) {
+              return <code className="inline-code" {...props}>{children}</code>;
             }
-
             return (
-              <code className="inline-code" {...props}>
-                {children}
-              </code>
+              <CodeBlock
+                code={code}
+                language={language}
+                wrapLines={displaySetting?.codeBlockAutoWrap ?? false}
+                showLineNumbers={displaySetting?.showLineNumbers ?? false}
+                onPreview={allowCodePreview && workbench ? () => preview(language, code) : undefined}
+              />
             );
           },
           a: ({ href, children, ...props }) => {
-            const childText = getNodeText(children).trim();
+            const citation = /^citation,([\s\S]*)$/.exec(linkText(children).trim());
+            const external = { href, target: "_blank", rel: "noopener noreferrer" };
+            if (!citation || !href) return <a {...external} {...props}>{children}</a>;
 
-            // Citation format: [citation,domain](id)
-            if (childText.startsWith("citation,")) {
-              const domain = childText.substring("citation,".length);
-              const id = (href || "").trim();
-
-              if (id.length === 6) {
-                return (
-                  <span
-                    className="citation-badge"
-                    onClick={() => onClickCitation?.(id)}
-                    title={domain}
-                  >
-                    {domain}
-                  </span>
-                );
-              }
-
-              if (href) {
-                return (
-                  <a
-                    className="citation-badge"
-                    href={href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    title={domain}
-                    {...props}
-                  >
-                    {domain}
-                  </a>
-                );
-              }
-            }
-
-            return (
-              <a href={href} target="_blank" rel="noopener noreferrer" {...props}>
-                {children}
-              </a>
+            const domain = citation[1];
+            const id = href.trim();
+            const badge = { className: "citation-badge", title: domain };
+            return id.length === 6 ? (
+              <span {...badge} onClick={() => onClickCitation?.(id)}>{domain}</span>
+            ) : (
+              <a {...badge} {...external} {...props}>{domain}</a>
             );
           },
         }}
       >
-        {processedContent}
+        {source}
       </Streamdown>
     </div>
   );
