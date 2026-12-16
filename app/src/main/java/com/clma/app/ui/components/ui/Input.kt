@@ -16,6 +16,48 @@ import top.yukonga.miuix.kmp.basic.TextField as MiuixTextField
 import top.yukonga.miuix.kmp.basic.TextFieldDefaults as MiuixTextFieldDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
+private val NUMBER_PATTERN = Regex("^[+-]?\\d+(\\.\\d+)?$")
+
+/** Non-empty text that is an optionally signed integer or decimal with a dot. */
+internal fun String.isValidNumberInput(): Boolean = isNotEmpty() && NUMBER_PATTERN.matches(this)
+
+/**
+ * Parses [text] into the same number type as [like] (Int, Float or Double).
+ * Returns null for invalid text, unsupported types, or values out of range (e.g. Int overflow).
+ */
+internal fun <T : Number> parseNumberInput(text: String, like: T): T? {
+    if (!text.isValidNumberInput()) return null
+    return try {
+        @Suppress("UNCHECKED_CAST")
+        when (like) {
+            is Int -> text.toInt() as T
+            is Float -> text.toFloat() as T
+            is Double -> text.toDouble() as T
+            else -> null
+        }
+    } catch (e: Exception) {
+        e.printStackTrace()
+        null
+    }
+}
+
+/**
+ * Local text state for the number inputs. It used to be remember(value), so when the caller
+ * persists asynchronously a late echo of an earlier keystroke re-created the text and dropped
+ * what was typed since. Now the value only replaces the text when it changes from elsewhere.
+ */
+@Composable
+private fun <T : Number> rememberNumberInputField(
+    value: T,
+    onValueChange: (T) -> Unit,
+): SyncedTextFieldState = rememberSyncedTextField(
+    externalValue = value.toString(),
+    key = Unit,
+    expectedEcho = { typed -> parseNumberInput(typed, value)?.toString() ?: typed },
+) { typed ->
+    parseNumberInput(typed, value)?.let(onValueChange)
+}
+
 @Composable
 fun <T : Number> OutlinedNumberInput(
     value: T,
@@ -32,7 +74,7 @@ fun <T : Number> OutlinedNumberInput(
         label = { Text(label) },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         isError = !field.text.isValidNumberInput(),
-        colors = colors
+        colors = colors,
     )
 }
 
@@ -52,7 +94,7 @@ fun <T : Number> NumberInput(
         label = { Text(label) },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         isError = !field.text.isValidNumberInput(),
-        colors = colors
+        colors = colors,
     )
 }
 
@@ -65,8 +107,8 @@ internal fun <T : Number> MiuixNumberInput(
     label: String = "",
 ) {
     val field = rememberNumberInputField(value, onValueChange)
-    val colors = MiuixTheme.colorScheme
-    val isError = !field.text.isValidNumberInput()
+    val palette = MiuixTheme.colorScheme
+    val invalid = !field.text.isValidNumberInput()
     MiuixTextField(
         value = field.value,
         onValueChange = field::onValueChange,
@@ -74,48 +116,14 @@ internal fun <T : Number> MiuixNumberInput(
         label = label,
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        colors = if (isError) {
+        colors = if (!invalid) {
+            MiuixTextFieldDefaults.textFieldColors()
+        } else {
             MiuixTextFieldDefaults.textFieldColors(
-                backgroundColor = colors.errorContainer,
-                labelColor = colors.onErrorContainer,
-                borderColor = colors.error,
+                backgroundColor = palette.errorContainer,
+                labelColor = palette.onErrorContainer,
+                borderColor = palette.error,
             )
-        } else MiuixTextFieldDefaults.textFieldColors(),
+        },
     )
 }
-
-/**
- * Local text state for the number inputs. It used to be `remember(value)`, so when the caller
- * persists asynchronously a late echo of an earlier keystroke re-created the text and dropped
- * what was typed since. Now the value only replaces the text when it changes from elsewhere.
- */
-@Composable
-private fun <T : Number> rememberNumberInputField(
-    value: T,
-    onValueChange: (T) -> Unit,
-): SyncedTextFieldState = rememberSyncedTextField(
-    externalValue = value.toString(),
-    key = Unit,
-    expectedEcho = { typed -> parseNumberInput(typed, value)?.toString() ?: typed },
-) { typed ->
-    parseNumberInput(typed, value)?.let(onValueChange)
-}
-
-private fun <T : Number> parseNumberInput(text: String, like: T): T? {
-    if (!text.isValidNumberInput()) return null
-    return try {
-        @Suppress("UNCHECKED_CAST")
-        when (like) {
-            is Int -> text.toInt() as T
-            is Float -> text.toFloat() as T
-            is Double -> text.toDouble() as T
-            else -> null
-        }
-    } catch (e: Exception) {
-        e.printStackTrace()
-        null
-    }
-}
-
-private val NumberRegex = Regex("^[+-]?\\d+(\\.\\d+)?$")
-private fun String.isValidNumberInput() = this.isNotEmpty() && NumberRegex.matches(this)

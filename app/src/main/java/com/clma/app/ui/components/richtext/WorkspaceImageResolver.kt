@@ -7,15 +7,15 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import com.clma.app.data.repository.WorkspaceRepository
 import org.koin.compose.koinInject
 
-/** 把工作区 Rootfs 内的绝对路径解析成宿主机上可读的图片文件绝对路径; 找不到时返回 null */
+/** Maps an absolute path inside the workspace rootfs to a readable host file path, or null. */
 fun interface WorkspaceImageResolver {
     suspend fun resolve(rootfsPath: String): String?
 }
 
-/** 聊天消息内提供, 让 [ZoomableAsyncImage] 能显示 AI 在工作区里生成的图片 */
+/** Provided inside chat messages so [ZoomableAsyncImage] can show images the AI made in a workspace. */
 val LocalWorkspaceImageResolver = staticCompositionLocalOf<WorkspaceImageResolver?> { null }
 
-/** 为当前助手绑定的工作区提供图片路径解析; 没绑定工作区时不提供 */
+/** Provides a resolver for the assistant's bound workspace; provides nothing when [workspaceId] is null. */
 @Composable
 fun ProvideWorkspaceImageResolver(
     workspaceId: String?,
@@ -25,11 +25,11 @@ fun ProvideWorkspaceImageResolver(
         content()
         return
     }
-    val workspaceRepository: WorkspaceRepository = koinInject()
-    val resolver = remember(workspaceId, workspaceRepository) {
-        WorkspaceImageResolver { path ->
+    val repository = koinInject<WorkspaceRepository>()
+    val resolver = remember(workspaceId, repository) {
+        WorkspaceImageResolver { rootfsPath ->
             runCatching {
-                workspaceRepository.resolveRootfsFileOrNull(workspaceId, path)?.absolutePath
+                repository.resolveRootfsFileOrNull(workspaceId, rootfsPath)?.absolutePath
             }.getOrNull()
         }
     }

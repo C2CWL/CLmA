@@ -25,6 +25,15 @@ import com.clma.app.ui.components.ui.LocalExportContext
 import com.clma.app.ui.modifier.shimmer
 import com.clma.app.ui.theme.LocalDarkMode
 
+/**
+ * Image that shows a shimmer while loading and opens a full screen preview when tapped.
+ * Placeholder and error images depend on dark mode. Hardware bitmaps are disabled while
+ * exporting, because export draws into a software canvas.
+ *
+ * Workspace paths written by the AI (/workspace/a.png, relative paths...) are mapped to host
+ * files through [LocalWorkspaceImageResolver]; "~/..." paths are expanded against the agent
+ * workspace home.
+ */
 @Composable
 fun ZoomableAsyncImage(
     model: String?,
@@ -34,64 +43,59 @@ fun ZoomableAsyncImage(
     contentScale: ContentScale = ContentScale.Fit,
     alpha: Float = DefaultAlpha,
 ) {
-    var showImageViewer by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    val placeholder = if(LocalDarkMode.current) R.drawable.placeholder_dark else R.drawable.placeholder
-    val export = LocalExportContext.current
-    // AI 在工作区里生成图片后, Markdown 里写的是 Rootfs 内路径 (/workspace/a.png、a.png 等),
-    // 这些路径在 Android 上不存在, 必须先映射到宿主机上的真实文件再交给 Coil。
-    val workspaceResolver = LocalWorkspaceImageResolver.current
+    val exporting = LocalExportContext.current
+    val dark = LocalDarkMode.current
+    val placeholderRes = if (dark) R.drawable.placeholder_dark else R.drawable.placeholder
+
+    val resolver = LocalWorkspaceImageResolver.current
     val workspacePath = remember(model) { ChatImagePaths.workspacePathOf(model) }
     val displayModel by produceState(
-        initialValue = expandAgentHome(model).takeIf { workspacePath == null },
+        initialValue = if (workspacePath == null) expandAgentHome(model) else null,
         model,
         workspacePath,
-        workspaceResolver,
+        resolver,
     ) {
-        value = if (workspacePath != null && workspaceResolver != null) {
-            workspaceResolver.resolve(workspacePath) ?: model
+        value = if (workspacePath != null && resolver != null) {
+            resolver.resolve(workspacePath) ?: model
         } else {
             expandAgentHome(model)
         }
     }
-    val coilModel = ImageRequest.Builder(context)
+
+    val request = ImageRequest.Builder(context)
         .data(displayModel)
-        .placeholder(placeholder)
-        // 加载失败时也显示占位图, 而不是一块透明的空白
-        .error(placeholder)
+        .placeholder(placeholderRes)
+        .error(placeholderRes)
         .crossfade(false)
-        .allowHardware(!export)
+        .allowHardware(!exporting)
         .build()
+
     var loading by remember { mutableStateOf(false) }
+    var previewOpen by remember { mutableStateOf(false) }
+
     AsyncImage(
-        model = coilModel,
+        model = request,
         contentDescription = contentDescription,
         modifier = modifier
             .shimmer(isLoading = loading)
-            .clickable {
-                showImageViewer = true
-            },
+            .clickable { previewOpen = true },
         contentScale = contentScale,
         alpha = alpha,
         alignment = alignment,
-        onLoading = {
-            loading = true
-        },
-        onSuccess = {
-            loading = false
-        },
-        onError = {
-            loading = false
-        },
+        onLoading = { loading = true },
+        onSuccess = { loading = false },
+        onError = { loading = false },
     )
-    if (showImageViewer) {
+
+    if (previewOpen) {
         ImagePreviewDialog(images = listOf(displayModel ?: model ?: "")) {
-            showImageViewer = false
+            previewOpen = false
         }
     }
 }
 
-/** `~/a.png` 指向 AgentWorkspace (本地文件工具的 home), 展开成宿主机绝对路径 */
+/** "~/a.png" refers to the agent workspace home; anything else is returned unchanged. */
 private fun expandAgentHome(model: String?): String? {
     if (model == null || !model.startsWith("~/")) return model
     return runCatching { AgentWorkspace.expand(model) }.getOrDefault(model)
