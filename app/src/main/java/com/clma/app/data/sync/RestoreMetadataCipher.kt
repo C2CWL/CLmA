@@ -42,13 +42,13 @@ internal class RestoreMetadataCipher(private val key: (create: Boolean) -> Secre
         private const val ALIAS = "clma_pending_restore_metadata"
         private val keyLock = Any()
 
-        fun androidKeyStore() = RestoreMetadataCipher { create ->
+        fun androidKeyStore(alias: String = ALIAS) = RestoreMetadataCipher { create ->
             synchronized(keyLock) {
                 val store = KeyStore.getInstance(STORE).apply { load(null) }
-                (store.getKey(ALIAS, null) as? SecretKey) ?: run {
+                (store.getKey(alias, null) as? SecretKey) ?: run {
                     check(create) { "Protected restore key unavailable" }
                     KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, STORE).apply {
-                        init(KeyGenParameterSpec.Builder(ALIAS,
+                        init(KeyGenParameterSpec.Builder(alias,
                             KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
                             .setKeySize(256)
                             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)

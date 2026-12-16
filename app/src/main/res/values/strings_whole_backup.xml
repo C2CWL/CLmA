@@ -7,4 +7,12 @@
     <string name="backup_archive_plain_title">Unencrypted backup</string>
     <string name="backup_archive_plain_note">This ZIP may contain API keys, saved SSH credentials, and other private data even when Secrets is not selected. Encrypt the entire backup to protect it.</string>
     <string name="backup_archive_plain_confirm">Continue without full encryption</string>
+    <string name="backup_local_password">Local backup password</string>
+    <string name="backup_local_saved">Saved on this device. Local exports are encrypted. Tap to change or clear the password.</string>
+    <string name="backup_local_plain">No password saved. Exports are plain ZIP files and skip Secrets even when selected.</string>
+    <string name="backup_local_help">Enter 12–256 characters. Keep a separate copy. Changing or clearing this password leaves existing backups protected by their original passwords.</string>
+    <string name="backup_local_clear">Clear saved password</string>
+    <string name="backup_local_save_failed">Could not update the saved password.</string>
+    <string name="backup_local_changed">The backup password setting changed. Start the export again.</string>
+    <string name="backup_local_export_failed">Export failed: %1$s</string>
 </resources>

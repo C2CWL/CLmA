@@ -34,6 +34,8 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 
+internal class ArchiveAuthenticationException(message: String, cause: Throwable) : java.io.IOException(message, cause)
+
 /** Shared archive format and restore lifecycle for local, WebDAV and S3 backups. */
 class BackupManager(
     private val context: Context,
@@ -44,6 +46,7 @@ class BackupManager(
     private val usageLedger: UsageLedger,
 ) {
     private val restoreMutex = Mutex()
+    internal val localBackups by lazy { LocalBackups(context, this) }
     val localSnapshots by lazy { LocalSnapshotManager(context, this, settingsStore) }
 
     /** Estimated (pre-compression) size of each selectable [BackupItem]. Runs on the IO dispatcher. */
@@ -232,8 +235,12 @@ class BackupManager(
                                         { restoreContext.ensureActive() }, { decrypted.usableSpace })
                                 }
                             }
-                        } catch (_: WholeBackupEncryption.InvalidArchive) {
-                            throw java.io.IOException(context.getString(R.string.backup_archive_unlock_failed))
+                        } catch (error: WholeBackupEncryption.InvalidArchive) {
+                            val message = context.getString(R.string.backup_archive_unlock_failed)
+                            if (error.cause is javax.crypto.AEADBadTagException) {
+                                throw ArchiveAuthenticationException(message, error)
+                            }
+                            throw java.io.IOException(message, error)
                         } finally { password.fill('\u0000') }
                         decrypted
                     } else archive
