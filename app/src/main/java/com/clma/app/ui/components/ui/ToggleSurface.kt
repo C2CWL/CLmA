@@ -13,6 +13,12 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 
+/**
+ * Clickable surface that reports a checked/unchecked state to accessibility services.
+ * Checked: primary content color over [checkedColor] (transparent unless the caller sets one).
+ * Unchecked: onSurface content color over a transparent background. Pill shaped by default,
+ * labelLarge text style, no elevation.
+ */
 @Composable
 fun ToggleSurface(
     checked: Boolean,
@@ -23,21 +29,22 @@ fun ToggleSurface(
     checkedColor: Color = Color.Transparent,
     content: @Composable () -> Unit
 ) {
-    val contentColor =
-        if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+    val scheme = MaterialTheme.colorScheme
+    val background = if (checked) checkedColor else Color.Transparent
+    val foreground = if (checked) scheme.primary else scheme.onSurface
+    val stateModifier = modifier.semantics {
+        toggleableState = if (checked) ToggleableState.On else ToggleableState.Off
+    }
     Surface(
         onClick = onClick,
-        color = if (checked) checkedColor else Color.Transparent,
-        contentColor = contentColor,
-        modifier = modifier.semantics {
-            toggleableState = ToggleableState(checked)
-        },
+        modifier = stateModifier,
+        enabled = true,
         shape = shape,
+        color = background,
+        contentColor = foreground,
         tonalElevation = 0.dp,
-        shadowElevation = 0.dp
+        shadowElevation = 0.dp,
     ) {
-        ProvideTextStyle(MaterialTheme.typography.labelLarge) {
-            content()
-        }
+        ProvideTextStyle(value = MaterialTheme.typography.labelLarge, content = content)
     }
 }

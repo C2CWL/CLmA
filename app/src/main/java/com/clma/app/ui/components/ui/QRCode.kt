@@ -11,11 +11,15 @@ import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
 import androidx.core.graphics.createBitmap
-import androidx.core.graphics.set
+import com.clma.app.R
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
-import com.clma.app.R
 
+/**
+ * Renders [value] as a QR code image of [size] x [size] pixels.
+ * Unspecified [color] falls back to the theme secondary color; unspecified [backgroundColor]
+ * falls back to transparent. The accessibility label announces the encoded value.
+ */
 @Composable
 fun QRCode(
     value: String,
@@ -24,25 +28,25 @@ fun QRCode(
     color: Color = Color.Unspecified,
     backgroundColor: Color = Color.Unspecified
 ) {
-    val actualColor = color.takeOrElse { MaterialTheme.colorScheme.secondary }
-    val actualBackgroundColor = backgroundColor.takeOrElse { Color.Transparent }
+    val dark = color.takeOrElse { MaterialTheme.colorScheme.secondary }.toArgb()
+    val light = backgroundColor.takeOrElse { Color.Transparent }.toArgb()
 
-    val qrCodeWriter = remember { QRCodeWriter() }
-    val bitMatrix = remember(value) {
-        qrCodeWriter.encode(value, BarcodeFormat.QR_CODE, size, size)
-    }
-    val bitmap = remember(bitMatrix) {
-        createBitmap(size, size).apply {
+    val writer = remember { QRCodeWriter() }
+    val matrix = remember(value, size) { writer.encode(value, BarcodeFormat.QR_CODE, size, size) }
+    // As before, the bitmap is rebuilt only when the encoded matrix changes, not on color changes.
+    val bitmap = remember(matrix) {
+        val pixels = IntArray(size * size)
+        for (y in 0 until size) {
+            val row = y * size
             for (x in 0 until size) {
-                for (y in 0 until size) {
-                    this[x, y] = if (bitMatrix[x, y]) actualColor.toArgb() else actualBackgroundColor.toArgb()
-                }
+                pixels[row + x] = if (matrix.get(x, y)) dark else light
             }
         }
+        createBitmap(size, size).also { it.setPixels(pixels, 0, size, 0, 0, size, size) }
     }
     Image(
         bitmap = bitmap.asImageBitmap(),
         contentDescription = stringResource(R.string.accessibility_qr_code_value, value),
-        modifier = modifier
+        modifier = modifier,
     )
 }

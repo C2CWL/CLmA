@@ -17,21 +17,22 @@ import java.io.File
 
 val LocalChatFontFamily = staticCompositionLocalOf<FontFamily?> { null }
 
+/** Provides the chat font family and the chat-only text scale to the chat content. */
 @Composable
 fun ChatFontProvider(
     displaySetting: DisplaySetting,
     content: @Composable () -> Unit,
 ) {
-    val chatFontFamily = rememberChatFontFamily(displaySetting)
-    CompositionLocalProvider(LocalChatFontFamily provides chatFontFamily) {
+    val family = rememberChatFontFamily(displaySetting)
+    CompositionLocalProvider(LocalChatFontFamily provides family) {
         ChatTextScaleScope(content)
     }
 }
 
 /**
- * Runs [content] with the UI font size cancelled: `Density.fontScale` goes back to the system
+ * Runs [content] with the UI font size cancelled: Density.fontScale goes back to the system
  * font scale, so text in here is sized by the system scale and the chat font size slider only.
- * `dp` layout is untouched. Everything outside (top bar, input, settings, menus) keeps the UI
+ * dp layout is untouched. Everything outside (top bar, input, settings, menus) keeps the UI
  * font size.
  */
 @Composable
@@ -49,63 +50,66 @@ fun ChatTextScaleScope(content: @Composable () -> Unit) {
 @Composable
 fun rememberChatFontFamily(displaySetting: DisplaySetting): FontFamily {
     val context = LocalContext.current
-    return remember(
-        displaySetting.chatFontFamily,
-        displaySetting.chatCustomFontPath,
-    ) {
-        displaySetting.resolveChatFontFamily(context)
-    }
+    val family = displaySetting.chatFontFamily
+    val customPath = displaySetting.chatCustomFontPath
+    return remember(family, customPath) { displaySetting.resolveChatFontFamily(context) }
 }
 
 fun DisplaySetting.resolveChatFontFamily(context: Context): FontFamily =
-    resolveFontFamily(context, chatFontFamily, chatCustomFontPath)
+    FontChoice(chatFontFamily, chatCustomFontPath).toFontFamily(context)
 
 /** The app-wide UI font ([DisplaySetting.uiFontFamily]); same rules as the chat font. */
 fun DisplaySetting.resolveUiFontFamily(context: Context): FontFamily =
-    resolveFontFamily(context, uiFontFamily, uiCustomFontPath)
+    FontChoice(uiFontFamily, uiCustomFontPath).toFontFamily(context)
 
 /** Resolves the native [Typeface] for the chat font, or null for system default. */
 fun DisplaySetting.resolveChatTypeface(context: Context): Typeface? =
-    resolveTypeface(context, chatFontFamily, chatCustomFontPath)
+    FontChoice(chatFontFamily, chatCustomFontPath).toTypeface(context)
 
 /** Resolves the native [Typeface] for the app-wide UI font, or null for system default. */
 fun DisplaySetting.resolveUiTypeface(context: Context): Typeface? =
-    resolveTypeface(context, uiFontFamily, uiCustomFontPath)
+    FontChoice(uiFontFamily, uiCustomFontPath).toTypeface(context)
 
-private fun resolveFontFamily(context: Context, family: ChatFontFamily, customFontPath: String): FontFamily =
-    when (family) {
+/** A font selection plus the custom font file path that only matters for [ChatFontFamily.CUSTOM]. */
+private class FontChoice(val family: ChatFontFamily, val customPath: String) {
+    fun toFontFamily(context: Context): FontFamily = when (family) {
         ChatFontFamily.DEFAULT -> FontFamily.Default
         ChatFontFamily.SERIF -> FontFamily.Serif
         ChatFontFamily.MONOSPACE -> FontFamily.Monospace
-        ChatFontFamily.CUSTOM -> loadCustomFontFamily(context, customFontPath) ?: FontFamily.Default
+        ChatFontFamily.CUSTOM -> customFontFamily(context) ?: FontFamily.Default
     }
 
-private fun resolveTypeface(context: Context, family: ChatFontFamily, customFontPath: String): Typeface? =
-    when (family) {
+    /** Null means "use the platform default typeface". */
+    fun toTypeface(context: Context): Typeface? = when (family) {
         ChatFontFamily.DEFAULT -> null
         ChatFontFamily.SERIF -> Typeface.SERIF
         ChatFontFamily.MONOSPACE -> Typeface.MONOSPACE
-        ChatFontFamily.CUSTOM -> loadCustomTypeface(context, customFontPath)
+        ChatFontFamily.CUSTOM -> customFontFile(context)?.let { file ->
+            runCatching { Typeface.createFromFile(file) }.getOrNull()
+        }
     }
 
-private fun loadCustomTypeface(context: Context, relativePath: String): Typeface? {
-    val file = resolveFilesDirFile(context, relativePath) ?: return null
-    if (!file.isFile) return null
-    return runCatching { Typeface.createFromFile(file) }.getOrNull()
+    private fun customFontFile(context: Context): File? =
+        resolveFilesDirFile(context, customPath)?.takeIf { it.isFile }
+
+    private fun customFontFamily(context: Context): FontFamily? {
+        val file = customFontFile(context) ?: return null
+        // Validate with the platform loader first; an unreadable font falls back to default.
+        return runCatching {
+            Typeface.createFromFile(file)
+            FontFamily(Font(file))
+        }.getOrNull()
+    }
 }
 
-private fun loadCustomFontFamily(context: Context, relativePath: String): FontFamily? {
-    val file = resolveFilesDirFile(context, relativePath) ?: return null
-    if (!file.isFile) return null
-    return runCatching {
-        Typeface.createFromFile(file)
-        FontFamily(Font(file))
-    }.getOrNull()
-}
-
+/**
+ * Resolves [relativePath] inside the app files directory. Returns null for blank paths, for paths
+ * that escape the files directory (e.g. via ".."), and when canonicalization fails.
+ */
 internal fun resolveFilesDirFile(context: Context, relativePath: String): File? {
     if (relativePath.isBlank()) return null
-    val filesDir = runCatching { context.filesDir.canonicalFile }.getOrNull() ?: return null
-    val file = runCatching { File(filesDir, relativePath).canonicalFile }.getOrNull() ?: return null
-    return file.takeIf { it.path.startsWith("${filesDir.path}${File.separator}") }
+    val root = runCatching { context.filesDir.canonicalFile }.getOrNull() ?: return null
+    val candidate = runCatching { File(root, relativePath).canonicalFile }.getOrNull() ?: return null
+    val inside = candidate.path.startsWith(root.path + File.separator)
+    return if (inside) candidate else null
 }

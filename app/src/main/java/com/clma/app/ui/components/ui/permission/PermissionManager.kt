@@ -3,42 +3,32 @@ package com.clma.app.ui.components.ui.permission
 import androidx.compose.runtime.Composable
 
 /**
- * 权限管理器组件
- * 自动处理权限请求对话框的显示和隐藏
+ * Hosts [content] and, while [permissionState] is waiting for the user to read the rationale,
+ * shows the rationale dialog above it.
  *
- * 使用方式：
- * ```
- * val permissionState = rememberPermissionState(permissions)
- *
- * PermissionManager(permissionState = permissionState) {
- *     // 你的UI内容
- *     YourContent()
- * }
- * ```
+ * Dialog actions:
+ * - proceed: continue with the system permission request;
+ * - cancel: drop the pending request;
+ * - open settings: open the app settings page and then drop the pending request.
  */
 @Composable
 fun PermissionManager(
     permissionState: PermissionState,
     content: @Composable () -> Unit = {},
 ) {
-    // 显示权限请求说明对话框
-    if (permissionState.showRationaleDialog && permissionState.currentRationalePermissions.isNotEmpty()) {
+    val rationalePermissions = permissionState.currentRationalePermissions
+    val showRationale = permissionState.showRationaleDialog && rationalePermissions.isNotEmpty()
+    if (showRationale) {
         PermissionRationaleDialog(
-            permissions = permissionState.currentRationalePermissions,
+            permissions = rationalePermissions,
             permanentlyDeniedPermissions = permissionState.permanentlyDeniedPermissions,
-            onProceed = {
-                permissionState.proceedFromRationale()
-            },
-            onCancel = {
-                permissionState.cancelPermissionRequest()
-            },
+            onProceed = { permissionState.proceedFromRationale() },
+            onCancel = { permissionState.cancelPermissionRequest() },
             onOpenSettings = {
                 permissionState.openAppSettings()
                 permissionState.cancelPermissionRequest()
-            }
+            },
         )
     }
-
-    // 主要内容
     content()
 }
