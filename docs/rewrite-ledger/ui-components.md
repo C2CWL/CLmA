@@ -56,3 +56,15 @@
 ## 跳过
 - C2CWL 自己写的：message/ChatMessagePartVisibility, ChatMessageStepCollapse, MessageActionsStyle, ToolCallPresentation, UsageLineStyle, WallpaperContrastPlate, richtext/HtmlEntities, ui/CleanPanel, ExpressiveMenu, FrostedPlate, FrostedPlateSpec, LoopPhase, PercentSlider, SettingSlider, ai/ToolDisplay, ai/ModelProviderChip, ai/ChatConversationSettingsPanel, ai/ChatToolPresetSheet, message/BotVoiceNote, message/ChatMessageTimeline, message/MessageActionFooter, message/ModernTurnUsageChip, message/SecretResultCard, ui/AppAlertDialog, ui/SheetListOverscroll, ui/ThinkingIndicators, update/VersionChangelog
 - 图标（规定不碰）：ui/icons/Heart.kt, ui/icons/Reasoning.kt
+
+## 第 12 个 PR（用 Codex gpt-6.3-astra 改，人工逐个核对 diff）
+| 文件 | 处理 | 说明 |
+|---|---|---|
+| ai/SearchPicker.kt | 重写 | 卡片/胶囊/按钮三种入口共用面板；开关状态判断不变；拆出 internal searchIndicatorActive |
+| message/ChatMessageReasoning.kt | 重写 | 流式预览、200ms 计时、旁白展开阈值不变；拆出 internal reasoningToggle/narrationHeading/narrationNeedsDetails |
+| message/tools/WorkspaceToolUIs.kt | 重写 | 编辑/读取/写入/Shell 的摘要和详情、运行中快照规则不变；删掉未使用的私有 long()；拆出 internal shellCaption/shellExcerpt/workspaceLanguage |
+| richtext/HighlightCodeBlock.kt | 重写 | 折叠 10 行、行号、保存后缀、预览按钮不变；拆出 internal codeFileSuffix |
+| richtext/SimpleHtmlBlock.kt | 重写 | 标签渲染、CSS 颜色、进度条宽度、表格表头规则不变；链接仍只存注解不响应点击；拆出 internal htmlProperties/htmlProgress |
+| ui/ChainOfThought.kt | 重写 | 折叠只显示尾部若干步、forceExpanded、时间线不变；拆出 internal visibleChainSteps |
+| ui/UIAvatar.kt | 重写 | 选图复制到临时文件再裁剪、失败时直接裁剪原图、SHA-1 色相不变；拆出 internal avatarHue |
+| 新增测试 | | ComponentRulesTest |

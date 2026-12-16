@@ -75,24 +75,13 @@ fun TextAvatar(
     loading: Boolean = false,
     color: Color = MaterialTheme.colorScheme.secondaryContainer
 ) {
-    Box(
-        modifier = modifier
-            .then(Modifier.size(32.dp))
-            .clip(shape = rememberAvatarShape(loading))
-            .background(color),
-        contentAlignment = Alignment.Center
-    ) {
+    val frame = modifier.then(Modifier.size(32.dp)).clip(rememberAvatarShape(loading)).background(color)
+    Box(frame, contentAlignment = Alignment.Center) {
         Text(
-            text = text.take(1).uppercase(),
-            color = LocalContentColor.current,
-            maxLines = 1,
-            overflow = TextOverflow.Clip,
-            autoSize = TextAutoSize.StepBased(
-                minFontSize = 8.sp,
-                maxFontSize = 32.sp,
-                stepSize = 1.sp
-            ),
-            lineHeight = 0.8.em
+            text.take(1).uppercase(),
+            color = LocalContentColor.current, maxLines = 1, overflow = TextOverflow.Clip,
+            autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 32.sp, stepSize = 1.sp),
+            lineHeight = 0.8.em,
         )
     }
 }
@@ -105,268 +94,205 @@ fun UIAvatar(
     loading: Boolean = false,
     onUpdate: ((Avatar) -> Unit)? = null,
     onClick: (() -> Unit)? = null,
-    /**
-     * Brand-icon name (usually a model's `modelId`) to draw *in place of* the procedural default
-     * when [value] is [Avatar.Dummy]. Null keeps the generated letter/gradient avatar.
-     */
     modelIconName: String? = null,
 ) {
-    val filesManager: FilesManager = koinInject()
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var showPickOption by remember { mutableStateOf(false) }
-    var showEmojiPicker by remember { mutableStateOf(false) }
-    var showUrlInput by remember { mutableStateOf(false) }
-    var urlInput by remember { mutableStateOf("") }
-    var preCropTempFile by remember { mutableStateOf<File?>(null) }
+    val pickImage = rememberImagePicker(onUpdate)
+    var options by remember { mutableStateOf(false) }
+    var emojiSheet by remember { mutableStateOf(false) }
+    var urlDialog by remember { mutableStateOf(false) }
+    var address by remember { mutableStateOf("") }
 
-    val (_, launchImageCrop) = useCropLauncher(
-        onCroppedImageReady = { croppedUri ->
-            val localUris = filesManager.createChatFilesByContents(listOf(croppedUri))
-            localUris.firstOrNull()?.let { localUri ->
-                onUpdate?.invoke(Avatar.Image(localUri.toString()))
-            }
-        },
-        onCleanup = {
-            preCropTempFile?.delete()
-            preCropTempFile = null
-        },
-        aspectRatio = 1f to 1f,
-        freeStyleCropEnabled = false
-    )
-
-    val imagePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri: Uri? ->
-        uri?.let { selectedUri ->
-            scope.launch {
-                val tempFile = File(context.appTempFolder, "avatar_pick_${System.currentTimeMillis()}.jpg")
-                runCatching {
-                    withContext(Dispatchers.IO) {
-                        context.contentResolver.openInputStream(selectedUri)?.use { input ->
-                            tempFile.outputStream().use { output -> input.copyTo(output) }
-                        } ?: error("Failed to open input stream for $selectedUri")
-                    }
-                    preCropTempFile?.delete()
-                    preCropTempFile = tempFile
-                    launchImageCrop(tempFile.toUri())
-                }.onFailure {
-                    tempFile.delete()
-                    launchImageCrop(selectedUri)
-                }
-            }
-        }
-    }
-
-    Box(modifier = modifier.then(Modifier.size(32.dp))) {
+    Box(modifier.then(Modifier.size(32.dp))) {
         Surface(
-            shape = rememberAvatarShape(loading),
-            modifier = Modifier.fillMaxSize(),
             onClick = {
                 onClick?.invoke()
-                if (onUpdate != null) showPickOption = true
+                if (onUpdate != null) options = true
             },
+            shape = rememberAvatarShape(loading),
+            modifier = Modifier.fillMaxSize(),
             tonalElevation = 4.dp,
             color = MaterialTheme.colorScheme.secondaryContainer,
         ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier.fillMaxSize()
-            ) {
-                when (value) {
-                    is Avatar.Image -> {
-                        AsyncImage(
-                            model = value.url,
-                            contentDescription = null,
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop,
-                        )
-                    }
-
-                    is Avatar.Emoji -> {
-                        Text(
-                            text = value.content,
-                            autoSize = TextAutoSize.StepBased(
-                                minFontSize = 15.sp,
-                                maxFontSize = 30.sp,
-                            ),
-                            lineHeight = 0.8.em,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(5.dp)
-                        )
-                    }
-
-                    is Avatar.Dummy -> {
-                        if (modelIconName != null) {
-                            AutoAIIconFill(
-                                name = modelIconName,
-                                modifier = Modifier.fillMaxSize(),
-                                loading = loading,
-                            )
-                        } else {
-                            ProceduralAvatar(
-                                name = name,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                    }
-                }
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                AvatarFace(value, name, modelIconName, loading)
             }
         }
-
-        // Show edit icon when editable
-        if (onUpdate != null) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .size(14.dp)
-                    .clip(MaterialTheme.shapes.small)
-                    .background(MaterialTheme.colorScheme.tertiaryContainer),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = HugeIcons.Edit03,
-                    contentDescription = stringResource(R.string.accessibility_edit_avatar),
-                    modifier = Modifier
-                        .size(10.dp)
-                        .padding(1.dp),
-                    tint = MaterialTheme.colorScheme.onTertiaryContainer
-                )
-            }
-        }
+        if (onUpdate != null) EditBadge(Modifier.align(Alignment.BottomEnd))
     }
 
-    if (showPickOption) {
-        AlertDialog(
-            onDismissRequest = {
-                showPickOption = false
+    if (options) {
+        AvatarChoices(
+            dismiss = { options = false },
+            image = pickImage,
+            emoji = { emojiSheet = true },
+            url = {
+                address = ""
+                urlDialog = true
             },
-            title = {
-                Text(text = stringResource(id = R.string.avatar_change_avatar))
-            },
-            text = {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Button(
-                        onClick = {
-                            showPickOption = false
-                            imagePickerLauncher.launch("image/*")
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(text = stringResource(id = R.string.avatar_pick_image))
-                    }
-                    Button(
-                        onClick = {
-                            showPickOption = false
-                            showEmojiPicker = true
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(text = stringResource(id = R.string.avatar_pick_emoji))
-                    }
-                    Button(
-                        onClick = {
-                            showPickOption = false
-                            urlInput = ""
-                            showUrlInput = true
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(text = stringResource(id = R.string.avatar_input_url))
-                    }
-                    Button(
-                        onClick = {
-                            showPickOption = false
-                            onUpdate?.invoke(Avatar.Dummy)
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(text = stringResource(id = R.string.avatar_reset))
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showPickOption = false
-                    }
-                ) {
-                    Text(stringResource(id = R.string.avatar_cancel))
-                }
-            }
+            reset = { onUpdate?.invoke(Avatar.Dummy) },
         )
     }
-
-    if (showEmojiPicker) {
+    if (emojiSheet) {
         ModalBottomSheet(
-            onDismissRequest = {
-                showEmojiPicker = false
-            },
-            sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
+            onDismissRequest = { emojiSheet = false },
+            sheetState = rememberBottomSheetState(
+                initialValue = SheetValue.Hidden,
+                enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+            ),
         ) {
             EmojiPicker(
-                onEmojiSelected = { emoji ->
-                    onUpdate?.invoke(Avatar.Emoji(content = emoji.emoji))
-                    showEmojiPicker = false
+                onEmojiSelected = {
+                    onUpdate?.invoke(Avatar.Emoji(content = it.emoji))
+                    emojiSheet = false
                 },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .wrapContentHeight()
-                    .padding(16.dp)
+                modifier = Modifier.fillMaxWidth().wrapContentHeight().padding(16.dp),
             )
         }
     }
-
-    if (showUrlInput) {
-        AlertDialog(
-            onDismissRequest = {
-                showUrlInput = false
-            },
-            title = {
-                Text(text = stringResource(id = R.string.avatar_url_dialog_title))
-            },
-            text = {
-                OutlinedTextField(
-                    value = urlInput,
-                    onValueChange = { urlInput = it },
-                    label = { Text(stringResource(id = R.string.avatar_url_hint)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        if (urlInput.isNotBlank()) {
-                            onUpdate?.invoke(Avatar.Image(urlInput.trim()))
-                            showUrlInput = false
-                        }
-                    }
-                ) {
-                    Text(stringResource(id = R.string.avatar_url_confirm))
+    if (urlDialog) {
+        AddressDialog(
+            address = address,
+            edit = { address = it },
+            dismiss = { urlDialog = false },
+            confirm = {
+                if (address.isNotBlank()) {
+                    onUpdate?.invoke(Avatar.Image(address.trim()))
+                    urlDialog = false
                 }
             },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        showUrlInput = false
-                    }
-                ) {
-                    Text(stringResource(id = R.string.avatar_cancel))
-                }
-            }
         )
     }
 }
 
-/**
- * Avatar for an assistant. When the assistant carries no picture of its own (the default
- * [Avatar.Dummy]) and a model can be resolved — its own chat model, or the global default — the
- * model's brand icon stands in for it, so a fresh assistant looks like the model it runs on
- * instead of a generated letter. A real picture/emoji avatar always wins.
- */
+@Composable
+private fun rememberImagePicker(update: ((Avatar) -> Unit)?): () -> Unit {
+    val files: FilesManager = koinInject()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var pending by remember { mutableStateOf<File?>(null) }
+    val (_, crop) = useCropLauncher(
+        onCroppedImageReady = { uri ->
+            val first = files.createChatFilesByContents(listOf(uri)).firstOrNull()
+            if (first != null) update?.invoke(Avatar.Image(first.toString()))
+        },
+        onCleanup = {
+            pending?.delete()
+            pending = null
+        },
+        aspectRatio = 1f to 1f,
+        freeStyleCropEnabled = false,
+    )
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { source: Uri? ->
+        if (source != null) scope.launch {
+            val copy = File(context.appTempFolder, "avatar_pick_${System.currentTimeMillis()}.jpg")
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val stream = context.contentResolver.openInputStream(source)
+                        ?: error("Failed to open input stream for $source")
+                    stream.use { input -> copy.outputStream().use { output -> input.copyTo(output) } }
+                }
+                pending?.delete()
+                pending = copy
+                crop(copy.toUri())
+            }.onFailure {
+                copy.delete()
+                crop(source)
+            }
+        }
+    }
+    return { picker.launch("image/*") }
+}
+
+@Composable
+private fun AvatarFace(value: Avatar, name: String, brand: String?, loading: Boolean) {
+    val fill = Modifier.fillMaxSize()
+    when (value) {
+        is Avatar.Dummy -> if (brand == null) {
+            GradientFace(name, fill)
+        } else {
+            AutoAIIconFill(name = brand, modifier = fill, loading = loading)
+        }
+        is Avatar.Image -> AsyncImage(
+            model = value.url, contentDescription = null, modifier = fill, contentScale = ContentScale.Crop,
+        )
+        is Avatar.Emoji -> Text(
+            value.content, Modifier.padding(5.dp),
+            autoSize = TextAutoSize.StepBased(minFontSize = 15.sp, maxFontSize = 30.sp),
+            lineHeight = 0.8.em, textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+private fun EditBadge(modifier: Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    Box(
+        modifier.size(14.dp).clip(MaterialTheme.shapes.small).background(scheme.tertiaryContainer),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            HugeIcons.Edit03, stringResource(R.string.accessibility_edit_avatar),
+            Modifier.size(10.dp).padding(1.dp), tint = scheme.onTertiaryContainer,
+        )
+    }
+}
+
+@Composable
+private fun AvatarChoices(
+    dismiss: () -> Unit,
+    image: () -> Unit,
+    emoji: () -> Unit,
+    url: () -> Unit,
+    reset: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = dismiss,
+        title = { Text(stringResource(R.string.avatar_change_avatar)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Choice(R.string.avatar_pick_image, dismiss, image)
+                Choice(R.string.avatar_pick_emoji, dismiss, emoji)
+                Choice(R.string.avatar_input_url, dismiss, url)
+                Choice(R.string.avatar_reset, dismiss, reset)
+            }
+        },
+        confirmButton = { CancelAvatarEdit(dismiss) },
+    )
+}
+
+@Composable
+private fun Choice(label: Int, dismiss: () -> Unit, select: () -> Unit) {
+    Button(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = {
+            dismiss()
+            select()
+        },
+    ) { Text(stringResource(label)) }
+}
+
+@Composable
+private fun CancelAvatarEdit(dismiss: () -> Unit) {
+    TextButton(onClick = dismiss) { Text(stringResource(R.string.avatar_cancel)) }
+}
+
+@Composable
+private fun AddressDialog(address: String, edit: (String) -> Unit, dismiss: () -> Unit, confirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = dismiss,
+        title = { Text(stringResource(R.string.avatar_url_dialog_title)) },
+        text = {
+            OutlinedTextField(
+                value = address, onValueChange = edit, singleLine = true,
+                label = { Text(stringResource(R.string.avatar_url_hint)) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        confirmButton = { TextButton(onClick = confirm) { Text(stringResource(R.string.avatar_url_confirm)) } },
+        dismissButton = { CancelAvatarEdit(dismiss) },
+    )
+}
+
 @Composable
 fun AssistantAvatar(
     assistant: Assistant,
@@ -384,16 +310,11 @@ fun AssistantAvatar(
         settings.chatModelId,
         settings.providers,
     ) {
-        if (assistant.avatar is Avatar.Dummy) {
-            val modelId = assistant.chatModelId ?: settings.chatModelId
-            settings.providers
-                .asSequence()
-                .flatMap { it.models.asSequence() }
-                .firstOrNull { it.id == modelId }
-                ?.modelId
-        } else {
-            null
-        }
+        if (assistant.avatar !is Avatar.Dummy) return@remember null
+        val target = assistant.chatModelId ?: settings.chatModelId
+        settings.providers.firstNotNullOfOrNull { provider ->
+            provider.models.firstOrNull { it.id == target }
+        }?.modelId
     }
     UIAvatar(
         name = name,
@@ -406,30 +327,20 @@ fun AssistantAvatar(
     )
 }
 
-@Composable
-private fun ProceduralAvatar(name: String, modifier: Modifier = Modifier) {
-    val (fromColor, toColor) = remember(name) {
-        vercelAvatarColors(name.ifBlank { "?" })
-    }
-    Canvas(modifier = modifier) {
-        drawRect(
-            brush = Brush.linearGradient(
-                colors = listOf(fromColor, toColor),
-                start = Offset(0f, 0f),
-                end = Offset(size.width, size.height)
-            )
-        )
-    }
+internal fun avatarHue(name: String): Float {
+    val digest = MessageDigest.getInstance("SHA-1").digest(name.toByteArray(Charsets.UTF_8))
+    return (digest.sumOf { it.toInt() and 0xFF } % 360).toFloat()
 }
 
-private fun vercelAvatarColors(name: String): Pair<Color, Color> {
-    val bytes = MessageDigest.getInstance("SHA-1").digest(name.toByteArray(Charsets.UTF_8))
-    val sum = bytes.fold(0) { acc, b -> acc + (b.toInt() and 0xFF) }
-    val hue = (sum % 360).toFloat()
-    return Pair(
-        hslToColor(hue, 0.65f, 0.55f),
-        hslToColor((hue + 120f) % 360f, 0.65f, 0.55f)
-    )
+@Composable
+private fun GradientFace(name: String, modifier: Modifier) {
+    val colors = remember(name) {
+        val hue = avatarHue(name.ifBlank { "?" })
+        listOf(hslToColor(hue, 0.65f, 0.55f), hslToColor((hue + 120f) % 360f, 0.65f, 0.55f))
+    }
+    Canvas(modifier) {
+        drawRect(Brush.linearGradient(colors, start = Offset(0f, 0f), end = Offset(size.width, size.height)))
+    }
 }
 
 private fun hslToColor(h: Float, s: Float, l: Float): Color {

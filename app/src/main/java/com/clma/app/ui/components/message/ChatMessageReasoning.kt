@@ -70,143 +70,120 @@ enum class ReasoningCardState(val expanded: Boolean) {
     Expanded(true),
 }
 
-@Stable
-private class ReasoningState(
-    val scrollState: ScrollState,
-    initialDuration: Duration,
-) {
-    var expandState by mutableStateOf(ReasoningCardState.Collapsed)
-    var duration by mutableStateOf(initialDuration)
+internal fun reasoningToggle(open: Boolean, streaming: Boolean): ReasoningCardState = when {
+    open -> ReasoningCardState.Expanded
+    streaming -> ReasoningCardState.Preview
+    else -> ReasoningCardState.Collapsed
+}
 
-    fun onExpandedChange(nextExpanded: Boolean, loading: Boolean) {
-        expandState = if (loading) {
-            if (nextExpanded) ReasoningCardState.Expanded else ReasoningCardState.Preview
-        } else {
-            if (nextExpanded) ReasoningCardState.Expanded else ReasoningCardState.Collapsed
-        }
-    }
+internal fun narrationHeading(body: String): String =
+    body.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() } ?: body.take(48)
+
+internal fun narrationNeedsDetails(body: String, heading: String): Boolean =
+    body.length > 96 || heading != body
+
+@Stable
+private class ThinkingSession(val scroll: ScrollState, elapsed: Duration) {
+    var card by mutableStateOf(ReasoningCardState.Collapsed)
+    var duration by mutableStateOf(elapsed)
 }
 
 @Composable
-private fun rememberReasoningState(
-    reasoning: UIMessagePart.Reasoning,
-    generationActive: Boolean,
-): Pair<ReasoningState, Boolean> {
-    val settings = LocalSettings.current
-    // An interrupted part may remain open after this message stops generating.
-    val loading = generationActive && reasoning.finishedAt == null
-    val scrollState = rememberScrollState()
-
-    val state = remember(reasoning.createdAt) {
-        ReasoningState(
-            scrollState = scrollState,
-            initialDuration = reasoning.finishedAt?.let { it - reasoning.createdAt }
-                ?: (Clock.System.now() - reasoning.createdAt)
-        )
+private fun rememberSession(reasoning: UIMessagePart.Reasoning, loading: Boolean): ThinkingSession {
+    val display = LocalSettings.current.displaySetting
+    val scroll = rememberScrollState()
+    val start = reasoning.createdAt
+    val end = reasoning.finishedAt
+    val session = remember(start) {
+        ThinkingSession(scroll, (end ?: Clock.System.now()) - start)
     }
 
     LaunchedEffect(reasoning.reasoning, loading) {
-        if (loading) {
-            if (!state.expandState.expanded && settings.displaySetting.showThinkingContent)
-                state.expandState = ReasoningCardState.Preview
-            // 流式期间每个 delta 都调用：用 animateScrollTo 会在每次新 token 到来时取消
-            // 上一个动画协程再起一个新的，动画帧与列表自动跟随滚动抢同一帧的主线程时间。
-            // 直接 scrollTo 一步到位，视觉上没有区别（内容本来就在底部追加）。
-            scrollState.scrollTo(scrollState.maxValue)
-        } else {
-            if (state.expandState.expanded) {
-                state.expandState = if (settings.displaySetting.autoCloseThinking)
-                    ReasoningCardState.Collapsed
-                else
-                    ReasoningCardState.Expanded
+        when {
+            loading -> {
+                if (!session.card.expanded && display.showThinkingContent) {
+                    session.card = ReasoningCardState.Preview
+                }
+                scroll.scrollTo(scroll.maxValue)
             }
+            session.card.expanded -> session.card = reasoningToggle(!display.autoCloseThinking, false)
         }
     }
-
-    LaunchedEffect(loading, reasoning.createdAt, reasoning.finishedAt) {
-        if (loading) {
-            while (isActive) {
-                state.duration = (reasoning.finishedAt ?: Clock.System.now()) - reasoning.createdAt
-                // 这个计时器每 tick 都会重组整个思考卡（标题 + 内容）。50ms 是 20fps 的
-                // 无谓重组，而秒表本身只显示到 0.1s 精度，200ms 已经足够顺滑。
-                delay(200)
-            }
-        } else {
-            reasoning.finishedAt?.let { state.duration = it - reasoning.createdAt }
+    LaunchedEffect(loading, start, end) {
+        if (!loading) {
+            if (end != null) session.duration = end - start
+            return@LaunchedEffect
+        }
+        while (isActive) {
+            session.duration = (end ?: Clock.System.now()) - start
+            delay(200)
         }
     }
-
-    return state to loading
+    return session
 }
 
+private fun Modifier.previewWindow(scroll: ScrollState, fade: Float): Modifier =
+    graphicsLayer { alpha = 0.99f }
+        .drawWithCache {
+            val fraction = fade / size.height
+            val mask = Brush.verticalGradient(
+                0.0f to Color.Transparent, fraction to Color.Black,
+                (1 - fraction) to Color.Black, 1.0f to Color.Transparent,
+                startY = 0f, endY = size.height,
+            )
+            onDrawWithContent {
+                drawContent()
+                drawRect(brush = mask, size = Size(size.width, size.height), blendMode = BlendMode.DstIn)
+            }
+        }
+        .heightIn(max = 100.dp)
+        .verticalScroll(scroll)
+
 @Composable
-private fun ReasoningContent(
+private fun ThinkingBody(
+    session: ThinkingSession,
     reasoning: UIMessagePart.Reasoning,
     assistant: Assistant?,
-    expandState: ReasoningCardState,
-    scrollState: ScrollState,
-    fadeHeight: Float,
-    loading: Boolean,
+    fade: Float,
+    streaming: Boolean,
 ) {
-    val isPreview = expandState == ReasoningCardState.Preview
-    val reasoningTextStyle = MaterialTheme.typography.bodySmall.copy(
-        color = LocalBubbleTextColor.current ?: MaterialTheme.typography.bodySmall.color,
+    val small = MaterialTheme.typography.bodySmall
+    val style = small.copy(
+        color = LocalBubbleTextColor.current ?: small.color,
         fontFamily = LocalTextStyle.current.fontFamily,
     )
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .let { contentModifier ->
-                if (isPreview) {
-                    contentModifier
-                        .graphicsLayer { alpha = 0.99f }
-                        .drawWithCache {
-                            val brush = Brush.verticalGradient(
-                                startY = 0f,
-                                endY = size.height,
-                                colorStops = arrayOf(
-                                    0.0f to Color.Transparent,
-                                    (fadeHeight / size.height) to Color.Black,
-                                    (1 - fadeHeight / size.height) to Color.Black,
-                                    1.0f to Color.Transparent
-                                )
-                            )
-                            onDrawWithContent {
-                                drawContent()
-                                drawRect(
-                                    brush = brush,
-                                    size = Size(size.width, size.height),
-                                    blendMode = BlendMode.DstIn,
-                                )
-                            }
-                        }
-                        .heightIn(max = 100.dp)
-                        .verticalScroll(scrollState)
-                } else {
-                    contentModifier
-                }
-            }
-    ) {
-        val reasoningContent = @Composable {
+    val width = Modifier.fillMaxWidth()
+    Column(if (session.card == ReasoningCardState.Preview) width.previewWindow(session.scroll, fade) else width) {
+        WithSelection(!streaming) {
             MarkdownBlock(
                 content = reasoning.reasoning.replaceRegexes(
-                    assistant = assistant,
-                    scope = AssistantAffectScope.ASSISTANT,
-                    visual = true,
+                    assistant = assistant, scope = AssistantAffectScope.ASSISTANT, visual = true,
                 ),
-                style = reasoningTextStyle,
+                style = style,
                 modifier = Modifier.fillMaxSize(),
             )
         }
-        // 流式生成期间不启用 SelectionContainer，避免 selectable 列表并发修改导致的
-        // ConcurrentModificationException（详见 ChatMessage.kt 文本块同样处理）。
-        if (loading) {
-            reasoningContent()
-        } else {
-            SelectionContainer {
-                reasoningContent()
-            }
+    }
+}
+
+@Composable
+private fun ThinkingMarker(modern: Boolean) {
+    if (modern) {
+        Box(modifier = Modifier.size(16.dp), contentAlignment = Alignment.Center) {
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary),
+            )
         }
+    } else {
+        Icon(
+            imageVector = HugeIcons.Atom02,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+            tint = MaterialTheme.colorScheme.secondary,
+        )
     }
 }
 
@@ -219,38 +196,18 @@ fun ChainOfThoughtScope.ChatMessageReasoningStep(
     fadeHeight: Float = 64f,
     collapsedAdaptiveWidth: Boolean = false,
 ) {
-    val (state, loading) = rememberReasoningState(reasoning, generationActive)
-    val thinkingTitle = reasoning.reasoning.extractThinkingTitle()
-    val showThinkingTitle = loading && thinkingTitle != null
+    val loading = generationActive && reasoning.finishedAt == null
+    val state = rememberSession(reasoning, loading)
+    val heading = reasoning.reasoning.extractThinkingTitle().takeIf { loading }
     val chatFontFamily = LocalTextStyle.current.fontFamily
-    // 现代布局：思考条前面是一个主题色小圆点，文案写成「深度思考 · 用时 N 秒」。
     val modern = LocalSettings.current.displaySetting.usesModernChatUi
-
     ControlledChainOfThoughtStep(
-        expanded = state.expandState == ReasoningCardState.Expanded,
-        onExpandedChange = { state.onExpandedChange(it, loading) },
-        icon = {
-            if (modern) {
-                Box(modifier = Modifier.size(16.dp), contentAlignment = Alignment.Center) {
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary),
-                    )
-                }
-            } else {
-                Icon(
-                    imageVector = HugeIcons.Atom02,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.secondary,
-                )
-            }
-        },
+        expanded = state.card == ReasoningCardState.Expanded,
+        onExpandedChange = { state.card = reasoningToggle(it, loading) },
+        icon = { ThinkingMarker(modern) },
         label = {
-            if (showThinkingTitle) {
-                ReasoningTitle(title = thinkingTitle, loading = loading)
+            if (heading != null) {
+                AnimatedHeading(title = heading, loading = loading)
             } else {
                 Text(
                     text = stringResource(
@@ -264,7 +221,7 @@ fun ChainOfThoughtScope.ChatMessageReasoningStep(
             }
         },
         extra = {
-            if (showThinkingTitle && state.duration > 0.seconds) {
+            if (heading != null && state.duration > 0.seconds) {
                 Text(
                     text = state.duration.toString(DurationUnit.SECONDS, 1),
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = chatFontFamily),
@@ -274,23 +231,13 @@ fun ChainOfThoughtScope.ChatMessageReasoningStep(
             }
         },
         collapsedAdaptiveWidth = collapsedAdaptiveWidth,
-        contentVisible = state.expandState != ReasoningCardState.Collapsed,
-        content = {
-            ReasoningContent(
-                reasoning = reasoning,
-                assistant = assistant,
-                expandState = state.expandState,
-                scrollState = state.scrollState,
-                fadeHeight = fadeHeight,
-                loading = loading,
-            )
-        },
+        contentVisible = state.card.expanded,
+        content = { ThinkingBody(state, reasoning, assistant, fadeHeight, loading) },
     )
 }
 
-
 @Composable
-private fun ReasoningTitle(title: String, loading: Boolean) {
+private fun AnimatedHeading(title: String, loading: Boolean) {
     val chatFontFamily = LocalTextStyle.current.fontFamily
     AnimatedContent(
         targetState = title,
@@ -311,12 +258,6 @@ private fun ReasoningTitle(title: String, loading: Boolean) {
     }
 }
 
-
-/**
- * 过程旁白：夹在工具/思考轮次之间的短说明，并进 CoT 时间线，不当正式回答气泡。
- *
- * 短文本直接铺在步骤标题行；偏长时标题只留首行摘要，点开看全文（Markdown）。
- */
 @Composable
 fun ChainOfThoughtScope.ChatMessageNarrationStep(
     text: UIMessagePart.Text,
@@ -333,65 +274,50 @@ fun ChainOfThoughtScope.ChatMessageNarrationStep(
     }
     if (body.isEmpty()) return
 
-    val preview = remember(body) {
-        body.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
-            .ifEmpty { body.take(48) }
+    val heading = remember(body) { narrationHeading(body) }
+    val marker = @Composable {
+        Icon(HugeIcons.Message01, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    // 大约两行以上或明显长于预览时，才做成可展开，避免每句旁白都带箭头。
-    val expandable = body.length > 96 || body != preview
-
-    val icon = @Composable {
-        Icon(
-            imageVector = HugeIcons.Message01,
-            contentDescription = null,
-            modifier = Modifier.size(16.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-
-    if (expandable) {
-        var expanded by remember(text) { mutableStateOf(false) }
-        ControlledChainOfThoughtStep(
-            expanded = expanded,
-            onExpandedChange = { expanded = it },
-            icon = icon,
-            label = {
+    if (!narrationNeedsDetails(body, heading)) {
+        ChainOfThoughtStep(icon = marker, label = {
+            WithSelection(selectable) {
                 Text(
-                    text = preview,
+                    body,
                     style = MaterialTheme.typography.bodySmall.copy(fontFamily = chatFontFamily),
                     color = LocalBubbleTextColor.current ?: MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
                 )
-            },
-            content = {
-                SelectableNarration(selectable) {
-                    MarkdownBlock(
-                        content = body,
-                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = chatFontFamily),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            },
-        )
-    } else {
-        ChainOfThoughtStep(
-            icon = icon,
-            label = {
-                SelectableNarration(selectable) {
-                    Text(
-                        text = body,
-                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = chatFontFamily),
-                        color = LocalBubbleTextColor.current ?: MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            },
-        )
+            }
+        })
+        return
     }
+
+    var expanded by remember(text) { mutableStateOf(false) }
+    ControlledChainOfThoughtStep(
+        expanded = expanded,
+        onExpandedChange = { expanded = it },
+        icon = marker,
+        label = {
+            Text(
+                text = heading,
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = chatFontFamily),
+                color = LocalBubbleTextColor.current ?: MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        content = {
+            WithSelection(selectable) {
+                MarkdownBlock(
+                    content = body,
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = chatFontFamily),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+    )
 }
 
 @Composable
-private fun SelectableNarration(selectable: Boolean, content: @Composable () -> Unit) {
-    // Match the main reply: rebuilding selectable nodes mid-stream can crash Compose.
+private fun WithSelection(selectable: Boolean, content: @Composable () -> Unit) {
     if (selectable) SelectionContainer(content = content) else content()
 }
