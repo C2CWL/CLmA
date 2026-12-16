@@ -56,7 +56,12 @@ fun LatexText(
         Text(text = latex, style = merged, modifier = modifier)
         return
     }
-    with(density) {
+    LatexDrawable(drawable, modifier)
+}
+
+@Composable
+fun LatexDrawable(drawable: JLatexMathDrawable, modifier: Modifier = Modifier) {
+    with(LocalDensity.current) {
         Canvas(
             modifier = modifier.size(
                 width = drawable.bounds.width().toDp(),
@@ -112,11 +117,7 @@ private val delimiterPatterns = listOf(
 /** Removes surrounding $...$, $$...$$, \(...\) or \[...\] and trims whitespace. */
 internal fun stripMathDelimiters(latex: String): String {
     val trimmed = latex.trim()
-    for (pattern in delimiterPatterns) {
-        val match = pattern.find(trimmed) ?: continue
-        if (match.range.first == 0 && match.range.last == trimmed.lastIndex) {
-            return match.groupValues[1].trim()
-        }
-    }
-    return trimmed
+    // Require a whole-string match, then capture up to the first closing delimiter.
+    val pattern = delimiterPatterns.firstOrNull { it.matches(trimmed) } ?: return trimmed
+    return pattern.find(trimmed)?.groupValues?.get(1)?.trim() ?: trimmed
 }

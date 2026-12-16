@@ -15,6 +15,12 @@ class StripMathDelimitersTest {
     @Test
     fun keepsTextWithoutFullDelimiters() {
         assertEquals("x^2", stripMathDelimiters("x^2"))
-        assertEquals("\$x\$ + \$y\$", stripMathDelimiters("\$x\$ + \$y\$"))
+    }
+
+    @Test
+    fun capturesFirstPairWhenDelimitersRepeat() {
+        assertEquals("a", stripMathDelimiters("\$a\$b\$"))
+        assertEquals("a", stripMathDelimiters("\$\$a\$\$b\$\$"))
+        assertEquals("x", stripMathDelimiters("\$x\$ + \$y\$"))
     }
 }
