@@ -12,15 +12,22 @@ import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.clma.app.R
+import com.clma.app.data.export.ExporterState
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.File01
 import me.rerere.hugeicons.stroke.Share01
-import com.clma.app.R
-import com.clma.app.data.export.ExporterState
 
+/**
+ * Lets the user choose how to export: save to a file or share. Picking either option starts that
+ * export on [exporter] and closes the dialog; the cancel button and outside taps only close it.
+ * [title] defaults to the generic export title.
+ */
 @Composable
 fun <T> ExportDialog(
     exporter: ExporterState<T>,
@@ -32,68 +39,58 @@ fun <T> ExportDialog(
         title = { Text(title ?: stringResource(R.string.export_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedCard(
+                ExportOptionCard(
+                    icon = HugeIcons.File01,
+                    title = stringResource(R.string.export_to_file),
+                    description = stringResource(R.string.export_to_file_desc),
                     onClick = {
                         exporter.exportToFile()
                         onDismiss()
                     },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-                    ) {
-                        Icon(HugeIcons.File01, null)
-                        Column {
-                            Text(
-                                text = stringResource(R.string.export_to_file),
-                                style = MaterialTheme.typography.titleSmall
-                            )
-                            Text(
-                                text = stringResource(R.string.export_to_file_desc),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-                OutlinedCard(
+                )
+                ExportOptionCard(
+                    icon = HugeIcons.Share01,
+                    title = stringResource(R.string.export_share),
+                    description = stringResource(R.string.export_share_desc),
                     onClick = {
                         exporter.exportAndShare()
                         onDismiss()
                     },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-                    ) {
-                        Icon(HugeIcons.Share01, null)
-                        Column {
-                            Text(
-                                text = stringResource(R.string.export_share),
-                                style = MaterialTheme.typography.titleSmall
-                            )
-                            Text(
-                                text = stringResource(R.string.export_share_desc),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
+                )
             }
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.export_cancel))
             }
-        }
+        },
     )
+}
+
+@Composable
+private fun ExportOptionCard(
+    icon: ImageVector,
+    title: String,
+    description: String,
+    onClick: () -> Unit,
+) {
+    OutlinedCard(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(icon, contentDescription = null)
+            Column {
+                Text(text = title, style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
 }

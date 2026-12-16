@@ -17,8 +17,9 @@ import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
- * Shared visual shell for chat sheets. Keep the window, insets, drag, back and focus handling
- * in the existing sheet engine until their replacement can be verified on device.
+ * Shared visual shell for chat sheets: Miuix surface colors, 16dp top corners, no tonal
+ * elevation and an optional small pill handle (28x3dp).
+ * The window, insets, drag, back and focus handling stay in the existing Material3 sheet engine.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -29,18 +30,20 @@ internal fun AppBottomSheet(
     showHandle: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val colors = MiuixTheme.colorScheme
-    val handle: (@Composable () -> Unit)? = if (showHandle) {
-        {
-            Box(
-                Modifier.padding(top = 10.dp, bottom = 6.dp)
-                    .width(28.dp)
-                    .height(3.dp)
-                    .background(colors.outline.copy(alpha = 0.55f), CircleShape),
-            )
+    val miuix = MiuixTheme.colorScheme
+    val handle: (@Composable () -> Unit)? = when {
+        !showHandle -> null
+        else -> {
+            {
+                Box(
+                    Modifier
+                        .padding(top = 10.dp, bottom = 6.dp)
+                        .width(28.dp)
+                        .height(3.dp)
+                        .background(miuix.outline.copy(alpha = 0.55f), CircleShape),
+                )
+            }
         }
-    } else {
-        null
     }
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
@@ -48,8 +51,8 @@ internal fun AppBottomSheet(
         sheetGesturesEnabled = sheetGesturesEnabled,
         dragHandle = handle,
         shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
-        containerColor = colors.surfaceContainerHigh,
-        contentColor = colors.onSurfaceContainerHigh,
+        containerColor = miuix.surfaceContainerHigh,
+        contentColor = miuix.onSurfaceContainerHigh,
         tonalElevation = 0.dp,
         content = content,
     )
