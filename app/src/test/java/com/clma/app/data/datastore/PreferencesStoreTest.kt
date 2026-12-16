@@ -9,8 +9,34 @@ import com.clma.app.utils.JsonInstant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.uuid.Uuid
 
 class PreferencesStoreTest {
+    @Test
+    fun `assistant modes default to Agent and round trip independently`() {
+        val first = Uuid.random()
+        val second = Uuid.random()
+        val legacy = JsonInstant.decodeFromString<Settings>("{}")
+        assertTrue(legacy.agentModeForNewChat(first))
+        val chat = legacy.withAgentMode(first, false)
+        assertTrue(chat.agentModeForNewChat(second))
+        val updated = chat.withAgentMode(second, false).withAgentMode(first, true)
+        val raw = JsonInstant.encodeToString(updated.assistantAgentModes)
+        val restored = legacy.copy(assistantAgentModes = decodeAssistantAgentModes(raw))
+        assertTrue(restored.agentModeForNewChat(first))
+        assertEquals(false, restored.agentModeForNewChat(second))
+        assertEquals(updated.assistantAgentModes, restored.assistantAgentModes)
+        val backup = JsonInstant.encodeToString(updated)
+        val fromBackup = JsonInstant.decodeFromString<Settings>(backup)
+        assertEquals(updated.assistantAgentModes, fromBackup.assistantAgentModes)
+    }
+
+    @Test
+    fun `missing or damaged mode preference falls back to empty`() {
+        assertTrue(decodeAssistantAgentModes(null).isEmpty())
+        assertTrue(decodeAssistantAgentModes("{").isEmpty())
+    }
+
     @Test
     fun `stale settings snapshot does not replace a newer write`() {
         val current = Settings(settingsRevision = 4, autoCompactionThresholdPercent = 70)

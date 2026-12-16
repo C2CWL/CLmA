@@ -957,12 +957,12 @@ class ChatService(
         val session = sessions.computeIfAbsent(conversationId) { id ->
             created = true
             val settings = settingsStore.settingsFlow.value
+            val assistantId = settings.withAssistantInLibrary(botMode = false).getCurrentAssistant().id
             ConversationSession(
                 id = id,
-                initial = Conversation.ofId(
-                    id = id,
-                    assistantId = settings.withAssistantInLibrary(botMode = false).getCurrentAssistant().id
-                ),
+                // A first send can queue before initializeConversation applies the preset.
+                initial = Conversation.ofId(id = id, assistantId = assistantId)
+                    .copy(agentModeEnabled = settings.agentModeForNewChat(assistantId)),
                 scope = appScope,
                 onIdle = { removeSession(it) },
                 onGenerationFinished = { id, cause ->
@@ -1207,7 +1207,8 @@ class ChatService(
                 assistantId = assistant.id,
                 newConversation = true,
                 isTemporary = isTemporary,
-            ).updateCurrentMessages(assistant.presetMessages)
+            ).copy(agentModeEnabled = currentSettings.agentModeForNewChat(assistant.id))
+                .updateCurrentMessages(assistant.presetMessages)
             updateConversation(conversationId, newConversation)
         }
     }
@@ -5198,19 +5199,18 @@ class ChatService(
      *
      * `true` = Agent（默认，带工具）；`false` = 聊天（不向模型发送任何工具定义）。
      * 与 [renameConversation] 相同：先同步活跃 session 内存态，再落库，避免后续整对象保存覆盖。
-     * 临时会话只改内存，不写库。
+     * 临时会话也记住助手偏好，但不保存会话本身。
      */
     suspend fun setAgentModeEnabled(conversationId: Uuid, enabled: Boolean) {
-        if (sessions.containsKey(conversationId)) {
-            updateConversationState(conversationId) { it.copy(agentModeEnabled = enabled) }
-            if (sessions[conversationId]?.state?.value?.isTemporary == true) return
-        }
-        // 无活跃 session 时也要能改（侧边栏对非当前会话预留）；有 session 时用整对象保存保证字段齐全。
         val session = sessions[conversationId]
         if (session != null) {
-            saveConversation(conversationId, session.state.value)
+            updateConversationState(conversationId) { it.copy(agentModeEnabled = enabled) }
+            val current = session.state.value
+            settingsStore.update { it.withAgentMode(current.assistantId, enabled) }
+            if (!current.isTemporary) saveConversation(conversationId, session.state.value)
         } else {
             val existing = conversationRepo.getConversationById(conversationId) ?: return
+            settingsStore.update { it.withAgentMode(existing.assistantId, enabled) }
             conversationRepo.updateConversation(existing.copy(agentModeEnabled = enabled))
         }
     }
