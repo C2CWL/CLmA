@@ -59,6 +59,14 @@
 | app/src/main/java/com/clma/app/utils/CacheUtil.kt | 块 2 | 公开 API 与行为不变；新测试 SimpleCacheSpecTest |
 | app/src/main/java/com/clma/app/utils/SoundEffectPlayer.kt | 块 2 | 公开 API 与行为不变；新测试 无（依赖 Android SoundPool，靠编译与人工审查） |
 | app/src/main/java/com/clma/app/utils/AIIconMatcher.kt | 块 2 | 公开 API 与行为不变；新测试 AIIconMatcherSpecTest（保留原 ModelIconMatcherTest 作等价检查） |
+| common/src/main/java/com/clma/common/cache/CacheEntry.kt | 块 3 / #727 | 含文件用的序列化器，磁盘格式不变 |
+| common/src/main/java/com/clma/common/cache/FileIO.kt | 块 3 / #727 | internal，原子写行为不变 |
+| common/src/main/java/com/clma/common/cache/KeyCodec.kt | 块 3 / #727 | 文件名编码不变 |
+| common/src/main/java/com/clma/common/cache/LruCache.kt | 块 3 / #727 | 新测试 LruCacheCharacterizationTest（先在旧实现上跑通） |
+| common/src/main/java/com/clma/common/cache/PerKeyFileCacheStore.kt | 块 3 / #727 | 磁盘格式不变；格式兼容测试 + 旧格式样本 cache-fixtures |
+| common/src/main/java/com/clma/common/http/Request.kt | 块 3 / #727 | 保留原 RequestTest |
+| common/src/main/java/com/clma/common/http/SSE.kt | 块 3 / #727 | 公开 API 不变 |
+| common/src/main/java/com/clma/common/http/JsonExpression.kt | 块 3 / #727 | 新测试 JsonExpressionCharacterizationTest（先在旧实现上跑通）；保留原 JsonExpressionTest |
 
 ### 仍含上游代码（按模块，数字为当前快照）
 | 模块 | 文件数 | 行数 | 上游占比 | ≥80% 上游的文件数 |
@@ -101,3 +109,91 @@
 - 重写：DiffUtils、EmojiUtils、ComposeExt、UiState、CacheUtil、SoundEffectPlayer、AIIconMatcher（均为 app/utils，Codex gpt-6.3-astra 按行为规格洁净室重写）。
 - 跳过：DatabaseUtil.kt。它在启动时用反射修改 android.database.CursorWindow 的静态字段来放大数据库游标窗口，和数据库读取直接相关；而且只有约 20 行，其中一半是注释掉的旧代码，重写收益小、风险不对称。留到数据层（高风险）阶段再处理。
 - 审查修正：EmojiUtils 缺 "emojis" 字段时的异常类型改回原来的（!! 而不是 getValue）；SimpleCache 过期删除改回原来的无条件 remove(key)。
+
+## 块 3 记录（PR #727）
+- 重写（手写，未用 Codex）：common 模块 CacheEntry、FileIO、KeyCodec、LruCache、PerKeyFileCacheStore、http/Request、http/SSE、JsonExpression。公开 API 不变，缓存文件格式不变。
+- 做法：先提交特征测试（LruCacheCharacterizationTest、JsonExpressionCharacterizationTest、PerKeyFileCacheStoreFormatCompatTest 及 cache-fixtures 样本）。样本是按旧实现的格式手工写出的，不是运行旧实现导出的（本机不编译）。这些测试在旧实现上由 CI 跑过：缓存相关测试全部通过；JsonExpression 测试有两处是我自己写错的预期（字段名 x 会被当成乘号；数组文本），改正后其余断言均通过。之后才替换实现。
+- 说明：PerKeyFileCacheStore 和 KeyCodec 目前没有任何调用方（rg 全仓只在自身和测试中出现）。因为它们读写持久化的缓存文件，按“涉及持久化数据的不删”规则保留并重写，没有删除。
+- 删除：无。
+
+## 三个上游的归属分析（2026-12-16）
+README 写明的来源链：rikkahub/rikkahub → ExTV/rikkahub-agent → wuyhong715/rikkahub-agent-pure → CLmA。
+用户确认：agent-pure 里由 C2CWL（作者 C2CWL，邮箱 288448820+C2CWL@users.noreply.github.com 或 LuChen.687@proton.me）新增的代码属于用户自己，不需要重写。
+
+方法：下载三个上游当天的源码包，按内容相似度比较（同路径行重合比例、全仓行出现比例，取较大者）。归属规则：
+- 与三个上游的最高相似度 < 30% → own/CLmA（CLmA 自己写的或已重写）。
+- 否则，若与 rikkahub 相似度 ≥ 30% → rikkahub；否则若与 rikkahub-agent ≥ 30% → rikkahub-agent；否则 → agent-pure。
+- 在 agent-pure 的提交记录（GitHub API，共 3794 个提交，其中 C2CWL 作者的提交 67 个）里，由 C2CWL 的非合并提交新增、且今天仍在 CLmA 中的文件 → user-owned(C2CWL)。
+局限：这是按文件的粗略归属。C2CWL 在 agent-pure 里还修改过约 95 个别人写的文件，这些文件里用户写的部分没有单独拆出来，仍按文件整体归属。相似度会被通用代码（样板代码）抬高。逐文件结果见工作目录 /workspace/clma-rewrite-1216-notes/ledger-lineage.tsv。
+
+| 归属 | 文件数 | 行数 | 是否需要重写 |
+|---|---|---|---|
+| rikkahub | 825 | 约 17.9 万 | 需要 |
+| rikkahub-agent | 638 | 约 12.0 万 | 需要 |
+| agent-pure（非 C2CWL） | 232 | 约 3.6 万 | 需要 |
+| user-owned(C2CWL) | 54 | 约 0.6 万 | 不需要 |
+| own/CLmA | 658 | 约 6.4 万 | 不需要 |
+
+之前只和 rikkahub 比较时，rikkahub-agent 和 agent-pure 新增的代码大多被算成了“自己写的”，所以这次上游范围明显变大。
+
+### user-owned(C2CWL) 文件
+- app/src/main/java/com/clma/app/data/ai/StreamRetryRollback.kt
+- app/src/main/java/com/clma/app/data/ai/tools/local/SecretTools.kt
+- app/src/main/java/com/clma/app/data/datastore/LoadingIndicatorStyle.kt
+- app/src/main/java/com/clma/app/data/datastore/PopupMenuStyle.kt
+- app/src/main/java/com/clma/app/data/datastore/ToolCallStyle.kt
+- app/src/main/java/com/clma/app/data/secrets/AgentSecretsStore.kt
+- app/src/main/java/com/clma/app/service/ConversationSteers.kt
+- app/src/main/java/com/clma/app/ui/components/message/ChatMessagePartVisibility.kt
+- app/src/main/java/com/clma/app/ui/components/message/ChatMessageStepCollapse.kt
+- app/src/main/java/com/clma/app/ui/components/message/MessageActionsStyle.kt
+- app/src/main/java/com/clma/app/ui/components/message/ToolCallPresentation.kt
+- app/src/main/java/com/clma/app/ui/components/message/UsageLineStyle.kt
+- app/src/main/java/com/clma/app/ui/components/message/WallpaperContrastPlate.kt
+- app/src/main/java/com/clma/app/ui/components/richtext/HtmlEntities.kt
+- app/src/main/java/com/clma/app/ui/components/ui/CleanPanel.kt
+- app/src/main/java/com/clma/app/ui/components/ui/ExpressiveMenu.kt
+- app/src/main/java/com/clma/app/ui/components/ui/FrostedPlate.kt
+- app/src/main/java/com/clma/app/ui/components/ui/FrostedPlateSpec.kt
+- app/src/main/java/com/clma/app/ui/components/ui/LoopPhase.kt
+- app/src/main/java/com/clma/app/ui/components/ui/PercentSlider.kt
+- app/src/main/java/com/clma/app/ui/components/ui/SettingSlider.kt
+- app/src/main/java/com/clma/app/ui/pages/chat/CleanTopBar.kt
+- app/src/main/java/com/clma/app/ui/pages/chat/DrawerFrost.kt
+- app/src/main/java/com/clma/app/ui/pages/chat/TopBarInfo.kt
+- app/src/main/java/com/clma/app/ui/pages/setting/SettingSecretsPage.kt
+- app/src/main/java/com/clma/app/ui/pages/setting/SettingsHubCatalog.kt
+- app/src/main/java/com/clma/app/ui/theme/FontScale.kt
+- app/src/main/java/com/clma/app/ui/theme/GlobalFont.kt
+- app/src/main/java/com/clma/app/utils/ErrorExplainer.kt
+- app/src/test/java/com/clma/app/data/ai/StreamRetryRollbackTest.kt
+- app/src/test/java/com/clma/app/data/datastore/DisplaySettingCleanLayoutTest.kt
+- app/src/test/java/com/clma/app/data/datastore/DisplaySettingDrawerCapsulesTest.kt
+- app/src/test/java/com/clma/app/data/datastore/DisplaySettingFoldProcessNarrationTest.kt
+- app/src/test/java/com/clma/app/data/datastore/DisplaySettingToolCallStyleTest.kt
+- app/src/test/java/com/clma/app/data/datastore/LoadingIndicatorStyleTest.kt
+- app/src/test/java/com/clma/app/data/datastore/ResolveChatModelTest.kt
+- app/src/test/java/com/clma/app/data/datastore/SettingsReadBackCoverageTest.kt
+- app/src/test/java/com/clma/app/data/model/AssistantBackgroundModeSerializationTest.kt
+- app/src/test/java/com/clma/app/data/model/ConversationUpdateCurrentMessagesTest.kt
+- app/src/test/java/com/clma/app/service/ChatModelResolutionParityTest.kt
+- app/src/test/java/com/clma/app/service/HandleSignalTest.kt
+- app/src/test/java/com/clma/app/ui/components/message/CapsuleToolIconPackTest.kt
+- app/src/test/java/com/clma/app/ui/components/message/MessageActionsStyleTest.kt
+- app/src/test/java/com/clma/app/ui/components/message/ThinkingStepsCollapsedVisibleCountTest.kt
+- app/src/test/java/com/clma/app/ui/components/message/UsageLineStyleTest.kt
+- app/src/test/java/com/clma/app/ui/components/richtext/HtmlEntitiesTest.kt
+- app/src/test/java/com/clma/app/ui/components/ui/FrostedPlateSpecTest.kt
+- app/src/test/java/com/clma/app/ui/components/ui/GlassAppearanceTest.kt
+- app/src/test/java/com/clma/app/ui/components/ui/LoopPhaseTest.kt
+- app/src/test/java/com/clma/app/ui/pages/assistant/detail/BackgroundModeSelectorVisibilityTest.kt
+- app/src/test/java/com/clma/app/ui/pages/chat/CleanLayoutTopBarTest.kt
+- app/src/test/java/com/clma/app/ui/pages/chat/CleanTopBarTokenFormatTest.kt
+- app/src/test/java/com/clma/app/ui/pages/chat/DrawerFrostTest.kt
+- app/src/test/java/com/clma/app/ui/theme/FontScaleTest.kt
+
+agent-pure 里 C2CWL 新增、但 CLmA 已删除的文件（悬浮球相关、SparkleLoading、ShimmerLoading 等）不列入。
+
+### 分工（2026-12-16 起）
+其他协作者负责 speech + trace-cli、search + oauth、ui/hooks + ui/theme，他们的台账写在 docs/rewrite-ledger/<chunk>.md，之后合并进本文件。
+从块 3 起改为手写，不再用 Codex；流程不变：先写行为规格和测试，再写新实现，保留旧测试作等价检查，不改持久化格式。没有调用方的死代码直接删除（涉及持久化数据或迁移/备份恢复的除外），删除项在 PR 说明和台账里标为 removed。
