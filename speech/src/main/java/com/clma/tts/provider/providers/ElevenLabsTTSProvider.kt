@@ -1,74 +1,39 @@
 package com.clma.tts.provider.providers
 
 import android.content.Context
-import android.util.Log
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
 import com.clma.tts.model.AudioChunk
 import com.clma.tts.model.AudioFormat
 import com.clma.tts.model.TTSRequest
-import com.clma.tts.net.SpeechHttp
 import com.clma.tts.provider.TTSProvider
-import com.clma.tts.provider.TTSProviderException
 import com.clma.tts.provider.TTSProviderSetting
-import okhttp3.MediaType.Companion.toMediaType
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
-import org.json.JSONObject
 
-private const val TAG = "ElevenLabsTTSProvider"
-
+/** ElevenLabs text-to-speech, requested as 44.1 kHz / 128 kbps MP3. */
 class ElevenLabsTTSProvider : TTSProvider<TTSProviderSetting.ElevenLabs> {
-    private val httpClient = SpeechHttp.client(120)
-
     override fun generateSpeech(
         context: Context,
         providerSetting: TTSProviderSetting.ElevenLabs,
-        request: TTSRequest
+        request: TTSRequest,
     ): Flow<AudioChunk> = flow {
-        val requestBody = JSONObject().apply {
-            put("text", request.text)
-            put("model_id", providerSetting.model)
-            put("voice_settings", JSONObject().apply {
-                put("stability", providerSetting.stability.toDouble())
-                put("similarity_boost", providerSetting.similarityBoost.toDouble())
-            })
-        }
-
-        Log.i(TAG, "generateSpeech: model=${providerSetting.model}, voiceId=${providerSetting.voiceId}")
-
-        val httpRequest = Request.Builder()
-            .url("${providerSetting.baseUrl}/v1/text-to-speech/${providerSetting.voiceId}?output_format=mp3_44100_128")
-            .addHeader("xi-api-key", providerSetting.apiKey)
-            .addHeader("Content-Type", "application/json")
-            .post(requestBody.toString().toRequestBody("application/json".toMediaType()))
-            .build()
-
-        val response = httpClient.newCall(httpRequest).execute()
-
-        if (!response.isSuccessful) {
-            val errorBody = response.body?.string()
-            Log.e(TAG, "generateSpeech: ${response.code} ${response.message}")
-            Log.e(TAG, "generateSpeech: $errorBody")
-            throw TTSProviderException(
-                message = "ElevenLabs TTS request failed: ${response.code} ${response.message}",
-                statusCode = response.code
-            )
-        }
-
-        val audioData = response.body.bytes()
-
-        emit(
-            AudioChunk(
-                data = audioData,
-                format = AudioFormat.MP3,
-                isLast = true,
-                metadata = mapOf(
-                    "provider" to "elevenlabs",
-                    "model" to providerSetting.model,
-                    "voiceId" to providerSetting.voiceId
-                )
-            )
-        )
+        val clip = downloadClip(elevenLabsSpeechCall(providerSetting, request.text), "ElevenLabs TTS", "ElevenLabsTTS")
+        emit(AudioChunk(data = clip, format = AudioFormat.MP3, isLast = true))
     }
 }
+
+internal fun elevenLabsSpeechCall(setting: TTSProviderSetting.ElevenLabs, text: String): Request = postJson(
+    url = "${setting.baseUrl}/v1/text-to-speech/${setting.voiceId}?output_format=mp3_44100_128",
+    payload = buildJsonObject {
+        put("text", text)
+        put("model_id", setting.model)
+        putJsonObject("voice_settings") {
+            put("stability", setting.stability)
+            put("similarity_boost", setting.similarityBoost)
+        }
+    },
+    "xi-api-key" to setting.apiKey,
+)
