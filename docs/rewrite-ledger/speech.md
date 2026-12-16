@@ -1,0 +1,31 @@
+# 重写台账：speech 模块 + trace-cli
+
+方法：先按现有行为写规格测试，再手写新实现（不照旧代码逐行翻译，不保留上游注释和非公开标识符）；
+公开 API 不变；持久化格式（TTSProviderSetting / ASRProviderSetting 的类名、@SerialName、字段名、默认值）一律不变。
+旧测试保留作等价检查。
+
+## 已删除（无人使用）
+| 路径 | PR | 依据 |
+|---|---|---|
+| trace-cli/（整个目录） | 块 S1 | 仓库内无任何引用（CI、Gradle、脚本都不用），只是给 ai 模块录 SSE 回放样本的开发工具；已录好的样本不受影响 |
+| speech/src/test/.../ExampleUnitTest.kt、speech/src/androidTest/.../ExampleInstrumentedTest.kt | 块 S1 | Android Studio 模板占位测试 |
+| TTSProvider.promptGuidance、TTSManager.getPromptGuidance、MiMoTTSProvider 的提示词 | 块 S1 | 全仓无调用方（从未接入 system prompt） |
+
+## 已重写
+| 文件 | PR | 新测试 |
+|---|---|---|
+| tts/provider/TTSProviderException.kt | 块 S1 | SimpleVendorCallsTest.retryable_statuses |
+| tts/model/TTSRequest.kt、tts/model/TTSResponse.kt | 块 S1 | SimpleVendorCallsTest.audio_value_equality_is_by_content |
+| tts/provider/TTSProvider.kt、tts/provider/TTSManager.kt | 块 S1 | 编译 + 各厂商测试 |
+| tts/provider/TTSProviderSetting.kt（只重写注释与样板，声明逐字段不变） | 块 S1 | TTSProviderSettingFormatTest（逐个钉死默认值编码后的 JSON） |
+| tts/provider/providers/OpenAI、Groq、XAI、ElevenLabs、FishAudio + 新共用 SpeechCalls.kt | 块 S1 | SimpleVendorCallsTest（URL、请求头、JSON 请求体） |
+
+## 待做
+- TTS：Gemini、MiniMax、Qwen、Step、MiMo、Volcengine、System 各厂商；controller（AudioPlayer、TextChunker、TtsController、TtsSynthesizer、TtsAudioContainer）、PlaybackState。
+- ASR：ASRProviderSetting（序列化格式不能变）、各家 Controller、VolcengineASRProtocol、AudioAmplitude、ASRState/ASRVoiceTurn。
+- speech/build.gradle.kts。
+
+## 行为上的细微差别（有意为之，均不影响结果）
+- 请求 JSON 里的小数改用 kotlinx 编码：0.7f 发成 0.7（原来经 org.json 转 double 发成 0.699999988079071）。
+- 各厂商请求不再填写从没人读取的 AudioChunk.metadata。
+- HTTP 客户端改为每次请求时从 SpeechHttp 取，这样 App 启动后装好的代理设置一定生效（原来在厂商对象创建时取一次）。
