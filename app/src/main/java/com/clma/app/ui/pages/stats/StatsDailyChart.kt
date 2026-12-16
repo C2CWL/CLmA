@@ -37,16 +37,8 @@ import com.patrykandpatrick.vico.compose.common.component.rememberTextComponent
 import com.patrykandpatrick.vico.compose.common.data.ExtraStore
 import com.clma.app.data.usage.UsageStatBucket
 
-/** Maps an _x_-index back to its ISO date, so the bottom axis can label days. */
-private val DayLabelKey = ExtraStore.Key<List<String>>()
+private val tokenDates = ExtraStore.Key<List<String>>()
 
-/**
- * Vico-backed daily token chart: one stacked column per day (input under output), newest on the
- * right. Tapping a column shows a marker with that day's totals. Replaces the hand-drawn canvas
- * that used to live in [DailyUsageChartCard].
- *
- * [days] is oldest-first, matching the chart's left-to-right time axis.
- */
 @Composable
 fun StatsDailyChart(
     days: List<UsageStatBucket>,
@@ -54,84 +46,79 @@ fun StatsDailyChart(
     outputColor: Color,
     modifier: Modifier = Modifier,
 ) {
-    val modelProducer = remember { CartesianChartModelProducer() }
-
-    LaunchedEffect(days) {
-        modelProducer.runTransaction {
-            columnModel {
-                series(days.map { it.inputTokens.toDouble() })
-                series(days.map { it.outputTokens.toDouble() })
-            }
-            extras { it[DayLabelKey] = days.map { it.key } }
-        }
+    val producer = rememberDailyData(days)
+    val dates = CartesianValueFormatter { context, index, _ ->
+        context.model.extraStore[tokenDates].getOrNull(index.toInt())?.takeLast(5).orEmpty()
+    }
+    val amounts = CartesianValueFormatter { _, amount, _ ->
+        formatCompactTokens(amount.toLong())
     }
 
-    val bottomFormatter = CartesianValueFormatter { context, x, _ ->
-        val labels = context.model.extraStore[DayLabelKey]
-        val index = x.toInt()
-        if (index in labels.indices) labels[index].takeLast(5) else ""
+    val width = when (days.size) {
+        in 0..31 -> 14.dp
+        in 32..62 -> 8.dp
+        else -> 4.dp
     }
+    val input = rememberLineComponent(fill = Fill(inputColor), thickness = width)
+    val output = rememberLineComponent(fill = Fill(outputColor), thickness = width)
+    val layer = rememberColumnCartesianLayer(
+        mergeMode = { ColumnCartesianLayer.MergeMode.Stacked },
+        columnProvider = ColumnCartesianLayer.ColumnProvider.series(listOf(input, output)),
+    )
 
-    // A fixed 14.dp column overflows the card on the 90-day window (~90 columns into ~350dp).
-    val columnThickness = when {
-        days.size > 62 -> 4.dp
-        days.size > 31 -> 8.dp
-        else -> 14.dp
-    }
-
-    CartesianChartHost(
-        chart = rememberCartesianChart(
-            rememberColumnCartesianLayer(
-                columnProvider = ColumnCartesianLayer.ColumnProvider.series(
-                    listOf(
-                        rememberLineComponent(fill = Fill(inputColor), thickness = columnThickness),
-                        rememberLineComponent(fill = Fill(outputColor), thickness = columnThickness),
-                    )
-                ),
-                mergeMode = { ColumnCartesianLayer.MergeMode.Stacked },
-            ),
-            startAxis = VerticalAxis.rememberStart(
-                // Compact tokens ("1.2M") instead of the default raw numbers ("1200000").
-                valueFormatter = CartesianValueFormatter { _, value, _ ->
-                    formatCompactTokens(value.toLong())
-                },
-            ),
-            bottomAxis = HorizontalAxis.rememberBottom(
-                valueFormatter = bottomFormatter,
-                itemPlacer = remember { HorizontalAxis.ItemPlacer.segmented() },
-            ),
-            marker = rememberValueMarker(),
-            markerController = CartesianMarkerController.rememberToggleOnTap(),
+    val chart = rememberCartesianChart(
+        layer,
+        startAxis = VerticalAxis.rememberStart(valueFormatter = amounts),
+        bottomAxis = HorizontalAxis.rememberBottom(
+            valueFormatter = dates,
+            itemPlacer = remember { HorizontalAxis.ItemPlacer.segmented() },
         ),
-        modelProducer = modelProducer,
-        modifier = modifier
-            .fillMaxWidth()
-            .height(160.dp),
+        marker = rememberDailyLabel(),
+        markerController = CartesianMarkerController.rememberToggleOnTap(),
+    )
+    CartesianChartHost(
+        chart = chart,
+        modifier = modifier.fillMaxWidth().height(160.dp),
+        modelProducer = producer,
         zoomState = rememberVicoZoomState(zoomEnabled = false),
     )
 }
 
-/** A rounded label above a vertical guideline, shown when a column is tapped. */
 @Composable
-private fun rememberValueMarker(): CartesianMarker {
-    val labelBackground = rememberShapeComponent(
-        fill = Fill(MaterialTheme.colorScheme.surface),
+private fun rememberDailyData(days: List<UsageStatBucket>): CartesianChartModelProducer {
+    val producer = remember { CartesianChartModelProducer() }
+    LaunchedEffect(days) {
+        val inputs = days.map { it.inputTokens.toDouble() }
+        val outputs = days.map { it.outputTokens.toDouble() }
+        val dates = days.map { it.key }
+        producer.runTransaction {
+            columnModel {
+                series(inputs)
+                series(outputs)
+            }
+            extras { store -> store[tokenDates] = dates }
+        }
+    }
+    return producer
+}
+
+@Composable
+private fun rememberDailyLabel(): CartesianMarker {
+    val palette = MaterialTheme.colorScheme
+    val text = TextStyle(fontSize = 12.sp, textAlign = TextAlign.Center, color = palette.onSurface)
+    val capsule = rememberShapeComponent(
         shape = MarkerCornerBasedShape(CircleShape),
-        strokeFill = Fill(MaterialTheme.colorScheme.outline),
+        fill = Fill(palette.surface),
         strokeThickness = 1.dp,
-    )
-    val label = rememberTextComponent(
-        style = TextStyle(
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Center,
-            fontSize = 12.sp,
-        ),
-        padding = Insets(8.dp, 4.dp),
-        background = labelBackground,
-        minWidth = TextComponent.MinWidth.fixed(40.dp),
+        strokeFill = Fill(palette.outline),
     )
     return rememberDefaultCartesianMarker(
-        label = label,
+        label = rememberTextComponent(
+            style = text,
+            background = capsule,
+            minWidth = TextComponent.MinWidth.fixed(40.dp),
+            padding = Insets(8.dp, 4.dp),
+        ),
         valueFormatter = DefaultCartesianMarker.ValueFormatter.default(),
     )
 }
