@@ -6,376 +6,295 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-// Public API
+/**
+ * Small expression language over a JSON object.
+ *
+ * Grammar (lowest precedence first):
+ *   concat         := additive { "++" additive }
+ *   additive       := multiplicative { ("+" | "-") multiplicative }
+ *   multiplicative := unary { ("*" | "/" | "x" | "X") unary }
+ *   unary          := ("+" | "-") unary | primary
+ *   primary        := number | string | path | "(" concat ")"
+ *   path           := identifier { "." identifier | "[" number "]" }
+ *
+ * Results are strings. Missing paths and JSON null give "". Objects and arrays give their JSON text.
+ * Numeric JSON values are rounded to two decimals before use. Arithmetic treats non-numeric strings as 0.
+ */
 
 data class ParseResult(
     val success: Boolean,
     val expr: Expr? = null,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
 )
 
-fun parseExpression(input: String): ParseResult {
-    return try {
-        val lexer = Lexer(input)
-        val parser = Parser(lexer)
-        val expr = parser.parse()
-        ParseResult(true, expr, null)
-    } catch (e: ParseException) {
-        ParseResult(false, null, e.message)
-    } catch (e: Exception) {
-        ParseResult(false, null, e.message ?: "Unknown error")
-    }
+/** Marker for parsed expressions; instances are produced by [parseExpression]. */
+sealed interface Expr
+
+fun parseExpression(input: String): ParseResult = try {
+    ParseResult(success = true, expr = Parser(scan(input)).parseAll())
+} catch (e: ExpressionError) {
+    ParseResult(success = false, errorMessage = e.message)
+} catch (e: Exception) {
+    ParseResult(success = false, errorMessage = e.message ?: "Unknown error")
 }
 
 fun isJsonExprValid(input: String): Boolean = parseExpression(input).success
 
-/**
- * 针对给定的根JSON对象评估JSON表达式，并将结果作为字符串返回。
- *
- * 支持的语言特性：
- * - 路径导航：`field`、`field.sub`、`array[0]`
- * - 带转义的字符串字面量：`"text"`，支持`\n`、`\r`、`\t`、`\\`、`\"`
- * - 数字：整数和小数（例如，`1`、`3.14`）
- * - 一元运算符：`+expr`、`-expr`
- * - 算术运算符：`+`、`-`、`*`、`/`（`x`作为`*`的别名）
- * - 字符串连接：`++`（操作数被强制转换为字符串）
- *
- * 解析和强制转换规则：
- * - 缺失的字段/索引解析为空字符串。
- * - JSON基本类型：字符串保持不变；数字进行最小化格式化（例如，`3.0` -> `"3"`）。
- * - JSON对象/数组以其JSON字符串表示形式返回。
- *
- * 错误：
- * - 对于无效语法或不支持的运算符，抛出[ParseException]。
- *
- * @param input 要评估的表达式。
- * @param root 用于解析路径的根[JsonObject]。
- * @return 作为字符串的评估值。
- */
+/** Evaluates [input] against [root]. Throws on syntax errors. */
 fun evaluateJsonExpr(input: String, root: JsonObject): String {
-    val lexer = Lexer(input)
-    val parser = Parser(lexer)
-    val expr = parser.parse()
-    val value = Evaluator(root).eval(expr)
-    return when (value) {
-        is Value.Str -> value.value
-        is Value.Num -> formatNumber(value.value)
+    val tree = Parser(scan(input)).parseAll()
+    return when (val result = Evaluator(root).run(tree)) {
+        is Text -> result.s
+        is Number -> formatPlain(result.d)
     }
 }
 
-// Lexer
+private class ExpressionError(message: String) : RuntimeException(message)
 
-private enum class TokenType {
-    IDENT, NUMBER, STRING,
-    DOT, LBRACKET, RBRACKET, LPAREN, RPAREN,
-    PLUS, MINUS, STAR, SLASH, CONCAT,
-    EOF
+// ---------------------------------------------------------------- tokens
+
+private enum class Kind { NAME, NUMBER, TEXT, DOT, OPEN_INDEX, CLOSE_INDEX, OPEN, CLOSE, PLUS, MINUS, TIMES, DIVIDE, CONCAT, END }
+
+private class Token(val kind: Kind, val text: String, val at: Int)
+
+private fun scan(src: String): List<Token> {
+    val out = ArrayList<Token>()
+    var p = 0
+    while (true) {
+        while (p < src.length && src[p].isWhitespace()) p++
+        if (p >= src.length) break
+        val start = p
+        val c = src[p]
+        val single = when (c) {
+            '.' -> Kind.DOT
+            '[' -> Kind.OPEN_INDEX
+            ']' -> Kind.CLOSE_INDEX
+            '(' -> Kind.OPEN
+            ')' -> Kind.CLOSE
+            '-' -> Kind.MINUS
+            '*' -> Kind.TIMES
+            '/' -> Kind.DIVIDE
+            'x', 'X' -> Kind.TIMES
+            else -> null
+        }
+        if (single != null) {
+            out += Token(single, c.toString(), start)
+            p++
+            continue
+        }
+        if (c == '+') {
+            if (p + 1 < src.length && src[p + 1] == '+') {
+                out += Token(Kind.CONCAT, "++", start)
+                p += 2
+            } else {
+                out += Token(Kind.PLUS, "+", start)
+                p++
+            }
+            continue
+        }
+        if (c == '"') {
+            val text = StringBuilder()
+            p++
+            var closed = false
+            while (p < src.length) {
+                val ch = src[p++]
+                if (ch == '"') {
+                    closed = true
+                    break
+                }
+                if (ch != '\\') {
+                    text.append(ch)
+                    continue
+                }
+                if (p >= src.length) break
+                when (val e = src[p++]) {
+                    'n' -> text.append('\n')
+                    'r' -> text.append('\r')
+                    't' -> text.append('\t')
+                    else -> text.append(e) // includes \\ and \" and unknown escapes
+                }
+            }
+            if (!closed) throw ExpressionError("Unterminated string starting at " + start)
+            out += Token(Kind.TEXT, text.toString(), start)
+            continue
+        }
+        if (c.isDigit()) {
+            while (p < src.length && src[p].isDigit()) p++
+            if (p < src.length && src[p] == '.') {
+                p++
+                while (p < src.length && src[p].isDigit()) p++
+            }
+            out += Token(Kind.NUMBER, src.substring(start, p), start)
+            continue
+        }
+        if (c == '_' || c.isLetter()) {
+            p++
+            while (p < src.length && (src[p] == '_' || src[p].isLetterOrDigit())) p++
+            out += Token(Kind.NAME, src.substring(start, p), start)
+            continue
+        }
+        throw ExpressionError("Unexpected character '" + c + "' at " + start)
+    }
+    out += Token(Kind.END, "", src.length)
+    return out
 }
 
-private data class Token(val type: TokenType, val lexeme: String, val position: Int)
+// ---------------------------------------------------------------- syntax tree
 
-private class Lexer(private val src: String) {
+private class Literal(val value: Value) : Expr
+private class Signed(val negative: Boolean, val operand: Expr) : Expr
+private class Operation(val symbol: Kind, val left: Expr, val right: Expr) : Expr
+private class Path(val steps: List<Step>) : Expr
+private sealed interface Step {
+    class Field(val name: String) : Step
+    class Element(val index: Int) : Step
+}
+
+private class Parser(private val tokens: List<Token>) {
     private var i = 0
 
-    fun next(): Token {
-        skipWhitespace()
-        if (i >= src.length) return Token(TokenType.EOF, "", i)
-        val start = i
-        val c = src[i]
-        when (c) {
-            '.' -> { i++; return Token(TokenType.DOT, ".", start) }
-            '[' -> { i++; return Token(TokenType.LBRACKET, "[", start) }
-            ']' -> { i++; return Token(TokenType.RBRACKET, "]", start) }
-            '(' -> { i++; return Token(TokenType.LPAREN, "(", start) }
-            ')' -> { i++; return Token(TokenType.RPAREN, ")", start) }
-            '+' -> {
-                if (peek() == '+') { i += 2; return Token(TokenType.CONCAT, "++", start) }
-                i++; return Token(TokenType.PLUS, "+", start)
-            }
-            '-' -> { i++; return Token(TokenType.MINUS, "-", start) }
-            '*' -> { i++; return Token(TokenType.STAR, "*", start) }
-            '/' -> { i++; return Token(TokenType.SLASH, "/", start) }
-            'x', 'X' -> { i++; return Token(TokenType.STAR, c.toString(), start) }
-            '"' -> return stringToken()
+    private val current get() = tokens[i]
+    private fun take(): Token = tokens[i++]
+    private fun accept(kind: Kind): Boolean = if (current.kind == kind) { i++; true } else false
+    private fun expect(kind: Kind): Token {
+        if (current.kind != kind) throw ExpressionError("Expected " + kind + " but got " + current.kind)
+        return take()
+    }
+
+    fun parseAll(): Expr {
+        val e = concat()
+        expect(Kind.END)
+        return e
+    }
+
+    private fun concat(): Expr {
+        var left = additive()
+        while (accept(Kind.CONCAT)) left = Operation(Kind.CONCAT, left, additive())
+        return left
+    }
+
+    private fun additive(): Expr {
+        var left = multiplicative()
+        while (current.kind == Kind.PLUS || current.kind == Kind.MINUS) {
+            val op = take().kind
+            left = Operation(op, left, multiplicative())
         }
-
-        if (c.isDigit()) return numberToken()
-        if (isIdentStart(c)) return identToken()
-
-        throw ParseException("Unexpected character '$c' at $start")
+        return left
     }
 
-    private fun skipWhitespace() {
-        while (i < src.length && src[i].isWhitespace()) i++
+    private fun multiplicative(): Expr {
+        var left = unary()
+        while (current.kind == Kind.TIMES || current.kind == Kind.DIVIDE) {
+            val op = take().kind
+            left = Operation(op, left, unary())
+        }
+        return left
     }
 
-    private fun stringToken(): Token {
-        val start = i
-        i++ // skip opening quote
-        val sb = StringBuilder()
-        var escaped = false
-        while (i < src.length) {
-            val ch = src[i]
-            i++
-            if (escaped) {
-                when (ch) {
-                    '\\' -> sb.append('\\')
-                    '"' -> sb.append('"')
-                    'n' -> sb.append('\n')
-                    'r' -> sb.append('\r')
-                    't' -> sb.append('\t')
-                    else -> sb.append(ch)
-                }
-                escaped = false
+    private fun unary(): Expr {
+        if (current.kind == Kind.MINUS || current.kind == Kind.PLUS) {
+            val negative = take().kind == Kind.MINUS
+            return Signed(negative, unary())
+        }
+        return primary()
+    }
+
+    private fun primary(): Expr = when (current.kind) {
+        Kind.NUMBER -> Literal(Number(take().text.toDouble()))
+        Kind.TEXT -> Literal(Text(take().text))
+        Kind.NAME -> path()
+        Kind.OPEN -> {
+            take()
+            val inner = concat()
+            expect(Kind.CLOSE)
+            inner
+        }
+        else -> throw ExpressionError("Expected primary expression, got " + current.kind)
+    }
+
+    private fun path(): Expr {
+        val steps = ArrayList<Step>()
+        steps += Step.Field(expect(Kind.NAME).text)
+        while (true) {
+            if (accept(Kind.DOT)) {
+                steps += Step.Field(expect(Kind.NAME).text)
+            } else if (accept(Kind.OPEN_INDEX)) {
+                val n = expect(Kind.NUMBER).text.toDouble().toInt()
+                steps += Step.Element(n)
+                expect(Kind.CLOSE_INDEX)
             } else {
-                if (ch == '\\') escaped = true
-                else if (ch == '"') break
-                else sb.append(ch)
+                break
             }
         }
-        if (i > src.length || (i <= src.length && src[i - 1] != '"'))
-            throw ParseException("Unterminated string starting at $start")
-        return Token(TokenType.STRING, sb.toString(), start)
+        return Path(steps)
     }
-
-    private fun numberToken(): Token {
-        val start = i
-        while (i < src.length && src[i].isDigit()) i++
-        if (i < src.length && src[i] == '.') {
-            i++
-            while (i < src.length && src[i].isDigit()) i++
-        }
-        val text = src.substring(start, i)
-        return Token(TokenType.NUMBER, text, start)
-    }
-
-    private fun identToken(): Token {
-        val start = i
-        i++
-        while (i < src.length && isIdentPart(src[i])) i++
-        val text = src.substring(start, i)
-        return Token(TokenType.IDENT, text, start)
-    }
-
-    private fun peek(): Char? = if (i + 1 < src.length) src[i + 1] else null
-
-    private fun isIdentStart(c: Char) = c == '_' || c.isLetter()
-    private fun isIdentPart(c: Char) = c == '_' || c.isLetterOrDigit()
 }
 
-// Parser
+// ---------------------------------------------------------------- evaluation
 
-private class ParseException(message: String) : RuntimeException(message)
-
-sealed interface Expr
-private data class Binary(val left: Expr, val op: Token, val right: Expr) : Expr
-private data class Unary(val op: Token, val expr: Expr) : Expr
-private data class NumberLiteral(val value: Double) : Expr
-private data class StringLiteral(val value: String) : Expr
-private data class PathExpr(val parts: List<PathPart>) : Expr
-
-private sealed interface PathPart
-private data class Field(val name: String) : PathPart
-private data class Index(val index: Int) : PathPart
-
-private class Parser(private val lexer: Lexer) {
-    private var current: Token = lexer.next()
-    private var last: Token = current
-
-    fun parse(): Expr {
-        val expr = parseConcat()
-        expect(TokenType.EOF)
-        return expr
-    }
-
-    private fun parseConcat(): Expr {
-        var expr = parseAdditive()
-        while (match(TokenType.CONCAT)) {
-            val op = previous()
-            val right = parseAdditive()
-            expr = Binary(expr, op, right)
-        }
-        return expr
-    }
-
-    private fun parseAdditive(): Expr {
-        var expr = parseMultiplicative()
-        while (match(TokenType.PLUS) || match(TokenType.MINUS)) {
-            val op = previous()
-            val right = parseMultiplicative()
-            expr = Binary(expr, op, right)
-        }
-        return expr
-    }
-
-    private fun parseMultiplicative(): Expr {
-        var expr = parseUnary()
-        while (match(TokenType.STAR) || match(TokenType.SLASH)) {
-            val op = previous()
-            val right = parseUnary()
-            expr = Binary(expr, op, right)
-        }
-        return expr
-    }
-
-    private fun parseUnary(): Expr {
-        if (match(TokenType.PLUS) || match(TokenType.MINUS)) {
-            val op = previous()
-            val right = parseUnary()
-            return Unary(op, right)
-        }
-        return parsePrimary()
-    }
-
-    private fun parsePrimary(): Expr {
-        return when (current.type) {
-            TokenType.NUMBER -> {
-                val n = current
-                advance()
-                NumberLiteral(n.lexeme.toDouble())
-            }
-            TokenType.STRING -> {
-                val s = current
-                advance()
-                StringLiteral(s.lexeme)
-            }
-            TokenType.IDENT -> parsePath()
-            TokenType.LPAREN -> {
-                advance()
-                val e = parseConcat()
-                expect(TokenType.RPAREN)
-                e
-            }
-            else -> throw error("Expected primary expression, got ${current.type}")
-        }
-    }
-
-    private fun parsePath(): Expr {
-        val parts = mutableListOf<PathPart>()
-        if (current.type != TokenType.IDENT) throw error("Expected identifier for path")
-        parts.add(Field(current.lexeme))
-        advance()
-
-        loop@ while (true) {
-            when {
-                match(TokenType.DOT) -> {
-                    val id = expect(TokenType.IDENT)
-                    parts.add(Field(id.lexeme))
-                }
-                match(TokenType.LBRACKET) -> {
-                    val numTok = expect(TokenType.NUMBER)
-                    val idxVal = numTok.lexeme.toDouble().toInt()
-                    parts.add(Index(idxVal))
-                    expect(TokenType.RBRACKET)
-                }
-                else -> break@loop
-            }
-        }
-        return PathExpr(parts)
-    }
-
-    private fun match(type: TokenType): Boolean {
-        if (current.type == type) { advance(); return true }
-        return false
-    }
-
-    private fun expect(type: TokenType): Token {
-        if (current.type != type) throw error("Expected $type but got ${current.type}")
-        val tok = current
-        advance()
-        return tok
-    }
-
-    private fun advance() { last = current; current = lexer.next() }
-    private fun previous(): Token = last
-    private fun error(msg: String) = ParseException(msg)
-}
-
-// Evaluator
-
-private sealed interface Value {
-    data class Str(val value: String) : Value
-    data class Num(val value: Double) : Value
-}
+private sealed interface Value
+private class Text(val s: String) : Value
+private class Number(val d: Double) : Value
 
 private class Evaluator(private val root: JsonObject) {
-    fun eval(expr: Expr): Value = when (expr) {
-        is NumberLiteral -> Value.Num(expr.value)
-        is StringLiteral -> Value.Str(expr.value)
-        is Unary -> evalUnary(expr)
-        is Binary -> evalBinary(expr)
-        is PathExpr -> fromJson(resolvePath(expr))
+    fun run(e: Expr): Value = when (e) {
+        is Literal -> e.value
+        is Signed -> {
+            val n = asNumber(run(e.operand))
+            Number(if (e.negative) -n else n)
+        }
+        is Operation -> operate(e)
+        is Path -> fromJson(lookup(e))
+        else -> throw ExpressionError("Unknown expression")
     }
 
-    private fun evalUnary(expr: Unary): Value {
-        val v = eval(expr.expr)
-        return when (expr.op.type) {
-            TokenType.MINUS -> Value.Num(-toNumber(v))
-            TokenType.PLUS -> Value.Num(+toNumber(v))
-            else -> throw ParseException("Unsupported unary operator ${expr.op.lexeme}")
+    private fun operate(e: Operation): Value {
+        val l = run(e.left)
+        val r = run(e.right)
+        return when (e.symbol) {
+            Kind.CONCAT -> Text(asText(l) + asText(r))
+            Kind.PLUS -> Number(asNumber(l) + asNumber(r))
+            Kind.MINUS -> Number(asNumber(l) - asNumber(r))
+            Kind.TIMES -> Number(asNumber(l) * asNumber(r))
+            Kind.DIVIDE -> Number(asNumber(l) / asNumber(r))
+            else -> throw ExpressionError("Unsupported binary operator")
         }
     }
 
-    private fun evalBinary(expr: Binary): Value {
-        val left = eval(expr.left)
-        val right = eval(expr.right)
-        return when (expr.op.type) {
-            TokenType.CONCAT -> Value.Str(toString(left) + toString(right))
-            TokenType.PLUS -> Value.Num(toNumber(left) + toNumber(right))
-            TokenType.MINUS -> Value.Num(toNumber(left) - toNumber(right))
-            TokenType.STAR -> Value.Num(toNumber(left) * toNumber(right))
-            TokenType.SLASH -> Value.Num(toNumber(left) / toNumber(right))
-            else -> throw ParseException("Unsupported binary operator ${expr.op.lexeme}")
-        }
-    }
-
-    private fun resolvePath(path: PathExpr): JsonElement? {
-        var cur: JsonElement = root
-        for (part in path.parts) {
-            when (part) {
-                is Field -> {
-                    val obj = cur as? JsonObject ?: return null
-                    cur = obj[part.name] ?: return null
-                }
-                is Index -> {
-                    val arr = cur as? JsonArray ?: return null
-                    val idx = part.index
-                    if (idx !in 0 until arr.size) return null
-                    cur = arr[idx]
-                }
+    private fun lookup(path: Path): JsonElement? {
+        var node: JsonElement = root
+        for (step in path.steps) {
+            node = when (step) {
+                is Step.Field -> (node as? JsonObject)?.get(step.name) ?: return null
+                is Step.Element -> (node as? JsonArray)?.getOrNull(step.index) ?: return null
             }
         }
-        return cur
+        return node
     }
 
-    private fun fromJson(elem: JsonElement?): Value {
-        if (elem == null || elem is JsonNull) return Value.Str("")
-        return when (elem) {
-            is JsonPrimitive -> {
-                if (elem.isString) Value.Str(elem.content)
-                else elem.doubleOrNull()?.let { Value.Num("%.2f".format(it).toDouble()) } ?: Value.Str(elem.content)
-            }
-            is JsonObject, is JsonArray -> Value.Str(elem.toString())
+    private fun fromJson(element: JsonElement?): Value {
+        if (element == null || element is JsonNull) return Text("")
+        if (element is JsonPrimitive) {
+            if (element.isString) return Text(element.content)
+            val numeric = element.content.toDoubleOrNull() ?: return Text(element.content)
+            return Number("%.2f".format(numeric).toDouble())
         }
+        return Text(element.toString())
     }
 
-    private fun toNumber(v: Value): Double = when (v) {
-        is Value.Num -> v.value
-        is Value.Str -> v.value.toDoubleOrNull() ?: 0.0
+    private fun asNumber(v: Value): Double = when (v) {
+        is Number -> v.d
+        is Text -> v.s.toDoubleOrNull() ?: 0.0
     }
 
-    private fun toString(v: Value): String = when (v) {
-        is Value.Str -> v.value
-        is Value.Num -> formatNumber(v.value)
+    private fun asText(v: Value): String = when (v) {
+        is Text -> v.s
+        is Number -> formatPlain(v.d)
     }
 }
 
-private fun JsonPrimitive.doubleOrNull(): Double? = try {
-    this.content.toDouble()
-} catch (_: Exception) { null }
-
-private fun formatNumber(d: Double): String {
-    if (d.isNaN() || d.isInfinite()) return d.toString()
-    val asLong = d.toLong()
-    return if (d == asLong.toDouble()) asLong.toString() else d.toString()
+private fun formatPlain(d: Double): String {
+    if (!d.isFinite()) return d.toString()
+    val whole = d.toLong()
+    return if (whole.toDouble() == d) whole.toString() else d.toString()
 }
