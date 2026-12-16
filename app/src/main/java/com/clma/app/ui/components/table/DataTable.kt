@@ -41,12 +41,6 @@ import com.clma.app.ui.components.richtext.MarkdownBlock
 import com.clma.app.ui.context.LocalSettings
 import kotlin.math.max
 
-/**
- * DataTable（自定义布局 + 横向滚动 + 行内等高）
- * - 使用 SubcomposeLayout 两阶段测量，避免 Lookahead 下的重复测量异常
- * - 高度自适应内容（不提供纵向滚动）
- * - 宽度可超出视口，外层内置 horizontalScroll
- */
 @Composable
 fun DataTable(
     headers: List<@Composable () -> Unit>,
@@ -63,231 +57,106 @@ fun DataTable(
     shape: Shape = MaterialTheme.shapes.small,
     stretchToFillWidth: Boolean = true,
 ) {
-    val hScroll = rememberScrollState()
-    val surfaceContainer = MaterialTheme.colorScheme.surfaceContainer
-
+    val scroll = rememberScrollState()
+    val stripe = MaterialTheme.colorScheme.surfaceContainer
     BoxWithConstraints(
-        modifier = modifier
-            .clip(shape)
-            .then(
-                if (outerBorder != null) Modifier.border(outerBorder, shape) else Modifier
-            )
+        modifier.clip(shape)
+            .then(outerBorder?.let { Modifier.border(it, shape) } ?: Modifier)
             .semantics {
                 isTraversalGroup = true
-                collectionInfo = CollectionInfo(
-                    rowCount = rows.size + 1,
-                    columnCount = max(headers.size, rows.maxOfOrNull { it.size } ?: 0)
-                )
+                collectionInfo = CollectionInfo(rows.size + 1, max(headers.size, rows.maxOfOrNull { it.size } ?: 0))
             }
     ) {
-        // 捕获滚动视口的可用宽度，用于在内容较窄时把列宽拉伸铺满
-        val viewportMaxWidth = constraints.maxWidth
+        val viewport = constraints.maxWidth
+        Box(Modifier.horizontalScroll(scroll)) {
+            SubcomposeLayout { limits ->
+                val columns = max(headers.size, rows.maxOfOrNull { it.size } ?: 0)
+                if (columns == 0) return@SubcomposeLayout layout(0, 0) {}
+                val minimum = IntArray(columns) { columnMinWidths.getOrNull(it)?.roundToPx() ?: 0 }
+                val maximum = IntArray(columns) { columnMaxWidths.getOrNull(it)?.roundToPx() ?: Int.MAX_VALUE }
+                val widths = IntArray(columns)
+                val heights = IntArray(rows.size + 1)
 
-        Box(modifier = Modifier.horizontalScroll(hScroll)) {
-            SubcomposeLayout { constraints ->
-            val columnCount = max(headers.size, rows.maxOfOrNull { it.size } ?: 0)
-            val rowCount = rows.size
-            if (columnCount == 0) return@SubcomposeLayout layout(0, 0) {}
-
-            // ---------- 参数 & 中间结果容器 ----------
-            val infinity = Constraints.Infinity
-            val unbounded = Constraints(0, infinity, 0, infinity)
-            val minWidthsPx = IntArray(columnCount) { i -> columnMinWidths.getOrNull(i)?.roundToPx() ?: 0 }
-            val maxWidthsPx = IntArray(columnCount) { i -> columnMaxWidths.getOrNull(i)?.roundToPx() ?: Int.MAX_VALUE }
-            val colWidths = IntArray(columnCount) { 0 }
-            val headerP1 = arrayOfNulls<Placeable>(columnCount)
-            val bodyP1 = arrayOfNulls<Placeable>(rowCount * columnCount)
-
-            // ---------- 第一阶段：自然尺寸测量（估列宽、算行高） ----------
-            fun subcomposeHeaderOnce(c: Int): Placeable {
-                val measurables = subcompose("h1_$c") {
-                    CellBox(
-                        padding = cellPadding,
-                        border = cellBorder,
-                        background = headerBackground,
-                        alignment = cellAlignment,
-                        modifier = Modifier.clearAndSetSemantics {}
-                    ) {
-                        headers.getOrNull(c)?.invoke()
+                fun measureCell(row: Int, col: Int, probe: Boolean): Placeable {
+                    val pass = if (probe) 1 else 2
+                    val slot = if (row == 0) "h${pass}_$col" else "b${pass}_${row - 1}_$col"
+                    val background = when {
+                        row == 0 -> headerBackground
+                        zebraStriping && row % 2 == 0 -> stripe
+                        else -> Color.Transparent
                     }
-                }
-                val constraints = if (maxWidthsPx[c] != Int.MAX_VALUE) {
-                    Constraints(0, maxWidthsPx[c], 0, infinity)
-                } else {
-                    unbounded
-                }
-                val p = measurables.first().measure(constraints)
-                colWidths[c] = max(colWidths[c], max(p.width, minWidthsPx[c])).coerceAtMost(maxWidthsPx[c])
-                return p
-            }
-
-            fun subcomposeBodyOnce(r: Int, c: Int): Placeable {
-                val bg = if (zebraStriping && r % 2 == 1) surfaceContainer else Color.Transparent
-                val measurables = subcompose("b1_${r}_$c") {
-                    CellBox(
-                        padding = cellPadding,
-                        border = cellBorder,
-                        background = bg,
-                        alignment = cellAlignment,
-                        modifier = Modifier.clearAndSetSemantics {}
-                    ) {
-                        rows[r].getOrNull(c)?.invoke()
-                    }
-                }
-                val constraints = if (maxWidthsPx[c] != Int.MAX_VALUE) {
-                    Constraints(0, maxWidthsPx[c], 0, infinity)
-                } else {
-                    unbounded
-                }
-                val p = measurables.first().measure(constraints)
-                colWidths[c] = max(colWidths[c], max(p.width, minWidthsPx[c])).coerceAtMost(maxWidthsPx[c])
-                return p
-            }
-
-            for (c in 0 until columnCount) headerP1[c] = subcomposeHeaderOnce(c)
-            for (r in 0 until rowCount) for (c in 0 until columnCount) bodyP1[r * columnCount + c] =
-                subcomposeBodyOnce(r, c)
-
-            val rowHeights = IntArray(rowCount) { r ->
-                var h = 0
-                for (c in 0 until columnCount) {
-                    h = max(h, bodyP1[r * columnCount + c]!!.height)
-                }
-                h
-            }
-            val headerHeight = headerP1.maxOf { it?.height ?: 0 }
-
-            // ---------- 列宽拉伸：内容较窄时按比例铺满视口宽度 ----------
-            val naturalWidth = colWidths.sum()
-            if (stretchToFillWidth &&
-                viewportMaxWidth != Constraints.Infinity &&
-                viewportMaxWidth > naturalWidth &&
-                naturalWidth > 0
-            ) {
-                val extra = viewportMaxWidth - naturalWidth
-                var distributed = 0
-                for (c in 0 until columnCount) {
-                    val add = if (c == columnCount - 1) {
-                        extra - distributed
+                    val cell = subcompose(slot) {
+                        val info = if (probe) Modifier.clearAndSetSemantics {} else Modifier.semantics {
+                            if (row == 0) heading()
+                            traversalIndex = (row * columns + col).toFloat()
+                            collectionItemInfo = CollectionItemInfo(row, 1, col, 1)
+                        }
+                        Box(
+                            modifier = info
+                                .then(if (background == Color.Transparent) Modifier else Modifier.background(background))
+                                .then(cellBorder?.let { Modifier.border(it) } ?: Modifier)
+                                .padding(cellPadding),
+                            contentAlignment = cellAlignment,
+                        ) {
+                            val cells = if (row == 0) headers else rows[row - 1]
+                            cells.getOrNull(col)?.invoke()
+                        }
+                    }.first()
+                    val width = widths[col].coerceAtLeast(0)
+                    val bounds = if (probe) {
+                        Constraints(maxWidth = maximum[col])
                     } else {
-                        (extra.toLong() * colWidths[c] / naturalWidth).toInt()
+                        Constraints(minWidth = width, maxWidth = width, minHeight = heights[row].coerceAtLeast(0))
                     }
-                    colWidths[c] += add
-                    distributed += add
+                    return cell.measure(bounds)
                 }
-            }
 
-            // ---------- 第二阶段：固定列宽 + 统一行高重新测量 ----------
-            fun constraintsFor(colWidth: Int, minH: Int): Constraints {
-                val safeColWidth = colWidth.coerceAtLeast(0)
-                val safeMinH = minH.coerceAtLeast(0)
-                return Constraints(
-                    minWidth = safeColWidth,
-                    maxWidth = safeColWidth,
-                    minHeight = safeMinH,
-                    maxHeight = infinity,
-                )
-            }
+                for (row in heights.indices) {
+                    for (col in widths.indices) {
+                        val measured = measureCell(row, col, probe = true)
+                        widths[col] = maxOf(widths[col], minimum[col], measured.width).coerceAtMost(maximum[col])
+                        heights[row] = max(heights[row], measured.height)
+                    }
+                }
+                if (stretchToFillWidth) stretchColumns(widths, viewport)
 
-            val headerPlaceables = Array(columnCount) { c ->
-                val measurables = subcompose("h2_$c") {
-                    CellBox(
-                        padding = cellPadding,
-                        border = cellBorder,
-                        background = headerBackground,
-                        alignment = cellAlignment,
-                        modifier = Modifier.semantics {
-                            heading()
-                            traversalIndex = c.toFloat()
-                            collectionItemInfo = CollectionItemInfo(
-                                rowIndex = 0,
-                                rowSpan = 1,
-                                columnIndex = c,
-                                columnSpan = 1
-                            )
+                val grid = Array(heights.size) { row ->
+                    Array(columns) { col -> measureCell(row, col, probe = false) }
+                }
+                layout(
+                    widths.sum().coerceIn(limits.minWidth, limits.maxWidth),
+                    heights.sum().coerceIn(limits.minHeight, limits.maxHeight),
+                ) {
+                    var top = 0
+                    grid.forEachIndexed { row, line ->
+                        var left = 0
+                        line.forEachIndexed { col, cell ->
+                            cell.placeRelative(left, top)
+                            left += widths[col]
                         }
-                    ) {
-                        headers.getOrNull(c)?.invoke()
+                        top += heights[row]
                     }
                 }
-                measurables.first().measure(constraintsFor(colWidths[c], headerHeight))
-            }
-
-            val bodyPlaceables = Array(rowCount * columnCount) { i ->
-                val r = i / columnCount
-                val c = i % columnCount
-                val bg =
-                    if (zebraStriping && r % 2 == 1) surfaceContainer else Color.Transparent
-                val measurables = subcompose("b2_${r}_$c") {
-                    CellBox(
-                        padding = cellPadding,
-                        border = cellBorder,
-                        background = bg,
-                        alignment = cellAlignment,
-                        modifier = Modifier.semantics {
-                            traversalIndex = ((r + 1) * columnCount + c).toFloat()
-                            collectionItemInfo = CollectionItemInfo(
-                                rowIndex = r + 1,
-                                rowSpan = 1,
-                                columnIndex = c,
-                                columnSpan = 1
-                            )
-                        }
-                    ) {
-                        rows[r].getOrNull(c)?.invoke()
-                    }
-                }
-                measurables.first().measure(constraintsFor(colWidths[c], rowHeights[r]))
-            }
-
-            val tableWidth = colWidths.sum()
-            val tableHeight = headerHeight + rowHeights.sum()
-            val finalWidth = tableWidth.coerceIn(constraints.minWidth, constraints.maxWidth)
-            val finalHeight = tableHeight.coerceIn(constraints.minHeight, constraints.maxHeight)
-
-            // ---------- 放置 ----------
-            layout(finalWidth, finalHeight) {
-                var x = 0
-                for (c in 0 until columnCount) {
-                    headerPlaceables[c].placeRelative(x, 0)
-                    x += colWidths[c]
-                }
-                var y = headerHeight
-                for (r in 0 until rowCount) {
-                    x = 0
-                    for (c in 0 until columnCount) {
-                        bodyPlaceables[r * columnCount + c].placeRelative(x, y)
-                        x += colWidths[c]
-                    }
-                    y += rowHeights[r]
-                }
-            }
             }
         }
     }
 }
 
-@Composable
-private fun CellBox(
-    padding: Dp,
-    border: BorderStroke?,
-    background: Color,
-    alignment: Alignment,
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
-) {
-    Box(
-        modifier = modifier
-            .then(if (background != Color.Transparent) Modifier.background(background) else Modifier)
-            .then(if (border != null) Modifier.border(border) else Modifier)
-            .padding(padding),
-        contentAlignment = alignment,
-    ) {
-        content()
+internal fun stretchColumns(widths: IntArray, viewport: Int) {
+    val total = widths.sum()
+    if (viewport == Constraints.Infinity || total <= 0 || total >= viewport) return
+    val surplus = viewport - total
+    var remaining = surplus
+    for (column in widths.indices) {
+        val share = when (column) {
+            widths.lastIndex -> remaining
+            else -> (surplus.toLong() * widths[column] / total).toInt()
+        }
+        widths[column] += share
+        remaining -= share
     }
 }
 
-// -------------------- 示例 --------------------
 @Preview(showBackground = true)
 @Composable
 private fun DataTablePreview() {

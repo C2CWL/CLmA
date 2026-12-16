@@ -5,25 +5,29 @@ import androidx.compose.material3.ColorScheme
 import com.clma.app.utils.base64Encode
 import com.clma.app.utils.toCssHex
 
+private const val TEMPLATE_ASSET = "html/mark.html"
+
 /**
- * Build HTML page for markdown preview with support for:
- * - Markdown rendering via marked.js
- * - LaTeX math via KaTeX
- * - Mermaid diagrams
- * - Syntax highlighting via highlight.js
+ * Builds the HTML page that previews [markdown] (marked.js, KaTeX, mermaid, highlight.js)
+ * from the bundled template, inserting the base64 markdown and the theme colors.
  */
 fun buildMarkdownPreviewHtml(context: Context, markdown: String, colorScheme: ColorScheme): String {
-    val htmlTemplate = context.assets.open("html/mark.html").bufferedReader().use { it.readText() }
-
-    return htmlTemplate
-        .replace("{{MARKDOWN_BASE64}}", markdown.base64Encode())
-        .replace("{{BACKGROUND_COLOR}}", colorScheme.background.toCssHex())
-        .replace("{{ON_BACKGROUND_COLOR}}", colorScheme.onBackground.toCssHex())
-        .replace("{{SURFACE_COLOR}}", colorScheme.surface.toCssHex())
-        .replace("{{ON_SURFACE_COLOR}}", colorScheme.onSurface.toCssHex())
-        .replace("{{SURFACE_VARIANT_COLOR}}", colorScheme.surfaceVariant.toCssHex())
-        .replace("{{ON_SURFACE_VARIANT_COLOR}}", colorScheme.onSurfaceVariant.toCssHex())
-        .replace("{{PRIMARY_COLOR}}", colorScheme.primary.toCssHex())
-        .replace("{{OUTLINE_COLOR}}", colorScheme.outline.toCssHex())
-        .replace("{{OUTLINE_VARIANT_COLOR}}", colorScheme.outlineVariant.toCssHex())
+    val template = context.assets.open(TEMPLATE_ASSET).bufferedReader().use { reader -> reader.readText() }
+    val values = linkedMapOf(
+        "{{MARKDOWN_BASE64}}" to markdown.base64Encode(),
+        "{{BACKGROUND_COLOR}}" to colorScheme.background.toCssHex(),
+        "{{ON_BACKGROUND_COLOR}}" to colorScheme.onBackground.toCssHex(),
+        "{{SURFACE_COLOR}}" to colorScheme.surface.toCssHex(),
+        "{{ON_SURFACE_COLOR}}" to colorScheme.onSurface.toCssHex(),
+        "{{SURFACE_VARIANT_COLOR}}" to colorScheme.surfaceVariant.toCssHex(),
+        "{{ON_SURFACE_VARIANT_COLOR}}" to colorScheme.onSurfaceVariant.toCssHex(),
+        "{{PRIMARY_COLOR}}" to colorScheme.primary.toCssHex(),
+        "{{OUTLINE_COLOR}}" to colorScheme.outline.toCssHex(),
+        "{{OUTLINE_VARIANT_COLOR}}" to colorScheme.outlineVariant.toCssHex(),
+    )
+    var html = template
+    for ((placeholder, value) in values) {
+        html = html.replace(placeholder, value)
+    }
+    return html
 }

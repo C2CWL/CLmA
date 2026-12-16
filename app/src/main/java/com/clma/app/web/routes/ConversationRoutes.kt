@@ -1,9 +1,38 @@
 package com.clma.app.web.routes
-import com.clma.app.data.assistant.isInActiveLibrary
-import com.clma.app.data.assistant.activeLibraryIsBot
-import com.clma.app.data.assistant.withAssistantInLibrary
-import kotlinx.coroutines.flow.takeWhile
 
+import com.clma.app.data.ai.AssistantResolver
+import com.clma.app.data.assistant.activeLibraryIsBot
+import com.clma.app.data.assistant.activeLibraryScope
+import com.clma.app.data.assistant.isInActiveLibrary
+import com.clma.app.data.assistant.withAssistantInLibrary
+import com.clma.app.data.datastore.Settings
+import com.clma.app.data.datastore.SettingsStore
+import com.clma.app.data.files.FilesManager
+import com.clma.app.data.repository.ConversationRepository
+import com.clma.app.data.repository.FolderRepository
+import com.clma.app.service.ChatService
+import com.clma.app.utils.JsonInstant
+import com.clma.app.web.BadRequestException
+import com.clma.app.web.NotFoundException
+import com.clma.app.web.dto.ConversationDto
+import com.clma.app.web.dto.ConversationNodeUpdateEvent
+import com.clma.app.web.dto.ConversationSnapshotEvent
+import com.clma.app.web.dto.EditMessageRequest
+import com.clma.app.web.dto.ErrorEvent
+import com.clma.app.web.dto.ForkConversationRequest
+import com.clma.app.web.dto.ForkConversationResponse
+import com.clma.app.web.dto.MessageSearchResultDto
+import com.clma.app.web.dto.MoveConversationRequest
+import com.clma.app.web.dto.MoveConversationToFolderRequest
+import com.clma.app.web.dto.PagedResult
+import com.clma.app.web.dto.RegenerateRequest
+import com.clma.app.web.dto.SelectMessageNodeRequest
+import com.clma.app.web.dto.SendMessageRequest
+import com.clma.app.web.dto.UpdateConversationInjectionsRequest
+import com.clma.app.web.dto.UpdateConversationTitleRequest
+import com.clma.app.web.dto.toDto
+import com.clma.app.web.dto.toListDto
+import com.clma.app.web.resolveWebInputParts
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
@@ -19,39 +48,17 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
-import com.clma.app.data.ai.AssistantResolver
-import com.clma.app.data.assistant.activeLibraryScope
-import com.clma.app.data.files.FilesManager
-import com.clma.app.web.resolveWebInputParts
-import com.clma.app.data.datastore.SettingsStore
-import com.clma.app.data.repository.ConversationRepository
-import com.clma.app.data.repository.FolderRepository
-import com.clma.app.service.ChatService
-import com.clma.app.web.BadRequestException
-import com.clma.app.web.NotFoundException
-import com.clma.app.web.dto.ConversationDto
-import com.clma.app.web.dto.ConversationNodeUpdateEvent
-import com.clma.app.web.dto.ConversationSnapshotEvent
-import com.clma.app.web.dto.EditMessageRequest
-import com.clma.app.web.dto.ErrorEvent
-import com.clma.app.web.dto.ForkConversationRequest
-import com.clma.app.web.dto.ForkConversationResponse
-import com.clma.app.web.dto.MoveConversationRequest
-import com.clma.app.web.dto.MoveConversationToFolderRequest
-import com.clma.app.web.dto.PagedResult
-import com.clma.app.web.dto.RegenerateRequest
-import com.clma.app.web.dto.SelectMessageNodeRequest
-import com.clma.app.web.dto.SendMessageRequest
-import com.clma.app.web.dto.MessageSearchResultDto
-import com.clma.app.web.dto.UpdateConversationInjectionsRequest
-import com.clma.app.web.dto.UpdateConversationTitleRequest
-import com.clma.app.web.dto.toDto
-import com.clma.app.web.dto.toListDto
-import com.clma.app.utils.JsonInstant
+import kotlinx.coroutines.flow.takeWhile
 import java.io.File
 import kotlin.time.Duration.Companion.seconds
 import kotlin.uuid.Uuid
 
+/**
+ * Conversation endpoints under /api/conversations.
+ *
+ * All of them are limited to the active library (classic or Bot): a conversation that belongs
+ * to the other library is reported as "Conversation not found".
+ */
 fun Route.conversationRoutes(
     chatService: ChatService,
     conversationRepo: ConversationRepository,
@@ -60,498 +67,372 @@ fun Route.conversationRoutes(
     filesManager: FilesManager,
     filesDir: File,
 ) {
+    suspend fun readySettings(): Settings = settingsStore.settingsFlow.first { !it.init }
+
+    suspend fun activeSettings(): Settings = readySettings().let { it.withAssistantInLibrary(it.activeLibraryIsBot()) }
+
+    /** allowNew lets a client address an id that has not been saved yet (new chat). */
     suspend fun requireConversationLibrary(id: Uuid, allowNew: Boolean = false) {
-        val settings = settingsStore.settingsFlow.first { !it.init }
+        val settings = readySettings()
         val owner = conversationRepo.getAssistantIdOfConversation(id)
-        if (owner == null && allowNew && settings.isInActiveLibrary(settings.assistantId)) return
-        if (owner == null || !settings.isInActiveLibrary(owner)) {
+        val newInActiveLibrary = owner == null && allowNew && settings.isInActiveLibrary(settings.assistantId)
+        if (!newInActiveLibrary && (owner == null || !settings.isInActiveLibrary(owner))) {
             throw NotFoundException("Conversation not found")
         }
     }
 
+    suspend fun generatingIds(): Map<Uuid, kotlinx.coroutines.Job?> = chatService.getConversationJobs().first()
+
+    suspend fun isGenerating(id: Uuid): Boolean = chatService.getGenerationJobStateFlow(id).first() != null
+
     val access = WebFileAccess(filesManager, filesDir, conversationRepo, settingsStore)
 
     route("/conversations") {
-        // GET /api/conversations - List conversations of current assistant
         get {
-            val settings = settingsStore.settingsFlow.first { !it.init }
-                .let { it.withAssistantInLibrary(it.activeLibraryIsBot()) }
-            val generationJobs = chatService.getConversationJobs().first()
-            val conversations = conversationRepo
-                .getConversationsOfAssistant(settings.assistantId)
-                .first()
-                .map { conversation ->
-                    conversation.toListDto(isGenerating = generationJobs[conversation.id] != null)
-                }
-            call.respond(conversations)
+            val assistantId = activeSettings().assistantId
+            val busy = generatingIds()
+            val list = conversationRepo.getConversationsOfAssistant(assistantId).first()
+            call.respond(list.map { it.toListDto(isGenerating = busy[it.id] != null) })
         }
 
-        // GET /api/conversations/paged?offset=0&limit=20&query=foo&folderId=none|<uuid>
-        // folderId: absent = all conversations, "none" = unfiled only, <uuid> = that folder
+        // ?offset=0&limit=20&query=foo&folderId=none|<uuid>
+        // folderId missing: every conversation; "none" (or empty): unfiled only; uuid: that folder.
         get("/paged") {
-            val settings = settingsStore.settingsFlow.first { !it.init }
-                .let { it.withAssistantInLibrary(it.activeLibraryIsBot()) }
-            val offset = call.request.queryParameters["offset"]?.toIntOrNull() ?: 0
-            val limit = call.request.queryParameters["limit"]?.toIntOrNull() ?: 20
-            val query = call.request.queryParameters["query"]?.trim().orEmpty()
-            val folderParam = call.request.queryParameters["folderId"]?.trim()
+            val settings = activeSettings()
+            val params = call.request.queryParameters
+            val offset = params["offset"]?.toIntOrNull() ?: 0
+            val limit = params["limit"]?.toIntOrNull() ?: 20
+            val query = params["query"]?.trim().orEmpty()
+            val folderParam = params["folderId"]?.trim()
 
-            if (offset < 0) {
-                throw BadRequestException("offset must be >= 0")
-            }
-            if (limit !in 1..100) {
-                throw BadRequestException("limit must be in 1..100")
-            }
+            if (offset < 0) throw BadRequestException("offset must be >= 0")
+            if (limit !in 1..100) throw BadRequestException("limit must be in 1..100")
 
+            val assistantId = settings.assistantId
             val page = when {
-                // Search ignores folder filter (searches across all conversations of the assistant)
+                // A text search looks through all conversations of the assistant, ignoring folders.
                 query.isNotBlank() -> conversationRepo.searchConversationsOfAssistantPage(
-                    assistantId = settings.assistantId,
-                    titleKeyword = query,
-                    offset = offset,
-                    limit = limit
+                    assistantId = assistantId, titleKeyword = query, offset = offset, limit = limit,
                 )
-
                 folderParam == null -> conversationRepo.getConversationsOfAssistantPage(
-                    assistantId = settings.assistantId,
-                    offset = offset,
-                    limit = limit
+                    assistantId = assistantId, offset = offset, limit = limit,
                 )
-
-                folderParam.isEmpty() || folderParam == "none" ->
-                    conversationRepo.getUnfiledConversationsOfAssistantPage(
-                        assistantId = settings.assistantId,
-                        offset = offset,
-                        limit = limit
+                folderParam.isEmpty() || folderParam == "none" -> conversationRepo.getUnfiledConversationsOfAssistantPage(
+                    assistantId = assistantId, offset = offset, limit = limit,
+                )
+                else -> {
+                    val folderId = folderParam.toUuid("folderId")
+                    val folder = folderRepo.getFolderById(folderId)
+                    if (folder == null || !settings.isInActiveLibrary(folder.assistantId)) {
+                        throw NotFoundException("Folder not found")
+                    }
+                    conversationRepo.getConversationsOfFolderPage(
+                        folderId = folderId, scope = settings.activeLibraryScope(), offset = offset, limit = limit,
                     )
-
-                else -> conversationRepo.getConversationsOfFolderPage(
-                    folderId = folderParam.toUuid("folderId").also { id ->
-                        val folder = folderRepo.getFolderById(id)
-                        if (folder == null || !settings.isInActiveLibrary(folder.assistantId)) {
-                            throw NotFoundException("Folder not found")
-                        }
-                    },
-                    scope = settings.activeLibraryScope(),
-                    offset = offset,
-                    limit = limit
-                )
+                }
             }
-            val generationJobs = chatService.getConversationJobs().first()
-
+            val busy = generatingIds()
             call.respond(
                 PagedResult(
-                    items = page.items.map { conversation ->
-                        conversation.toListDto(isGenerating = generationJobs[conversation.id] != null)
-                    },
-                    nextOffset = page.nextOffset
+                    items = page.items.map { it.toListDto(isGenerating = busy[it.id] != null) },
+                    nextOffset = page.nextOffset,
                 )
             )
         }
 
-        // GET /api/conversations/search?query=foo - Full-text search messages
+        // Full-text search over message contents, limited to the active library.
         get("/search") {
             val query = call.request.queryParameters["query"]?.trim().orEmpty()
             if (query.isBlank()) {
                 call.respond(emptyList<MessageSearchResultDto>())
                 return@get
             }
-            // Library isolation: only the active entry's library (classic vs Bot).
-            val results = conversationRepo.searchMessages(
-                query,
-                scope = settingsStore.settingsFlow.first { !it.init }.activeLibraryScope(),
+            val hits = conversationRepo.searchMessages(query, scope = readySettings().activeLibraryScope())
+            call.respond(
+                hits.map {
+                    MessageSearchResultDto(
+                        nodeId = it.nodeId,
+                        messageId = it.messageId,
+                        conversationId = it.conversationId,
+                        title = it.title,
+                        updateAt = it.updateAt.toEpochMilli(),
+                        snippet = it.snippet,
+                    )
+                }
             )
-            call.respond(results.map { result ->
-                MessageSearchResultDto(
-                    nodeId = result.nodeId,
-                    messageId = result.messageId,
-                    conversationId = result.conversationId,
-                    title = result.title,
-                    updateAt = result.updateAt.toEpochMilli(),
-                    snippet = result.snippet,
-                )
-            })
         }
 
-        // GET /api/conversations/{id} - Get single conversation
         get("/{id}") {
-            val uuid = call.parameters["id"].toUuid("conversation id")
-            requireConversationLibrary(uuid)
-            val conversation = conversationRepo.getConversationById(uuid)
-                ?: throw NotFoundException("Conversation not found")
-
-            val isGenerating = chatService.getGenerationJobStateFlow(uuid).first() != null
-            call.respond(conversation.toDto(isGenerating))
+            val id = call.parameters["id"].toUuid("conversation id")
+            requireConversationLibrary(id)
+            val conversation = conversationRepo.getConversationById(id) ?: throw NotFoundException("Conversation not found")
+            call.respond(conversation.toDto(isGenerating(id)))
         }
 
-        // DELETE /api/conversations/{id} - Delete conversation
         delete("/{id}") {
-            val uuid = call.parameters["id"].toUuid("conversation id")
-            requireConversationLibrary(uuid)
-            val conversation = conversationRepo.getConversationById(uuid)
-                ?: throw NotFoundException("Conversation not found")
-
+            val id = call.parameters["id"].toUuid("conversation id")
+            requireConversationLibrary(id)
+            val conversation = conversationRepo.getConversationById(id) ?: throw NotFoundException("Conversation not found")
             conversationRepo.deleteConversation(conversation)
             call.respond(HttpStatusCode.NoContent)
         }
 
-        // POST /api/conversations/{id}/pin - Toggle pinned status
         post("/{id}/pin") {
-            val uuid = call.parameters["id"].toUuid("conversation id")
-            requireConversationLibrary(uuid)
-            val conversation = conversationRepo.getConversationById(uuid)
-                ?: throw NotFoundException("Conversation not found")
-
-            chatService.saveConversation(uuid, conversation.copy(isPinned = !conversation.isPinned))
+            val id = call.parameters["id"].toUuid("conversation id")
+            requireConversationLibrary(id)
+            val conversation = conversationRepo.getConversationById(id) ?: throw NotFoundException("Conversation not found")
+            chatService.saveConversation(id, conversation.copy(isPinned = !conversation.isPinned))
             call.respond(HttpStatusCode.OK, mapOf("status" to "updated"))
         }
 
-        // POST /api/conversations/{id}/regenerate-title - Regenerate conversation title
         post("/{id}/regenerate-title") {
-            val uuid = call.parameters["id"].toUuid("conversation id")
-            requireConversationLibrary(uuid)
-            val conversation = conversationRepo.getConversationById(uuid)
-                ?: throw NotFoundException("Conversation not found")
-
-            chatService.generateTitle(uuid, conversation, force = true)
+            val id = call.parameters["id"].toUuid("conversation id")
+            requireConversationLibrary(id)
+            val conversation = conversationRepo.getConversationById(id) ?: throw NotFoundException("Conversation not found")
+            chatService.generateTitle(id, conversation, force = true)
             call.respond(HttpStatusCode.Accepted, mapOf("status" to "accepted"))
         }
 
-        // POST /api/conversations/{id}/title - Update conversation title
         post("/{id}/title") {
-            val uuid = call.parameters["id"].toUuid("conversation id")
-            requireConversationLibrary(uuid)
-            val request = call.receive<UpdateConversationTitleRequest>()
-            val title = request.title.trim()
-
-            if (title.isEmpty()) {
-                throw BadRequestException("Title must not be blank")
-            }
-
-            val conversation = conversationRepo.getConversationById(uuid)
-                ?: throw NotFoundException("Conversation not found")
-
-            chatService.saveConversation(uuid, conversation.copy(title = title))
+            val id = call.parameters["id"].toUuid("conversation id")
+            requireConversationLibrary(id)
+            val title = call.receive<UpdateConversationTitleRequest>().title.trim()
+            if (title.isEmpty()) throw BadRequestException("Title must not be blank")
+            val conversation = conversationRepo.getConversationById(id) ?: throw NotFoundException("Conversation not found")
+            chatService.saveConversation(id, conversation.copy(title = title))
             call.respond(HttpStatusCode.OK, mapOf("status" to "updated"))
         }
 
-        // POST /api/conversations/{id}/injections - Update conversation-scoped prompt injections
         post("/{id}/injections") {
-            val uuid = call.parameters["id"].toUuid("conversation id")
-            requireConversationLibrary(uuid)
-            val request = call.receive<UpdateConversationInjectionsRequest>()
-            conversationRepo.getConversationById(uuid)
-                ?: throw NotFoundException("Conversation not found")
+            val id = call.parameters["id"].toUuid("conversation id")
+            requireConversationLibrary(id)
+            val body = call.receive<UpdateConversationInjectionsRequest>()
+            conversationRepo.getConversationById(id) ?: throw NotFoundException("Conversation not found")
 
-            chatService.initializeConversation(uuid)
-            val conversation = chatService.getConversationFlow(uuid).first()
-            val settings = settingsStore.settingsFlow.first { !it.init }
-                .let { it.withAssistantInLibrary(it.activeLibraryIsBot()) }
+            chatService.initializeConversation(id)
+            val conversation = chatService.getConversationFlow(id).first()
+            val settings = activeSettings()
             val assistant = AssistantResolver.byId(settings, conversation.assistantId)
                 ?: throw NotFoundException("Assistant not found")
             if (!assistant.allowConversationPromptInjection) {
                 throw BadRequestException("Conversation prompt injection is not enabled for this assistant")
             }
 
-            val (modeInjectionIds, lorebookIds) = validateConversationInjectionIds(
-                settings = settings,
-                modeInjectionIds = request.modeInjectionIds,
-                lorebookIds = request.lorebookIds,
+            val updated = conversation.copy(
+                modeInjectionIds = knownInjectionIds(settings, body.modeInjectionIds, lorebook = false),
+                lorebookIds = knownInjectionIds(settings, body.lorebookIds, lorebook = true),
             )
-            val updatedConversation = conversation.copy(
-                modeInjectionIds = modeInjectionIds,
-                lorebookIds = lorebookIds,
-            )
-            chatService.saveConversation(uuid, updatedConversation)
-
-            val isGenerating = chatService.getGenerationJobStateFlow(uuid).first() != null
-            call.respond(HttpStatusCode.OK, updatedConversation.toDto(isGenerating))
+            chatService.saveConversation(id, updated)
+            call.respond(HttpStatusCode.OK, updated.toDto(isGenerating(id)))
         }
 
-        // POST /api/conversations/{id}/move - Move conversation to another assistant
         post("/{id}/move") {
-            val uuid = call.parameters["id"].toUuid("conversation id")
-            requireConversationLibrary(uuid)
-            val request = call.receive<MoveConversationRequest>()
-            val targetAssistantId = request.assistantId.toUuid("assistant id")
+            val id = call.parameters["id"].toUuid("conversation id")
+            requireConversationLibrary(id)
+            val target = call.receive<MoveConversationRequest>().assistantId.toUuid("assistant id")
 
-            val settings = settingsStore.settingsFlow.first { !it.init }
-                .let { it.withAssistantInLibrary(it.activeLibraryIsBot()) }
-            if (!settings.isInActiveLibrary(targetAssistantId) || settings.assistants.none { it.id == targetAssistantId }) {
+            val settings = activeSettings()
+            if (!settings.isInActiveLibrary(target) || settings.assistants.none { it.id == target }) {
                 throw BadRequestException("Assistant not found")
             }
-
-            val conversation = conversationRepo.getConversationById(uuid)
-                ?: throw NotFoundException("Conversation not found")
+            val conversation = conversationRepo.getConversationById(id) ?: throw NotFoundException("Conversation not found")
 
             // Same rationale as ChatVM.moveConversationToAssistant — drop ChatScope grants
             // because they were authorised under the previous assistant's behaviour.
-            com.clma.app.data.ai.tools.ToolApprovalAllowList.clearChat(uuid)
-            chatService.saveConversation(uuid, conversation.copy(assistantId = targetAssistantId))
+            com.clma.app.data.ai.tools.ToolApprovalAllowList.clearChat(id)
+            chatService.saveConversation(id, conversation.copy(assistantId = target))
             call.respond(HttpStatusCode.OK, mapOf("status" to "updated"))
         }
 
-        // POST /api/conversations/{id}/folder - Move conversation to a folder (null = unfiled)
+        // folderId null or blank means "move out of any folder".
         post("/{id}/folder") {
-            val uuid = call.parameters["id"].toUuid("conversation id")
-            requireConversationLibrary(uuid)
-            val request = call.receive<MoveConversationToFolderRequest>()
+            val id = call.parameters["id"].toUuid("conversation id")
+            requireConversationLibrary(id)
+            val conversation = conversationRepo.getConversationById(id) ?: throw NotFoundException("Conversation not found")
 
-            val conversation = conversationRepo.getConversationById(uuid)
-                ?: throw NotFoundException("Conversation not found")
-
-            val targetFolderId = request.folderId?.takeIf { it.isNotBlank() }?.toUuid("folder id")
-            if (targetFolderId != null) {
-                val folder = folderRepo.getFolderById(targetFolderId)
-                    ?: throw NotFoundException("Folder not found")
+            val folderId = call.receive<MoveConversationToFolderRequest>().folderId?.takeIf { it.isNotBlank() }?.toUuid("folder id")
+            if (folderId != null) {
+                val folder = folderRepo.getFolderById(folderId) ?: throw NotFoundException("Folder not found")
                 if (folder.assistantId != conversation.assistantId) {
                     throw BadRequestException("Folder belongs to another assistant")
                 }
             }
-
-            chatService.moveConversationToFolder(uuid, targetFolderId)
+            chatService.moveConversationToFolder(id, folderId)
             call.respond(HttpStatusCode.OK, mapOf("status" to "updated"))
         }
 
-        // POST /api/conversations/{id}/messages - Send a message
         post("/{id}/messages") {
-            val uuid = call.parameters["id"].toUuid("conversation id")
-            requireConversationLibrary(uuid, allowNew = true)
-            val request = call.receive<SendMessageRequest>()
-            val parts = resolveWebInputParts(request.parts, access::resolveUpload)
+            val id = call.parameters["id"].toUuid("conversation id")
+            requireConversationLibrary(id, allowNew = true)
+            val body = call.receive<SendMessageRequest>()
+            val parts = resolveWebInputParts(body.parts, access::resolveUpload)
 
-            chatService.initializeConversation(uuid)
-            applyInitialConversationInjections(
-                chatService = chatService,
-                settingsStore = settingsStore,
-                conversationId = uuid,
-                modeInjectionIds = request.modeInjectionIds,
-                lorebookIds = request.lorebookIds,
-            )
-            chatService.sendMessage(uuid, parts, answer = true)
-
+            chatService.initializeConversation(id)
+            applyInitialInjections(chatService, settingsStore, id, body.modeInjectionIds, body.lorebookIds)
+            chatService.sendMessage(id, parts, answer = true)
             call.respond(HttpStatusCode.Accepted, mapOf("status" to "accepted"))
         }
 
-        // POST /api/conversations/{id}/messages/{messageId}/edit - Edit a message as a new branch version
+        // Editing creates a new branch version; attachments of the original message may be kept by index.
         post("/{id}/messages/{messageId}/edit") {
-            val uuid = call.parameters["id"].toUuid("conversation id")
-            requireConversationLibrary(uuid)
+            val id = call.parameters["id"].toUuid("conversation id")
+            requireConversationLibrary(id)
             val messageId = call.parameters["messageId"].toUuid("message id")
-            val request = call.receive<EditMessageRequest>()
+            val body = call.receive<EditMessageRequest>()
 
-            chatService.initializeConversation(uuid)
-            val original = chatService.getConversationFlow(uuid).value.messageNodes
-                .asSequence().flatMap { it.messages.asSequence() }.firstOrNull { it.id == messageId }
+            chatService.initializeConversation(id)
+            val original = chatService.getConversationFlow(id).value.messageNodes
+                .flatMap { it.messages }
+                .firstOrNull { it.id == messageId }
                 ?: throw NotFoundException("Message not found")
-            val parts = resolveWebInputParts(request.parts, access::resolveUpload, original.parts)
-            chatService.editMessage(uuid, messageId, parts)
-
+            val parts = resolveWebInputParts(body.parts, access::resolveUpload, original.parts)
+            chatService.editMessage(id, messageId, parts)
             call.respond(HttpStatusCode.Accepted, mapOf("status" to "accepted"))
         }
 
-        // POST /api/conversations/{id}/fork - Create a forked conversation up to message
         post("/{id}/fork") {
-            val uuid = call.parameters["id"].toUuid("conversation id")
-            requireConversationLibrary(uuid)
-            val request = call.receive<ForkConversationRequest>()
-            val messageId = request.messageId.toUuid("message id")
-
-            chatService.initializeConversation(uuid)
-            val fork = chatService.forkConversationAtMessage(uuid, messageId)
-
+            val id = call.parameters["id"].toUuid("conversation id")
+            requireConversationLibrary(id)
+            val messageId = call.receive<ForkConversationRequest>().messageId.toUuid("message id")
+            chatService.initializeConversation(id)
+            val fork = chatService.forkConversationAtMessage(id, messageId)
             call.respond(HttpStatusCode.Created, ForkConversationResponse(conversationId = fork.id.toString()))
         }
 
-        // DELETE /api/conversations/{id}/messages/{messageId} - Delete a message
         delete("/{id}/messages/{messageId}") {
-            val uuid = call.parameters["id"].toUuid("conversation id")
-            requireConversationLibrary(uuid)
+            val id = call.parameters["id"].toUuid("conversation id")
+            requireConversationLibrary(id)
             val messageId = call.parameters["messageId"].toUuid("message id")
-
-            chatService.initializeConversation(uuid)
-            chatService.deleteMessage(uuid, messageId)
-
+            chatService.initializeConversation(id)
+            chatService.deleteMessage(id, messageId)
             call.respond(HttpStatusCode.OK, mapOf("status" to "deleted"))
         }
 
-        // POST /api/conversations/{id}/nodes/{nodeId}/select - Switch branch selection for a message node
         post("/{id}/nodes/{nodeId}/select") {
-            val uuid = call.parameters["id"].toUuid("conversation id")
-            requireConversationLibrary(uuid)
+            val id = call.parameters["id"].toUuid("conversation id")
+            requireConversationLibrary(id)
             val nodeId = call.parameters["nodeId"].toUuid("node id")
-            val request = call.receive<SelectMessageNodeRequest>()
-
-            chatService.initializeConversation(uuid)
-            chatService.selectMessageNode(uuid, nodeId, request.selectIndex)
-
+            val index = call.receive<SelectMessageNodeRequest>().selectIndex
+            chatService.initializeConversation(id)
+            chatService.selectMessageNode(id, nodeId, index)
             call.respond(HttpStatusCode.Accepted, mapOf("status" to "accepted"))
         }
 
-        // POST /api/conversations/{id}/regenerate - Regenerate message
         post("/{id}/regenerate") {
-            val uuid = call.parameters["id"].toUuid("conversation id")
-            requireConversationLibrary(uuid)
-            val request = call.receive<RegenerateRequest>()
-            val messageId = request.messageId.toUuid("message id")
-
-            val conversation = chatService.getConversationFlow(uuid).first()
-            val node = conversation.getMessageNodeByMessageId(messageId)
-            val message = node?.messages?.find { it.id == messageId }
+            val id = call.parameters["id"].toUuid("conversation id")
+            requireConversationLibrary(id)
+            val messageId = call.receive<RegenerateRequest>().messageId.toUuid("message id")
+            val conversation = chatService.getConversationFlow(id).first()
+            val message = conversation.getMessageNodeByMessageId(messageId)?.messages?.find { it.id == messageId }
                 ?: throw NotFoundException("Message not found")
-
-            chatService.regenerateAtMessage(uuid, message)
+            chatService.regenerateAtMessage(id, message)
             call.respond(HttpStatusCode.Accepted, mapOf("status" to "accepted"))
         }
 
-        // POST /api/conversations/{id}/stop - Stop generation
         post("/{id}/stop") {
-            val uuid = call.parameters["id"].toUuid("conversation id")
-            requireConversationLibrary(uuid)
-            chatService.stopGeneration(uuid)
+            val id = call.parameters["id"].toUuid("conversation id")
+            requireConversationLibrary(id)
+            chatService.stopGeneration(id)
             call.respond(HttpStatusCode.OK, mapOf("status" to "stopped"))
         }
 
-        // SSE /api/conversations/{id}/stream - Stream conversation updates
+        // SSE: "snapshot" (full conversation), "node_update" (one changed node) and "error" events.
         sse("/{id}/stream") {
-            val id = call.parameters["id"] ?: return@sse
-            val uuid = runCatching { Uuid.parse(id) }.getOrNull() ?: return@sse
-
-            requireConversationLibrary(uuid, allowNew = true)
-            chatService.initializeConversation(uuid)
-            chatService.addConversationReference(uuid)
-
-            heartbeat {
-                period = 1.seconds
-            }
+            val id = call.parameters["id"]?.let { Uuid.parseOrNull(it) } ?: return@sse
+            requireConversationLibrary(id, allowNew = true)
+            chatService.initializeConversation(id)
+            chatService.addConversationReference(id)
+            heartbeat { period = 1.seconds }
 
             try {
-                var sequence = 0L
-                var previousDto: ConversationDto? = null
+                var seq = 0L
+                var lastSent: ConversationDto? = null
+                val errorsSeenBeforeConnect = chatService.errors.value.mapTo(HashSet()) { it.id }
 
-                val knownErrorIds = chatService.errors.value.map { it.id }.toMutableSet()
+                val conversationUpdates = combine(
+                    chatService.getConversationFlow(id),
+                    chatService.getGenerationJobStateFlow(id).map { it != null }.distinctUntilChanged(),
+                ) { conversation, generating -> StreamItem.Conversation(conversation.toDto(generating)) }
 
-                val conversationEvents = combine(
-                    chatService.getConversationFlow(uuid),
-                    chatService
-                        .getGenerationJobStateFlow(uuid)
-                        .map { it != null }
-                        .distinctUntilChanged()
-                ) { conversation, isGenerating ->
-                    ConversationStreamPayload.Conversation(conversation.toDto(isGenerating))
+                val newErrors = chatService.errors.map { errors ->
+                    StreamItem.Errors(
+                        errors.filter { it.conversationId == id && errorsSeenBeforeConnect.add(it.id) }
+                            .map { it.error.message?.takeIf(String::isNotBlank) ?: it.error.toString() }
+                    )
                 }
 
-                val errorEvents = chatService.errors.map { errors ->
-                    errors
-                        .asSequence()
-                        .filter { it.conversationId == uuid && knownErrorIds.add(it.id) }
-                        .map { chatError ->
-                            chatError.error.message?.takeIf { it.isNotBlank() }
-                                ?: chatError.error.toString()
+                combine(merge(conversationUpdates, newErrors), settingsStore.settingsFlow) { item, settings ->
+                    item.takeIf { settings.isInActiveLibrary(chatService.getConversationFlow(id).value.assistantId) }
+                }.takeWhile { it != null }.distinctUntilChanged().collect { item ->
+                    when (item) {
+                        null -> Unit
+                        is StreamItem.Errors -> item.messages.forEach { text ->
+                            send(data = JsonInstant.encodeToString(ErrorEvent(message = text)), event = "error")
                         }
-                        .toList()
-                }.map { events ->
-                    ConversationStreamPayload.BatchErrors(events)
-                }
-
-                combine(merge(conversationEvents, errorEvents), settingsStore.settingsFlow) { payload, settings ->
-                    payload.takeIf { settings.isInActiveLibrary(chatService.getConversationFlow(uuid).value.assistantId) }
-                }.takeWhile { it != null }.distinctUntilChanged().collect { payload ->
-                    if (payload == null) return@collect
-                    when (payload) {
-                        is ConversationStreamPayload.Conversation -> {
-                            sequence += 1
-                            val currentDto = payload.value
-                            val nodeDiff = previousDto?.singleNodeDiffOrNull(currentDto)
-                            if (nodeDiff != null) {
-                                val json = JsonInstant.encodeToString(
-                                    ConversationNodeUpdateEvent(
-                                        seq = sequence,
-                                        conversationId = currentDto.id,
-                                        nodeId = nodeDiff.node.id,
-                                        nodeIndex = nodeDiff.nodeIndex,
-                                        node = nodeDiff.node,
-                                        updateAt = currentDto.updateAt,
-                                        isGenerating = currentDto.isGenerating
-                                    )
+                        is StreamItem.Conversation -> {
+                            seq += 1
+                            val dto = item.value
+                            val diff = lastSent?.singleNodeDiffOrNull(dto)
+                            if (diff != null) {
+                                send(
+                                    data = JsonInstant.encodeToString(
+                                        ConversationNodeUpdateEvent(
+                                            seq = seq,
+                                            conversationId = dto.id,
+                                            nodeId = diff.node.id,
+                                            nodeIndex = diff.nodeIndex,
+                                            node = diff.node,
+                                            updateAt = dto.updateAt,
+                                            isGenerating = dto.isGenerating,
+                                        )
+                                    ),
+                                    event = "node_update",
                                 )
-                                send(data = json, event = "node_update")
                             } else {
-                                val json = JsonInstant.encodeToString(
-                                    ConversationSnapshotEvent(
-                                        seq = sequence,
-                                        conversation = currentDto
-                                    )
+                                send(
+                                    data = JsonInstant.encodeToString(ConversationSnapshotEvent(seq = seq, conversation = dto)),
+                                    event = "snapshot",
                                 )
-                                send(data = json, event = "snapshot")
                             }
-                            previousDto = currentDto
-                        }
-
-                        is ConversationStreamPayload.BatchErrors -> {
-                            payload.messages.forEach { message ->
-                                val json = JsonInstant.encodeToString(
-                                    ErrorEvent(message = message)
-                                )
-                                send(data = json, event = "error")
-                            }
+                            lastSent = dto
                         }
                     }
                 }
             } finally {
-                chatService.removeConversationReference(uuid)
+                chatService.removeConversationReference(id)
             }
         }
     }
 }
 
-private sealed interface ConversationStreamPayload {
-    data class Conversation(val value: ConversationDto) : ConversationStreamPayload
-    data class BatchErrors(val messages: List<String>) : ConversationStreamPayload
+private sealed interface StreamItem {
+    data class Conversation(val value: ConversationDto) : StreamItem
+    data class Errors(val messages: List<String>) : StreamItem
 }
 
-private data class ConversationInjectionIds(
-    val modeInjectionIds: Set<Uuid>,
-    val lorebookIds: Set<Uuid>,
-)
-
-private fun validateConversationInjectionIds(
-    settings: com.clma.app.data.datastore.Settings,
-    modeInjectionIds: List<String>,
-    lorebookIds: List<String>,
-): ConversationInjectionIds {
-    val validModeInjectionIds = settings.modeInjections.map { it.id }.toSet()
-    val requestedModeInjectionIds = modeInjectionIds.map { it.toUuid("modeInjectionIds") }.toSet()
-    if (!validModeInjectionIds.containsAll(requestedModeInjectionIds)) {
-        throw BadRequestException("modeInjectionIds contains unknown injection id")
+/** Parses ids and makes sure each one names an existing mode injection or lorebook. */
+private fun knownInjectionIds(settings: Settings, raw: List<String>, lorebook: Boolean): Set<Uuid> {
+    val field = if (lorebook) "lorebookIds" else "modeInjectionIds"
+    val known = if (lorebook) settings.lorebooks.map { it.id } else settings.modeInjections.map { it.id }
+    val requested = raw.map { it.toUuid(field) }.toSet()
+    if (!known.toSet().containsAll(requested)) {
+        throw BadRequestException("$field contains unknown " + if (lorebook) "lorebook id" else "injection id")
     }
-
-    val validLorebookIds = settings.lorebooks.map { it.id }.toSet()
-    val requestedLorebookIds = lorebookIds.map { it.toUuid("lorebookIds") }.toSet()
-    if (!validLorebookIds.containsAll(requestedLorebookIds)) {
-        throw BadRequestException("lorebookIds contains unknown lorebook id")
-    }
-
-    return ConversationInjectionIds(
-        modeInjectionIds = requestedModeInjectionIds,
-        lorebookIds = requestedLorebookIds,
-    )
+    return requested
 }
 
-private suspend fun applyInitialConversationInjections(
+private suspend fun applyInitialInjections(
     chatService: ChatService,
     settingsStore: SettingsStore,
     conversationId: Uuid,
     modeInjectionIds: List<String>?,
     lorebookIds: List<String>?,
 ) {
-    if (modeInjectionIds == null && lorebookIds == null) {
-        return
-    }
+    if (modeInjectionIds == null && lorebookIds == null) return
 
     val conversation = chatService.getConversationFlow(conversationId).first()
     val settings = settingsStore.settingsFlow.first { !it.init }
-                .let { it.withAssistantInLibrary(it.activeLibraryIsBot()) }
+        .let { it.withAssistantInLibrary(it.activeLibraryIsBot()) }
     val assistant = AssistantResolver.byId(settings, conversation.assistantId)
         ?: throw NotFoundException("Assistant not found")
     if (!assistant.allowConversationPromptInjection) {
@@ -561,16 +442,13 @@ private suspend fun applyInitialConversationInjections(
         return
     }
 
-    val (requestedModeInjectionIds, requestedLorebookIds) = validateConversationInjectionIds(
-        settings = settings,
-        modeInjectionIds = modeInjectionIds ?: conversation.modeInjectionIds.map { it.toString() },
-        lorebookIds = lorebookIds ?: conversation.lorebookIds.map { it.toString() },
+    val modes = knownInjectionIds(
+        settings, modeInjectionIds ?: conversation.modeInjectionIds.map { it.toString() }, lorebook = false,
     )
-
+    val lorebooks = knownInjectionIds(
+        settings, lorebookIds ?: conversation.lorebookIds.map { it.toString() }, lorebook = true,
+    )
     chatService.updateConversationState(conversationId) {
-        it.copy(
-            modeInjectionIds = requestedModeInjectionIds,
-            lorebookIds = requestedLorebookIds,
-        )
+        it.copy(modeInjectionIds = modes, lorebookIds = lorebooks)
     }
 }

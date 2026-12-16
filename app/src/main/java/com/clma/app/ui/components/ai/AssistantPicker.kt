@@ -60,54 +60,43 @@ fun AssistantPicker(
     modifier: Modifier = Modifier,
     onClickSetting: () -> Unit,
 ) {
-    val state = rememberAssistantState(settings, onUpdateSettings)
-    val defaultAssistantName = stringResource(R.string.assistant_page_default_assistant)
-    var showPicker by remember { mutableStateOf(false) }
-
+    val selection = rememberAssistantState(settings, onUpdateSettings)
+    val fallback = stringResource(R.string.assistant_page_default_assistant)
+    var open by remember { mutableStateOf(false) }
     NavigationDrawerItem(
-        icon = {
-            Icon(HugeIcons.LookTop, contentDescription = null)
-        },
-        label = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = state.currentAssistant.name.ifEmpty { defaultAssistantName },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                Spacer(Modifier.weight(1f))
-
-                AssistantAvatar(
-                    assistant = state.currentAssistant,
-                    name = state.currentAssistant.name.ifEmpty { defaultAssistantName },
-                    onClick = onClickSetting
-                )
-            }
-        },
-        onClick = {
-            showPicker = true
-        },
         modifier = modifier,
         selected = false,
-    )
-
-    if (showPicker) {
-        AssistantPickerSheet(
-            settings = settings,
-            currentAssistant = state.currentAssistant,
-            onAssistantSelected = { assistant ->
-                showPicker = false
-                state.setSelectAssistant(assistant)
-            },
-            onDismiss = {
-                showPicker = false
+        onClick = { open = true },
+        icon = { Icon(HugeIcons.LookTop, null) },
+        label = {
+            val assistant = selection.currentAssistant
+            val name = assistant.name.ifEmpty { fallback }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AssistantName(name)
+                Spacer(Modifier.weight(1f))
+                AssistantAvatar(assistant = assistant, name = name, onClick = onClickSetting)
             }
-        )
-    }
+        },
+    )
+    if (!open) return
+    AssistantPickerSheet(
+        settings = settings,
+        currentAssistant = selection.currentAssistant,
+        onDismiss = { open = false },
+        onAssistantSelected = {
+            open = false
+            selection.setSelectAssistant(it)
+        },
+    )
 }
+
+@Composable
+private fun AssistantName(name: String) {
+    Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
+internal fun matchesAssistantTags(tags: List<Uuid>, selected: Set<Uuid>): Boolean =
+    selected.isEmpty() || tags.any(selected::contains)
 
 @Composable
 internal fun AssistantPickerSheet(
@@ -116,107 +105,65 @@ internal fun AssistantPickerSheet(
     onAssistantSelected: (Assistant) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
+    val sheet = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+    )
     val scope = rememberCoroutineScope()
-    val defaultAssistantName = stringResource(R.string.assistant_page_default_assistant)
-    var completing by remember { mutableStateOf(false) }
-    fun finishAfterHide(action: () -> Unit) {
-        if (completing) return
-        completing = true
-        scope.launch {
-            try {
-                sheetState.hide()
-                action()
-            } finally {
-                completing = false
-            }
-        }
+    val fallback = stringResource(R.string.assistant_page_default_assistant)
+    var closing by remember { mutableStateOf(false) }
+    var tags by remember { mutableStateOf(emptySet<Uuid>()) }
+    val library = settings.classicAssistants()
+    val choices = remember(library, tags) {
+        library.filter { matchesAssistantTags(it.tags, tags) }
     }
 
-    // 标签过滤状态
-    var selectedTagIds by remember { mutableStateOf(emptySet<Uuid>()) }
-
-    // 根据选中的标签过滤助手
-    val filteredAssistants = remember(settings.classicAssistants(), selectedTagIds) {
-        if (selectedTagIds.isEmpty()) {
-            settings.classicAssistants()
-        } else {
-            settings.classicAssistants().filter { assistant ->
-                assistant.tags.any { tagId -> tagId in selectedTagIds }
+    fun closeThen(next: () -> Unit) {
+        if (closing) return
+        closing = true
+        scope.launch {
+            try {
+                sheet.hide()
+                next()
+            } finally {
+                closing = false
             }
         }
     }
 
     ModalBottomSheet(
-        onDismissRequest = { if (!completing) onDismiss() },
-        sheetState = sheetState,
-        sheetGesturesEnabled = !completing,
+        sheetState = sheet,
+        sheetGesturesEnabled = !closing,
+        onDismissRequest = { if (!closing) onDismiss() },
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(0.8f)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            Modifier.fillMaxWidth().fillMaxHeight(0.8f).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = stringResource(R.string.assistant_page_title),
+                stringResource(R.string.assistant_page_title),
+                Modifier.padding(bottom = 8.dp),
                 style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.padding(bottom = 8.dp)
             )
-
-            // 标签过滤器
-            if (settings.assistantTags.isNotEmpty()) {
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(bottom = 8.dp)
-                ) {
-                    items(settings.assistantTags, key = { tag -> tag.id }) { tag ->
-                        FilterChip(
-                            onClick = {
-                                selectedTagIds = if (tag.id in selectedTagIds) {
-                                    selectedTagIds - tag.id
-                                } else {
-                                    selectedTagIds + tag.id
-                                }
-                            },
-                            label = { Text(tag.name) },
-                            selected = tag.id in selectedTagIds,
-                            shape = RoundedCornerShape(50),
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(8.dp))
+            AssistantFilters(settings, tags) { id ->
+                tags = if (id in tags) tags - id else tags + id
             }
-
-            // 助手列表
-            val navController = LocalNavController.current
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(filteredAssistants, key = { it.id }) { assistant ->
-                    val checked = assistant.id == currentAssistant.id
-                    Card(
-                        onClick = { finishAfterHide { onAssistantSelected(assistant) } },
+            val navigation = LocalNavController.current
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(choices, key = { it.id }) { choice ->
+                    AssistantChoice(
                         modifier = Modifier.animateItem(),
-                        shape = MaterialTheme.shapes.large,
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (checked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-                            contentColor = if (checked) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                        ),
-                    ) {
-                        AssistantItem(
-                            assistant = assistant,
-                            defaultAssistantName = defaultAssistantName,
-                            onEdit = {
-                                finishAfterHide {
-                                    onDismiss()
-                                    navController.navigate(Screen.AssistantDetail(assistant.id.toString()))
-                                }
+                        assistant = choice,
+                        name = choice.name.ifEmpty { fallback },
+                        selected = choice.id == currentAssistant.id,
+                        select = { closeThen { onAssistantSelected(choice) } },
+                        edit = {
+                            closeThen {
+                                onDismiss()
+                                navigation.navigate(Screen.AssistantDetail(choice.id.toString()))
                             }
-                        )
-                    }
+                        },
+                    )
                 }
             }
         }
@@ -224,38 +171,54 @@ internal fun AssistantPickerSheet(
 }
 
 @Composable
-private fun AssistantItem(
+private fun AssistantFilters(settings: Settings, active: Set<Uuid>, toggle: (Uuid) -> Unit) {
+    if (settings.assistantTags.isEmpty()) return
+    LazyRow(
+        contentPadding = PaddingValues(bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(settings.assistantTags, key = { it.id }) { tag ->
+            FilterChip(
+                selected = tag.id in active,
+                onClick = { toggle(tag.id) },
+                shape = RoundedCornerShape(50),
+                label = { Text(tag.name) },
+            )
+        }
+    }
+    Spacer(Modifier.height(8.dp))
+}
+
+@Composable
+private fun AssistantChoice(
+    modifier: Modifier,
     assistant: Assistant,
-    defaultAssistantName: String,
-    onEdit: () -> Unit
+    name: String,
+    selected: Boolean,
+    select: () -> Unit,
+    edit: () -> Unit,
 ) {
-    ListItem(
-        headlineContent = {
-            Text(
-                text = assistant.name.ifEmpty { defaultAssistantName },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        },
-        leadingContent = {
-            AssistantAvatar(
-                assistant = assistant,
-                name = assistant.name.ifEmpty { defaultAssistantName },
-                modifier = Modifier.size(32.dp)
-            )
-        },
-        trailingContent = {
-            IconButton(
-                onClick = {
-                    onEdit()
+    val palette = MaterialTheme.colorScheme
+    Card(
+        modifier = modifier,
+        onClick = select,
+        colors = CardDefaults.cardColors(
+            containerColor = if (selected) palette.primaryContainer else palette.surface,
+            contentColor = if (selected) palette.onPrimaryContainer else palette.onSurface,
+        ),
+        shape = MaterialTheme.shapes.large,
+    ) {
+        ListItem(
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            headlineContent = { AssistantName(name) },
+            leadingContent = {
+                AssistantAvatar(assistant = assistant, name = name, modifier = Modifier.size(32.dp))
+            },
+            trailingContent = {
+                IconButton(onClick = edit) {
+                    Icon(HugeIcons.Edit03, stringResource(R.string.accessibility_edit_assistant))
                 }
-            ) {
-                Icon(
-                    imageVector = HugeIcons.Edit03,
-                    contentDescription = stringResource(R.string.accessibility_edit_assistant)
-                )
-            }
-        },
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-    )
+            },
+        )
+    }
 }

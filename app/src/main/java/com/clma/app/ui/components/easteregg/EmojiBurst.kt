@@ -35,235 +35,155 @@ fun EmojiBurstHost(
     burstCount: Int = 12,
     content: @Composable (onBurst: (Offset) -> Unit) -> Unit
 ) {
-    val particles = remember { mutableStateListOf<EmojiParticle>() }
-    var nextId by remember { mutableStateOf(0L) }
+    val active = remember { mutableStateListOf<Spark>() }
+    var serial by remember { mutableStateOf(0L) }
     val density = LocalDensity.current
-    val emojiRadiusPx = remember(density) { with(density) { 28.sp.toPx() / 2f } }
-    val emojiTextStyle = remember { TextStyle(fontSize = 28.sp) }
-    val initialDt = 1f / 60f
-    val pendingBursts = remember { mutableStateListOf<BurstRequest>() }
-    BoxWithConstraints(modifier = modifier) {
-        val bounds by rememberUpdatedState(
-            Size(
-                width = constraints.maxWidth.toFloat(),
-                height = constraints.maxHeight.toFloat()
-            )
-        )
-        val onBurst: (Offset) -> Unit = onBurst@{ origin ->
-            if (emojiOptions.isEmpty()) return@onBurst
-            val minX = emojiRadiusPx
-            val minY = emojiRadiusPx
-            val maxX = (bounds.width - emojiRadiusPx).coerceAtLeast(minX)
-            val maxY = (bounds.height - emojiRadiusPx).coerceAtLeast(minY)
-            val start = Offset(
-                origin.x.coerceIn(minX, maxX),
-                origin.y.coerceIn(minY, maxY)
-            )
-            pendingBursts.add(
-                BurstRequest(
-                    center = start,
-                    remaining = burstCount,
-                    minX = minX,
-                    maxX = maxX,
-                    minY = minY,
-                    maxY = maxY
-                )
-            )
-        }
-        content(onBurst)
-        particles.forEach { particle ->
-            key(particle.id) {
-                Text(
-                    text = particle.emoji,
-                    style = emojiTextStyle,
-                    modifier = Modifier.offset {
-                        IntOffset(
-                            (particle.position.x - emojiRadiusPx).roundToInt(),
-                            (particle.position.y - emojiRadiusPx).roundToInt()
-                        )
-                    }
-                )
+    val radius = remember(density) { with(density) { 28.sp.toPx() / 2f } }
+    val style = remember { TextStyle(fontSize = 28.sp) }
+    val queue = remember { mutableStateListOf<Emission>() }
+
+    BoxWithConstraints(modifier) {
+        val area by rememberUpdatedState(Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat()))
+        content { point ->
+            if (emojiOptions.isNotEmpty()) {
+                val edges = Edges(radius, area)
+                queue.add(Emission(edges.clamp(point), burstCount, edges))
             }
         }
+        active.forEach { spark ->
+            key(spark.id) {
+                Text(spark.symbol, style = style, modifier = Modifier.offset {
+                    val center = spark.at
+                    IntOffset((center.x - radius).roundToInt(), (center.y - radius).roundToInt())
+                })
+            }
+        }
+
         LaunchedEffect(Unit) {
-            val gravity = 2500f
-            val wallDamping = 0.7f
-            val floorDamping = 0.65f
-            val restitution = 0.75f
-            val lifetimeSeconds = 4f
-            val damping = 0.99f
-            var lastTime = 0L
+            var previousFrame = 0L
             while (true) {
-                if (pendingBursts.isEmpty() && particles.isEmpty()) {
-                    // No frame callbacks while the about page is just sitting idle.
-                    snapshotFlow { pendingBursts.isNotEmpty() }.first { it }
-                    lastTime = withFrameNanos { it }
+                if (queue.isEmpty() && active.isEmpty()) {
+                    snapshotFlow { queue.isNotEmpty() }.first { it }
+                    previousFrame = withFrameNanos { it }
                 }
-                val now = withFrameNanos { it }
-                val dt = ((now - lastTime) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
-                lastTime = now
-                if (pendingBursts.isNotEmpty()) {
-                    val batchSize = 4
-                    val iterator = pendingBursts.listIterator()
-                    while (iterator.hasNext()) {
-                        val request = iterator.next()
-                        val spawnCount = minOf(batchSize, request.remaining)
-                        repeat(spawnCount) {
-                            val emoji = emojiOptions[Random.nextInt(emojiOptions.size)]
-                            val jitterAngle = Math.toRadians(Random.nextDouble(0.0, 360.0)).toFloat()
-                            val jitterRadius = emojiRadiusPx * 1.5f * Random.nextFloat()
-                            val jitter = Offset(
-                                cos(jitterAngle) * jitterRadius,
-                                sin(jitterAngle) * jitterRadius
-                            )
-                            val spawn = Offset(
-                                (request.center.x + jitter.x).coerceIn(request.minX, request.maxX),
-                                (request.center.y + jitter.y).coerceIn(request.minY, request.maxY)
-                            )
-                            val angleRad = Math.toRadians(Random.nextDouble(220.0, 320.0)).toFloat()
-                            val speed = 350f + Random.nextFloat() * 250f
-                            val vx = cos(angleRad) * speed
-                            val vy = sin(angleRad) * speed
-                            val startPrev = Offset(spawn.x - vx * initialDt, spawn.y - vy * initialDt)
-                            particles.add(
-                                EmojiParticle(
-                                    id = nextId++,
-                                    emoji = emoji,
-                                    position = spawn,
-                                    previousPosition = startPrev,
-                                    ageSeconds = 0f
-                                )
-                            )
+                val frame = withFrameNanos { it }
+                val seconds = ((frame - previousFrame) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
+                previousFrame = frame
+                if (queue.isNotEmpty()) emitBatch(queue, active, emojiOptions, radius) { serial++ }
+                if (active.isNotEmpty()) {
+                    val snapshot = active.toList()
+                    val edges = Edges(radius, area)
+                    val bodies = snapshot.map { Motion(it, seconds) }
+                    repeat(2) {
+                        for (i in bodies.indices) {
+                            for (j in i + 1 until bodies.size) bodies[i].collide(bodies[j], radius * 2f)
                         }
-                        val remaining = request.remaining - spawnCount
-                        if (remaining <= 0) {
-                            iterator.remove()
-                        } else {
-                            iterator.set(request.copy(remaining = remaining))
-                        }
+                        for (body in bodies) body.point = edges.clamp(body.point)
                     }
-                }
-                if (particles.isEmpty()) continue
-                val current = particles.toList()
-                val count = current.size
-                val positions = Array(count) { current[it].position }
-                val previousPositions = Array(count) { current[it].previousPosition }
-                val ages = FloatArray(count) { current[it].ageSeconds + dt }
-                val minX = emojiRadiusPx
-                val minY = emojiRadiusPx
-                val maxX = (bounds.width - emojiRadiusPx).coerceAtLeast(minX)
-                val maxY = (bounds.height - emojiRadiusPx).coerceAtLeast(minY)
-                for (i in 0 until count) {
-                    val position = positions[i]
-                    val previous = previousPositions[i]
-                    val vx = (position.x - previous.x) * damping
-                    val vy = (position.y - previous.y) * damping
-                    val newX = position.x + vx
-                    val newY = position.y + vy + gravity * dt * dt
-                    previousPositions[i] = position
-                    positions[i] = Offset(newX, newY)
-                }
-                val minDistance = emojiRadiusPx * 2f
-                val minDistanceSq = minDistance * minDistance
-                repeat(2) {
-                    for (i in 0 until count) {
-                        for (j in i + 1 until count) {
-                            val dx = positions[j].x - positions[i].x
-                            val dy = positions[j].y - positions[i].y
-                            val distSq = dx * dx + dy * dy
-                            if (distSq >= minDistanceSq) continue
-                            val dist = sqrt(distSq).coerceAtLeast(0.01f)
-                            val nx = dx / dist
-                            val ny = dy / dist
-                            val overlap = minDistance - dist
-                            positions[i] = Offset(
-                                positions[i].x - nx * overlap / 2f,
-                                positions[i].y - ny * overlap / 2f
-                            )
-                            positions[j] = Offset(
-                                positions[j].x + nx * overlap / 2f,
-                                positions[j].y + ny * overlap / 2f
-                            )
-                            val vi = positions[i] - previousPositions[i]
-                            val vj = positions[j] - previousPositions[j]
-                            val rvx = vj.x - vi.x
-                            val rvy = vj.y - vi.y
-                            val velAlongNormal = rvx * nx + rvy * ny
-                            if (velAlongNormal < 0f) {
-                                val impulse = -(1f + restitution) * velAlongNormal / 2f
-                                val ix = impulse * nx
-                                val iy = impulse * ny
-                                val newVi = Offset(vi.x - ix, vi.y - iy)
-                                val newVj = Offset(vj.x + ix, vj.y + iy)
-                                previousPositions[i] = positions[i] - newVi
-                                previousPositions[j] = positions[j] - newVj
-                            }
-                        }
-                    }
-                    for (i in 0 until count) {
-                        val x = positions[i].x.coerceIn(minX, maxX)
-                        val y = positions[i].y.coerceIn(minY, maxY)
-                        positions[i] = Offset(x, y)
-                    }
-                }
-                for (i in 0 until count) {
-                    val position = positions[i]
-                    val previous = previousPositions[i]
-                    var vx = position.x - previous.x
-                    var vy = position.y - previous.y
-                    if (position.x <= minX && vx < 0f) {
-                        vx = -vx * wallDamping
-                    } else if (position.x >= maxX && vx > 0f) {
-                        vx = -vx * wallDamping
-                    }
-                    if (position.y <= minY && vy < 0f) {
-                        vy = -vy * wallDamping
-                    } else if (position.y >= maxY && vy > 0f) {
-                        vy = -vy * floorDamping
-                    }
-                    previousPositions[i] = Offset(position.x - vx, position.y - vy)
-                }
-                particles.clear()
-                for (i in 0 until count) {
-                    val position = positions[i]
-                    val previous = previousPositions[i]
-                    val age = ages[i]
-                    val vx = (position.x - previous.x) / dt
-                    val vy = (position.y - previous.y) / dt
-                    val speed = sqrt(vx * vx + vy * vy)
-                    if (position.y >= maxY && speed < 20f) {
-                        previousPositions[i] = position
-                    }
-                    val shouldRemove =
-                        age >= lifetimeSeconds && position.y >= maxY && speed < 200f
-                    if (!shouldRemove) {
-                        particles.add(
-                            current[i].copy(
-                                position = position,
-                                previousPosition = previousPositions[i],
-                                ageSeconds = age
-                            )
-                        )
-                    }
+                    for (body in bodies) body.bounce(edges)
+                    active.clear()
+                    bodies.mapNotNullTo(active) { it.finish(seconds, edges.bottom) }
                 }
             }
         }
     }
 }
 
-private data class EmojiParticle(
+private data class Spark(
     val id: Long,
-    val emoji: String,
-    val position: Offset,
-    val previousPosition: Offset,
-    val ageSeconds: Float
+    val symbol: String,
+    val at: Offset,
+    val prior: Offset,
+    val age: Float = 0f,
 )
 
-private data class BurstRequest(
-    val center: Offset,
-    val remaining: Int,
-    val minX: Float,
-    val maxX: Float,
-    val minY: Float,
-    val maxY: Float
-)
+private data class Edges(val inset: Float, val size: Size) {
+    val right = (size.width - inset).coerceAtLeast(inset)
+    val bottom = (size.height - inset).coerceAtLeast(inset)
+
+    fun clamp(value: Offset) = Offset(value.x.coerceIn(inset, right), value.y.coerceIn(inset, bottom))
+}
+
+private data class Emission(val center: Offset, val left: Int, val edges: Edges) {
+    fun launch(symbol: String, radius: Float, next: () -> Long): Spark {
+        val angle = Math.toRadians(Random.nextDouble(0.0, 360.0)).toFloat()
+        val distance = radius * 1.5f * Random.nextFloat()
+        val origin = edges.clamp(center + Offset(cos(angle) * distance, sin(angle) * distance))
+        val direction = Math.toRadians(Random.nextDouble(220.0, 320.0)).toFloat()
+        val speed = 350f + Random.nextFloat() * 250f
+        val velocity = Offset(cos(direction) * speed, sin(direction) * speed)
+        return Spark(next(), symbol, origin, origin - velocity * (1f / 60f))
+    }
+}
+
+private fun emitBatch(
+    queue: MutableList<Emission>,
+    active: MutableList<Spark>,
+    choices: List<String>,
+    radius: Float,
+    next: () -> Long,
+) {
+    val requests = queue.listIterator()
+    while (requests.hasNext()) {
+        val request = requests.next()
+        val count = minOf(4, request.left)
+        repeat(count) {
+            val symbol = choices[Random.nextInt(choices.size)]
+            active.add(request.launch(symbol, radius, next))
+        }
+        if (request.left <= count) requests.remove()
+        else requests.set(request.copy(left = request.left - count))
+    }
+}
+
+// Keep intermediate collision corrections out of Compose state.
+private class Motion(private val spark: Spark, dt: Float) {
+    private var previous = spark.at
+    var point = spark.at + (spark.at - spark.prior) * 0.99f + Offset(0f, 2500f * dt * dt)
+
+    fun collide(other: Motion, diameter: Float) {
+        val delta = other.point - point
+        val squared = delta.x * delta.x + delta.y * delta.y
+        if (squared >= diameter * diameter) return
+        val distance = sqrt(squared).coerceAtLeast(0.01f)
+        val normal = Offset(delta.x / distance, delta.y / distance)
+        val correction = normal * (diameter - distance) / 2f
+        point -= correction
+        other.point += correction
+
+        val a = point - previous
+        val b = other.point - other.previous
+        val relative = b - a
+        val closing = relative.x * normal.x + relative.y * normal.y
+        if (closing < 0f) {
+            val impulse = normal * (-(1f + 0.75f) * closing / 2f)
+            previous = point - (a - impulse)
+            other.previous = other.point - (b + impulse)
+        }
+    }
+
+    fun bounce(edges: Edges) {
+        val velocity = point - previous
+        val x = reflect(point.x, velocity.x, edges.inset, edges.right, 0.7f)
+        val y = reflect(point.y, velocity.y, edges.inset, edges.bottom, 0.65f)
+        previous = point - Offset(x, y)
+    }
+
+    private fun reflect(at: Float, speed: Float, low: Float, high: Float, damping: Float) = when {
+        at <= low && speed < 0f -> -speed * 0.7f
+        at >= high && speed > 0f -> -speed * damping
+        else -> speed
+    }
+
+    fun finish(dt: Float, floor: Float): Spark? {
+        val age = spark.age + dt
+        if (point.y >= floor) {
+            val x = (point.x - previous.x) / dt
+            val y = (point.y - previous.y) / dt
+            val speed = sqrt(x * x + y * y)
+            if (speed < 20f) previous = point
+            if (age >= 4f && speed < 200f) return null
+        }
+        return spark.copy(at = point, prior = previous, age = age)
+    }
+}

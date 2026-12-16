@@ -57,276 +57,189 @@ import com.clma.workspace.WorkspaceStorageArea
 import com.dokar.sonner.ToastType
 import org.koin.compose.koinInject
 import java.io.File
+import androidx.compose.ui.graphics.vector.ImageVector
 
 private const val DEFAULT_VISIBLE_COUNT = 3
 private val WORKSPACE_FILE_TOOL_NAMES = setOf("workspace_write_file", "workspace_edit_file")
 
-@OptIn(ExperimentalLayoutApi::class)
+internal fun editedFileLocation(path: String): Pair<WorkspaceStorageArea, String> {
+    val clean = path.trimEnd('/')
+    if (!clean.startsWith('/')) return WorkspaceStorageArea.FILES to clean
+    val inWorkspace = clean == "/workspace" || clean.startsWith("/workspace/")
+    val area = if (inWorkspace) WorkspaceStorageArea.FILES else WorkspaceStorageArea.LINUX
+    val relative = if (inWorkspace) clean.removePrefix("/workspace") else clean
+    return area to relative.trimStart('/')
+}
+
+private fun editedPaths(parts: List<UIMessagePart>): List<String> {
+    val paths = linkedSetOf<String>()
+    for (tool in parts.filterIsInstance<UIMessagePart.Tool>()) {
+        if (tool.toolName !in WORKSPACE_FILE_TOOL_NAMES || !tool.isExecuted) continue
+        val input = tool.inputAsJson() as? JsonObject ?: continue
+        input["path"]?.jsonPrimitive?.contentOrNull?.let { paths.add(it) }
+    }
+    return paths.toList()
+}
+
 @Composable
 internal fun EditedFilesList(
     parts: List<UIMessagePart>,
     assistant: Assistant?,
 ) {
-    val workspaceId = assistant?.workspaceId?.toString() ?: return
-    val editedFiles = remember(parts) {
-        parts.filterIsInstance<UIMessagePart.Tool>()
-            .filter { it.toolName in WORKSPACE_FILE_TOOL_NAMES && it.isExecuted }
-            .mapNotNull { tool ->
-(tool.inputAsJson() as? JsonObject)?.get("path")?.jsonPrimitive?.contentOrNull
-            }
-            .distinct()
-    }
-    if (editedFiles.isEmpty()) return
+    val workspace = assistant?.workspaceId?.toString() ?: return
+    val paths = remember(parts) { editedPaths(parts) }
+    if (paths.isEmpty()) return
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val workspaceRepository: WorkspaceRepository = koinInject()
-    val navController = LocalNavController.current
+    val repository = koinInject<WorkspaceRepository>()
+    val navigation = LocalNavController.current
     val toaster = LocalToaster.current
+    var selected by remember { mutableStateOf<String?>(null) }
+    var preview by remember { mutableStateOf<String?>(null) }
+    var all by remember { mutableStateOf(false) }
 
-    var selectedPath by remember { mutableStateOf<String?>(null) }
-    var previewImagePath by remember { mutableStateOf<String?>(null) }
-    var expanded by remember { mutableStateOf(false) }
-    val visibleFiles = if (expanded) editedFiles else editedFiles.take(DEFAULT_VISIBLE_COUNT)
-    val hasMore = editedFiles.size > DEFAULT_VISIBLE_COUNT
-
-    val exportLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("*/*"),
-    ) { uri ->
-        val path = selectedPath.also { selectedPath = null } ?: return@rememberLauncherForActivityResult
-        if (uri == null) return@rememberLauncherForActivityResult
-        val outputStream = context.contentResolver.openOutputStream(uri) ?: return@rememberLauncherForActivityResult
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { destination ->
+        val path = selected
+        selected = null
+        if (path == null || destination == null) return@rememberLauncherForActivityResult
+        val stream = context.contentResolver.openOutputStream(destination) ?: return@rememberLauncherForActivityResult
         scope.launch {
             runCatching {
-                val (area, relativePath) = resolveWorkspacePath(path)
-                outputStream.use { output ->
-                    workspaceRepository.exportFile(workspaceId, area, relativePath, output)
-                }
+                val (area, name) = editedFileLocation(path)
+                stream.use { repository.exportFile(workspace, area, name, it) }
             }
         }
     }
 
+    suspend fun cache(folder: String, name: String, area: WorkspaceStorageArea, relative: String): File {
+        val directory = File(context.cacheDir, folder).apply { mkdirs() }
+        val copy = File(directory, name)
+        copy.outputStream().use { repository.exportFile(workspace, area, relative, it) }
+        return copy
+    }
+
+    fun reportFailure() {
+        toaster.show(message = context.getString(R.string.attachment_open_failed), type = ToastType.Error)
+    }
+
+    fun open() {
+        val path = selected ?: return
+        selected = null
+        val name = path.substringAfterLast('/')
+        val (area, relative) = editedFileLocation(path)
+        if (detectWorkspaceFileType(name) == WorkspaceFileType.TEXT) {
+            navigation.navigate(Screen.WorkspaceFileEditor(workspace, area.name, relative))
+            return
+        }
+        scope.launch {
+            runCatching { cache("workspace_open", name, area, relative) }
+                .onSuccess { copy ->
+                    if (detectWorkspaceFileType(name) == WorkspaceFileType.IMAGE) {
+                        preview = copy.absolutePath
+                    } else {
+                        FileOpenUtil.open(context, copy).onFailure { reportFailure() }
+                    }
+                }
+                .onFailure { reportFailure() }
+        }
+    }
+
+    fun share() {
+        val path = selected ?: return
+        selected = null
+        scope.launch {
+            runCatching {
+                val (area, relative) = editedFileLocation(path)
+                val copy = cache("workspace_share", path.substringAfterLast('/'), area, relative)
+                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", copy)
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "application/octet-stream"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                context.startActivity(Intent.createChooser(send, null))
+            }
+        }
+    }
+
+    EditedFileChips(paths, all, expand = { all = true }, select = { selected = it })
+    selected?.let { path ->
+        EditedFileMenu(
+            name = remember(path) { path.substringAfterLast('/') },
+            dismiss = { selected = null },
+            open = { open() },
+            export = { selected?.let { save.launch(it.substringAfterLast('/')) } },
+            share = { share() },
+        )
+    }
+    preview?.let { ImagePreviewDialog(images = listOf(it), onDismissRequest = { preview = null }) }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun EditedFileChips(paths: List<String>, showAll: Boolean, expand: () -> Unit, select: (String) -> Unit) {
+    val visible = if (showAll) paths else paths.take(DEFAULT_VISIBLE_COUNT)
+    val shape = RoundedCornerShape(50)
+    val inset = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
     FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        visibleFiles.forEach { path ->
-            val fileName = remember(path) { path.substringAfterLast('/') }
-            Surface(
-                onClick = { selectedPath = path },
-                shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.tertiaryContainer,
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Icon(
-                        imageVector = HugeIcons.File02,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
+        visible.forEach { path ->
+            val name = remember(path) { path.substringAfterLast('/') }
+            Surface(onClick = { select(path) }, color = MaterialTheme.colorScheme.tertiaryContainer, shape = shape) {
+                Row(inset, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+                    Icon(HugeIcons.File02, null, Modifier.size(16.dp))
                     Text(
-                        text = fileName,
-                        style = MaterialTheme.typography.labelSmall,
+                        name,
+                        Modifier.widthIn(max = 200.dp),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = 200.dp),
+                        style = MaterialTheme.typography.labelSmall,
                     )
                 }
             }
         }
-        if (hasMore && !expanded) {
-            Surface(
-                onClick = { expanded = true },
-                shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            ) {
-                Text(
-                    text = "+${editedFiles.size - DEFAULT_VISIBLE_COUNT}",
-                    style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                )
+        val remaining = paths.size - visible.size
+        if (remaining > 0) {
+            Surface(onClick = expand, color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = shape) {
+                Text("+$remaining", inset, style = MaterialTheme.typography.labelSmall)
             }
         }
-    }
-
-    if (selectedPath != null) {
-        val path = selectedPath!!
-        val fileName = remember(path) { path.substringAfterLast('/') }
-        ModalBottomSheet(
-            onDismissRequest = { selectedPath = null },
-            sheetState = rememberBottomSheetState(
-                initialValue = SheetValue.Hidden,
-                enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
-            ),
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = fileName,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Card(
-                    onClick = {
-                        val p = selectedPath ?: return@Card
-                        selectedPath = null
-                        val fileName = p.substringAfterLast('/')
-                        val (area, relativePath) = resolveWorkspacePath(p)
-                        if (detectWorkspaceFileType(fileName) == WorkspaceFileType.TEXT) {
-                            // 文本走 App 内编辑器：文件在私有目录里，交给外部 App 反而读不到
-                            navController.navigate(
-                                Screen.WorkspaceFileEditor(workspaceId, area.name, relativePath)
-                            )
-                        } else {
-                            scope.launch {
-                                runCatching {
-                                    val dir = File(context.cacheDir, "workspace_open").apply { mkdirs() }
-                                    val file = File(dir, fileName)
-                                    file.outputStream().use { output ->
-                                        workspaceRepository.exportFile(workspaceId, area, relativePath, output)
-                                    }
-                                    file
-                                }.onSuccess { file ->
-                                    if (detectWorkspaceFileType(fileName) == WorkspaceFileType.IMAGE) {
-                                        previewImagePath = file.absolutePath
-                                    } else {
-                                        FileOpenUtil.open(context, file).onFailure {
-                                            toaster.show(
-                                                message = context.getString(R.string.attachment_open_failed),
-                                                type = ToastType.Error,
-                                            )
-                                        }
-                                    }
-                                }.onFailure {
-                                    toaster.show(
-                                        message = context.getString(R.string.attachment_open_failed),
-                                        type = ToastType.Error,
-                                    )
-                                }
-                            }
-                        }
-                    },
-                    shape = MaterialTheme.shapes.medium,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        modifier = Modifier
-                            .padding(16.dp)
-                            .fillMaxWidth(),
-                    ) {
-                        Icon(
-                            imageVector = HugeIcons.File02,
-                            contentDescription = null,
-                            modifier = Modifier.padding(4.dp),
-                        )
-                        Text(
-                            text = "打开",
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                    }
-                }
-                Card(
-                    onClick = {
-                        val p = selectedPath ?: return@Card
-                        exportLauncher.launch(p.substringAfterLast('/'))
-                    },
-                    shape = MaterialTheme.shapes.medium,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        modifier = Modifier
-                            .padding(16.dp)
-                            .fillMaxWidth(),
-                    ) {
-                        Icon(
-                            imageVector = HugeIcons.FileImport,
-                            contentDescription = null,
-                            modifier = Modifier.padding(4.dp),
-                        )
-                        Text(
-                            text = stringResource(R.string.common_export),
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                    }
-                }
-                Card(
-                    onClick = {
-                        val p = selectedPath ?: return@Card
-                        selectedPath = null
-                        scope.launch {
-                            runCatching {
-                                val (area, relativePath) = resolveWorkspacePath(p)
-                                val dir = File(context.cacheDir, "workspace_share").apply { mkdirs() }
-                                val file = File(dir, p.substringAfterLast('/'))
-                                file.outputStream().use { output ->
-                                    workspaceRepository.exportFile(workspaceId, area, relativePath, output)
-                                }
-                                val uri = FileProvider.getUriForFile(
-                                    context,
-                                    "${context.packageName}.fileprovider",
-                                    file,
-                                )
-                                val intent = Intent(Intent.ACTION_SEND).apply {
-                                    type = "application/octet-stream"
-                                    putExtra(Intent.EXTRA_STREAM, uri)
-                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                }
-                                context.startActivity(Intent.createChooser(intent, null))
-                            }
-                        }
-                    },
-                    shape = MaterialTheme.shapes.medium,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        modifier = Modifier
-                            .padding(16.dp)
-                            .fillMaxWidth(),
-                    ) {
-                        Icon(
-                            imageVector = HugeIcons.Share08,
-                            contentDescription = null,
-                            modifier = Modifier.padding(4.dp),
-                        )
-                        Text(
-                            text = stringResource(R.string.common_share),
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    // 图片在 App 内预览：缓存里的副本既能直接给 Coil 加载，也不牵扯跨 App 授权
-    previewImagePath?.let { path ->
-        ImagePreviewDialog(
-            images = listOf(path),
-            onDismissRequest = { previewImagePath = null },
-        )
     }
 }
 
-private fun resolveWorkspacePath(path: String): Pair<WorkspaceStorageArea, String> {
-    val trimmed = path.trimEnd('/')
-    return when {
-        trimmed == "/workspace" || trimmed.startsWith("/workspace/") ->
-            WorkspaceStorageArea.FILES to trimmed.removePrefix("/workspace").trimStart('/')
+@Composable
+private fun EditedFileMenu(
+    name: String,
+    dismiss: () -> Unit,
+    open: () -> Unit,
+    export: () -> Unit,
+    share: () -> Unit,
+) {
+    ModalBottomSheet(
+        sheetState = rememberBottomSheetState(
+            initialValue = SheetValue.Hidden,
+            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+        ),
+        onDismissRequest = dismiss,
+    ) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            EditedFileAction(HugeIcons.File02, "打开", open)
+            EditedFileAction(HugeIcons.FileImport, stringResource(R.string.common_export), export)
+            EditedFileAction(HugeIcons.Share08, stringResource(R.string.common_share), share)
+        }
+    }
+}
 
-        // 工具返回的 path 常见写法是 files 区内的相对路径（如 "notes/a.md"），不是 rootfs 绝对路径
-        !trimmed.startsWith("/") -> WorkspaceStorageArea.FILES to trimmed
-
-        else -> WorkspaceStorageArea.LINUX to trimmed.trimStart('/')
+@Composable
+private fun EditedFileAction(icon: ImageVector, label: String, action: () -> Unit) {
+    Card(shape = MaterialTheme.shapes.medium, onClick = action) {
+        Row(Modifier.padding(16.dp).fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+            Icon(icon, null, Modifier.padding(4.dp))
+            Text(label, style = MaterialTheme.typography.titleMedium)
+        }
     }
 }
