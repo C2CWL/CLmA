@@ -277,6 +277,7 @@ class SettingsStore(
         val SKILL_GROUPS = stringPreferencesKey("skill_groups")
 
         // 助手
+        val ASSISTANT_AGENT_MODES = stringPreferencesKey("assistant_agent_modes")
         val SELECT_ASSISTANT = stringPreferencesKey("select_assistant")
         val ASSISTANTS = stringPreferencesKey("assistants")
         val ASSISTANT_TAGS = stringPreferencesKey("assistant_tags")
@@ -439,6 +440,7 @@ class SettingsStore(
                 preferences[SKILL_GROUPS] = JsonInstant.encodeToString(settings.skillGroups)
 
                 preferences[ASSISTANTS] = JsonInstant.encodeToString(settings.assistants)
+                preferences[ASSISTANT_AGENT_MODES] = JsonInstant.encodeToString(settings.assistantAgentModes)
                 preferences[SELECT_ASSISTANT] = settings.assistantId.toString()
                 preferences[ASSISTANT_TAGS] = JsonInstant.encodeToString(settings.assistantTags)
                 preferences[SUB_AGENT_ARCHIVE_FOLDERS] =
@@ -556,6 +558,7 @@ class SettingsStore(
                     CompactionEngine.valueOf(preferences[COMPACTION_ENGINE].orEmpty())
                 }.getOrDefault(CompactionEngine.MODEL),
                 compressPrompt = upgradeLegacyCompressPrompt(preferences[COMPRESS_PROMPT]),
+                assistantAgentModes = decodeAssistantAgentModes(preferences[ASSISTANT_AGENT_MODES]),
                 assistantId = preferences[SELECT_ASSISTANT]?.let { runCatching { Uuid.parse(it) }.getOrNull() }
                     ?: DEFAULT_ASSISTANT_ID,
                 enableAutoCompaction = preferences[ENABLE_AUTO_COMPACTION] == true,
@@ -957,7 +960,13 @@ class SettingsStore(
         if (awaitLoadedSettings() == null) return
         transformLock.withLock {
             if (settingsFlow.value.init) return@withLock
-            updateInternal(settings)
+            // A drawer switch can submit a snapshot captured before a pending mode toggle.
+            val current = settingsFlow.value
+            updateInternal(
+                if (settings.settingsRevision < current.settingsRevision) {
+                    settings.copy(assistantAgentModes = current.assistantAgentModes)
+                } else settings
+            )
         }
     }
 
@@ -1156,6 +1165,10 @@ class SettingsStore(
     }
 }
 
+internal fun decodeAssistantAgentModes(raw: String?): Map<String, Boolean> =
+    raw?.let { runCatching { JsonInstant.decodeFromString<Map<String, Boolean>>(it) }.getOrNull() }
+        ?: emptyMap()
+
 @Serializable
 data class Settings(
     @Transient
@@ -1325,8 +1338,15 @@ data class Settings(
      * back to the previous value. Appended last so existing positional constructors stay valid.
      */
     val settingsRevision: Long = 0,
+    val assistantAgentModes: Map<String, Boolean> = emptyMap(),
 
 ) {
+    fun agentModeForNewChat(assistantId: Uuid): Boolean =
+        assistantAgentModes[assistantId.toString()] ?: true
+
+    fun withAgentMode(assistantId: Uuid, enabled: Boolean): Settings =
+        copy(assistantAgentModes = assistantAgentModes + (assistantId.toString() to enabled))
+
     companion object {
         // 构造一个用于初始化的settings, 但它不能用于保存，防止使用初始值存储
         fun dummy() = Settings(init = true)
