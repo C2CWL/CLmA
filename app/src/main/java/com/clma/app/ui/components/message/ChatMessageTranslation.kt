@@ -53,125 +53,67 @@ import com.clma.app.R
 import com.clma.app.ui.components.richtext.MarkdownBlock
 import java.util.Locale
 
+internal fun translationChoices(): List<Pair<Locale, Int>> = listOf(
+    Locale.SIMPLIFIED_CHINESE to R.string.language_simplified_chinese,
+    Locale.ENGLISH to R.string.language_english,
+    Locale.TRADITIONAL_CHINESE to R.string.language_traditional_chinese,
+    Locale.JAPANESE to R.string.language_japanese,
+    Locale.KOREAN to R.string.language_korean,
+    Locale.FRENCH to R.string.language_french,
+    Locale.GERMAN to R.string.language_german,
+    Locale.forLanguageTag("es-ES") to R.string.language_spanish,
+    Locale.ITALIAN to R.string.language_italian,
+    Locale.forLanguageTag("ar") to R.string.language_arabic,
+    Locale.forLanguageTag("fa") to R.string.language_persian,
+    Locale.forLanguageTag("ur") to R.string.language_urdu,
+)
+
 @Composable
 fun LanguageSelectionDialog(
     onLanguageSelected: (Locale) -> Unit,
     onClearTranslation: () -> Unit = {},
     onDismissRequest: () -> Unit
 ) {
-    // 支持的语言列表
-    val languages = remember {
-        listOf(
-            Locale.SIMPLIFIED_CHINESE,
-            Locale.ENGLISH,
-            Locale.TRADITIONAL_CHINESE,
-            Locale.JAPANESE,
-            Locale.KOREAN,
-            Locale.FRENCH,
-            Locale.GERMAN,
-            Locale.forLanguageTag("es-ES"),
-            Locale.ITALIAN,
-            Locale.forLanguageTag("ar"),
-            Locale.forLanguageTag("fa"),
-            Locale.forLanguageTag("ur"),
-        )
-    }
-
-    // 语言名称映射函数，原有的 locale.displayName 方法无法获取 emoji
-    @Composable
-    fun getLanguageDisplayName(locale: Locale): String {
-        return when (locale) {
-            Locale.SIMPLIFIED_CHINESE -> stringResource(R.string.language_simplified_chinese)
-            Locale.ENGLISH -> stringResource(R.string.language_english)
-            Locale.TRADITIONAL_CHINESE -> stringResource(R.string.language_traditional_chinese)
-            Locale.JAPANESE -> stringResource(R.string.language_japanese)
-            Locale.KOREAN -> stringResource(R.string.language_korean)
-            Locale.FRENCH -> stringResource(R.string.language_french)
-            Locale.GERMAN -> stringResource(R.string.language_german)
-            Locale.ITALIAN -> stringResource(R.string.language_italian)
-            Locale.forLanguageTag("es-ES") -> stringResource(R.string.language_spanish)
-            Locale.forLanguageTag("ar") -> stringResource(R.string.language_arabic)
-            Locale.forLanguageTag("fa") -> stringResource(R.string.language_persian)
-            Locale.forLanguageTag("ur") -> stringResource(R.string.language_urdu)
-            else -> locale.getDisplayLanguage(Locale.getDefault())
-        }
-    }
-
+    val options = remember { translationChoices() }
     ModalBottomSheet(
+        sheetState = rememberBottomSheetState(
+            initialValue = SheetValue.Hidden,
+            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+        ),
         onDismissRequest = onDismissRequest,
-        sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            // 标题
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(
-                text = stringResource(R.string.translation_language_selection_title),
+                stringResource(R.string.translation_language_selection_title),
+                Modifier.fillMaxWidth(),
                 style = MaterialTheme.typography.headlineSmall,
-                modifier = Modifier.fillMaxWidth()
             )
-
-            // 语言列表
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                items(languages, key = { it.toLanguageTag() }) { language ->
-                    Card(
-                        onClick = {
-                            onLanguageSelected(language)
-                        },
-                        shape = MaterialTheme.shapes.medium
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
-                            modifier = Modifier
-                                .padding(16.dp)
-                                .fillMaxWidth()
-                        ) {
-                            Icon(
-                                imageVector = HugeIcons.LanguageCircle,
-                                contentDescription = null,
-                                modifier = Modifier.size(24.dp)
-                            )
-                            Text(
-                                text = getLanguageDisplayName(language),
-                                style = MaterialTheme.typography.titleMedium,
-                            )
-                        }
+            LazyColumn(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(options, key = { it.first.toLanguageTag() }) { (locale, title) ->
+                    TranslationOption(title, { onLanguageSelected(locale) }) {
+                        Icon(HugeIcons.LanguageCircle, null, Modifier.size(24.dp))
                     }
                 }
-
                 item {
-                    Card(
-                        onClick = {
-                            onClearTranslation()
-                        },
-                        shape = MaterialTheme.shapes.medium
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
-                            modifier = Modifier
-                                .padding(16.dp)
-                                .fillMaxWidth()
-                        ) {
-                            Icon(
-                                imageVector = HugeIcons.Cancel01,
-                                contentDescription = null,
-                            )
-                            Text(
-                                text = stringResource(R.string.translation_clear),
-                                style = MaterialTheme.typography.titleMedium,
-                            )
-                        }
+                    TranslationOption(R.string.translation_clear, onClearTranslation) {
+                        Icon(HugeIcons.Cancel01, null)
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun TranslationOption(title: Int, choose: () -> Unit, icon: @Composable () -> Unit) {
+    Card(shape = MaterialTheme.shapes.medium, onClick = choose) {
+        Row(
+            Modifier.padding(16.dp).fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            icon()
+            Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
         }
     }
 }
@@ -181,124 +123,90 @@ fun CollapsibleTranslationText(
     content: String,
     onClickCitation: (String) -> Unit
 ) {
-    if (content.isNotBlank()) {
-        var isCollapsed by remember { mutableStateOf(false) }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        HorizontalDivider(
-            modifier = Modifier.padding(vertical = 8.dp),
-            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
-        )
-
-        // Translation title and collapse button
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+    if (content.isBlank()) return
+    var collapsed by remember { mutableStateOf(false) }
+    Spacer(Modifier.height(12.dp))
+    HorizontalDivider(
+        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
+        modifier = Modifier.padding(vertical = 8.dp),
+    )
+    TranslationHeading(collapsed) { collapsed = !collapsed }
+    AnimatedVisibility(
+        visible = !collapsed,
+        enter = expandVertically() + fadeIn(),
+        exit = shrinkVertically() + fadeOut(),
+    ) {
+        Card(
+            shape = MaterialTheme.shapes.medium,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)),
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(
-                    imageVector = HugeIcons.LanguageCircle,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.primary
+            if (content == stringResource(R.string.translating)) {
+                TranslationProgress()
+            } else {
+                MarkdownBlock(
+                    modifier = Modifier.padding(12.dp).animateContentSize(),
+                    content = content,
+                    onClickCitation = onClickCitation,
                 )
-                Text(
-                    text = stringResource(R.string.translation_text),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-
-            // 折叠/展开按钮
-            IconButton(
-                onClick = { isCollapsed = !isCollapsed },
-                modifier = Modifier.size(32.dp)
-            ) {
-                Icon(
-                    imageVector = if (isCollapsed) HugeIcons.ArrowDown01 else HugeIcons.ArrowUp01,
-                    contentDescription = if (isCollapsed) stringResource(R.string.expand_translation) else stringResource(
-                        R.string.collapse_translation
-                    ),
-                    modifier = Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-
-        // Translation content (collapsible)
-        AnimatedVisibility(
-            visible = !isCollapsed,
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut()
-        ) {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
-                ),
-                shape = MaterialTheme.shapes.medium
-            ) {
-                // Check if it's loading state
-                val isTranslating = content == stringResource(R.string.translating)
-
-                if (isTranslating) {
-                    // Show loading animation for translation
-                    Row(
-                        modifier = Modifier
-                            .padding(12.dp)
-                            .fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-
-                        // 省电模式：不闪烁，固定透明度。
-                        val alpha = if (com.clma.app.powersave.LocalPowerSaving.current) {
-                            1f
-                        } else {
-                            val infiniteTransition = rememberInfiniteTransition(label = "loading")
-                            val pulse by infiniteTransition.animateFloat(
-                                initialValue = 0.3f,
-                                targetValue = 1f,
-                                animationSpec = infiniteRepeatable(
-                                    animation = tween(1000, easing = LinearEasing),
-                                    repeatMode = RepeatMode.Reverse
-                                ),
-                                label = "alpha"
-                            )
-                            pulse
-                        }
-
-                        Text(
-                            text = stringResource(R.string.translating),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.graphicsLayer(alpha = alpha)
-                        )
-                    }
-                } else {
-                    // Show normal translation content
-                    MarkdownBlock(
-                        content = content,
-                        onClickCitation = onClickCitation,
-                        modifier = Modifier
-                            .padding(12.dp)
-                            .animateContentSize()
-                    )
-                }
             }
         }
     }
+}
+
+@Composable
+private fun TranslationHeading(collapsed: Boolean, toggle: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(HugeIcons.LanguageCircle, null, Modifier.size(16.dp), tint = colors.primary)
+            Text(
+                stringResource(R.string.translation_text),
+                color = colors.primary,
+                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.titleSmall,
+            )
+        }
+        IconButton(onClick = toggle, modifier = Modifier.size(32.dp)) {
+            val description = if (collapsed) R.string.expand_translation else R.string.collapse_translation
+            Icon(
+                if (collapsed) HugeIcons.ArrowDown01 else HugeIcons.ArrowUp01,
+                stringResource(description),
+                Modifier.size(16.dp),
+                tint = colors.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TranslationProgress() {
+    Row(
+        Modifier.padding(12.dp).fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        CircularProgressIndicator(Modifier.size(16.dp), color = MaterialTheme.colorScheme.primary, strokeWidth = 2.dp)
+        Text(
+            stringResource(R.string.translating),
+            Modifier.graphicsLayer(alpha = translationOpacity()),
+            color = MaterialTheme.colorScheme.onSurface,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+}
+
+@Composable
+private fun translationOpacity(): Float {
+    if (com.clma.app.powersave.LocalPowerSaving.current) return 1f
+    return rememberInfiniteTransition(label = "loading").animateFloat(
+        initialValue = 0.3f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1000, easing = LinearEasing), RepeatMode.Reverse),
+        label = "alpha",
+    ).value
 }

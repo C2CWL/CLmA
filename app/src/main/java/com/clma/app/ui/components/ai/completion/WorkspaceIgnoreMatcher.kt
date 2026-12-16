@@ -1,137 +1,87 @@
 package com.clma.app.ui.components.ai.completion
 
 internal class WorkspaceIgnoreMatcher private constructor(
-    private val rules: List<Rule> = DEFAULT_RULES,
+    private val rules: List<IgnoreRule>,
 ) {
-    constructor() : this(DEFAULT_RULES)
+    constructor() : this(defaults)
 
     fun withGitignore(directory: String, content: String): WorkspaceIgnoreMatcher {
-        val basePath = directory.normalizeWorkspacePath()
-        val parsed = content
-            .lineSequence()
-            .mapNotNull { line -> Rule.parse(basePath, line) }
-            .toList()
-        return if (parsed.isEmpty()) this else WorkspaceIgnoreMatcher(rules + parsed)
+        val base = cleanPath(directory)
+        val additions = content.lineSequence().mapNotNull { parseRule(base, it) }.toList()
+        return when {
+            additions.isEmpty() -> this
+            else -> WorkspaceIgnoreMatcher(rules + additions)
+        }
     }
 
     fun isIgnored(path: String, isDirectory: Boolean): Boolean {
-        val normalized = path.normalizeWorkspacePath()
-        var ignored = false
-        rules.forEach { rule ->
-            if (rule.matches(normalized, isDirectory)) {
-                ignored = !rule.negated
-            }
-        }
-        return ignored
-    }
-
-    private data class Rule(
-        val basePath: String,
-        val pattern: String,
-        val regex: Regex,
-        val negated: Boolean,
-        val directoryOnly: Boolean,
-        val anchored: Boolean,
-        val hasSlash: Boolean,
-    ) {
-        fun matches(path: String, isDirectory: Boolean): Boolean {
-            if (directoryOnly && !isDirectory) return false
-            val relative = path.relativeToBaseOrNull(basePath) ?: return false
-            if (relative.isBlank()) return false
-            val target = if (anchored || hasSlash) relative else relative.substringAfterLast('/')
-            return regex.matches(target)
-        }
-
-        companion object {
-            fun parse(basePath: String, rawLine: String): Rule? {
-                var line = rawLine.trim()
-                if (line.isEmpty() || line.startsWith("#")) return null
-                if (line.startsWith("\\#") || line.startsWith("\\!")) {
-                    line = line.drop(1)
-                }
-
-                val negated = line.startsWith("!")
-                if (negated) line = line.drop(1).trim()
-                if (line.isBlank()) return null
-
-                val directoryOnly = line.endsWith("/")
-                val anchored = line.startsWith("/")
-                val pattern = line
-                    .trim('/')
-                    .takeIf { it.isNotBlank() }
-                    ?: return null
-                val hasSlash = pattern.contains('/')
-                return Rule(
-                    basePath = basePath,
-                    pattern = pattern,
-                    regex = pattern.toGitignoreRegex(),
-                    negated = negated,
-                    directoryOnly = directoryOnly,
-                    anchored = anchored,
-                    hasSlash = hasSlash,
-                )
-            }
-        }
+        val candidate = cleanPath(path)
+        return rules.lastOrNull { it.accepts(candidate, isDirectory) }?.exclude == true
     }
 
     companion object {
-        private val DEFAULT_RULES = listOf(
-            "build/",
-            ".gradle/",
-            ".git/",
-            "node_modules/",
-            "dist/",
-            "out/",
-        ).mapNotNull { Rule.parse(basePath = "", rawLine = it) }
+        private val defaults = listOf("build/", ".gradle/", ".git/", "node_modules/", "dist/", "out/")
+            .mapNotNull { parseRule("", it) }
     }
 }
 
-private fun String.normalizeWorkspacePath(): String =
-    replace('\\', '/').trim().trim('/')
+private fun cleanPath(value: String) = value.replace('\\', '/').trim().trim('/')
 
-private fun String.relativeToBaseOrNull(basePath: String): String? {
-    if (basePath.isBlank()) return this
-    if (this == basePath) return ""
-    val prefix = "$basePath/"
-    return if (startsWith(prefix)) removePrefix(prefix) else null
+private class IgnoreRule(
+    val exclude: Boolean,
+    private val prefix: String,
+    private val foldersOnly: Boolean,
+    private val basenameOnly: Boolean,
+    private val expression: Regex,
+) {
+    fun accepts(candidate: String, folder: Boolean): Boolean {
+        if (foldersOnly && !folder || !candidate.startsWith(prefix)) return false
+        val local = candidate.substring(prefix.length)
+        if (local.isBlank()) return false
+        return expression.matches(if (basenameOnly) local.substringAfterLast('/') else local)
+    }
 }
 
-private fun String.toGitignoreRegex(): Regex {
-    val result = StringBuilder()
-    var index = 0
-    while (index < length) {
-        val char = this[index]
-        when (char) {
-            '*' -> {
-                val nextIsStar = getOrNull(index + 1) == '*'
-                if (nextIsStar) {
-                    val followedBySlash = getOrNull(index + 2) == '/'
-                    if (followedBySlash) {
-                        result.append("(?:.*/)?")
-                        index += 3
-                    } else {
-                        result.append(".*")
-                        index += 2
-                    }
-                } else {
-                    result.append("[^/]*")
-                    index++
+private fun parseRule(base: String, raw: String): IgnoreRule? {
+    val trimmed = raw.trim()
+    if (trimmed.startsWith('#')) return null
+    val line = when {
+        trimmed.startsWith("\\!") || trimmed.startsWith("\\#") -> trimmed.substring(1)
+        else -> trimmed
+    }
+    val body = line.removePrefix("!").trim()
+    val glob = body.trim('/')
+    if (glob.isBlank()) return null
+    return IgnoreRule(
+        exclude = !line.startsWith('!'),
+        prefix = if (base.isBlank()) "" else "$base/",
+        foldersOnly = body.endsWith('/'),
+        basenameOnly = !body.startsWith('/') && '/' !in glob,
+        expression = compileGlob(glob),
+    )
+}
+
+private fun compileGlob(glob: String): Regex {
+    val pattern = buildString {
+        append('^')
+        var cursor = 0
+        while (cursor < glob.length) {
+            val token = glob[cursor++]
+            when {
+                token == '?' -> append("[^/]")
+                token != '*' -> {
+                    if (token in "\\.[]{}()+-^$|") append('\\')
+                    append(token)
+                }
+                glob.getOrNull(cursor) != '*' -> append("[^/]*")
+                glob.getOrNull(++cursor) != '/' -> append(".*")
+                else -> {
+                    cursor++
+                    append("(?:.*/)?")
                 }
             }
-
-            '?' -> {
-                result.append("[^/]")
-                index++
-            }
-
-            else -> {
-                if (char in REGEX_SPECIAL_CHARS) result.append('\\')
-                result.append(char)
-                index++
-            }
         }
+        append('$')
     }
-    return Regex("^$result$")
+    return Regex(pattern)
 }
-
-private const val REGEX_SPECIAL_CHARS = "\\.[]{}()+-^$|"

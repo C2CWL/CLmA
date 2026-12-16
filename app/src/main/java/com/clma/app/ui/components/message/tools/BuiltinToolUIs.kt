@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,7 +42,6 @@ import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
@@ -87,881 +87,306 @@ import java.time.OffsetDateTime
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
-/**
- * 记忆工具: 按 action 区分标题/图标, 摘要显示记忆内容, 详情附带删除按钮
- */
-object MemoryToolUI : ToolUIRenderer {
-    private const val ACTION_CREATE = "create"
-    private const val ACTION_EDIT = "edit"
-    private const val ACTION_DELETE = "delete"
+private fun ToolUIContext.argument(key: String) = arguments.getStringContent(key).orEmpty()
 
+private fun ToolUIContext.entries(key: String): List<JsonElement> =
+    (content?.jsonObjectOrNull?.get(key) as? JsonArray).orEmpty()
+
+private fun ToolUIContext.results(): List<JsonElement> = (content as? JsonArray).orEmpty()
+
+@Composable
+private fun SummaryExcerpt(value: String?, loading: Boolean) {
+    if (value == null) return
+    Text(
+        value, Modifier.shimmer(isLoading = loading),
+        color = MaterialTheme.colorScheme.onPrimaryContainer,
+        style = MaterialTheme.typography.labelSmall,
+        overflow = TextOverflow.Ellipsis, maxLines = 3,
+    )
+}
+
+@Composable
+private fun SecondaryLabel(value: String) {
+    Text(
+        value, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+        style = MaterialTheme.typography.labelSmall,
+    )
+}
+
+@Composable
+private fun ResultCount(size: Int) {
+    if (size > 0) SecondaryLabel(stringResource(R.string.chat_message_tool_search_results_count, size))
+}
+
+@Composable
+private fun PreviewList(rows: LazyListScope.() -> Unit) {
+    LazyColumn(
+        Modifier.fillMaxHeight(0.8f).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        content = rows,
+    )
+}
+
+private enum class MemoryChange(val label: Int, val editable: Boolean) {
+    Add(R.string.chat_message_tool_create_memory, true),
+    Revise(R.string.chat_message_tool_edit_memory, true),
+    Remove(R.string.chat_message_tool_delete_memory, false),
+}
+
+private fun ToolUIContext.memoryChange() = when (arguments.getStringContent("action")) {
+    "create" -> MemoryChange.Add
+    "edit" -> MemoryChange.Revise
+    "delete" -> MemoryChange.Remove
+    else -> null
+}
+
+object MemoryToolUI : ToolUIRenderer {
     override val toolName: String = "memory_tool"
 
-    private fun action(context: ToolUIContext): String? =
-        context.arguments.getStringContent("action")
-
-    override fun icon(context: ToolUIContext): ImageVector = when (action(context)) {
-        ACTION_DELETE -> HugeIcons.Eraser
-        else -> HugeIcons.QuillWrite01
-    }
+    override fun icon(context: ToolUIContext): ImageVector =
+        if (context.memoryChange() == MemoryChange.Remove) HugeIcons.Eraser else HugeIcons.QuillWrite01
 
     @Composable
-    override fun title(context: ToolUIContext): String = when (action(context)) {
-        ACTION_CREATE -> stringResource(R.string.chat_message_tool_create_memory)
-        ACTION_EDIT -> stringResource(R.string.chat_message_tool_edit_memory)
-        ACTION_DELETE -> stringResource(R.string.chat_message_tool_delete_memory)
-        else -> stringResource(R.string.chat_message_tool_call_generic, toolName)
+    override fun title(context: ToolUIContext): String {
+        val change = context.memoryChange() ?: return stringResource(R.string.chat_message_tool_call_generic, toolName)
+        return stringResource(change.label)
     }
 
     override fun hasSummary(context: ToolUIContext): Boolean =
-        action(context) in listOf(ACTION_CREATE, ACTION_EDIT) &&
-            context.content.getStringContent("content") != null
+        context.memoryChange()?.editable == true && context.content.getStringContent("content") != null
 
     @Composable
     override fun Summary(context: ToolUIContext) {
-        context.content.getStringContent("content")?.let { memoryContent ->
-            Text(
-                text = memoryContent,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.shimmer(isLoading = context.loading),
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        SummaryExcerpt(context.content.getStringContent("content"), context.loading)
     }
 
     @Composable
     override fun Preview(context: ToolUIContext, onDismissRequest: () -> Unit) {
-        val memoryRepo: MemoryRepository = koinInject()
+        val repository = koinInject<MemoryRepository>()
         val scope = rememberCoroutineScope()
-        val memoryId = (context.content as? JsonObject)?.get("id")?.jsonPrimitiveOrNull?.intOrNull
-        DefaultToolPreview(
-            context = context,
-            headerActions = if (action(context) in listOf(ACTION_CREATE, ACTION_EDIT) && memoryId != null) {
-                {
-                    IconButton(
-                        onClick = {
-                            scope.launch {
-                                memoryRepo.deleteMemory(memoryId)
-                                onDismissRequest()
-                            }
-                        }
-                    ) {
-                        Icon(
-                            imageVector = HugeIcons.Delete01,
-                            contentDescription = stringResource(R.string.tool_ui_delete_memory)
-                        )
+        val id = context.content?.jsonObjectOrNull?.get("id")?.jsonPrimitiveOrNull?.intOrNull
+        val action: (@Composable () -> Unit)? = if (context.memoryChange()?.editable != true || id == null) {
+            null
+        } else {
+            {
+                DeleteMemoryButton {
+                    scope.launch {
+                        repository.deleteMemory(id)
+                        onDismissRequest()
                     }
                 }
-            } else {
-                null
-            },
-        )
-    }
-}
-
-/**
- * 网络搜索: 标题带查询词, 摘要显示 answer 与结果数, 详情为结果列表
- */
-object SearchWebToolUI : ToolUIRenderer {
-    override val toolName: String = "search_web"
-
-    override fun icon(context: ToolUIContext): ImageVector = HugeIcons.Search01
-
-    @Composable
-    override fun title(context: ToolUIContext): String = stringResource(
-        R.string.chat_message_tool_search_web,
-        context.arguments.getStringContent("query") ?: ""
-    )
-
-    private fun items(context: ToolUIContext): List<JsonElement> =
-        context.content?.jsonObjectOrNull?.get("items")?.jsonArray ?: emptyList()
-
-    override fun hasSummary(context: ToolUIContext): Boolean =
-        context.content.getStringContent("answer") != null || items(context).isNotEmpty()
-
-    @Composable
-    override fun Summary(context: ToolUIContext) {
-        context.content.getStringContent("answer")?.let { answer ->
-            Text(
-                text = answer,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.shimmer(isLoading = context.loading),
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        val items = items(context)
-        if (items.isNotEmpty()) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                FaviconRow(
-                    urls = items.mapNotNull { it.getStringContent("url") },
-                    size = 18.dp,
-                )
-                Text(
-                    text = stringResource(R.string.chat_message_tool_search_results_count, items.size),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
-                )
             }
         }
-    }
-
-    @Composable
-    override fun Preview(context: ToolUIContext, onDismissRequest: () -> Unit) {
-        val content = context.content
-        if (content == null) {
-            DefaultToolPreview(context = context)
-            return
-        }
-        SearchWebPreview(arguments = context.arguments, content = content)
+        DefaultToolPreview(context, headerActions = action)
     }
 }
 
-/**
- * 网页抓取: 摘要显示 URL, 详情为各网页的 Markdown 内容
- */
-object ScrapeWebToolUI : ToolUIRenderer {
-    override val toolName: String = "scrape_web"
-
-    override fun icon(context: ToolUIContext): ImageVector = HugeIcons.GlobalSearch
-
-    @Composable
-    override fun title(context: ToolUIContext): String =
-        stringResource(R.string.chat_message_tool_scrape_web)
-
-    override fun hasSummary(context: ToolUIContext): Boolean =
-        context.arguments.getStringContent("url") != null
-
-    @Composable
-    override fun Summary(context: ToolUIContext) {
-        Text(
-            text = context.arguments.getStringContent("url") ?: "",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
-        )
-    }
-
-    @Composable
-    override fun Preview(context: ToolUIContext, onDismissRequest: () -> Unit) {
-        val content = context.content
-        if (content == null) {
-            DefaultToolPreview(context = context)
-            return
-        }
-        ScrapeWebPreview(content = content)
+@Composable
+private fun DeleteMemoryButton(delete: () -> Unit) {
+    IconButton(onClick = delete) {
+        Icon(HugeIcons.Delete01, stringResource(R.string.tool_ui_delete_memory))
     }
 }
 
-/**
- * 获取时间信息
- */
 object GetTimeInfoToolUI : ToolUIRenderer {
     override val toolName: String = "get_time_info"
-
     override fun icon(context: ToolUIContext): ImageVector = HugeIcons.Time02
 
     @Composable
-    override fun title(context: ToolUIContext): String =
-        stringResource(R.string.chat_message_tool_get_time)
+    override fun title(context: ToolUIContext): String = stringResource(R.string.chat_message_tool_get_time)
 }
 
-/**
- * 剪贴板: 按 action 区分读/写标题
- */
 object ClipboardToolUI : ToolUIRenderer {
-    private const val ACTION_READ = "read"
-    private const val ACTION_WRITE = "write"
-
     override val toolName: String = "clipboard_tool"
-
     override fun icon(context: ToolUIContext): ImageVector = HugeIcons.Clipboard
 
     @Composable
-    override fun title(context: ToolUIContext): String =
-        when (context.arguments.getStringContent("action")) {
-            ACTION_READ -> stringResource(R.string.chat_message_tool_clipboard_read)
-            ACTION_WRITE -> stringResource(R.string.chat_message_tool_clipboard_write)
-            else -> stringResource(R.string.chat_message_tool_call_generic, toolName)
+    override fun title(context: ToolUIContext): String {
+        val label = when (context.argument("action")) {
+            "write" -> R.string.chat_message_tool_clipboard_write
+            "read" -> R.string.chat_message_tool_clipboard_read
+            else -> return stringResource(R.string.chat_message_tool_call_generic, toolName)
         }
+        return stringResource(label)
+    }
 }
 
-/**
- * 文本转语音: 摘要显示朗读文本与重播按钮
- */
+internal fun speechExcerpt(text: String?): String {
+    val value = text.orEmpty()
+    return if (value.length <= 24) value else value.substring(0, 24) + "…"
+}
+
 object TextToSpeechToolUI : ToolUIRenderer {
     override val toolName: String = "text_to_speech"
-
     override fun icon(context: ToolUIContext): ImageVector = HugeIcons.VolumeHigh
 
     @Composable
-    override fun title(context: ToolUIContext): String {
-        val preview = context.arguments.getStringContent("text")?.let { text ->
-            if (text.length > 24) text.take(24) + "…" else text
-        } ?: ""
-        return stringResource(R.string.tool_ui_speaking, preview)
-    }
+    override fun title(context: ToolUIContext): String =
+        stringResource(R.string.tool_ui_speaking, speechExcerpt(context.arguments.getStringContent("text")))
 
-    override fun hasSummary(context: ToolUIContext): Boolean =
-        context.arguments.getStringContent("text") != null
+    override fun hasSummary(context: ToolUIContext): Boolean = context.arguments.getStringContent("text") != null
 
     @Composable
     override fun Summary(context: ToolUIContext) {
-        val eventBus: AppEventBus = koinInject()
+        val events = koinInject<AppEventBus>()
         val scope = rememberCoroutineScope()
-        val text = context.arguments.getStringContent("text") ?: ""
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Text(
-                text = text,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            FilledTonalIconButton(
-                onClick = { scope.launch { eventBus.emit(AppEvent.Speak(text)) } },
-                modifier = Modifier.size(28.dp),
-            ) {
-                Icon(
-                    imageVector = HugeIcons.Refresh01,
-                    contentDescription = stringResource(R.string.tool_ui_replay),
-                    modifier = Modifier.size(14.dp),
-                )
-            }
+        val phrase = context.argument("text")
+        SpeechControls(phrase) { scope.launch { events.emit(AppEvent.Speak(phrase)) } }
+    }
+}
+
+@Composable
+private fun SpeechControls(phrase: String, replay: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            phrase, Modifier.weight(1f),
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            style = MaterialTheme.typography.labelSmall,
+            overflow = TextOverflow.Ellipsis, maxLines = 2,
+        )
+        FilledTonalIconButton(onClick = replay, modifier = Modifier.size(28.dp)) {
+            Icon(HugeIcons.Refresh01, stringResource(R.string.tool_ui_replay), Modifier.size(14.dp))
         }
     }
 }
 
-/**
- * 技能调用: 标题显示技能名与路径
- */
-object UseSkillToolUI : ToolUIRenderer {
-    override val toolName: String = "use_skill"
-
-    override fun icon(context: ToolUIContext): ImageVector = HugeIcons.MagicWand01
-
-    @Composable
-    override fun title(context: ToolUIContext): String {
-        val skillName = context.arguments.getStringContent("name") ?: ""
-        val path = context.arguments.getStringContent("path")
-        return if (path != null) "Skill: $skillName / $path" else "Skill: $skillName"
-    }
-}
-
-/**
- * 最近聊天: 标题固定, 摘要列出最近对话的标题
- */
 object RecentChatsToolUI : ToolUIRenderer {
     override val toolName: String = "recent_chats"
-
     override fun icon(context: ToolUIContext): ImageVector = HugeIcons.Message02
 
     @Composable
-    override fun title(context: ToolUIContext): String =
-        stringResource(R.string.chat_message_tool_recent_chats)
+    override fun title(context: ToolUIContext): String = stringResource(R.string.chat_message_tool_recent_chats)
 
-    private fun chats(context: ToolUIContext): List<JsonElement> =
-        (context.content as? JsonArray) ?: emptyList()
-
-    override fun hasSummary(context: ToolUIContext): Boolean = chats(context).isNotEmpty()
+    override fun hasSummary(context: ToolUIContext): Boolean = context.results().isNotEmpty()
 
     @Composable
     override fun Summary(context: ToolUIContext) {
-        val titles = chats(context).mapNotNull { it.getStringContent("title") }
-        if (titles.isEmpty()) return
-        Text(
-            text = titles.joinToString(", "),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onPrimaryContainer,
-            modifier = Modifier.shimmer(isLoading = context.loading),
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
-        )
+        val labels = context.results().mapNotNull { it.getStringContent("title") }
+        if (labels.isNotEmpty()) SummaryExcerpt(labels.joinToString(", "), context.loading)
     }
 }
 
-/**
- * 对话历史搜索: 标题带查询词, 摘要显示命中数
- */
 object ConversationSearchToolUI : ToolUIRenderer {
     override val toolName: String = "conversation_search"
-
     override fun icon(context: ToolUIContext): ImageVector = HugeIcons.Search01
 
     @Composable
-    override fun title(context: ToolUIContext): String = stringResource(
-        R.string.chat_message_tool_conversation_search,
-        context.arguments.getStringContent("query") ?: ""
-    )
-
-    private fun results(context: ToolUIContext): List<JsonElement> =
-        (context.content as? JsonArray) ?: emptyList()
-
-    override fun hasSummary(context: ToolUIContext): Boolean = results(context).isNotEmpty()
-
-    @Composable
-    override fun Summary(context: ToolUIContext) {
-        val results = results(context)
-        if (results.isEmpty()) return
-        Text(
-            text = stringResource(R.string.chat_message_tool_search_results_count, results.size),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
-        )
-    }
-}
-
-/**
- * 屏幕使用时间: 摘要显示总时长与用时最多的应用, 详情为按时长排序的应用列表 (带占比条);
- * 无权限时回退到默认 JSON 详情
- */
-object GetScreenTimeToolUI : ToolUIRenderer {
-    private const val SUMMARY_MAX_APPS = 3
-
-    override val toolName: String = "get_screen_time"
-
-    override fun icon(context: ToolUIContext): ImageVector = HugeIcons.SmartPhone01
-
-    @Composable
     override fun title(context: ToolUIContext): String =
-        stringResource(R.string.chat_message_tool_screen_time)
+        stringResource(R.string.chat_message_tool_conversation_search, context.argument("query"))
 
-    private fun apps(context: ToolUIContext): List<JsonElement> =
-        context.content?.jsonObjectOrNull?.get("apps")?.let { it as? JsonArray } ?: emptyList()
-
-    private fun isNoPermission(context: ToolUIContext): Boolean =
-        context.content.getStringContent("error") == "NO_PERMISSION"
-
-    override fun hasSummary(context: ToolUIContext): Boolean =
-        isNoPermission(context) || apps(context).isNotEmpty()
+    override fun hasSummary(context: ToolUIContext): Boolean = context.results().isNotEmpty()
 
     @Composable
     override fun Summary(context: ToolUIContext) {
-        if (isNoPermission(context)) {
-            Text(
-                text = stringResource(R.string.assistant_page_local_tools_screen_time_permission_required),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.error,
-            )
-            return
-        }
-        val apps = apps(context)
-        if (apps.isEmpty()) return
-        val totalMinutes = context.content?.jsonObjectOrNull?.get("total_minutes")
-            ?.jsonPrimitiveOrNull?.longOrNull ?: 0
-        Column(
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-            modifier = Modifier.shimmer(isLoading = context.loading),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.tool_ui_screen_time_total),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = formatMinutes(totalMinutes),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
-            }
-            apps.take(SUMMARY_MAX_APPS).forEach { app ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        text = app.getStringContent("app_name")
-                            ?: app.getStringContent("package") ?: "",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = formatMinutes(app.appMinutes()),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
-                    )
-                }
-            }
-        }
-    }
-
-    @Composable
-    override fun Preview(context: ToolUIContext, onDismissRequest: () -> Unit) {
-        val apps = apps(context)
-        if (apps.isEmpty()) {
-            DefaultToolPreview(context = context)
-            return
-        }
-        ScreenTimePreview(content = context.content!!, apps = apps)
-    }
-}
-
-object CalendarQueryToolUI : ToolUIRenderer {
-    override val toolName: String = "calendar_query"
-
-    override fun icon(context: ToolUIContext): ImageVector = HugeIcons.Calendar03
-
-    @Composable
-    override fun title(context: ToolUIContext): String =
-        stringResource(R.string.chat_message_tool_calendar_query)
-
-    private fun events(context: ToolUIContext): List<JsonElement> =
-        context.content?.jsonObjectOrNull?.get("events")?.let { it as? JsonArray } ?: emptyList()
-
-    override fun hasSummary(context: ToolUIContext): Boolean = events(context).isNotEmpty()
-
-    @Composable
-    override fun Summary(context: ToolUIContext) {
-        val events = events(context)
-        if (events.isEmpty()) return
-        Column(
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-            modifier = Modifier.shimmer(isLoading = context.loading),
-        ) {
-            Text(
-                text = stringResource(R.string.chat_message_tool_search_results_count, events.size),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
-            )
-            events.take(3).forEach { event ->
-                val title = event.getStringContent("title") ?: return@forEach
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
+        ResultCount(context.results().size)
     }
 }
 
 object CalendarCreateToolUI : ToolUIRenderer {
     override val toolName: String = "calendar_create"
-
     override fun icon(context: ToolUIContext): ImageVector = HugeIcons.CalendarAdd01
 
     @Composable
-    override fun title(context: ToolUIContext): String {
-        val eventTitle = context.arguments.getStringContent("title") ?: ""
-        return stringResource(R.string.chat_message_tool_calendar_create, eventTitle)
-    }
+    override fun title(context: ToolUIContext): String =
+        stringResource(R.string.chat_message_tool_calendar_create, context.argument("title"))
 }
 
-@Composable
-private fun ScreenTimePreview(content: JsonElement, apps: List<JsonElement>) {
-    val totalMinutes = content.jsonObjectOrNull?.get("total_minutes")
-        ?.jsonPrimitiveOrNull?.longOrNull ?: 0
-    val maxAppMs = apps.maxOfOrNull { it.appMs() }?.takeIf { it > 0 } ?: 1L
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxHeight(0.8f)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.tool_ui_screen_time_total),
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = formatMinutes(totalMinutes),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-                val begin = content.getStringContent("start")
-                val finish = content.getStringContent("end")
-                if (begin != null && finish != null) {
-                    Text(
-                        text = "${formatRangeTime(begin)} → ${formatRangeTime(finish)}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                    )
-                }
-            }
-        }
-        items(apps) { app ->
-            val name = app.getStringContent("app_name")
-                ?: app.getStringContent("package") ?: return@items
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        text = name,
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = formatMinutes(app.appMinutes()),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-                    )
-                }
-                LinearProgressIndicator(
-                    progress = { (app.appMs().toFloat() / maxAppMs).coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
-    }
-}
+object CalendarQueryToolUI : ToolUIRenderer {
+    override val toolName: String = "calendar_query"
+    override fun icon(context: ToolUIContext): ImageVector = HugeIcons.Calendar03
 
-/** 读取单个应用条目的前台时长 (毫秒) */
-private fun JsonElement.appMs(): Long =
-    jsonObjectOrNull?.get("total_ms")?.jsonPrimitiveOrNull?.longOrNull ?: 0
+    @Composable
+    override fun title(context: ToolUIContext): String = stringResource(R.string.chat_message_tool_calendar_query)
 
-/** 读取单个应用条目的前台时长 (分钟) */
-private fun JsonElement.appMinutes(): Long =
-    jsonObjectOrNull?.get("total_minutes")?.jsonPrimitiveOrNull?.longOrNull ?: (appMs() / 60000)
+    override fun hasSummary(context: ToolUIContext): Boolean = context.entries("events").isNotEmpty()
 
-private val SCREEN_TIME_RANGE_FORMATTER: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("MM-dd HH:mm")
-
-/**
- * 将工具返回的 ISO 时间字符串格式化为 "MM-dd HH:mm", 解析失败时原样返回.
- *
- * 工具用 ZonedDateTime.toString() 输出, 区域 ID 时会带 "[Asia/Shanghai]" 后缀,
- * 故优先用 ZonedDateTime.parse, 再回退到 offset / 本地日期时间.
- */
-private fun formatRangeTime(iso: String): String = runCatching {
-    ZonedDateTime.parse(iso).format(SCREEN_TIME_RANGE_FORMATTER)
-}.recoverCatching {
-    OffsetDateTime.parse(iso).format(SCREEN_TIME_RANGE_FORMATTER)
-}.recoverCatching {
-    LocalDateTime.parse(iso).format(SCREEN_TIME_RANGE_FORMATTER)
-}.getOrDefault(iso)
-
-/** 将分钟数格式化为 "Xh Ym" / "Xh" / "Ym" */
-private fun formatMinutes(minutes: Long): String {
-    val h = minutes / 60
-    val m = minutes % 60
-    return when {
-        h > 0 && m > 0 -> "${h}h ${m}m"
-        h > 0 -> "${h}h"
-        else -> "${m}m"
-    }
-}
-
-@Composable
-private fun SearchWebPreview(
-    arguments: JsonElement,
-    content: JsonElement,
-) {
-    val context = LocalContext.current
-    val items = content.jsonObject["items"]?.jsonArray ?: emptyList()
-    val answer = content.getStringContent("answer")
-    val query = arguments.getStringContent("query") ?: ""
-    val parameters = arguments.jsonObjectOrNull?.entries?.filter { it.key != "query" }.orEmpty()
-    val images = content.jsonObject["images"]?.jsonArray
-        ?.mapNotNull { it.jsonPrimitive.contentOrNull }
-        ?.filter { it.isNotBlank() }
-        ?: emptyList()
-
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxHeight(0.8f)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        item {
-            Text(stringResource(R.string.chat_message_tool_search_prefix, query))
-        }
-
-        if (parameters.isNotEmpty()) {
-            item {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    parameters.forEach { (name, value) ->
-                        val displayValue = when (value) {
-                            is JsonArray -> value.joinToString(", ") {
-                                it.jsonPrimitiveOrNull?.contentOrNull ?: it.toString()
-                            }
-                            else -> value.jsonPrimitiveOrNull?.contentOrNull ?: value.toString()
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        ) {
-                            Text(
-                                text = "$name: $displayValue",
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                style = MaterialTheme.typography.labelSmall,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        if (answer != null) {
-            item {
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer
-                    )
-                ) {
-                    MarkdownBlock(
-                        content = answer,
-                        modifier = Modifier
-                            .padding(16.dp)
-                            .fillMaxWidth(),
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-            }
-        }
-
-        if (images.isNotEmpty()) {
-            item {
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    items(images) { imageUrl ->
-                        AsyncImage(
-                            model = imageUrl,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .height(120.dp)
-                                .width(160.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable { context.openUrl(imageUrl) },
-                        )
-                    }
-                }
-            }
-        }
-
-        if (items.isNotEmpty()) {
-            items(items) { item ->
-                val url = item.getStringContent("url") ?: return@items
-                val title = item.getStringContent("title") ?: return@items
-                val text = item.getStringContent("text") ?: return@items
-                val publishedDate = item.getStringContent("publishedDate")?.takeIf { it.isNotBlank() }
-                val dateLabel = remember(publishedDate) {
-                    publishedDate?.let { value ->
-                        runCatching {
-                            LocalDate.parse(value, DateTimeFormatter.ISO_DATE_TIME)
-                        }.recoverCatching {
-                            LocalDate.parse(value, DateTimeFormatter.ISO_DATE)
-                        }.getOrNull()?.toLocalString(includeYear = true) ?: value
-                    }
-                }
-
-                Card(
-                    onClick = { context.openUrl(url) },
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                    )
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 8.dp, horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Favicon(
-                            url = url,
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Column {
-                            Text(text = title, maxLines = 1)
-                            if (dateLabel != null) {
-                                Text(
-                                    text = dateLabel,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Text(
-                                text = text,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                            Text(
-                                text = url,
-                                maxLines = 1,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                            )
-                        }
-                    }
-                }
-            }
-        } else {
-            item {
-                CodeHighlightText(
-                    code = JsonInstantPretty.encodeToString(content),
-                    language = "json",
-                    fontSize = 12.sp
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ScrapeWebPreview(content: JsonElement) {
-    val urls = content.jsonObject["urls"]?.jsonArray ?: emptyList()
-
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxHeight(0.8f)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        item {
-            Text(
-                text = stringResource(
-                    R.string.chat_message_tool_scrape_prefix,
-                    urls.joinToString(", ") { it.getStringContent("url") ?: "" }
-                )
-            )
-        }
-
-        items(urls) { url ->
-            val urlObject = url.jsonObject
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
+    @Composable
+    override fun Summary(context: ToolUIContext) {
+        val rows = context.entries("events")
+        if (rows.isEmpty()) return
+        Column(Modifier.shimmer(isLoading = context.loading), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            ResultCount(rows.size)
+            for (row in rows.take(3)) {
+                val name = row.getStringContent("title") ?: continue
                 Text(
-                    text = urlObject["url"]?.jsonPrimitive?.content ?: "",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
-                    modifier = Modifier.fillMaxWidth()
+                    name, color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    style = MaterialTheme.typography.labelSmall,
+                    overflow = TextOverflow.Ellipsis, maxLines = 1,
                 )
-                Card {
-                    MarkdownBlock(
-                        content = urlObject["content"]?.jsonPrimitive?.content ?: "",
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(8.dp)
-                    )
-                }
             }
         }
     }
 }
 
-// --- Fork tools: per-step icon + readable title ---------------------------------
-// These tools are fully wired and invocable; without a renderer their chat steps
-// fell through to the generic wrench icon + raw tool name. Ported from the fork's
-// pre-merge getToolIcon/title branches so the steps read the same as before.
-
-/** JS skill execution (run_js). */
-object RunJsToolUI : ToolUIRenderer {
-    override val toolName: String = "run_js"
-
+object UseSkillToolUI : ToolUIRenderer {
+    override val toolName: String = "use_skill"
     override fun icon(context: ToolUIContext): ImageVector = HugeIcons.MagicWand01
 
     @Composable
-    override fun title(context: ToolUIContext): String {
-        val skillName = context.arguments.getStringContent("skill_name").orEmpty()
-        return if (skillName.isNotBlank()) "JS skill: $skillName" else "JS skill"
+    override fun title(context: ToolUIContext): String = buildString {
+        append("Skill: ").append(context.argument("name"))
+        context.arguments.getStringContent("path")?.let { append(" / ").append(it) }
     }
 }
 
-// System-intent tools fire a system intent the user finalises in the destination
-// app. The title prefers the executed result's `summary` field (e.g. "Calendar
-// event: Lunch") and falls back to an args-derived preview pre-execution.
+private fun String.withPrefixOr(prefix: String, fallback: String) = if (isBlank()) fallback else prefix + this
+
+object RunJsToolUI : ToolUIRenderer {
+    override val toolName: String = "run_js"
+    override fun icon(context: ToolUIContext): ImageVector = HugeIcons.MagicWand01
+
+    @Composable
+    override fun title(context: ToolUIContext): String =
+        context.argument("skill_name").withPrefixOr("JS skill: ", "JS skill")
+}
+
+private fun ToolUIContext.intentLabel(key: String, prefix: String, fallback: String) =
+    content.getStringContent("summary") ?: argument(key).withPrefixOr(prefix, fallback)
 
 object CreateCalendarEventToolUI : ToolUIRenderer {
     override val toolName: String = "create_calendar_event"
-
     override fun icon(context: ToolUIContext): ImageVector = HugeIcons.Clock02
 
     @Composable
-    override fun title(context: ToolUIContext): String {
-        context.content.getStringContent("summary")?.let { return it }
-        val t = context.arguments.getStringContent("title").orEmpty()
-        return if (t.isNotBlank()) "Calendar event: $t" else "Create calendar event"
-    }
+    override fun title(context: ToolUIContext): String =
+        context.intentLabel("title", "Calendar event: ", "Create calendar event")
 }
 
 object CreateContactToolUI : ToolUIRenderer {
     override val toolName: String = "create_contact"
-
     override fun icon(context: ToolUIContext): ImageVector = HugeIcons.SmartPhone01
 
     @Composable
-    override fun title(context: ToolUIContext): String {
-        context.content.getStringContent("summary")?.let { return it }
-        val first = context.arguments.getStringContent("first_name").orEmpty()
-        val last = context.arguments.getStringContent("last_name").orEmpty()
-        val name = listOf(first, last).filter { it.isNotBlank() }.joinToString(" ")
-        return if (name.isNotBlank()) "Contact: $name" else "Create contact"
-    }
+    override fun title(context: ToolUIContext): String =
+        context.content.getStringContent("summary") ?: listOf("first_name", "last_name")
+            .map { context.argument(it) }.filterNot { it.isBlank() }.joinToString(" ")
+            .withPrefixOr("Contact: ", "Create contact")
 }
 
 object SendSmsIntentToolUI : ToolUIRenderer {
     override val toolName: String = "send_sms_intent"
-
     override fun icon(context: ToolUIContext): ImageVector = HugeIcons.SmartPhone01
 
     @Composable
-    override fun title(context: ToolUIContext): String {
-        context.content.getStringContent("summary")?.let { return it }
-        val ph = context.arguments.getStringContent("phone_number").orEmpty()
-        return if (ph.isNotBlank()) "SMS to $ph" else "Compose SMS"
-    }
+    override fun title(context: ToolUIContext): String =
+        context.intentLabel("phone_number", "SMS to ", "Compose SMS")
 }
 
 object SendEmailIntentToolUI : ToolUIRenderer {
     override val toolName: String = "send_email_intent"
-
     override fun icon(context: ToolUIContext): ImageVector = HugeIcons.Message02
 
     @Composable
-    override fun title(context: ToolUIContext): String {
-        context.content.getStringContent("summary")?.let { return it }
-        val to = context.arguments.getStringContent("to").orEmpty()
-        return if (to.isNotBlank()) "Email to $to" else "Compose email"
-    }
+    override fun title(context: ToolUIContext): String =
+        context.intentLabel("to", "Email to ", "Compose email")
 }
 
 object OpenWifiSettingsToolUI : ToolUIRenderer {
     override val toolName: String = "open_wifi_settings"
-
     override fun icon(context: ToolUIContext): ImageVector = HugeIcons.Settings03
 
     @Composable
@@ -971,13 +396,324 @@ object OpenWifiSettingsToolUI : ToolUIRenderer {
 
 object ShowLocationOnMapToolUI : ToolUIRenderer {
     override val toolName: String = "show_location_on_map"
-
     override fun icon(context: ToolUIContext): ImageVector = HugeIcons.Pin
 
     @Composable
-    override fun title(context: ToolUIContext): String {
-        context.content.getStringContent("summary")?.let { return it }
-        val q = context.arguments.getStringContent("query").orEmpty()
-        return if (q.isNotBlank()) "Map: $q" else "Open map"
+    override fun title(context: ToolUIContext): String =
+        context.intentLabel("query", "Map: ", "Open map")
+}
+
+private fun JsonElement?.number(key: String) = this?.jsonObjectOrNull?.get(key)?.jsonPrimitiveOrNull?.longOrNull
+
+private fun JsonElement.foregroundMillis() = number("total_ms") ?: 0L
+
+internal fun usageMinutes(app: JsonElement): Long =
+    app.number("total_minutes") ?: app.foregroundMillis() / 60000
+
+internal fun usageDuration(minutes: Long): String {
+    val hours = minutes / 60
+    val remaining = minutes % 60
+    if (hours <= 0) return "${remaining}m"
+    return if (remaining == 0L) "${hours}h" else "${hours}h ${remaining}m"
+}
+
+private val usageClock = DateTimeFormatter.ofPattern("MM-dd HH:mm")
+
+internal fun usageTimestamp(value: String): String {
+    val zoned = runCatching { usageClock.format(ZonedDateTime.parse(value)) }
+    val offset = zoned.recoverCatching { usageClock.format(OffsetDateTime.parse(value)) }
+    return offset.recoverCatching { usageClock.format(LocalDateTime.parse(value)) }.getOrDefault(value)
+}
+
+private fun JsonElement.applicationName() = getStringContent("app_name") ?: getStringContent("package")
+
+private fun ToolUIContext.permissionMissing() = content.getStringContent("error") == "NO_PERMISSION"
+
+object GetScreenTimeToolUI : ToolUIRenderer {
+    override val toolName: String = "get_screen_time"
+    override fun icon(context: ToolUIContext): ImageVector = HugeIcons.SmartPhone01
+
+    @Composable
+    override fun title(context: ToolUIContext): String = stringResource(R.string.chat_message_tool_screen_time)
+
+    override fun hasSummary(context: ToolUIContext): Boolean =
+        context.permissionMissing() || context.entries("apps").isNotEmpty()
+
+    @Composable
+    override fun Summary(context: ToolUIContext) {
+        if (context.permissionMissing()) {
+            Text(
+                stringResource(R.string.assistant_page_local_tools_screen_time_permission_required),
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.labelSmall,
+            )
+        } else {
+            UsageSummary(context.entries("apps"), context)
+        }
+    }
+
+    @Composable
+    override fun Preview(context: ToolUIContext, onDismissRequest: () -> Unit) {
+        val rows = context.entries("apps")
+        if (rows.isEmpty()) DefaultToolPreview(context) else UsageReport(context.content!!, rows)
+    }
+}
+
+@Composable
+private fun UsageSummary(rows: List<JsonElement>, context: ToolUIContext) {
+    if (rows.isEmpty()) return
+    val minutes = context.content.number("total_minutes") ?: 0L
+    Column(Modifier.shimmer(isLoading = context.loading), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        UsagePair(stringResource(R.string.tool_ui_screen_time_total), minutes, total = true)
+        for (app in rows.take(3)) {
+            UsagePair(app.applicationName().orEmpty(), usageMinutes(app), total = false)
+        }
+    }
+}
+
+@Composable
+private fun UsagePair(name: String, minutes: Long, total: Boolean) {
+    val color = MaterialTheme.colorScheme.onPrimaryContainer
+    val muted = color.copy(alpha = 0.8f)
+    val font = MaterialTheme.typography.labelSmall
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (total) {
+            Text(name, Modifier.weight(1f), color = muted, style = font)
+        } else {
+            Text(name, Modifier.weight(1f), color = color, style = font, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Text(usageDuration(minutes), color = if (total) color else muted, style = font)
+    }
+}
+
+@Composable
+private fun UsageReport(data: JsonElement, rows: List<JsonElement>) {
+    val minutes = data.number("total_minutes") ?: 0L
+    val peak = rows.maxOfOrNull { it.foregroundMillis() }?.coerceAtLeast(1L) ?: 1L
+    PreviewList {
+        item { UsageHeader(data, minutes) }
+        items(rows) { app ->
+            val label = app.applicationName() ?: return@items
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val font = MaterialTheme.typography.bodyMedium
+                    Text(label, Modifier.weight(1f), style = font, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        usageDuration(usageMinutes(app)), style = font,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
+                    )
+                }
+                LinearProgressIndicator(
+                    progress = { (app.foregroundMillis().toFloat() / peak).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun UsageHeader(data: JsonElement, minutes: Long) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val font = MaterialTheme.typography.titleMedium
+            Text(stringResource(R.string.tool_ui_screen_time_total), Modifier.weight(1f), style = font)
+            Text(usageDuration(minutes), color = MaterialTheme.colorScheme.primary, style = font)
+        }
+        val start = data.getStringContent("start")
+        val end = data.getStringContent("end")
+        if (start != null && end != null) {
+            Text(
+                "${usageTimestamp(start)} → ${usageTimestamp(end)}",
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                style = MaterialTheme.typography.labelMedium,
+            )
+        }
+    }
+}
+
+object ScrapeWebToolUI : ToolUIRenderer {
+    override val toolName: String = "scrape_web"
+    override fun icon(context: ToolUIContext): ImageVector = HugeIcons.GlobalSearch
+
+    @Composable
+    override fun title(context: ToolUIContext): String = stringResource(R.string.chat_message_tool_scrape_web)
+
+    override fun hasSummary(context: ToolUIContext): Boolean = context.arguments.getStringContent("url") != null
+
+    @Composable
+    override fun Summary(context: ToolUIContext) {
+        SecondaryLabel(context.argument("url"))
+    }
+
+    @Composable
+    override fun Preview(context: ToolUIContext, onDismissRequest: () -> Unit) {
+        val data = context.content ?: return DefaultToolPreview(context)
+        val pages = data.jsonObject["urls"]?.jsonArray.orEmpty()
+        PreviewList {
+            item {
+                val links = pages.joinToString(", ") { it.getStringContent("url").orEmpty() }
+                Text(stringResource(R.string.chat_message_tool_scrape_prefix, links))
+            }
+            items(pages) { ScrapedPage(it) }
+        }
+    }
+}
+
+@Composable
+private fun ScrapedPage(page: JsonElement) {
+    val fields = page.jsonObject
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            fields["url"]?.jsonPrimitive?.content.orEmpty(), Modifier.fillMaxWidth(),
+            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Card {
+            MarkdownBlock(
+                content = fields["content"]?.jsonPrimitive?.content.orEmpty(),
+                modifier = Modifier.fillMaxWidth().padding(8.dp),
+            )
+        }
+    }
+}
+
+private fun ToolUIContext.webHits() = content?.jsonObjectOrNull?.get("items")?.jsonArray.orEmpty()
+
+object SearchWebToolUI : ToolUIRenderer {
+    override val toolName: String = "search_web"
+    override fun icon(context: ToolUIContext): ImageVector = HugeIcons.Search01
+
+    @Composable
+    override fun title(context: ToolUIContext): String =
+        stringResource(R.string.chat_message_tool_search_web, context.argument("query"))
+
+    override fun hasSummary(context: ToolUIContext): Boolean =
+        context.content.getStringContent("answer") != null || context.webHits().isNotEmpty()
+
+    @Composable
+    override fun Summary(context: ToolUIContext) {
+        SummaryExcerpt(context.content.getStringContent("answer"), context.loading)
+        val hits = context.webHits()
+        if (hits.isEmpty()) return
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            FaviconRow(urls = hits.mapNotNull { it.getStringContent("url") }, size = 18.dp)
+            ResultCount(hits.size)
+        }
+    }
+
+    @Composable
+    override fun Preview(context: ToolUIContext, onDismissRequest: () -> Unit) {
+        val data = context.content ?: return DefaultToolPreview(context)
+        val browser = LocalContext.current
+        val hits = data.jsonObject["items"]?.jsonArray.orEmpty()
+        val answer = data.getStringContent("answer")
+        val query = context.argument("query")
+        val filters = context.arguments.jsonObjectOrNull?.entries.orEmpty().filterNot { it.key == "query" }
+        val pictures = data.jsonObject["images"]?.jsonArray.orEmpty()
+            .mapNotNull { it.jsonPrimitive.contentOrNull }.filterNot { it.isBlank() }
+
+        PreviewList {
+            item { Text(stringResource(R.string.chat_message_tool_search_prefix, query)) }
+            if (filters.isNotEmpty()) item { SearchFilters(filters) }
+            if (answer != null) item { SearchAnswer(answer) }
+            if (pictures.isNotEmpty()) item { PictureStrip(pictures) { browser.openUrl(it) } }
+            if (hits.isEmpty()) {
+                item {
+                    CodeHighlightText(code = JsonInstantPretty.encodeToString(data), language = "json", fontSize = 12.sp)
+                }
+            } else {
+                items(hits) { hit -> SearchHit(hit) { browser.openUrl(it) } }
+            }
+        }
+    }
+}
+
+internal fun searchParameterText(value: JsonElement): String {
+    fun render(part: JsonElement) = part.jsonPrimitiveOrNull?.contentOrNull ?: part.toString()
+    return if (value is JsonArray) value.joinToString(", ", transform = ::render) else render(value)
+}
+
+@Composable
+private fun SearchFilters(filters: List<Map.Entry<String, JsonElement>>) {
+    val gap = Arrangement.spacedBy(6.dp)
+    FlowRow(horizontalArrangement = gap, verticalArrangement = gap) {
+        for ((key, value) in filters) {
+            val label = "$key: ${searchParameterText(value)}"
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                shape = RoundedCornerShape(8.dp),
+            ) {
+                Text(label, Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchAnswer(markdown: String) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+        MarkdownBlock(
+            content = markdown, modifier = Modifier.padding(16.dp).fillMaxWidth(),
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+}
+
+@Composable
+private fun PictureStrip(links: List<String>, open: (String) -> Unit) {
+    LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(links) { link ->
+            AsyncImage(
+                model = link, contentDescription = null,
+                modifier = Modifier.height(120.dp).width(160.dp).clip(RoundedCornerShape(12.dp))
+                    .clickable { open(link) },
+                contentScale = ContentScale.Crop,
+            )
+        }
+    }
+}
+
+private fun publicationLabel(raw: String): String {
+    val parsed = runCatching { LocalDate.parse(raw, DateTimeFormatter.ISO_DATE_TIME) }
+        .recoverCatching { LocalDate.parse(raw, DateTimeFormatter.ISO_DATE) }
+    return parsed.getOrNull()?.toLocalString(includeYear = true) ?: raw
+}
+
+@Composable
+private fun SearchHit(hit: JsonElement, open: (String) -> Unit) {
+    val link = hit.getStringContent("url") ?: return
+    val headline = hit.getStringContent("title") ?: return
+    val excerpt = hit.getStringContent("text") ?: return
+    val published = hit.getStringContent("publishedDate")?.takeUnless { it.isBlank() }
+    val date = remember(published) { published?.let(::publicationLabel) }
+    Card(
+        onClick = { open(link) },
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 8.dp, horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Favicon(url = link, modifier = Modifier.size(24.dp))
+            Column {
+                val label = MaterialTheme.typography.labelSmall
+                Text(headline, maxLines = 1)
+                if (date != null) {
+                    Text(
+                        date, style = label, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Text(excerpt, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(link, style = label, maxLines = 1, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
+            }
+        }
     }
 }

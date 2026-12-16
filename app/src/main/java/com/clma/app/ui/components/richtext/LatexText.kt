@@ -17,16 +17,17 @@ import androidx.compose.ui.unit.TextUnit
 import ru.noties.jlatexmath.JLatexMathDrawable
 import ru.noties.jlatexmath.JLatexMathSplitter
 
-fun assumeLatexSize(latex: String, fontSize: Float): Rect {
-    return runCatching {
+/** Bounds of the rendered formula, or an empty rect if it cannot be parsed. */
+fun assumeLatexSize(latex: String, fontSize: Float): Rect =
+    runCatching {
         JLatexMathDrawable.builder(latex)
             .textSize(fontSize)
             .padding(0)
             .build()
             .bounds
-    }.getOrElse { Rect(0, 0, 0, 0) }
-}
+    }.getOrDefault(Rect())
 
+/** Draws a LaTeX formula; if rendering fails the raw [latex] source is shown as text. */
 @Composable
 fun LatexText(
     latex: String,
@@ -35,45 +36,40 @@ fun LatexText(
     color: Color = Color.Unspecified,
     style: TextStyle = LocalTextStyle.current
 ) {
-    val style = style.merge(
-        fontSize = fontSize,
-        color = color
-    )
+    val merged = style.merge(fontSize = fontSize, color = color)
     val density = LocalDensity.current
 
-    val drawable = remember(latex, fontSize, style) {
+    val drawable = remember(latex, fontSize, merged) {
         runCatching {
             with(density) {
                 getLatexDrawable(
-                    latex = processLatex(latex),
+                    latex = stripMathDelimiters(latex),
                     fontSize = fontSize.toPx(),
-                    color = style.color.toArgb(),
-                    background = style.background.toArgb()
+                    color = merged.color.toArgb(),
+                    background = merged.background.toArgb(),
                 )
             }
-        }.onFailure {
-            it.printStackTrace()
-        }.getOrNull()
+        }.onFailure { it.printStackTrace() }.getOrNull()
     }
 
-    if (drawable != null) {
-        with(density) {
-            Canvas(
-                modifier = modifier
-                    .size(
-                        width = drawable.bounds.width().toDp(),
-                        height = drawable.bounds.height().toDp()
-                    )
-            ) {
-                drawable.draw(drawContext.canvas.nativeCanvas)
-            }
+    if (drawable == null) {
+        Text(text = latex, style = merged, modifier = modifier)
+        return
+    }
+    LatexDrawable(drawable, modifier)
+}
+
+@Composable
+fun LatexDrawable(drawable: JLatexMathDrawable, modifier: Modifier = Modifier) {
+    with(LocalDensity.current) {
+        Canvas(
+            modifier = modifier.size(
+                width = drawable.bounds.width().toDp(),
+                height = drawable.bounds.height().toDp(),
+            )
+        ) {
+            drawable.draw(drawContext.canvas.nativeCanvas)
         }
-    } else {
-        Text(
-            text = latex,
-            style = style,
-            modifier = modifier
-        )
     }
 }
 
@@ -82,76 +78,46 @@ fun getLatexDrawable(
     fontSize: Float,
     color: Int,
     background: Int
-): JLatexMathDrawable? {
-    return runCatching {
-        JLatexMathDrawable.builder(processLatex(latex))
+): JLatexMathDrawable? =
+    runCatching {
+        JLatexMathDrawable.builder(stripMathDelimiters(latex))
             .textSize(fontSize)
             .color(color)
             .background(background)
             .padding(0)
             .align(JLatexMathDrawable.ALIGN_LEFT)
             .build()
-    }.onFailure {
-        it.printStackTrace()
-    }.getOrNull()
-}
+    }.onFailure { it.printStackTrace() }.getOrNull()
 
 /**
- * 将一条行内公式按顶层运算符水平拆分为多段 Drawable，
- * 以便在文本流中换行，避免单体公式过长被挤出屏幕。
- * 拆分失败时返回空列表，调用方需自行回退。
+ * Splits an inline formula at top-level operators into several drawables so it can wrap inside a
+ * text flow. Returns an empty list on failure; the caller then falls back.
  */
 fun splitLatex(
     latex: String,
     maxWidthPx: Float,
     fontSize: Float,
     color: Int
-): List<JLatexMathDrawable> {
-    return runCatching {
-        JLatexMathSplitter.split(processLatex(latex), maxWidthPx, fontSize, color)
-    }.onFailure {
-        it.printStackTrace()
-    }.getOrElse { emptyList() }
-}
+): List<JLatexMathDrawable> =
+    runCatching {
+        JLatexMathSplitter.split(stripMathDelimiters(latex), maxWidthPx, fontSize, color)
+    }.onFailure { it.printStackTrace() }.getOrElse { emptyList() }
 
-@Composable
-fun LatexDrawable(
-    drawable: JLatexMathDrawable,
-    modifier: Modifier = Modifier
-) {
-    val density = LocalDensity.current
-    with(density) {
-        Canvas(
-            modifier = modifier.size(
-                width = drawable.bounds.width().toDp(),
-                height = drawable.bounds.height().toDp()
-            )
-        ) {
-            drawable.draw(drawContext.canvas.nativeCanvas)
-        }
-    }
-}
+/**
+ * Delimiter pairs recognized around a whole formula, checked in this order.
+ * Each regex anchors at the start and matches lazily up to the first closing delimiter.
+ */
+private val delimiterPatterns = listOf(
+    Regex("""^\$\$(.*?)\$\$""", RegexOption.DOT_MATCHES_ALL),
+    Regex("""^\$(.*?)\$""", RegexOption.DOT_MATCHES_ALL),
+    Regex("""^\\\[(.*?)\\\]""", RegexOption.DOT_MATCHES_ALL),
+    Regex("""^\\\((.*?)\\\)""", RegexOption.DOT_MATCHES_ALL),
+)
 
-private val inlineDollarRegex = Regex("""^\$(.*?)\$""", RegexOption.DOT_MATCHES_ALL)
-private val displayDollarRegex = Regex("""^\$\$(.*?)\$\$""", RegexOption.DOT_MATCHES_ALL)
-private val inlineParenRegex = Regex("""^\\\((.*?)\\\)""", RegexOption.DOT_MATCHES_ALL)
-private val displayBracketRegex = Regex("""^\\\[(.*?)\\\]""", RegexOption.DOT_MATCHES_ALL)
-
-private fun processLatex(latex: String): String {
+/** Removes surrounding $...$, $$...$$, \(...\) or \[...\] and trims whitespace. */
+internal fun stripMathDelimiters(latex: String): String {
     val trimmed = latex.trim()
-    return when {
-        displayDollarRegex.matches(trimmed) ->
-            displayDollarRegex.find(trimmed)?.groupValues?.get(1)?.trim() ?: trimmed
-
-        inlineDollarRegex.matches(trimmed) ->
-            inlineDollarRegex.find(trimmed)?.groupValues?.get(1)?.trim() ?: trimmed
-
-        displayBracketRegex.matches(trimmed) ->
-            displayBracketRegex.find(trimmed)?.groupValues?.get(1)?.trim() ?: trimmed
-
-        inlineParenRegex.matches(trimmed) ->
-            inlineParenRegex.find(trimmed)?.groupValues?.get(1)?.trim() ?: trimmed
-
-        else -> trimmed
-    }
+    // Require a whole-string match, then capture up to the first closing delimiter.
+    val pattern = delimiterPatterns.firstOrNull { it.matches(trimmed) } ?: return trimmed
+    return pattern.find(trimmed)?.groupValues?.get(1)?.trim() ?: trimmed
 }
