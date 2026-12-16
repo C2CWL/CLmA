@@ -33,26 +33,32 @@ import com.clma.app.ui.theme.LocalDarkMode
 import com.clma.app.ui.theme.isLocalStartupWallpaper
 import kotlin.uuid.Uuid
 
-// Keep at most one decoded static frame; a newly composed route can draw it before its
-// own Coil request completes. Never substitute a different assistant or source.
 internal class ChatWallpaperFrameCache<T : Any> {
-    private data class Frame<T>(val assistantId: Uuid, val source: String, val image: T)
+    private var frame by mutableStateOf<Triple<Uuid, String, T>?>(null)
 
-    private var last by mutableStateOf<Frame<T>?>(null)
-
-    operator fun get(assistantId: Uuid, source: String): T? =
-        last?.takeIf { it.assistantId == assistantId && it.source == source }?.image
+    operator fun get(assistantId: Uuid, source: String): T? {
+        val (owner, path, bitmap) = frame ?: return null
+        return if (owner == assistantId && path == source) bitmap else null
+    }
 
     fun record(assistantId: Uuid, source: String, image: T) {
-        last = Frame(assistantId, source, image)
+        frame = Triple(assistantId, source, image)
     }
 
     fun invalidate(assistantId: Uuid, source: String, expected: T?) {
-        if (expected != null && get(assistantId, source) === expected) last = null
+        // A late failure must leave a newer decode intact.
+        if (expected == null || this[assistantId, source] !== expected) return
+        frame = null
     }
 }
 
-internal val LocalChatWallpaperFrameCache = staticCompositionLocalOf<ChatWallpaperFrameCache<BitmapImage>?> { null }
+internal val LocalChatWallpaperFrameCache =
+    staticCompositionLocalOf<ChatWallpaperFrameCache<BitmapImage>?> { null }
+
+private fun Assistant.photoSource(dark: Boolean): String? {
+    if (useGradientBackground) return null
+    return effectiveBackground(dark, background, darkBackground, lightBackground, backgroundMode)
+}
 
 @Composable
 internal fun AssistantBackground(
@@ -63,96 +69,86 @@ internal fun AssistantBackground(
     onStartupReady: (() -> Unit)? = null,
 ) {
     val dark = LocalDarkMode.current
-    val bg = if (assistant.useGradientBackground) null else effectiveBackground(
-        darkTheme = dark,
-        background = assistant.background,
-        darkBackground = assistant.darkBackground,
-        lightBackground = assistant.lightBackground,
-        mode = assistant.backgroundMode,
-    )
-    var settled by remember(bg) { mutableStateOf(false) }
-    val localPending = bg != null && isLocalStartupWallpaper(bg) && !settled
-    LaunchedEffect(onStartupReady, bg, localPending) {
-        if (onStartupReady != null && !localPending) {
-            // Let the ready layout/painter take effect before lifting the system overlay.
-            withFrameNanos { }
-            withFrameNanos { }
-            onStartupReady()
-        }
+    val source = assistant.photoSource(dark)
+    var finished by remember(source) { mutableStateOf(false) }
+    val waiting = source != null && isLocalStartupWallpaper(source) && !finished
+    LaunchedEffect(onStartupReady, source, waiting) {
+        val ready = onStartupReady ?: return@LaunchedEffect
+        if (waiting) return@LaunchedEffect
+        repeat(2) { withFrameNanos { } }
+        ready()
     }
 
-    if (assistant.useGradientBackground) {
-        if (setting.displaySetting.usesGeminiChatUi) {
-            if (emptyConversation) {
-                val accent = MaterialTheme.colorScheme.primary
-                Canvas(modifier.fillMaxSize()) {
-                    drawRect(
-                        brush = Brush.radialGradient(
-                            colors = listOf(accent.copy(alpha = if (dark) 0.14f else 0.09f), Color.Transparent),
-                            center = Offset(size.width * 0.5f, size.height * 0.22f),
-                            radius = minOf(size.width * 0.8f, size.height * 0.42f),
-                        ),
-                    )
-                }
-            }
-        } else {
-            MeshGradientBackground(modifier = modifier)
+    when {
+        assistant.useGradientBackground -> when {
+            !setting.displaySetting.usesGeminiChatUi -> MeshGradientBackground(modifier = modifier)
+            emptyConversation -> EmptyChatGlow(modifier, dark)
         }
-        return
+        source != null -> WallpaperPhoto(modifier, assistant, source, dark, finished) {
+            finished = true
+        }
     }
-    if (bg != null) {
-        val backgroundColor = MaterialTheme.colorScheme.background
-        val backgroundOpacity = assistant.backgroundOpacity.coerceIn(0f, 1f)
-        // Light theme: no veil (a white ramp is what washes a dark photo out).
-        // Dark theme: the historical near-black ramp, which a dark photo absorbs.
-        val scrim = wallpaperScrim(dark)
-        val context = LocalContext.current
-        val request = remember(context, bg) {
-            // The splash already covers the initial load. Don't fade the photo in a second time.
-            ImageRequest.Builder(context).data(bg).crossfade(false).build()
-        }
-        val frames = LocalChatWallpaperFrameCache.current
-        val cached = if (settled) null else frames?.get(assistant.id, bg)
-        Box(modifier = modifier) {
-            if (cached != null) {
-                Image(
-                    painter = remember(cached, context) { cached.asPainter(context) },
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize().alpha(backgroundOpacity),
-                )
-            }
-            AsyncImage(
-                model = request,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                onSuccess = { state ->
-                    (state.result.image as? BitmapImage)?.let { frames?.record(assistant.id, bg, it) }
-                    settled = true
-                },
-                onError = {
-                    frames?.invalidate(assistant.id, bg, cached)
-                    settled = true
-                },
-                modifier = Modifier
-                    .fillMaxSize()
-                    .alpha(if (cached != null) 0f else backgroundOpacity)
-            )
+}
 
-            if (scrim.topAlpha > 0f || scrim.bottomAlpha > 0f) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    backgroundColor.copy(alpha = scrim.topAlpha),
-                                    backgroundColor.copy(alpha = scrim.bottomAlpha),
-                                )
-                            )
-                        )
-                )
-            }
+@Composable
+private fun EmptyChatGlow(modifier: Modifier, dark: Boolean) {
+    val tint = MaterialTheme.colorScheme.primary.copy(alpha = if (dark) 0.14f else 0.09f)
+    Canvas(modifier.fillMaxSize()) {
+        val glow = Brush.radialGradient(
+            colors = listOf(tint, Color.Transparent),
+            center = Offset(size.width * 0.5f, size.height * 0.22f),
+            radius = minOf(size.width * 0.8f, size.height * 0.42f),
+        )
+        drawRect(brush = glow)
+    }
+}
+
+@Composable
+private fun WallpaperPhoto(
+    modifier: Modifier,
+    assistant: Assistant,
+    source: String,
+    dark: Boolean,
+    finished: Boolean,
+    onFinished: () -> Unit,
+) {
+    val base = MaterialTheme.colorScheme.background
+    val opacity = assistant.backgroundOpacity.coerceIn(0f, 1f)
+    val veil = wallpaperScrim(dark)
+    val context = LocalContext.current
+    val request = remember(context, source) {
+        ImageRequest.Builder(context)
+            .data(source)
+            .crossfade(false)
+            .build()
+    }
+    val cache = LocalChatWallpaperFrameCache.current
+    val preview = if (!finished) cache?.get(assistant.id, source) else null
+    val full = Modifier.fillMaxSize()
+
+    Box(modifier) {
+        preview?.let { bitmap ->
+            val painter = remember(bitmap, context) { bitmap.asPainter(context) }
+            Image(painter, null, full.alpha(opacity), contentScale = ContentScale.Crop)
+        }
+        AsyncImage(
+            model = request,
+            contentDescription = null,
+            modifier = full.alpha(if (preview == null) opacity else 0f),
+            contentScale = ContentScale.Crop,
+            onSuccess = { loaded ->
+                val bitmap = loaded.result.image
+                if (bitmap is BitmapImage) cache?.record(assistant.id, source, bitmap)
+                onFinished()
+            },
+            onError = {
+                cache?.invalidate(assistant.id, source, preview)
+                onFinished()
+            },
+        )
+        if (veil.topAlpha > 0f || veil.bottomAlpha > 0f) {
+            val stops = listOf(base.copy(alpha = veil.topAlpha), base.copy(alpha = veil.bottomAlpha))
+            Box(full.background(Brush.verticalGradient(stops)))
         }
     }
 }
