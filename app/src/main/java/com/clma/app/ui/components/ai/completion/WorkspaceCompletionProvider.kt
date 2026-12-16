@@ -8,7 +8,6 @@ import me.rerere.hugeicons.stroke.Folder01
 import com.clma.app.data.repository.WorkspaceRepository
 import com.clma.workspace.WorkspaceFileEntry
 import com.clma.workspace.WorkspaceStorageArea
-import kotlin.math.max
 
 class WorkspaceCompletionProvider(
     private val workspaceId: String?,
@@ -16,257 +15,119 @@ class WorkspaceCompletionProvider(
     private val currentCwd: String? = null,
 ) : ChatCompletionProvider {
     override val id: String = "workspace_files"
-    private val relativeCwd = currentCwd.toWorkspaceRelativePath()
-
-    private var cachedAt: Long = 0L
-    private var cachedEntries: List<WorkspaceFileEntry> = emptyList()
+    private val cwd = stripRoot(currentCwd.orEmpty().replace('\\', '/').trim()).trim('/')
+    private var indexedAt = 0L
+    private var index = emptyList<WorkspaceFileEntry>()
 
     override suspend fun complete(context: ChatCompletionContext): ChatCompletionList? {
-        if (workspaceId.isNullOrBlank() || context.hasSelection) return null
-        val mention = findWorkspaceMention(context.text, context.cursor) ?: return null
-        val query = mention.query.normalizeWorkspaceQuery()
-        val absoluteQuery = mention.query.isWorkspaceAbsoluteQuery()
-        val entries = loadEntries()
-
-        val items = entries
-            .asSequence()
-            .mapNotNull { entry ->
-                val score = entry.matchScore(query, absoluteQuery) ?: return@mapNotNull null
-                val path = entry.workspacePath()
-                ChatCompletionItem(
-                    label = path,
-                    insertText = if (entry.isDirectory) "@$path/" else "@$path ",
-                    icon = if (entry.isDirectory) HugeIcons.Folder01 else HugeIcons.File02,
-                    sortScore = score,
-                )
-            }
-            .sortedWith(
-                compareByDescending<ChatCompletionItem> { it.sortScore }
-                    .thenBy { it.label.length }
-                    .thenBy { it.label.lowercase() }
-            )
+        val workspace = workspaceId?.takeUnless { it.isBlank() || context.hasSelection } ?: return null
+        val range = workspaceMentionRange(context.text, context.cursor) ?: return null
+        val input = context.text.substring(range.start + 1, range.end).replace('\\', '/').trimStart()
+        val absolute = input.startsWith('/') || input == "workspace" || input.startsWith("workspace/")
+        val term = stripRoot(input).trimStart('/').lowercase()
+        val matches = entries(workspace).mapNotNull { suggestion(it, term, absolute) }
+            .sortedWith(ranking)
             .take(MAX_COMPLETION_ITEMS)
-            .toList()
+        return if (matches.isEmpty()) null else ChatCompletionList(id, range, matches)
+    }
 
-        if (items.isEmpty()) return null
-        return ChatCompletionList(
-            providerId = id,
-            replacementRange = mention.range,
-            items = items,
+    private fun suggestion(entry: WorkspaceFileEntry, term: String, absolute: Boolean): ChatCompletionItem? {
+        val nameScore = workspaceScore(entry.name.lowercase(), term) ?: -1
+        fun rank(path: String) = maxOf(nameScore, workspaceScore(path.lowercase(), term) ?: -1)
+        val global = rank(entry.path)
+        if (global < 0) return null
+        val local = when {
+            absolute -> null
+            cwd.isBlank() -> entry.path
+            entry.path == cwd -> ""
+            entry.path.startsWith("$cwd/") -> entry.path.substring(cwd.length + 1)
+            else -> null
+        }
+        val nearby = local?.let { rank(it) }?.takeIf { it >= 0 }?.plus(CWD_SCORE_BONUS)
+        val label = "/workspace/" + entry.path
+        return ChatCompletionItem(
+            label = label,
+            insertText = "@$label" + if (entry.isDirectory) "/" else " ",
+            icon = if (entry.isDirectory) HugeIcons.Folder01 else HugeIcons.File02,
+            sortScore = maxOf(global, nearby ?: -1) + if (entry.isDirectory) DIRECTORY_SCORE_BONUS else 0,
         )
     }
 
-    private suspend fun loadEntries(): List<WorkspaceFileEntry> {
+    private suspend fun entries(workspace: String): List<WorkspaceFileEntry> {
         val now = System.currentTimeMillis()
-        if (cachedAt > 0L && now - cachedAt < CACHE_TTL_MILLIS) {
-            return cachedEntries
+        if (indexedAt > 0L && now - indexedAt < CACHE_TTL_MILLIS) return index
+        val fresh = Scan(workspace).collect()
+        index = fresh
+        indexedAt = now
+        return fresh
+    }
+
+    private inner class Scan(private val workspace: String) {
+        private val pending = ArrayDeque<String>()
+        private val scheduled = mutableSetOf<String>()
+        private val filters = mutableMapOf<String, WorkspaceIgnoreMatcher>()
+        private val found = linkedMapOf<String, WorkspaceFileEntry>()
+
+        private fun enqueue(path: String) {
+            if (pending.size < MAX_INDEXED_DIRS && scheduled.add(path)) pending.addLast(path)
         }
 
-        val result = mutableListOf<WorkspaceFileEntry>()
-        val queue = ArrayDeque<String>()
-        val seenDirs = mutableSetOf<String>()
-        val seenEntries = mutableSetOf<String>()
-        val matcherCache = mutableMapOf<String, WorkspaceIgnoreMatcher>()
-        if (relativeCwd.isNotBlank()) {
-            queue.add(relativeCwd)
-            seenDirs += relativeCwd
+        suspend fun collect(): List<WorkspaceFileEntry> {
+            if (cwd.isNotBlank()) enqueue(cwd)
+            enqueue("")
+            repeat(MAX_INDEXED_DIRS) {
+                if (pending.isEmpty() || found.size >= MAX_INDEXED_ENTRIES) return found.values.toList()
+                visit(pending.removeFirst())
+            }
+            return found.values.toList()
         }
-        queue.add("")
-        seenDirs += ""
-        var visitedDirs = 0
 
-        while (queue.isNotEmpty() && result.size < MAX_INDEXED_ENTRIES && visitedDirs < MAX_INDEXED_DIRS) {
-            val path = queue.removeFirst()
-            visitedDirs++
-            val ignoreMatcher = matcherForDirectory(path, matcherCache)
-            val entries = try {
-                repository.listFiles(
-                    id = workspaceId ?: return emptyList(),
-                    area = WorkspaceStorageArea.FILES,
-                    path = path,
-                )
-            } catch (e: CancellationException) {
-                throw e
+        private suspend fun visit(path: String) {
+            val filter = inheritedRules(path)
+            val children = try {
+                repository.listFiles(workspace, WorkspaceStorageArea.FILES, path)
+            } catch (cancel: CancellationException) {
+                throw cancel
             } catch (_: Exception) {
-                emptyList()
+                return
             }
-            entries.forEach { entry ->
-                if (result.size >= MAX_INDEXED_ENTRIES) return@forEach
-                if (ignoreMatcher.isIgnored(entry.path, entry.isDirectory)) return@forEach
-                if (seenEntries.add(entry.path)) {
-                    result += entry
+            for (child in children) {
+                if (found.size >= MAX_INDEXED_ENTRIES) break
+                if (filter.isIgnored(child.path, child.isDirectory)) continue
+                found.getOrPut(child.path) { child }
+                if (child.isDirectory) enqueue(child.path)
+            }
+        }
+
+        private suspend fun inheritedRules(path: String): WorkspaceIgnoreMatcher {
+            val directory = stripRoot(path.replace('\\', '/').trim()).trim('/')
+            filters[directory]?.let { return it }
+            var rules = WorkspaceIgnoreMatcher()
+            val ancestors = directory.split('/').filter(String::isNotBlank).runningFold("") { parent, name ->
+                if (parent.isEmpty()) name else "$parent/$name"
+            }
+            for (base in ancestors) {
+                rules = filters.getOrPut(base) {
+                    val file = if (base.isEmpty()) ".gitignore" else "$base/.gitignore"
+                    val content = try {
+                        repository.readText(workspace, file)
+                    } catch (cancel: CancellationException) {
+                        throw cancel
+                    } catch (_: Exception) {
+                        null
+                    }
+                    if (content == null) rules else rules.withGitignore(base, content)
                 }
-                if (entry.isDirectory && queue.size < MAX_INDEXED_DIRS && seenDirs.add(entry.path)) {
-                    queue.add(entry.path)
-                }
             }
-        }
-
-        cachedEntries = result
-        cachedAt = now
-        return result
-    }
-
-    private suspend fun matcherForDirectory(
-        directory: String,
-        cache: MutableMap<String, WorkspaceIgnoreMatcher>,
-    ): WorkspaceIgnoreMatcher {
-        val normalized = directory.toWorkspaceRelativePath()
-        cache[normalized]?.let { return it }
-
-        var matcher = WorkspaceIgnoreMatcher()
-        directoryAncestors(normalized).forEach { path ->
-            cache[path]?.let {
-                matcher = it
-                return@forEach
-            }
-            val gitignore = readGitignore(path)
-            if (gitignore != null) {
-                matcher = matcher.withGitignore(path, gitignore)
-            }
-            cache[path] = matcher
-        }
-        return matcher
-    }
-
-    private suspend fun readGitignore(directory: String): String? {
-        val id = workspaceId ?: return null
-        val path = if (directory.isBlank()) ".gitignore" else "$directory/.gitignore"
-        return try {
-            repository.readText(id, path)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            null
+            return rules
         }
     }
-
-    private fun directoryAncestors(path: String): List<String> {
-        if (path.isBlank()) return listOf("")
-        val parts = path.split('/').filter { it.isNotBlank() }
-        val result = mutableListOf("")
-        parts.fold("") { current, part ->
-            val next = if (current.isBlank()) part else "$current/$part"
-            result += next
-            next
-        }
-        return result
-    }
-
-    private fun WorkspaceFileEntry.workspacePath(): String = "/workspace/$path"
-
-    private fun WorkspaceFileEntry.matchScore(query: String, absoluteQuery: Boolean): Int? {
-        val normalizedPath = path.lowercase()
-        val normalizedName = name.lowercase()
-        val normalizedQuery = query.lowercase()
-        val globalScore = if (normalizedQuery.isBlank()) {
-            1
-        } else {
-            max(
-                normalizedPath.fuzzyScore(normalizedQuery) ?: -1,
-                normalizedName.fuzzyScore(normalizedQuery) ?: -1,
-            ).takeIf { it >= 0 } ?: return null
-        }
-
-        val cwdScore = if (!absoluteQuery) matchCwdScore(normalizedQuery) else null
-        val score = max(globalScore, cwdScore ?: -1)
-        return score + if (isDirectory) DIRECTORY_SCORE_BONUS else 0
-    }
-
-    private fun WorkspaceFileEntry.matchCwdScore(query: String): Int? {
-        val cwdPath = path.relativeToCwdOrNull()?.lowercase() ?: return null
-        val score = if (query.isBlank()) {
-            1
-        } else {
-            max(
-                cwdPath.fuzzyScore(query) ?: -1,
-                name.lowercase().fuzzyScore(query) ?: -1,
-            ).takeIf { it >= 0 } ?: return null
-        }
-        return score + CWD_SCORE_BONUS
-    }
-
-    private fun String.relativeToCwdOrNull(): String? {
-        if (relativeCwd.isBlank()) return this
-        if (this == relativeCwd) return ""
-        val prefix = "$relativeCwd/"
-        return if (startsWith(prefix)) removePrefix(prefix) else null
-    }
-
-    private fun String.fuzzyScore(query: String): Int? {
-        if (query.isBlank()) return 1
-        if (this == query) return 1000
-        if (startsWith(query)) return 900 - length.coerceAtMost(200)
-        val containsIndex = indexOf(query)
-        if (containsIndex >= 0) return 800 - containsIndex.coerceAtMost(200)
-
-        var queryIndex = 0
-        var firstMatch = -1
-        var lastMatch = -1
-        forEachIndexed { index, char ->
-            if (queryIndex < query.length && char == query[queryIndex]) {
-                if (firstMatch < 0) firstMatch = index
-                lastMatch = index
-                queryIndex++
-            }
-        }
-        if (queryIndex != query.length) return null
-
-        val span = (lastMatch - firstMatch + 1).coerceAtLeast(query.length)
-        return 500 - span.coerceAtMost(300) - firstMatch.coerceAtLeast(0).coerceAtMost(100)
-    }
-
-    private fun String.normalizeWorkspaceQuery(): String {
-        val normalized = replace('\\', '/').trimStart()
-        return normalized.removeWorkspacePrefix().trimStart('/')
-    }
-
-    private fun String?.toWorkspaceRelativePath(): String {
-        if (isNullOrBlank()) return ""
-        return replace('\\', '/')
-            .trim()
-            .removeWorkspacePrefix()
-            .trim('/')
-    }
-
-    private fun String.isWorkspaceAbsoluteQuery(): Boolean {
-        val normalized = replace('\\', '/').trimStart()
-        return normalized.startsWith("/") || normalized == "workspace" || normalized.startsWith("workspace/")
-    }
-
-    private fun String.removeWorkspacePrefix(): String {
-        return when {
-            this == "/workspace" || this == "workspace" -> ""
-            startsWith("/workspace/") -> removePrefix("/workspace/")
-            startsWith("workspace/") -> removePrefix("workspace/")
-            else -> this
-        }
-    }
-
-    private data class WorkspaceMention(
-        val query: String,
-        val range: TextRange,
-    )
-
-    private fun findWorkspaceMention(text: String, cursor: Int): WorkspaceMention? {
-        if (cursor < 0 || cursor > text.length) return null
-        val prefix = text.substring(0, cursor)
-        val start = prefix.lastIndexOf('@')
-        if (start < 0) return null
-        if (start > 0 && !text[start - 1].isMentionBoundary()) return null
-
-        val query = prefix.substring(start + 1)
-        if (query.any { it.isWhitespace() }) return null
-        return WorkspaceMention(
-            query = query,
-            range = TextRange(start, cursor),
-        )
-    }
-
-    private fun Char.isMentionBoundary(): Boolean =
-        isWhitespace() || this in "([{<\"'"
 
     companion object {
+        private val ranking = compareByDescending<ChatCompletionItem> { it.sortScore }
+            .thenBy { it.label.length }
+            .thenBy { it.label.lowercase() }
+
         private const val MAX_COMPLETION_ITEMS = 8
         private const val MAX_INDEXED_ENTRIES = 500
         private const val MAX_INDEXED_DIRS = 80
@@ -274,4 +135,37 @@ class WorkspaceCompletionProvider(
         private const val DIRECTORY_SCORE_BONUS = 25
         private const val CWD_SCORE_BONUS = 1_500
     }
+}
+
+private fun stripRoot(value: String): String = when {
+    value == "workspace" || value == "/workspace" -> ""
+    value.startsWith("/workspace/") -> value.removePrefix("/workspace/")
+    else -> value.removePrefix("workspace/")
+}
+
+internal fun workspaceMentionRange(text: String, cursor: Int): TextRange? {
+    if (cursor !in 1..text.length) return null
+    val start = text.lastIndexOf('@', cursor - 1)
+    if (start < 0) return null
+    val before = text.getOrNull(start - 1)
+    if (before != null && !before.isWhitespace() && before !in "([{<\"'") return null
+    for (i in start + 1 until cursor) if (text[i].isWhitespace()) return null
+    return TextRange(start, cursor)
+}
+
+internal fun workspaceScore(candidate: String, query: String): Int? {
+    if (query.isBlank()) return 1
+    if (candidate == query) return 1000
+    val offset = candidate.indexOf(query)
+    if (offset == 0) return 900 - minOf(candidate.length, 200)
+    if (offset > 0) return 800 - minOf(offset, 200)
+
+    val first = candidate.indexOf(query.first())
+    if (first < 0) return null
+    var end = first
+    for (i in 1 until query.length) {
+        end = candidate.indexOf(query[i], end + 1)
+        if (end < 0) return null
+    }
+    return 500 - minOf(end - first + 1, 300) - minOf(first, 100)
 }
