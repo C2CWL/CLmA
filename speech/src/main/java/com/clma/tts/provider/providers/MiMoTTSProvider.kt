@@ -1,163 +1,93 @@
 package com.clma.tts.provider.providers
 
 import android.content.Context
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.buildJsonArray
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import com.clma.common.http.SseEvent
-import com.clma.common.http.sseFlow
 import com.clma.tts.model.AudioChunk
 import com.clma.tts.model.AudioFormat
 import com.clma.tts.model.TTSRequest
-import com.clma.tts.net.SpeechHttp
 import com.clma.tts.provider.TTSProvider
-import com.clma.tts.provider.TTSProviderException
 import com.clma.tts.provider.TTSProviderSetting
-import okhttp3.MediaType.Companion.toMediaType
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.Base64
 
-// MiMo 流式音频按文档示例使用 24kHz PCM16LE
-private const val MIMO_SAMPLE_RATE = 24000
-private val JSON_MEDIA_TYPE = "application/json".toMediaType()
-// 只关心 delta.audio.data 其余字段忽略
-private val mimoJson = Json { ignoreUnknownKeys = true }
+private const val MIMO_RATE = 24000
 
-@Serializable
-private data class MiMoChunk(
-    val choices: List<MiMoChoice> = emptyList()
-)
-
-@Serializable
-private data class MiMoChoice(
-    val delta: MiMoDelta? = null
-)
-
-@Serializable
-private data class MiMoDelta(
-    val audio: MiMoAudio? = null
-)
-
-@Serializable
-private data class MiMoAudio(
-    val data: String? = null
-)
-
-internal fun decodeMiMoAudioData(data: String): ByteArray? {
-    val payload = data.trim()
-    // [DONE] 表示流结束 不输出音频
-    if (payload == "[DONE]") return null
-    // 非 [DONE] 的 data 视为 JSON 片段 解析失败直接上抛
-    val chunk = mimoJson.decodeFromString<MiMoChunk>(payload)
-    val encoded = chunk.choices.firstOrNull()?.delta?.audio?.data ?: return null
-    // 空字符串视为无音频片段
-    if (encoded.isBlank()) return null
-    return Base64.getDecoder().decode(encoded)
-}
-
-internal class MiMoSseProcessor(
-    private val model: String,
-    private val voice: String
-) {
-    private var hasAudio = false
-    // metadata 只构造一次 贯穿整个流
-    private val metadata = mapOf(
-        "provider" to "mimo",
-        "model" to model,
-        "voice" to voice
-    )
-
-    fun process(event: SseEvent): AudioChunk? {
-        return when (event) {
-            is SseEvent.Open -> null
-            is SseEvent.Event -> {
-                // 只处理包含 audio.data 的增量事件 其他事件忽略
-                val pcmData = decodeMiMoAudioData(event.data) ?: return null
-                hasAudio = true
-                AudioChunk(
-                    data = pcmData,
-                    format = AudioFormat.PCM,
-                    sampleRate = MIMO_SAMPLE_RATE,
-                    metadata = metadata
-                )
-            }
-
-            is SseEvent.Closed -> {
-                // 如果整段流没有任何音频片段 直接报错
-                if (!hasAudio) {
-                    throw IllegalStateException("MiMo TTS returned no audio chunks")
-                }
-                // 流关闭时补一个终结 chunk 便于播放器收尾
-                AudioChunk(
-                    data = byteArrayOf(),
-                    format = AudioFormat.PCM,
-                    sampleRate = MIMO_SAMPLE_RATE,
-                    isLast = true,
-                    metadata = metadata
-                )
-            }
-
-            is SseEvent.Failure -> {
-                val statusCode = event.response?.code
-                if (statusCode != null) {
-                    throw TTSProviderException(
-                        message = "MiMo TTS streaming failed: HTTP $statusCode",
-                        statusCode = statusCode,
-                        cause = event.throwable
-                    )
-                }
-                throw event.throwable ?: Exception("MiMo TTS streaming failed")
-            }
-        }
-    }
-}
-
+/** Xiaomi MiMo: chat/completions streaming with audio deltas (24 kHz PCM16 little-endian). */
 class MiMoTTSProvider : TTSProvider<TTSProviderSetting.MiMo> {
-    private val httpClient = SpeechHttp.client(120)
-
     override fun generateSpeech(
         context: Context,
         providerSetting: TTSProviderSetting.MiMo,
-        request: TTSRequest
+        request: TTSRequest,
     ): Flow<AudioChunk> = flow {
-        // OpenAI 兼容的 chat/completions SSE 流式返回 音频增量在 delta.audio.data
-        val requestBody = buildJsonObject {
-            put("model", providerSetting.model)
-            put("messages", buildJsonArray {
-                add(buildJsonObject {
-                    put("role", "assistant")
-                    put("content", request.text)
-                })
-            })
-            put("audio", buildJsonObject {
-                put("format", "pcm16")
-                put("voice", providerSetting.voice)
-            })
-            put("stream", true)
+        val processor = MiMoSseProcessor(model = providerSetting.model, voice = providerSetting.voice)
+        sseAudio(miMoSpeechCall(providerSetting, request.text), 120, processor::process).collect { emit(it) }
+    }
+}
+
+internal fun miMoSpeechCall(setting: TTSProviderSetting.MiMo, text: String): Request = postJson(
+    url = "${setting.baseUrl}/chat/completions",
+    payload = buildJsonObject {
+        put("model", setting.model)
+        putJsonArray("messages") {
+            addJsonObject {
+                put("role", "assistant")
+                put("content", text)
+            }
         }
-
-        // baseUrl 允许用户在设置页自定义 这里直接拼接路径
-        val httpRequest = Request.Builder()
-            .url("${providerSetting.baseUrl}/chat/completions")
-            // MiMo 使用 api-key 头传 token
-            .addHeader("api-key", providerSetting.apiKey)
-            .addHeader("Content-Type", "application/json")
-            // JsonObject 的 toString 会输出 JSON 字符串
-            .post(requestBody.toString().toRequestBody(JSON_MEDIA_TYPE))
-            .build()
-
-        val processor = MiMoSseProcessor(
-            model = providerSetting.model,
-            voice = providerSetting.voice
-        )
-
-        httpClient.sseFlow(httpRequest).collect { event ->
-            processor.process(event)?.let { emit(it) }
+        putJsonObject("audio") {
+            put("format", "pcm16")
+            put("voice", setting.voice)
         }
+        put("stream", true)
+    },
+    "api-key" to setting.apiKey,
+)
+
+/**
+ * Audio bytes in one MiMo SSE payload (choices[0].delta.audio.data, base64), or null for "[DONE]",
+ * a payload without audio, or an empty string. Payloads that are not JSON throw.
+ */
+internal fun decodeMiMoAudioData(data: String): ByteArray? {
+    val payload = data.trim()
+    if (payload == "[DONE]") return null
+    val root = Json.parseToJsonElement(payload) as? JsonObject
+        ?: throw IllegalArgumentException("MiMo SSE payload is not a JSON object")
+    val delta = ((root["choices"] as? JsonArray)?.firstOrNull() as? JsonObject)?.get("delta") as? JsonObject
+    val encoded = ((delta?.get("audio") as? JsonObject)?.get("data") as? JsonPrimitive)
+        ?.takeIf { it.isString }?.content
+    if (encoded.isNullOrBlank()) return null
+    return Base64.getDecoder().decode(encoded)
+}
+
+/**
+ * Feeds MiMo SSE events and yields PCM chunks. Closing the stream yields an empty terminal chunk,
+ * or fails if no audio ever arrived.
+ */
+internal class MiMoSseProcessor(model: String, voice: String) {
+    private val tags = mapOf("provider" to "mimo", "model" to model, "voice" to voice)
+    private var gotAudio = false
+
+    fun process(event: SseEvent): AudioChunk? = when (event) {
+        is SseEvent.Event -> decodeMiMoAudioData(event.data)?.let { pcm ->
+            gotAudio = true
+            AudioChunk(data = pcm, format = AudioFormat.PCM, sampleRate = MIMO_RATE, metadata = tags)
+        }
+        SseEvent.Closed -> {
+            check(gotAudio) { "MiMo TTS returned no audio chunks" }
+            AudioChunk(data = ByteArray(0), format = AudioFormat.PCM, sampleRate = MIMO_RATE, isLast = true, metadata = tags)
+        }
+        is SseEvent.Failure -> streamFailure("MiMo TTS", event)
+        SseEvent.Open -> null
     }
 }
