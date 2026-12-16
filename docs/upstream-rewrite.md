@@ -205,3 +205,7 @@ agent-pure 里 C2CWL 新增、但 CLmA 已删除的文件（悬浮球相关、Sp
 - 重写（手写）：ai/util/KeyRoulette.kt、ai/core/Reasoning.kt、ai/core/Tool.kt。
 - 删除（removed）：ai/src/main/java/com/clma/ai/util/SSE.kt（SSEEventSource）。rg 全仓（含 xml、pro、json、测试）只在该文件自身出现；各 Provider 用的是 okhttp 自带的 EventSources.createFactory，common/http/SSE.kt 的 sseFlow 也用 okhttp 的工厂。它不读写持久化数据。
 - 其他协作者的台账：docs/rewrite-ledger/ 下的 search-oauth.md、speech.md、ui-hooks-theme.md，之后再合并进本文件。
+
+## 页面与零散文件 第 A 批
+- 重写（手写）：common/http/Json.kt、common/cache/CacheStore.kt、common/android/ContextUtil.kt、setting/SettingConnectorsPage.kt、setting/SettingColorModePage.kt、setting/SettingPreferencesNotificationPage.kt、share/handler/ShareHandlerPage.kt。公开 API 与界面不变。
+- document/src/main/java/com/artifex/mupdf/fitz/*：MuPDF（Artifex）第三方 JNI 绑定，带 Artifex 版权头，不是 RikkaHub 代码，不重写，按其自身许可证保留。
