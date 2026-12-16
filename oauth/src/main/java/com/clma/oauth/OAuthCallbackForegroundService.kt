@@ -1,5 +1,6 @@
 package com.clma.oauth
 
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -17,38 +18,36 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.seconds
 
-private const val TAG = "OAuthCallbackFgs"
-
-/** 在浏览器授权期间保持应用进程和 loopback callback server 活跃。 */
+/**
+ * Foreground service that keeps the process (and the loopback callback server) alive while the
+ * user is in the browser authorizing. It runs as long as at least one session holds it; sessions
+ * are reference-counted by id through [acquire] and [release].
+ */
 class OAuthCallbackForegroundService : Service() {
-    private var isForeground = false
+    private var inForeground = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (!hasActiveSessions()) {
-            stopService()
+        if (!Holders.anyActive()) {
+            leaveForegroundAndStop()
             return START_NOT_STICKY
         }
-
-        val started = startForegroundCompat()
-        notifyForegroundStarted(started)
-        if (!started) stopService()
+        val ok = tryEnterForeground()
+        Holders.onForegroundResult(ok)
+        if (!ok) leaveForegroundAndStop()
         return START_NOT_STICKY
     }
 
     override fun onDestroy() {
-        if (isForeground) {
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            isForeground = false
-        }
-        notifyServiceDestroyed()
+        dropForeground()
+        Holders.onServiceGone()
         super.onDestroy()
     }
 
-    private fun startForegroundCompat(): Boolean = runCatching {
-        createNotificationChannel()
-        val notification = buildNotification()
+    private fun tryEnterForeground(): Boolean = try {
+        ensureChannel()
+        val notification = ongoingNotification()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             ServiceCompat.startForeground(
                 this,
@@ -59,128 +58,145 @@ class OAuthCallbackForegroundService : Service() {
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
-        isForeground = true
-    }.onFailure {
-        Log.e(TAG, "Failed to enter foreground", it)
-    }.isSuccess
+        inForeground = true
+        true
+    } catch (t: Throwable) {
+        Log.e(LOG_TAG, "could not enter foreground", t)
+        false
+    }
 
-    private fun stopService() {
-        if (isForeground) {
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            isForeground = false
-        }
+    private fun dropForeground() {
+        if (!inForeground) return
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        inForeground = false
+    }
+
+    private fun leaveForegroundAndStop() {
+        dropForeground()
         stopSelf()
     }
 
-    private fun createNotificationChannel() {
+    private fun ensureChannel() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = getSystemService(NotificationManager::class.java)
         val channel = NotificationChannel(
-            NOTIFICATION_CHANNEL_ID,
+            CHANNEL_ID,
             getString(R.string.oauth_notification_channel_name),
             NotificationManager.IMPORTANCE_LOW,
-        ).apply {
-            setShowBadge(false)
-            enableVibration(false)
-        }
-        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        )
+        channel.setShowBadge(false)
+        channel.enableVibration(false)
+        manager.createNotificationChannel(channel)
     }
 
-    private fun buildNotification(): android.app.Notification {
-        val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
-        val contentIntent = launchIntent?.let {
+    private fun ongoingNotification(): Notification {
+        val openApp = packageManager.getLaunchIntentForPackage(packageName)?.let { launch ->
             PendingIntent.getActivity(
                 this,
                 NOTIFICATION_ID,
-                it,
+                launch,
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
         }
-        return NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.oauth_ic_notification)
             .setContentTitle(getString(R.string.oauth_notification_title))
             .setContentText(getString(R.string.oauth_notification_text))
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-            .apply { contentIntent?.let(::setContentIntent) }
-            .build()
+        if (openApp != null) builder.setContentIntent(openApp)
+        return builder.build()
+    }
+
+    /** Process-wide bookkeeping of which sessions currently need the service. */
+    private object Holders {
+        private val lock = Any()
+        private val ids = HashSet<String>()
+        private val waiting = HashMap<String, CompletableDeferred<Boolean>>()
+        private var running = false
+
+        /** Returns null if [id] is already held, otherwise the signal to wait on and whether to start. */
+        fun register(id: String): Pair<CompletableDeferred<Boolean>, Boolean>? = synchronized(lock) {
+            if (!ids.add(id)) return null
+            val signal = CompletableDeferred<Boolean>()
+            if (running) {
+                signal.complete(true)
+                signal to false
+            } else {
+                waiting[id] = signal
+                signal to true
+            }
+        }
+
+        fun failStart(id: String) {
+            synchronized(lock) { waiting.remove(id)?.complete(false) }
+        }
+
+        /** Returns true when this was the last holder and the service should stop. */
+        fun unregister(id: String): Boolean = synchronized(lock) {
+            if (!ids.remove(id)) return false
+            waiting.remove(id)?.cancel()
+            if (ids.isEmpty()) {
+                running = false
+                true
+            } else {
+                false
+            }
+        }
+
+        fun anyActive(): Boolean = synchronized(lock) { ids.isNotEmpty() }
+
+        fun onForegroundResult(ok: Boolean) {
+            synchronized(lock) {
+                running = ok
+                waiting.values.forEach { it.complete(ok) }
+                waiting.clear()
+                if (!ok) ids.clear()
+            }
+        }
+
+        fun onServiceGone() {
+            synchronized(lock) { running = false }
+        }
     }
 
     companion object {
-        private const val ACTION_ACQUIRE = "me.rerere.oauth.action.CALLBACK_FOREGROUND_ACQUIRE"
-        private const val NOTIFICATION_CHANNEL_ID = "oauth_callback"
+        private const val LOG_TAG = "OAuthCallbackFgs"
+        private const val ACTION_HOLD = "com.clma.oauth.action.HOLD_CALLBACK_SERVER"
+        // Channel id and notification id are visible to the system; keep them stable.
+        private const val CHANNEL_ID = "oauth_callback"
         private const val NOTIFICATION_ID = 24_001
-        private val FOREGROUND_START_TIMEOUT = 5.seconds
+        private val START_DEADLINE = 5.seconds
 
-        private val lifecycleLock = Any()
-        private val activeSessionIds = mutableSetOf<String>()
-        private val pendingForegroundStarts = mutableMapOf<String, CompletableDeferred<Boolean>>()
-        private var serviceIsForeground = false
-
+        /**
+         * Holds the service for [sessionId]. Suspends until the service is in the foreground
+         * (true) or failed / timed out (false; the hold is dropped again). Re-acquiring an id that
+         * is already held returns true immediately.
+         */
         internal suspend fun acquire(context: Context, sessionId: String): Boolean {
-            val appContext = context.applicationContext
-            val foregroundStarted = CompletableDeferred<Boolean>()
-            val shouldStartService = synchronized(lifecycleLock) {
-                if (!activeSessionIds.add(sessionId)) return true
-                if (serviceIsForeground) {
-                    foregroundStarted.complete(true)
-                    false
-                } else {
-                    pendingForegroundStarts[sessionId] = foregroundStarted
-                    true
+            val app = context.applicationContext
+            val (signal, mustStart) = Holders.register(sessionId) ?: return true
+            if (mustStart) {
+                try {
+                    val intent = Intent(app, OAuthCallbackForegroundService::class.java).setAction(ACTION_HOLD)
+                    ContextCompat.startForegroundService(app, intent)
+                } catch (t: Throwable) {
+                    Log.e(LOG_TAG, "could not start service", t)
+                    Holders.failStart(sessionId)
                 }
             }
-
-            if (shouldStartService) {
-                runCatching {
-                    val intent = Intent(appContext, OAuthCallbackForegroundService::class.java).apply {
-                        action = ACTION_ACQUIRE
-                    }
-                    ContextCompat.startForegroundService(appContext, intent)
-                }.onFailure {
-                    Log.e(TAG, "Unable to start OAuth callback foreground service", it)
-                    synchronized(lifecycleLock) {
-                        pendingForegroundStarts.remove(sessionId)?.complete(false)
-                    }
-                }
-            }
-
-            val started = withTimeoutOrNull(FOREGROUND_START_TIMEOUT) {
-                foregroundStarted.await()
-            } == true
-            if (!started) release(appContext, sessionId)
-            return started
+            val ok = withTimeoutOrNull(START_DEADLINE) { signal.await() } ?: false
+            if (!ok) release(app, sessionId)
+            return ok
         }
 
+        /** Drops the hold for [sessionId]; stops the service when nobody holds it any more. */
         internal fun release(context: Context, sessionId: String) {
-            val appContext = context.applicationContext
-            synchronized(lifecycleLock) {
-                if (!activeSessionIds.remove(sessionId)) return
-                pendingForegroundStarts.remove(sessionId)?.cancel()
-                if (activeSessionIds.isEmpty()) {
-                    serviceIsForeground = false
-                    appContext.stopService(Intent(appContext, OAuthCallbackForegroundService::class.java))
-                }
-            }
-        }
-
-        private fun hasActiveSessions(): Boolean = synchronized(lifecycleLock) {
-            activeSessionIds.isNotEmpty()
-        }
-
-        private fun notifyForegroundStarted(started: Boolean) {
-            synchronized(lifecycleLock) {
-                serviceIsForeground = started
-                pendingForegroundStarts.values.forEach { it.complete(started) }
-                pendingForegroundStarts.clear()
-                if (!started) activeSessionIds.clear()
-            }
-        }
-
-        private fun notifyServiceDestroyed() {
-            synchronized(lifecycleLock) {
-                serviceIsForeground = false
+            val app = context.applicationContext
+            if (Holders.unregister(sessionId)) {
+                app.stopService(Intent(app, OAuthCallbackForegroundService::class.java))
             }
         }
     }
