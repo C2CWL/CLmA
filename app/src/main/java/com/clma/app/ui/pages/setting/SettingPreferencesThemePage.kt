@@ -1,6 +1,7 @@
 package com.clma.app.ui.pages.setting
 
 import android.widget.Toast
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -53,11 +54,13 @@ import com.clma.app.ui.components.ui.SettingSlider
 import com.clma.app.ui.components.ui.parseIntInRange
 import com.clma.app.ui.components.ui.snapToInt
 import com.clma.app.ui.context.LocalNavController
+import com.clma.app.ui.hooks.rememberCurrentColorMode
 import com.clma.app.ui.theme.CustomColors
 import com.clma.app.ui.theme.LocalDarkMode
 import com.clma.app.ui.theme.SettingsDesign
 import com.clma.app.ui.theme.STARTUP_CUSTOM_MAX_MS
 import com.clma.app.ui.theme.STARTUP_CUSTOM_MIN_MS
+import com.clma.app.ui.theme.SplashStyle
 import com.clma.app.ui.theme.StartupMotion
 import com.clma.app.ui.theme.StartupPace
 import com.clma.app.ui.theme.readStartupCustomMs
@@ -68,7 +71,7 @@ import com.clma.app.ui.theme.readStartupMotion
 import com.clma.app.ui.theme.saveStartupMotion
 import com.clma.app.ui.theme.VisualStyle
 import com.clma.app.ui.theme.findPresetTheme
-import com.clma.app.utils.AppIconStyle
+import com.clma.app.ui.theme.syncSplashTheme
 import com.clma.app.utils.applyAppIcon
 import com.clma.app.utils.currentAppIcon
 import org.koin.androidx.compose.koinViewModel
@@ -340,6 +343,7 @@ fun SettingPreferencesThemePage(
                     headlineContent = { Text(stringResource(R.string.setting_startup_preview_title)) },
                     supportingContent = {
                         StartupMotionPreview(
+                            appIcon = appIcon,
                             motion = startupMotion,
                             pace = startupPace,
                             customMs = startupCustomMs,
@@ -356,11 +360,16 @@ fun SettingPreferencesThemePage(
                     supportingContent = {
                         Column {
                             Text(stringResource(R.string.setting_display_page_app_icon_desc))
+                            val activity = LocalActivity.current
+                            val colorMode = rememberCurrentColorMode()
                             AppIconPreviewRow(
                                 selected = appIcon,
                                 onSelect = { style ->
                                     if (applyAppIcon(context, style)) {
                                         appIcon = style
+                                        activity?.syncSplashTheme(
+                                            SplashStyle.resolve(settings.themeId, settings.dynamicColor, colorMode),
+                                        )
                                         Toast.makeText(
                                             context,
                                             context.getString(R.string.setting_display_page_app_icon_applied),

@@ -28,9 +28,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
@@ -44,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
 import com.clma.app.R
+import com.clma.app.utils.AppIconStyle
 import com.clma.app.powersave.LocalPowerSaving
 import com.clma.app.ui.theme.StartupMotion
 import com.clma.app.ui.theme.StartupPace
@@ -66,6 +70,7 @@ private const val PREVIEW_TAIL_MS = 220L
  */
 @Composable
 internal fun StartupMotionPreview(
+    appIcon: AppIconStyle,
     motion: StartupMotion,
     pace: StartupPace,
     customMs: Int,
@@ -78,11 +83,20 @@ internal fun StartupMotionPreview(
     val dark = colors.background.luminance() < 0.5f
     val iconDp = 84
     val iconPx = with(density) { iconDp.dp.roundToPx() }
-    val bitmap = remember(context, dark, iconPx) {
-        ContextCompat.getDrawable(
-            context,
-            if (dark) R.drawable.splash_icon_claude_dark else R.drawable.splash_icon_claude_light,
-        )?.toBitmap(iconPx, iconPx)?.asImageBitmap()
+    val defaultIcon = appIcon == AppIconStyle.DEFAULT
+    val imagePx = if (defaultIcon) iconPx else with(density) { 56.dp.roundToPx() }
+    val bitmap = remember(context, dark, imagePx, appIcon) {
+        val id = when {
+            !defaultIcon -> appIcon.launcherIconRes()
+            dark -> R.drawable.splash_icon_claude_dark
+            else -> R.drawable.splash_icon_claude_light
+        }
+        // AdaptiveIconDrawable applies the device's launcher mask when rasterized.
+        ContextCompat.getDrawable(context, id)?.toBitmap(imagePx, imagePx)?.asImageBitmap()
+    }
+    val iconMask = remember(imagePx) {
+        val side = imagePx.toFloat()
+        Path().apply { addRoundRect(RoundRect(0f, 0f, side, side, CornerRadius(side * .22f))) }
     }
     val splashBg = Color(ContextCompat.getColor(context, if (dark) R.color.splash_claude_dark_bg else R.color.splash_claude_light_bg))
     val splashCircle = Color(ContextCompat.getColor(context, if (dark) R.color.splash_claude_dark_circle else R.color.splash_claude_light_circle))
@@ -155,8 +169,16 @@ internal fun StartupMotionPreview(
             translate(0f, -lift) {
                 scale(scaleBy, scaleBy, center) {
                     rotate(turn, center) {
-                        drawCircle(splashCircle, radius = iconPx * .33f, center = center, alpha = fg)
-                        bitmap?.let { drawImage(it, Offset(center.x - iconPx / 2f, center.y - iconPx / 2f), alpha = fg) }
+                        if (defaultIcon) {
+                            drawCircle(splashCircle, radius = iconPx * .33f, center = center, alpha = fg)
+                        }
+                        bitmap?.let {
+                            val offset = Offset(center.x - imagePx / 2f, center.y - imagePx / 2f)
+                            if (defaultIcon) drawImage(it, offset, alpha = fg)
+                            else translate(offset.x, offset.y) {
+                                clipPath(iconMask) { drawImage(it, alpha = fg) }
+                            }
+                        }
                     }
                 }
             }

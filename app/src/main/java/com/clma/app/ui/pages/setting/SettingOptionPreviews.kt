@@ -117,12 +117,7 @@ internal fun AppIconPreviewRow(selected: AppIconStyle, onSelect: (AppIconStyle) 
     ) {
         AppIconStyle.entries.forEach { style ->
             val active = selected == style
-            val id = when (style) {
-                AppIconStyle.DEFAULT -> R.mipmap.ic_launcher_clma
-                AppIconStyle.OBSIDIAN -> R.mipmap.ic_launcher_obsidian
-                AppIconStyle.AURORA -> R.mipmap.ic_launcher_aurora
-                AppIconStyle.PRISM -> R.mipmap.ic_launcher_prism
-            }
+            val id = style.launcherIconRes()
             val bitmap = remember(context, id, pixels) {
                 ContextCompat.getDrawable(context, id)?.toBitmap(pixels, pixels)?.asImageBitmap()
             }
@@ -305,4 +300,11 @@ internal fun ColorModePreview(mode: ColorMode) {
             }
         }
     }
+}
+
+internal fun AppIconStyle.launcherIconRes() = when (this) {
+    AppIconStyle.DEFAULT -> R.mipmap.ic_launcher_clma
+    AppIconStyle.OBSIDIAN -> R.mipmap.ic_launcher_obsidian
+    AppIconStyle.AURORA -> R.mipmap.ic_launcher_aurora
+    AppIconStyle.PRISM -> R.mipmap.ic_launcher_prism
 }
