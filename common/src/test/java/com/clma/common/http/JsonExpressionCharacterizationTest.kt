@@ -33,7 +33,7 @@ class JsonExpressionCharacterizationTest {
         assertEquals("", ev("data.arr[9]"))
         assertEquals("", ev("data.name[0]"))
         assertEquals("""{"k":"v"}""", ev("data.obj"))
-        assertEquals("""[1,{"x":"y"},[5,6]]""", ev("data.arr"))
+        assertEquals("""[1,{"y":"z"},[5,6]]""", ev("data.arr"))
         assertEquals("42", ev("data.numstr"))
         assertEquals("1234567", ev("data.big"))
     }
