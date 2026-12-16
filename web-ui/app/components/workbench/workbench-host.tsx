@@ -17,45 +17,9 @@ interface WorkbenchHostProps {
   className?: string;
 }
 
-interface WorkbenchPanelRenderer {
-  render: (panel: WorkbenchPanel) => React.ReactNode;
-}
-
-function readStringField(payload: Record<string, unknown>, key: string): string {
-  const value = payload[key];
-  return typeof value === "string" ? value : "";
-}
-
-function CodePreviewPanel({ panel }: { panel: WorkbenchPanel }) {
-  const { t } = useTranslation();
-  const [mode, setMode] = React.useState<"preview" | "source">("preview");
-
-  const language = readStringField(panel.payload, "language");
-  const normalizedLanguage = getCodePreviewLanguage(language);
-  const code = readStringField(panel.payload, "code");
-
-  const canRenderPreview =
-    normalizedLanguage === "html" ||
-    normalizedLanguage === "svg" ||
-    normalizedLanguage === "markdown" ||
-    normalizedLanguage === "mermaid";
-
-  React.useEffect(() => {
-    setMode(canRenderPreview ? "preview" : "source");
-  }, [canRenderPreview, panel.payload]);
-
-  const iframeDoc = React.useMemo(() => {
-    if (normalizedLanguage === "html") {
-      return inertPreview(code);
-    }
-
-    if (normalizedLanguage === "svg") {
-      return inertPreview(`<body style="margin:0;display:flex;align-items:center;justify-content:center;padding:16px;">${code}</body>`);
-    }
-
-    if (normalizedLanguage === "mermaid") {
-      const encodedCode = encodeDiagramSource(code);
-      return `<!doctype html>
+function diagramDocument(text: string) {
+  const encoded = encodeDiagramSource(text);
+  return `<!doctype html>
 <html>
   <head>
     <meta charset="UTF-8" />
@@ -100,72 +64,80 @@ function CodePreviewPanel({ panel }: { panel: WorkbenchPanel }) {
     <script type="module">
       import mermaid from "https://esm.sh/mermaid@11";
 
-      const source = decodeURIComponent("${encodedCode}");
-      const diagram = document.getElementById("diagram");
-      const errorEl = document.getElementById("error");
-
-      mermaid.initialize({
-        startOnLoad: false,
-        securityLevel: "strict",
-      });
-
+      const definition = decodeURIComponent("${encoded}");
+      mermaid.initialize({ startOnLoad: false, securityLevel: "strict" });
       try {
-        const id = "mermaid-" + Math.random().toString(36).slice(2);
-        const result = await mermaid.render(id, source.trim());
-        if (diagram) {
-          diagram.innerHTML = result.svg;
-        }
-      } catch (error) {
-        if (errorEl) {
-          errorEl.style.display = "block";
-          errorEl.textContent = error instanceof Error ? error.message : String(error);
+        const token = Math.random().toString(36).slice(2);
+        const { svg } = await mermaid.render("mermaid-" + token, definition.trim());
+        const target = document.querySelector("#diagram");
+        if (target) target.innerHTML = svg;
+      } catch (cause) {
+        const notice = document.querySelector("#error");
+        if (notice) {
+          notice.style.display = "block";
+          notice.textContent = cause instanceof Error ? cause.message : String(cause);
         }
       }
     </script>
   </body>
 </html>`;
-    }
+}
 
-    return "";
-  }, [code, normalizedLanguage]);
+function frameSource(kind: string | null, text: string) {
+  switch (kind) {
+    case "mermaid": return diagramDocument(text);
+    case "html": return inertPreview(text);
+    case "svg":
+      return inertPreview(`<body style="margin:0;display:flex;align-items:center;justify-content:center;padding:16px;">${text}</body>`);
+    default: return "";
+  }
+}
+
+const tabs = [
+  ["preview", "workbench.preview"],
+  ["source", "workbench.source_code"],
+] as const;
+
+function Preview({ panel }: Pick<WorkbenchHostProps, "panel">) {
+  const { t } = useTranslation();
+  const { language, code: value } = panel.payload;
+  const kind = getCodePreviewLanguage(typeof language === "string" ? language : "");
+  const code = typeof value === "string" ? value : "";
+  const available = kind !== null;
+  const [mode, choose] = React.useState<"source" | "preview">("preview");
+  React.useEffect(() => {
+    choose(available ? "preview" : "source");
+  }, [available, panel.payload]);
+  const documentText = React.useMemo(() => frameSource(kind, code), [kind, code]);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex items-center gap-2 border-b px-3 py-2">
-        <Button
-          type="button"
-          size="sm"
-          variant={mode === "preview" ? "secondary" : "ghost"}
-          disabled={!canRenderPreview}
-          onClick={() => {
-            setMode("preview");
-          }}
-        >
-          {t("workbench.preview")}
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant={mode === "source" ? "secondary" : "ghost"}
-          onClick={() => {
-            setMode("source");
-          }}
-        >
-          {t("workbench.source_code")}
-        </Button>
+        {tabs.map(([id, label]) => (
+          <Button
+            key={id}
+            type="button"
+            size="sm"
+            variant={mode === id ? "secondary" : "ghost"}
+            disabled={id === "preview" ? !available : undefined}
+            onClick={() => choose(id)}
+          >
+            {t(label)}
+          </Button>
+        ))}
       </div>
 
       <div className="flex-1 min-h-0">
-        {mode === "preview" && canRenderPreview ? (
-          normalizedLanguage === "markdown" ? (
+        {mode === "preview" && available ? (
+          kind === "markdown" ? (
             <div className="h-full overflow-auto p-4">
               <Markdown content={code} allowCodePreview={false} />
             </div>
           ) : (
             <iframe
               title={panel.title}
-              sandbox={previewSandbox(normalizedLanguage)}
-              srcDoc={iframeDoc}
+              sandbox={previewSandbox(kind)}
+              srcDoc={documentText}
               className="h-full w-full border-0"
             />
           )
@@ -179,7 +151,7 @@ function CodePreviewPanel({ panel }: { panel: WorkbenchPanel }) {
   );
 }
 
-function UnknownPanel({ panel }: { panel: WorkbenchPanel }) {
+function PayloadView({ panel }: { panel: WorkbenchPanel }) {
   return (
     <div className="h-full overflow-auto p-4">
       <div className="rounded-lg border bg-muted/30 p-3 text-xs">
@@ -189,15 +161,9 @@ function UnknownPanel({ panel }: { panel: WorkbenchPanel }) {
   );
 }
 
-const PANEL_RENDERERS: Record<string, WorkbenchPanelRenderer> = {
-  "code-preview": {
-    render: (panel) => <CodePreviewPanel panel={panel} />,
-  },
-};
-
 export function WorkbenchHost({ panel, onClose, className }: WorkbenchHostProps) {
   const { t } = useTranslation();
-  const renderer = PANEL_RENDERERS[panel.type];
+  const Body = panel.type === "code-preview" ? Preview : PayloadView;
 
   return (
     <section className={cn("flex h-full min-h-0 flex-col border-l", className)}>
@@ -220,7 +186,7 @@ export function WorkbenchHost({ panel, onClose, className }: WorkbenchHostProps)
       </div>
 
       <div className="flex-1 min-h-0">
-        {renderer ? renderer.render(panel) : <UnknownPanel panel={panel} />}
+        <Body panel={panel} />
       </div>
     </section>
   );

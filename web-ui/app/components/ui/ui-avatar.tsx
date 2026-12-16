@@ -9,35 +9,16 @@ export interface UIAvatarProps {
   className?: string;
 }
 
-function getDisplayName(name: string): string {
-  const trimmed = name.trim();
-  if (trimmed.length > 0) {
-    return trimmed;
-  }
-
-  return "A";
-}
-
-function getAvatarFallback(name: string, avatar?: AssistantAvatar | null): string {
-  const content = avatar?.content?.trim();
-  if (content) {
-    return content;
-  }
-
-  return getDisplayName(name).slice(0, 1).toUpperCase();
-}
-
-export function UIAvatar({ name, avatar, size = "default", className }: UIAvatarProps) {
-  const { url: imageUrl } = useFileUrl(avatar?.url?.trim());
-  const fallback = getAvatarFallback(name, avatar);
-
-  // Radix Avatar keeps image loading state on the root; force remount when source changes.
-  const avatarIdentity = `${avatar?.type ?? "dummy"}:${avatar?.url ?? ""}:${avatar?.content ?? ""}:${name}`;
+export function UIAvatar(props: UIAvatarProps) {
+  const { avatar, name, className, size = "default" } = props;
+  const { url } = useFileUrl(avatar?.url?.trim());
+  const label = avatar?.content?.trim() || (name.trim() || "A").charAt(0).toUpperCase();
+  const key = [avatar?.type ?? "dummy", avatar?.url, avatar?.content, name].join(":");
 
   return (
-    <Avatar key={avatarIdentity} size={size} className={className}>
-      {imageUrl && <AvatarImage src={imageUrl} alt={name} />}
-      <AvatarFallback>{fallback}</AvatarFallback>
+    <Avatar key={key} className={className} size={size}>
+      {url && <AvatarImage alt={name} src={url} />}
+      <AvatarFallback>{label}</AvatarFallback>
     </Avatar>
   );
 }

@@ -50,197 +50,127 @@ import com.clma.app.ui.theme.CustomColors
 import com.clma.app.utils.plus
 import org.koin.androidx.compose.koinViewModel
 
+
 @Composable
 fun QuickMessagesPage(vm: QuickMessagesVM = koinViewModel()) {
-    val settings = vm.settings.collectAsStateWithLifecycle().value
-    var showAddDialog by rememberSaveable { mutableStateOf(false) }
-    var editTarget by remember { mutableStateOf<QuickMessage?>(null) }
-    var deleteTarget by remember { mutableStateOf<QuickMessage?>(null) }
+    val messages = vm.settings.collectAsStateWithLifecycle().value.quickMessages
+    var adding by rememberSaveable { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<QuickMessage?>(null) }
+    var removing by remember { mutableStateOf<QuickMessage?>(null) }
 
-    Scaffold(
-        topBar = {
-            SettingsTopBar(
-                title = { Text(stringResource(R.string.assistant_page_quick_messages)) },
-                navigationIcon = { BackButton() },
+    MessageList(
+        messages = messages,
+        add = { adding = true },
+        edit = { editing = it },
+        remove = { removing = it },
+    )
 
-
-            )
-        },
-        floatingActionButton = {
-            FloatingActionButton(onClick = { showAddDialog = true }) {
-                Icon(HugeIcons.Add01, contentDescription = stringResource(R.string.accessibility_add_quick_message))
-            }
-        },
-
-        containerColor = CustomColors.topBarColors.containerColor,
-    ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = innerPadding + PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (settings.quickMessages.isEmpty()) {
-                item {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 48.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Icon(
-                            imageVector = HugeIcons.Zap,
-                            contentDescription = null,
-                            modifier = Modifier.size(48.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = stringResource(R.string.quick_messages_page_empty_title),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = stringResource(R.string.quick_messages_page_empty_hint),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-
-            items(settings.quickMessages, key = { it.id }) { quickMessage ->
-                QuickMessageCard(
-                    quickMessage = quickMessage,
-                    onEdit = { editTarget = quickMessage },
-                    onDelete = { deleteTarget = quickMessage },
-                )
-            }
+    if (adding) {
+        MessageEditor(null, { adding = false }) { title, body ->
+            vm.addQuickMessage(title, body)
+            adding = false
         }
     }
-
-    if (showAddDialog) {
-        EditQuickMessageDialog(
-            title = stringResource(R.string.quick_messages_page_add_title),
-            initialQuickMessage = null,
-            onDismiss = { showAddDialog = false },
-            onConfirm = { title, content ->
-                vm.addQuickMessage(title, content)
-                showAddDialog = false
-            },
-        )
-    }
-
-    editTarget?.let { quickMessage ->
-        EditQuickMessageDialog(
-            title = stringResource(R.string.quick_messages_page_edit_title),
-            initialQuickMessage = quickMessage,
-            onDismiss = { editTarget = null },
-            onConfirm = { title, content ->
-                vm.updateQuickMessage(
-                    quickMessage.copy(
-                        title = title,
-                        content = content,
-                    )
-                )
-                editTarget = null
-            },
-        )
+    editing?.let { original ->
+        MessageEditor(original, { editing = null }) { title, body ->
+            vm.updateQuickMessage(original.copy(title = title, content = body))
+            editing = null
+        }
     }
 
     RikkaConfirmDialog(
-        show = deleteTarget != null,
+        show = removing != null,
         title = stringResource(R.string.quick_messages_page_delete_title),
-        confirmText = stringResource(R.string.delete),
         dismissText = stringResource(R.string.cancel),
+        confirmText = stringResource(R.string.delete),
+        onDismiss = { removing = null },
         onConfirm = {
-            deleteTarget?.let { vm.deleteQuickMessage(it.id) }
-            deleteTarget = null
+            removing?.let { vm.deleteQuickMessage(it.id) }
+            removing = null
         },
-        onDismiss = { deleteTarget = null },
     ) {
-        Text(stringResource(R.string.quick_messages_page_delete_message, deleteTarget?.title ?: ""))
+        Text(stringResource(R.string.quick_messages_page_delete_message, removing?.title.orEmpty()))
     }
 }
 
 @Composable
-private fun QuickMessageCard(
-    quickMessage: QuickMessage,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit,
+private fun MessageEditor(
+    source: QuickMessage?,
+    close: () -> Unit,
+    save: (String, String) -> Unit,
 ) {
-    var menuExpanded by remember { mutableStateOf(false) }
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CustomColors.cardColorsOnSurfaceContainer,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = HugeIcons.Zap,
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
-                tint = MaterialTheme.colorScheme.primary,
-            )
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(start = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = quickMessage.title.ifBlank { stringResource(R.string.quick_messages_page_untitled) },
-                    style = MaterialTheme.typography.titleSmallEmphasized,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+    var name by rememberSaveable(source?.id) { mutableStateOf(source?.title.orEmpty()) }
+    var body by rememberSaveable(source?.id) { mutableStateOf(source?.content.orEmpty()) }
+    val heading = if (source == null) R.string.quick_messages_page_add_title else R.string.quick_messages_page_edit_title
+    AlertDialog(
+        title = { Text(stringResource(heading)) },
+        onDismissRequest = close,
+        dismissButton = { TextButton(onClick = close) { Text(stringResource(R.string.cancel)) } },
+        confirmButton = {
+            TextButton(
+                enabled = name.isNotBlank() && body.isNotBlank(),
+                onClick = { save(name.trim(), body.trim()) },
+            ) { Text(stringResource(R.string.assistant_page_save)) }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.assistant_page_quick_message_title)) },
+                    value = name,
+                    onValueChange = { name = it },
                 )
-                Text(
-                    text = quickMessage.content.ifBlank { stringResource(R.string.quick_messages_page_empty_content) },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+                OutlinedTextField(
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 4,
+                    maxLines = 8,
+                    label = { Text(stringResource(R.string.assistant_page_quick_message_content)) },
+                    value = body,
+                    onValueChange = { body = it },
                 )
             }
-            Box {
-                IconButton(onClick = { menuExpanded = true }) {
-                    Icon(
-                        imageVector = HugeIcons.MoreVertical,
-                        contentDescription = stringResource(R.string.skills_page_more_actions),
-                    )
-                }
-                AppDropdownMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = { menuExpanded = false },
-                ) {
-                    AppDropdownMenuItem(
-                        text = { Text(stringResource(R.string.edit)) },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = HugeIcons.Edit01,
-                                contentDescription = null,
-                            )
-                        },
-                        onClick = {
-                            menuExpanded = false
-                            onEdit()
-                        },
-                    )
-                    AppDropdownMenuItem(
-                        text = { Text(stringResource(R.string.delete)) },
-                        destructive = true,
-                        leadingIcon = {
-                            Icon(HugeIcons.Delete01, contentDescription = null)
-                        },
-                        onClick = {
-                            menuExpanded = false
-                            onDelete()
-                        },
-                    )
+        },
+    )
+}
+
+@Composable
+private fun MessageList(
+    messages: List<QuickMessage>,
+    add: () -> Unit,
+    edit: (QuickMessage) -> Unit,
+    remove: (QuickMessage) -> Unit,
+) {
+    Scaffold(
+        containerColor = CustomColors.topBarColors.containerColor,
+        topBar = {
+            SettingsTopBar(
+                navigationIcon = { BackButton() },
+                title = { Text(stringResource(R.string.assistant_page_quick_messages)) },
+            )
+        },
+        floatingActionButton = {
+            FloatingActionButton(onClick = add) {
+                Icon(HugeIcons.Add01, stringResource(R.string.accessibility_add_quick_message))
+            }
+        },
+    ) { padding ->
+        LazyColumn(
+            contentPadding = padding + PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            if (messages.isEmpty()) item { EmptyMessages() }
+            items(messages, key = { it.id }) { message ->
+                Card(colors = CustomColors.cardColorsOnSurfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
+                    ) {
+                        Icon(HugeIcons.Zap, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                        MessageSummary(message, Modifier.weight(1f).padding(start = 12.dp))
+                        MessageActions({ edit(message) }, { remove(message) })
+                    }
                 }
             }
         }
@@ -248,53 +178,60 @@ private fun QuickMessageCard(
 }
 
 @Composable
-private fun EditQuickMessageDialog(
-    title: String,
-    initialQuickMessage: QuickMessage?,
-    onDismiss: () -> Unit,
-    onConfirm: (title: String, content: String) -> Unit,
-) {
-    var quickMessageTitle by rememberSaveable(initialQuickMessage?.id) {
-        mutableStateOf(initialQuickMessage?.title ?: "")
+private fun EmptyMessages() {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val type = MaterialTheme.typography
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
+    ) {
+        Icon(HugeIcons.Zap, null, Modifier.size(48.dp), tint = muted)
+        Text(stringResource(R.string.quick_messages_page_empty_title), color = muted, style = type.bodyLarge)
+        Text(stringResource(R.string.quick_messages_page_empty_hint), color = muted, style = type.bodySmall)
     }
-    var quickMessageContent by rememberSaveable(initialQuickMessage?.id) {
-        mutableStateOf(initialQuickMessage?.content ?: "")
+}
+
+@Composable
+private fun MessageSummary(message: QuickMessage, modifier: Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        val title = message.title.ifBlank { stringResource(R.string.quick_messages_page_untitled) }
+        val body = message.content.ifBlank { stringResource(R.string.quick_messages_page_empty_content) }
+        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmallEmphasized)
+        Text(
+            body,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun MessageActions(edit: () -> Unit, remove: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    fun select(action: () -> Unit) {
+        open = false
+        action()
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    value = quickMessageTitle,
-                    onValueChange = { quickMessageTitle = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(R.string.assistant_page_quick_message_title)) },
-                    singleLine = true,
-                )
-                OutlinedTextField(
-                    value = quickMessageContent,
-                    onValueChange = { quickMessageContent = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(R.string.assistant_page_quick_message_content)) },
-                    minLines = 4,
-                    maxLines = 8,
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { onConfirm(quickMessageTitle.trim(), quickMessageContent.trim()) },
-                enabled = quickMessageTitle.isNotBlank() && quickMessageContent.isNotBlank(),
-            ) {
-                Text(stringResource(R.string.assistant_page_save))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.cancel))
-            }
-        },
-    )
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(HugeIcons.MoreVertical, stringResource(R.string.skills_page_more_actions))
+        }
+        AppDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            AppDropdownMenuItem(
+                onClick = { select(edit) },
+                leadingIcon = { Icon(HugeIcons.Edit01, null) },
+                text = { Text(stringResource(R.string.edit)) },
+            )
+            AppDropdownMenuItem(
+                onClick = { select(remove) },
+                leadingIcon = { Icon(HugeIcons.Delete01, null) },
+                text = { Text(stringResource(R.string.delete)) },
+                destructive = true,
+            )
+        }
+    }
 }

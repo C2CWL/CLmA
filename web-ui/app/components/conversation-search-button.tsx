@@ -1,7 +1,7 @@
 import * as React from "react";
 
 import dayjs from "dayjs";
-import { Circle, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "~/components/ui/button";
@@ -19,107 +19,80 @@ export interface ConversationSearchButtonProps {
   onSelect: (id: string) => void;
 }
 
-function SnippetText({ snippet }: { snippet: string }) {
-  const parts: React.ReactNode[] = [];
-  let index = 0;
-  let keyIdx = 0;
-  while (index < snippet.length) {
-    const start = snippet.indexOf("[", index);
-    if (start === -1) {
-      parts.push(snippet.substring(index));
-      break;
-    }
-    if (start > index) {
-      parts.push(snippet.substring(index, start));
-    }
-    const end = snippet.indexOf("]", start + 1);
-    if (end === -1) {
-      parts.push(snippet.substring(start));
-      break;
-    }
-    const matched = snippet.substring(start + 1, end);
-    parts.push(
-      <mark key={keyIdx++} className="bg-transparent font-semibold text-foreground not-italic">
-        {matched}
+function highlighted(text: string) {
+  const fragments: React.ReactNode[] = [];
+  let cursor = 0;
+  let ordinal = 0;
+  for (const match of text.matchAll(/\[([^\]]*)\]/g)) {
+    if (match.index > cursor) fragments.push(text.slice(cursor, match.index));
+    fragments.push(
+      <mark key={ordinal++} className="bg-transparent font-semibold text-foreground not-italic">
+        {match[1]}
       </mark>,
     );
-    index = end + 1;
+    cursor = match.index + match[0].length;
   }
-  return <>{parts}</>;
+  if (cursor < text.length) fragments.push(text.slice(cursor));
+  return fragments;
 }
 
-function formatRelativeTime(updateAt: number, t: (key: string) => string): string {
-  const date = dayjs(updateAt);
-  const today = dayjs().startOf("day");
-  const yesterday = today.subtract(1, "day");
-  if (date.isSame(today, "day")) return t("conversation_sidebar.today");
-  if (date.isSame(yesterday, "day")) return t("conversation_sidebar.yesterday");
-  const sameYear = date.year() === today.year();
-  const native = date.toDate();
-  return new Intl.DateTimeFormat(undefined, {
-    month: "short",
-    day: "numeric",
-    ...(sameYear ? {} : { year: "numeric" }),
-  }).format(native);
+function dateLabel(time: number, translate: (key: string) => string) {
+  const updated = dayjs(time);
+  const midnight = dayjs().startOf("day");
+  if (updated.isSame(midnight, "day")) return translate("conversation_sidebar.today");
+  if (updated.isSame(midnight.subtract(1, "day"), "day")) return translate("conversation_sidebar.yesterday");
+
+  const format: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" };
+  if (updated.year() !== midnight.year()) format.year = "numeric";
+  return new Intl.DateTimeFormat(undefined, format).format(updated.toDate());
 }
 
 export function ConversationSearchButton({ onSelect }: ConversationSearchButtonProps) {
   const { t } = useTranslation();
   const [open, setOpen] = React.useState(false);
   const [query, setQuery] = React.useState("");
-  const [searching, setSearching] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
-  const [results, setResults] = React.useState<MessageSearchResultDto[]>([]);
-  const requestIdRef = React.useRef(0);
+  const [matches, setMatches] = React.useState<MessageSearchResultDto[]>([]);
+  const [status, report] = React.useState<{ busy: boolean; error?: string }>({ busy: false });
+  const latest = React.useRef(0);
 
   React.useEffect(() => {
-    if (!open) {
-      setQuery("");
-      setResults([]);
-      setError(null);
-      setSearching(false);
+    const term = query.trim();
+    if (!open || !term) {
+      if (!open) setQuery("");
+      setMatches([]);
+      report({ busy: false });
       return;
     }
 
-    const keyword = query.trim();
-    if (!keyword) {
-      setResults([]);
-      setError(null);
-      setSearching(false);
-      return;
-    }
-
-    const requestId = ++requestIdRef.current;
-    const timer = window.setTimeout(() => {
-      setSearching(true);
-      setError(null);
-
-      api
-        .get<MessageSearchResultDto[]>("conversations/search", {
-          searchParams: { query: keyword },
-        })
-        .then((data) => {
-          if (requestId !== requestIdRef.current) return;
-          setResults(data);
-        })
-        .catch((searchError) => {
-          if (requestId !== requestIdRef.current) return;
-          if (searchError instanceof Error) {
-            setError(searchError.message);
-          } else {
-            setError(t("conversation_search.search_failed"));
-          }
-        })
-        .finally(() => {
-          if (requestId !== requestIdRef.current) return;
-          setSearching(false);
+    const sequence = ++latest.current;
+    async function search() {
+      report({ busy: true });
+      try {
+        const rows = await api.get<MessageSearchResultDto[]>("conversations/search", {
+          searchParams: { query: term },
         });
-    }, 250);
+        if (sequence === latest.current) {
+          setMatches(rows);
+          report({ busy: false });
+        }
+      } catch (cause) {
+        if (sequence !== latest.current) return;
+        const error = cause instanceof Error ? cause.message : t("conversation_search.search_failed");
+        report({ busy: false, error });
+      }
+    }
 
-    return () => {
-      window.clearTimeout(timer);
-    };
+    const delay = window.setTimeout(search, 250);
+    return () => window.clearTimeout(delay);
   }, [open, query, t]);
+
+  function notice() {
+    if (status.busy) return t("conversation_search.searching");
+    if (status.error) return status.error;
+    if (!query.trim()) return t("conversation_search.type_to_start");
+    return matches.length ? null : t("conversation_search.no_results");
+  }
+  const message = notice();
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -149,31 +122,15 @@ export function ConversationSearchButton({ onSelect }: ConversationSearchButtonP
 
         <ScrollArea className="h-[420px]">
           <div className="p-2">
-            {searching ? (
-              <div className="px-2 py-6 text-center text-sm text-muted-foreground">
-                {t("conversation_search.searching")}
+            {message !== null && (
+              <div className={status.error
+                ? "px-2 py-6 text-center text-sm text-destructive"
+                : "px-2 py-6 text-center text-sm text-muted-foreground"}>
+                {message}
               </div>
-            ) : null}
-
-            {!searching && error ? (
-              <div className="px-2 py-6 text-center text-sm text-destructive">{error}</div>
-            ) : null}
-
-            {!searching && !error && query.trim().length === 0 ? (
-              <div className="px-2 py-6 text-center text-sm text-muted-foreground">
-                {t("conversation_search.type_to_start")}
-              </div>
-            ) : null}
-
-            {!searching && !error && query.trim().length > 0 && results.length === 0 ? (
-              <div className="px-2 py-6 text-center text-sm text-muted-foreground">
-                {t("conversation_search.no_results")}
-              </div>
-            ) : null}
-
-            {!searching &&
-              !error &&
-              results.map((item) => (
+            )}
+            {!status.busy && !status.error &&
+              matches.map((item) => (
                 <button
                   key={`${item.conversationId}-${item.messageId}`}
                   type="button"
@@ -189,11 +146,11 @@ export function ConversationSearchButton({ onSelect }: ConversationSearchButtonP
                         {item.title || t("conversation_search.unnamed_conversation")}
                       </span>
                       <span className="shrink-0 text-xs text-muted-foreground">
-                        {formatRelativeTime(item.updateAt, t)}
+                        {dateLabel(item.updateAt, t)}
                       </span>
                     </div>
                     <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">
-                      <SnippetText snippet={item.snippet} />
+                      {highlighted(item.snippet)}
                     </p>
                   </div>
                 </button>

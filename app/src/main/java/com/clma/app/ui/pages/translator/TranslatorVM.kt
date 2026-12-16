@@ -2,6 +2,14 @@ package com.clma.app.ui.pages.translator
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.clma.app.data.ai.local.OfflinePackState
+import com.clma.app.data.ai.local.TranslationEngineChoice
+import com.clma.app.data.ai.local.TranslationRouter
+import com.clma.app.data.datastore.Settings
+import com.clma.app.data.datastore.SettingsStore
+import java.util.Locale
+import kotlin.uuid.Uuid
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -9,14 +17,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import com.clma.app.data.ai.local.TranslationRouter
-import com.clma.app.data.ai.local.TranslationEngineChoice
-import com.clma.app.data.ai.local.OfflinePackState
-import kotlinx.coroutines.CancellationException
-import com.clma.app.data.datastore.Settings
-import com.clma.app.data.datastore.SettingsStore
-import java.util.Locale
-import kotlin.uuid.Uuid
 
 internal data class OfflinePackInfo(
     val choice: TranslationEngineChoice,
@@ -30,139 +30,134 @@ class TranslatorVM(
     private val settingsStore: SettingsStore,
     private val translationHandler: TranslationRouter,
 ) : ViewModel() {
-    val settings: StateFlow<Settings> = settingsStore.settingsFlow
-        .stateIn(viewModelScope, SharingStarted.Lazily, Settings.dummy())
+    val settings: StateFlow<Settings> = settingsStore.settingsFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Lazily,
+        initialValue = Settings.dummy(),
+    )
 
-    // 翻译状态
-    private val _translating = MutableStateFlow(false)
-    val translating: StateFlow<Boolean> = _translating
+    private val draft = MutableStateFlow("")
+    private val result = MutableStateFlow("")
+    private val destination = MutableStateFlow(Locale.SIMPLIFIED_CHINESE)
+    private val pack = MutableStateFlow<OfflinePackInfo?>(null)
+    private val streaming = MutableStateFlow(false)
+    private val fetching = MutableStateFlow(false)
+    private var translation: Job? = null
+    private var download: Job? = null
 
-    // 输入文本
-    private val _inputText = MutableStateFlow("")
-    val inputText: StateFlow<String> = _inputText
-
-    // 翻译结果
-    private val _translatedText = MutableStateFlow("")
-    val translatedText: StateFlow<String> = _translatedText
-
-    // 翻译目标语言
-    private val _targetLanguage = MutableStateFlow(Locale.SIMPLIFIED_CHINESE)
-    val targetLanguage: StateFlow<Locale> = _targetLanguage
-
-    // 错误流
+    val inputText: StateFlow<String> get() = draft
+    val translatedText: StateFlow<String> get() = result
+    val targetLanguage: StateFlow<Locale> get() = destination
+    internal val packInfo: StateFlow<OfflinePackInfo?> get() = pack
+    val translating: StateFlow<Boolean> get() = streaming
+    val downloading: StateFlow<Boolean> get() = fetching
     val errorFlow = MutableSharedFlow<Throwable>()
 
-    private val _packInfo = MutableStateFlow<OfflinePackInfo?>(null)
-    internal val packInfo: StateFlow<OfflinePackInfo?> = _packInfo
-    private val _downloading = MutableStateFlow(false)
-    val downloading: StateFlow<Boolean> = _downloading
-    private var downloadJob: Job? = null
+    private fun edit(transform: (Settings) -> Settings) {
+        viewModelScope.launch { settingsStore.update(transform) }
+    }
 
-    fun setTranslationEngine(engine: TranslationEngineChoice) {
+    fun setTranslationModel(id: Uuid) = edit { it.copy(translateModeId = id) }
+
+    fun setTranslationEngine(engine: TranslationEngineChoice) = edit {
+        it.copy(translationEngine = engine)
+    }
+
+    fun setSourceLanguage(locale: Locale) = edit {
+        it.copy(translationOfflineSourceTag = locale.toLanguageTag())
+    }
+
+    fun updateInputText(text: String) {
+        draft.value = text
+    }
+
+    fun updateTargetLanguage(language: Locale) {
+        destination.value = language
+    }
+
+    private fun runTask(finish: (Job?) -> Unit, work: suspend () -> Unit): Job =
         viewModelScope.launch {
-            settingsStore.update { it.copy(translationEngine = engine) }
+            try {
+                work()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                errorFlow.emit(failure)
+            } finally {
+                finish(coroutineContext[Job])
+            }
+        }
+
+    fun translate() {
+        val text = draft.value.takeUnless { it.isBlank() } ?: return
+        translation?.cancel()
+        streaming.value = true
+        result.value = ""
+        val snapshot = settings.value
+
+        translation = runTask(finish = { completed ->
+            // A replacement may already be streaming when cancellation completes.
+            if (translation == completed) streaming.value = false
+        }) {
+            val updates = translationHandler.translateText(
+                sourceText = text,
+                targetLanguage = targetLanguage.value,
+                settings = snapshot,
+            ) { result.value = it }
+            updates.collect {}
         }
     }
 
-    fun setSourceLanguage(locale: Locale) {
-        viewModelScope.launch {
-            settingsStore.update { it.copy(translationOfflineSourceTag = locale.toLanguageTag()) }
+    fun cancelTranslation() {
+        translation?.cancel()
+        streaming.value = false
+    }
+
+    internal suspend fun refreshPackState(
+        choice: TranslationEngineChoice,
+        source: String,
+        target: Locale,
+    ) {
+        pack.value = null
+        if (choice != TranslationEngineChoice.MODEL) {
+            pack.value = inspectPack(choice, source, target)
         }
     }
 
-    internal suspend fun refreshPackState(choice: TranslationEngineChoice, source: String, target: Locale) {
-        _packInfo.value = null
-        if (choice == TranslationEngineChoice.MODEL) return
-        val info = try {
-            val state = translationHandler.packState(choice, source, target)
-            val size = if (state == OfflinePackState.NOT_DOWNLOADED) {
-                translationHandler.downloadBytes(choice, source, target)
-            } else null
-            OfflinePackInfo(choice, source, target, state, size)
-        } catch (e: CancellationException) {
-            throw e
+    private suspend fun inspectPack(
+        choice: TranslationEngineChoice,
+        source: String,
+        target: Locale,
+    ): OfflinePackInfo {
+        val missing = OfflinePackInfo(choice, source, target, OfflinePackState.NOT_DOWNLOADED)
+        return try {
+            when (val status = translationHandler.packState(choice, source, target)) {
+                OfflinePackState.NOT_DOWNLOADED ->
+                    missing.copy(downloadBytes = translationHandler.downloadBytes(choice, source, target))
+                else -> missing.copy(state = status)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (_: Exception) {
-            OfflinePackInfo(choice, source, target, OfflinePackState.NOT_DOWNLOADED)
+            missing
         }
-        _packInfo.value = info
     }
 
     fun downloadTranslationPack(wifiOnly: Boolean) {
-        if (downloadJob?.isActive == true) return
-        val choice = settings.value.translationEngine
-        val source = settings.value.translationOfflineSourceTag
-        val target = targetLanguage.value
-        if (!translationHandler.supports(choice, source, target)) return
-        _downloading.value = true
-        downloadJob = viewModelScope.launch {
-            try {
-                translationHandler.download(choice, source, target, wifiOnly)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                errorFlow.emit(e)
-            } finally {
-                _downloading.value = false
+        if (download?.isActive == true) return
+        val engine = settings.value.translationEngine
+        val tag = settings.value.translationOfflineSourceTag
+        val locale = targetLanguage.value
+        if (translationHandler.supports(engine, tag, locale)) {
+            fetching.value = true
+            download = runTask(finish = { fetching.value = false }) {
+                translationHandler.download(engine, tag, locale, wifiOnly)
             }
         }
     }
 
     fun cancelDownload() {
-        downloadJob?.cancel()
-        _downloading.value = false
-    }
-
-    // 当前任务
-    private var currentJob: Job? = null
-
-    fun setTranslationModel(id: Uuid) {
-        viewModelScope.launch {
-            settingsStore.update { it.copy(translateModeId = id) }
-        }
-    }
-
-    fun updateInputText(text: String) {
-        _inputText.value = text
-    }
-
-    fun updateTargetLanguage(language: Locale) {
-        _targetLanguage.value = language
-    }
-
-    fun translate() {
-        val inputText = _inputText.value
-        if (inputText.isBlank()) return
-
-        // 取消当前任务
-        currentJob?.cancel()
-
-        // 设置翻译中状态
-        _translating.value = true
-        _translatedText.value = ""
-        val translationSettings = settings.value
-
-        currentJob = viewModelScope.launch {
-            try {
-                translationHandler.translateText(
-                    settings = translationSettings,
-                    sourceText = inputText,
-                    targetLanguage = targetLanguage.value
-                ) { translatedText ->
-                    // Update translation in real-time
-                    _translatedText.value = translatedText
-                }.collect { /* Final translation already handled in onStreamUpdate */ }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                errorFlow.emit(e)
-            } finally {
-                if (currentJob == coroutineContext[Job]) _translating.value = false
-            }
-        }
-    }
-
-    fun cancelTranslation() {
-        currentJob?.cancel()
-        _translating.value = false
+        download?.cancel()
+        fetching.value = false
     }
 }

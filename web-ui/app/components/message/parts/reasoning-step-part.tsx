@@ -18,91 +18,64 @@ interface ReasoningStepPartProps {
   isLast?: boolean;
 }
 
-enum ReasoningCardState {
-  Collapsed = "collapsed",
-  Preview = "preview",
-  Expanded = "expanded",
-}
+type View = "closed" | "tail" | "full";
 
-function formatDuration(createdAt?: string, finishedAt?: string | null): number | null {
-  if (!createdAt) return null;
+function useElapsed({ createdAt, finishedAt }: UIReasoningPart) {
+  const measure = React.useCallback(() => {
+    if (!createdAt) return null;
+    const start = Date.parse(createdAt);
+    if (Number.isNaN(start)) return null;
+    const stop = finishedAt ? Date.parse(finishedAt) : serverNow();
+    const elapsed = (stop - start) / 1000;
+    return elapsed > 0 ? Math.round(elapsed * 10) / 10 : null;
+  }, [createdAt, finishedAt]);
 
-  const start = Date.parse(createdAt);
-  if (Number.isNaN(start)) return null;
-
-  const end = finishedAt ? Date.parse(finishedAt) : serverNow();
-  if (Number.isNaN(end)) return null;
-
-  const seconds = Math.max((end - start) / 1000, 0);
-  if (seconds <= 0) return null;
-
-  return Math.round(seconds * 10) / 10;
+  const [seconds, record] = React.useState(measure);
+  React.useEffect(() => {
+    const refresh = () => record(measure());
+    refresh();
+    if (finishedAt != null) return;
+    const timer = setInterval(refresh, 100);
+    return () => clearInterval(timer);
+  }, [measure, finishedAt]);
+  return seconds?.toFixed(1);
 }
 
 export function ReasoningStepPart({ reasoning, collapsedAdaptiveWidth = false, isFirst, isLast }: ReasoningStepPartProps) {
   const loading = reasoning.finishedAt == null;
   const { t } = useTranslation("message");
-  const displaySetting = useSettingsStore((state) => state.settings?.displaySetting);
-  const [expandState, setExpandState] = React.useState<ReasoningCardState>(
-    ReasoningCardState.Collapsed,
-  );
-  const contentRef = React.useRef<HTMLDivElement>(null);
-  const thinkingTitle = React.useMemo(() => extractThinkingTitle(reasoning.reasoning), [reasoning.reasoning]);
-  const showThinkingTitle = loading && thinkingTitle != null;
+  const prefs = useSettingsStore(store => store.settings?.displaySetting);
+  const { showThinkingContent, autoCloseThinking } = prefs ?? {};
+  const [view, changeView] = React.useState<View>("closed");
+  const viewport = React.useRef<HTMLDivElement>(null);
+  const preview = view === "tail";
+  const text = reasoning.reasoning;
+  const heading = React.useMemo(() => loading ? extractThinkingTitle(text) : null, [loading, text]);
 
   React.useEffect(() => {
-    if (loading) {
-      if (displaySetting?.showThinkingContent) {
-        setExpandState((state) =>
-          state === ReasoningCardState.Collapsed ? ReasoningCardState.Preview : state,
-        );
+    changeView(previous => {
+      if (!loading) {
+        return previous === "closed" || (autoCloseThinking ?? true) ? "closed" : "full";
       }
-      return;
-    }
-
-    setExpandState((state) => {
-      if (state === ReasoningCardState.Collapsed) return state;
-      return (displaySetting?.autoCloseThinking ?? true)
-        ? ReasoningCardState.Collapsed
-        : ReasoningCardState.Expanded;
+      return showThinkingContent && previous === "closed" ? "tail" : previous;
     });
-  }, [loading, reasoning.reasoning, displaySetting?.showThinkingContent, displaySetting?.autoCloseThinking]);
+  }, [text, loading, showThinkingContent, autoCloseThinking]);
 
   React.useEffect(() => {
-    if (loading && expandState === ReasoningCardState.Preview && contentRef.current) {
-      contentRef.current.scrollTop = contentRef.current.scrollHeight;
-    }
-  }, [loading, expandState, reasoning.reasoning]);
+    const box = viewport.current;
+    if (box && loading && view === "tail") box.scrollTop = box.scrollHeight;
+  }, [view, loading, text]);
 
-  const onExpandedChange = (nextExpanded: boolean) => {
-    if (loading) {
-      setExpandState(nextExpanded ? ReasoningCardState.Expanded : ReasoningCardState.Preview);
-      return;
-    }
-
-    setExpandState(nextExpanded ? ReasoningCardState.Expanded : ReasoningCardState.Collapsed);
-  };
-
-  const [duration, setDuration] = React.useState<number | null>(
-    () => formatDuration(reasoning.createdAt, reasoning.finishedAt),
-  );
-
-  React.useEffect(() => {
-    setDuration(formatDuration(reasoning.createdAt, reasoning.finishedAt));
-    if (!loading) return;
-    const id = setInterval(() => {
-      setDuration(formatDuration(reasoning.createdAt, reasoning.finishedAt));
-    }, 100);
-    return () => clearInterval(id);
-  }, [loading, reasoning.createdAt, reasoning.finishedAt]);
-
-  const preview = expandState === ReasoningCardState.Preview;
+  const seconds = useElapsed(reasoning);
+  const caption = heading ?? (seconds === undefined
+    ? t("message_parts.deep_thinking")
+    : t("message_parts.thinking_seconds", { seconds }));
 
   return (
     <div data-part="reasoning" data-reasoning-loading={loading || undefined}>
       <ControlledChainOfThoughtStep
-        expanded={expandState === ReasoningCardState.Expanded}
-        onExpandedChange={onExpandedChange}
+        expanded={view === "full"}
+        onExpandedChange={open => changeView(open ? "full" : loading ? "tail" : "closed")}
         collapsedAdaptiveWidth={collapsedAdaptiveWidth}
         isFirst={isFirst}
         isLast={isLast}
@@ -115,22 +88,18 @@ export function ReasoningStepPart({ reasoning, collapsedAdaptiveWidth = false, i
         }
         label={
           <span className="text-foreground text-xs font-medium">
-            {showThinkingTitle
-              ? thinkingTitle
-              : duration !== null
-                ? t("message_parts.thinking_seconds", { seconds: duration.toFixed(1) })
-                : t("message_parts.deep_thinking")}
+            {caption}
           </span>
         }
         extra={
-          showThinkingTitle && duration !== null
-            ? <span className="text-muted-foreground text-xs">{duration.toFixed(1)}s</span>
+          heading != null && seconds !== undefined
+            ? <span className="text-muted-foreground text-xs">{seconds}s</span>
             : undefined
         }
-        contentVisible={expandState !== ReasoningCardState.Collapsed}
+        contentVisible={view !== "closed"}
       >
         <div
-          ref={contentRef}
+          ref={viewport}
           className={preview ? "styled-scrollbar relative max-h-24 overflow-y-auto" : undefined}
         >
           <Markdown content={reasoning.reasoning} className="text-xs" isAnimating={loading} />

@@ -1,10 +1,15 @@
 import type { Settings, UIMessagePart } from "~/types";
 
-export interface Draft {
+type PromptIds = {
+  modeInjectionIds: string[];
+  lorebookIds: string[];
+};
+
+type DraftAction<Value> = (conversationId: string) => Value;
+
+export interface Draft extends Partial<PromptIds> {
   text: string;
   parts: UIMessagePart[];
-  modeInjectionIds?: string[];
-  lorebookIds?: string[];
 }
 
 export interface SettingsSlice {
@@ -17,17 +22,11 @@ export interface ChatInputSlice {
   setText: (conversationId: string, text: string) => void;
   addParts: (conversationId: string, parts: UIMessagePart[]) => void;
   removePartAt: (conversationId: string, index: number) => void;
-  setPromptInjectionIds: (
-    conversationId: string,
-    ids: { modeInjectionIds: string[]; lorebookIds: string[] },
-  ) => void;
-  getPromptInjectionIds: (conversationId: string) => {
-    modeInjectionIds: string[];
-    lorebookIds: string[];
-  };
-  clearDraft: (conversationId: string) => void;
-  isEmpty: (conversationId: string) => boolean;
-  getSubmitParts: (conversationId: string) => UIMessagePart[];
+  setPromptInjectionIds: (conversationId: string, ids: PromptIds) => void;
+  getPromptInjectionIds: DraftAction<PromptIds>;
+  clearDraft: DraftAction<void>;
+  isEmpty: DraftAction<boolean>;
+  getSubmitParts: DraftAction<UIMessagePart[]>;
 }
 
 export interface ClockSlice {

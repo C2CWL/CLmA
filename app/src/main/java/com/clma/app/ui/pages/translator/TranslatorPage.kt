@@ -1,41 +1,36 @@
 package com.clma.app.ui.pages.translator
 
 import android.content.ClipData
-import me.rerere.hugeicons.HugeIcons
-import me.rerere.hugeicons.stroke.Clipboard
-import me.rerere.hugeicons.stroke.LanguageCircle
-import me.rerere.hugeicons.stroke.ArrowRight01
-import me.rerere.hugeicons.stroke.Tick01
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.Surface
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,186 +40,148 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.dokar.sonner.ToastType
-import kotlinx.coroutines.launch
 import com.clma.ai.provider.ModelType
-import com.clma.app.ui.hooks.rememberSyncedTextField
 import com.clma.app.R
 import com.clma.app.data.ai.local.OfflinePackState
 import com.clma.app.data.ai.local.TranslationEngineChoice
-import com.clma.app.ui.components.ui.AppAlertDialog
-import com.clma.app.ui.components.ui.CardGroup
 import com.clma.app.ui.components.ai.ModelListSheet
 import com.clma.app.ui.components.ai.rememberModelListState
 import com.clma.app.ui.components.nav.BackButton
+import com.clma.app.ui.components.ui.AppAlertDialog
+import com.clma.app.ui.components.ui.CardGroup
+import com.clma.app.ui.components.ui.CardGroupScope
 import com.clma.app.ui.context.LocalToaster
+import com.clma.app.ui.hooks.rememberSyncedTextField
 import com.clma.app.ui.theme.SettingsChrome
 import com.clma.app.ui.theme.SettingsDesign
 import com.clma.app.ui.theme.SettingsTopBar
 import com.clma.app.utils.getText
-import org.koin.androidx.compose.koinViewModel
+import com.dokar.sonner.ToastType
 import java.util.Locale
+import kotlinx.coroutines.launch
+import me.rerere.hugeicons.HugeIcons
+import me.rerere.hugeicons.stroke.ArrowRight01
+import me.rerere.hugeicons.stroke.Clipboard
+import me.rerere.hugeicons.stroke.LanguageCircle
+import me.rerere.hugeicons.stroke.Tick01
+import org.koin.androidx.compose.koinViewModel
 
 @Composable
 fun TranslatorPage(vm: TranslatorVM = koinViewModel()) = SettingsChrome {
     val settings by vm.settings.collectAsStateWithLifecycle()
-    val inputText by vm.inputText.collectAsStateWithLifecycle()
-    val translatedText by vm.translatedText.collectAsStateWithLifecycle()
-    val targetLanguage by vm.targetLanguage.collectAsStateWithLifecycle()
-    val translating by vm.translating.collectAsStateWithLifecycle()
-    val downloading by vm.downloading.collectAsStateWithLifecycle()
-    val packInfo by vm.packInfo.collectAsStateWithLifecycle()
+    val input by vm.inputText.collectAsStateWithLifecycle()
+    val output by vm.translatedText.collectAsStateWithLifecycle()
+    val target by vm.targetLanguage.collectAsStateWithLifecycle()
+    val busy by vm.translating.collectAsStateWithLifecycle()
+    val fetching by vm.downloading.collectAsStateWithLifecycle()
+    val info by vm.packInfo.collectAsStateWithLifecycle()
     val engine = settings.translationEngine
-    val sourceTag = settings.translationOfflineSourceTag
-    val currentPack = packInfo?.takeIf {
-        it.choice == engine && it.source == sourceTag && it.target == targetLanguage
+    val tag = settings.translationOfflineSourceTag
+    val pack = info?.takeIf { it.choice == engine && it.source == tag && it.target == target }
+    val models = rememberModelListState(settings.translateModeId, settings.providers, ModelType.CHAT)
+    val useModel = engine == TranslationEngineChoice.MODEL
+    if (useModel) {
+        ModelListSheet(onSelect = { vm.setTranslationModel(it.id) }, state = models)
     }
-    val packState = currentPack?.state
-    val modelPicker = rememberModelListState(settings.translateModeId, settings.providers, ModelType.CHAT)
-    if (engine == TranslationEngineChoice.MODEL) {
-        ModelListSheet(state = modelPicker, onSelect = { vm.setTranslationModel(it.id) })
-    }
-    LaunchedEffect(engine, sourceTag, targetLanguage, downloading) {
-        if (!downloading) vm.refreshPackState(engine, sourceTag, targetLanguage)
+
+    LaunchedEffect(engine, tag, target, fetching) {
+        if (!fetching) vm.refreshPackState(engine, tag, target)
     }
     val clipboard = LocalClipboard.current
-    val toaster = LocalToaster.current
+    val messages = LocalToaster.current
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-
-    // 处理错误
     LaunchedEffect(Unit) {
-        vm.errorFlow.collect { error ->
-            toaster.show(
-                error.message ?: context.getString(R.string.translator_error_generic),
-                type = ToastType.Error,
-            )
+        vm.errorFlow.collect {
+            val message = it.message ?: context.getString(R.string.translator_error_generic)
+            messages.show(message, type = ToastType.Error)
         }
     }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             SettingsTopBar(
-                title = {
-                    Text(stringResource(R.string.translator_page_title))
-                },
-                navigationIcon = {
-                    BackButton()
-                },
+                navigationIcon = { BackButton() },
+                title = { Text(stringResource(R.string.translator_page_title)) },
             )
         },
         bottomBar = {
-            BottomBar(
-                translating = translating,
-                canTranslate = engine == TranslationEngineChoice.MODEL || (packState == OfflinePackState.READY && !downloading),
-                onTranslate = {
-                    vm.translate()
-                },
-                onCancelTranslation = {
-                    vm.cancelTranslation()
-                },
+            TranslationActions(
+                busy = busy,
+                available = useModel || (pack?.state == OfflinePackState.READY && !fetching),
+                start = vm::translate,
+                cancel = vm::cancelTranslation,
             )
-        }
-    ) { paddingValues ->
+        },
+        containerColor = MaterialTheme.colorScheme.background,
+    ) { insets ->
         Column(
-            modifier = Modifier
-                .padding(paddingValues)
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(SettingsDesign.PageInset),
             verticalArrangement = Arrangement.spacedBy(SettingsDesign.GroupGap),
+            modifier = Modifier.padding(insets).fillMaxSize()
+                .verticalScroll(rememberScrollState()).padding(SettingsDesign.PageInset),
         ) {
-            EngineSelector(
-                engine = engine,
-                sourceLanguage = Locale.forLanguageTag(sourceTag),
-                targetLanguage = targetLanguage,
-                packState = packState,
-                downloadBytes = currentPack?.downloadBytes,
-                downloading = downloading,
-                modelName = modelPicker.currentModel?.let { it.displayName.ifBlank { it.modelId } },
-                onSelectModel = modelPicker::open,
-                onEngine = vm::setTranslationEngine,
-                onSource = vm::setSourceLanguage,
-                onTarget = vm::updateTargetLanguage,
-                onDownload = vm::downloadTranslationPack,
-                onCancelDownload = vm::cancelDownload,
+            TranslationOptions(
+                vm, engine, Locale.forLanguageTag(tag), target, pack, fetching,
+                models.currentModel?.let { it.displayName.ifBlank { it.modelId } },
+                models::open,
             )
-            // Local, IME-safe state; the collected StateFlow value lags a frame behind the IME.
-            val inputField = rememberSyncedTextField(inputText, key = Unit) { vm.updateInputText(it) }
-            TranslationCard {
-                TranslationSectionLabel(stringResource(R.string.translator_layout_input))
+            val editor = rememberSyncedTextField(input, key = Unit, onValueChange = vm::updateInputText)
+            TextPanel(R.string.translator_layout_input) {
                 OutlinedTextField(
-                    value = inputField.value,
-                    onValueChange = inputField::onValueChange,
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = {
-                        Text(stringResource(R.string.translator_page_input_placeholder), color = SettingsDesign.secondary())
-                    },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Color.Transparent,
-                        unfocusedBorderColor = Color.Transparent,
-                        disabledBorderColor = Color.Transparent,
-                    ),
+                    textStyle = MaterialTheme.typography.bodyLarge,
                     minLines = 4,
                     maxLines = 10,
-                    textStyle = MaterialTheme.typography.bodyLarge,
-                )
-                HorizontalDivider(Modifier.padding(horizontal = SettingsDesign.RowInset), color = SettingsDesign.divider())
-                TextButton(
-                    onClick = {
-                        scope.launch {
-                            clipboard.getClipEntry()?.clipData?.getText()?.let { vm.updateInputText(it) }
-                        }
+                    value = editor.value,
+                    onValueChange = editor::onValueChange,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Color.Transparent,
+                        disabledBorderColor = Color.Transparent,
+                        unfocusedBorderColor = Color.Transparent,
+                    ),
+                    placeholder = {
+                        Text(
+                            stringResource(R.string.translator_page_input_placeholder),
+                            color = SettingsDesign.secondary(),
+                        )
                     },
-                    modifier = Modifier.padding(horizontal = 8.dp),
-                    shape = SettingsDesign.SearchShape,
-                ) {
-                    Icon(HugeIcons.Clipboard, null, Modifier.size(18.dp))
-                    Text(stringResource(R.string.translator_paste_text), modifier = Modifier.padding(start = 6.dp))
+                )
+                ClipboardAction(R.string.translator_paste_text) {
+                    scope.launch {
+                        clipboard.getClipEntry()?.clipData?.getText()?.let(vm::updateInputText)
+                    }
                 }
             }
-
-            AnimatedVisibility(translating) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            }
-
-            TranslationCard {
-                TranslationSectionLabel(stringResource(R.string.translator_layout_output))
+            AnimatedVisibility(busy) { LinearProgressIndicator(modifier = Modifier.fillMaxWidth()) }
+            TextPanel(R.string.translator_layout_output) {
                 SelectionContainer {
+                    val empty = output.isEmpty()
                     Text(
-                        text = translatedText.ifEmpty { stringResource(R.string.translator_page_result_placeholder) },
-                        color = if (translatedText.isEmpty()) SettingsDesign.secondary() else SettingsDesign.primary(),
-                        style = MaterialTheme.typography.bodyLarge,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp).padding(SettingsDesign.RowInset),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = if (empty) SettingsDesign.secondary() else SettingsDesign.primary(),
+                        text = if (empty) stringResource(R.string.translator_page_result_placeholder) else output,
                     )
                 }
-                AnimatedVisibility(translatedText.isNotBlank()) {
+                AnimatedVisibility(output.isNotBlank()) {
                     Column {
-                        HorizontalDivider(Modifier.padding(horizontal = SettingsDesign.RowInset), color = SettingsDesign.divider())
-                        TextButton(
-                            onClick = {
-                                scope.launch {
-                                    clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, translatedText)))
-                                }
-                            },
-                            modifier = Modifier.padding(horizontal = 8.dp),
-                            shape = SettingsDesign.SearchShape,
-                        ) {
-                            Icon(HugeIcons.Clipboard, null, Modifier.size(18.dp))
-                            Text(stringResource(R.string.translator_copy_result), modifier = Modifier.padding(start = 6.dp))
+                        ClipboardAction(R.string.translator_copy_result) {
+                            scope.launch {
+                                val data = ClipData.newPlainText(null, output)
+                                clipboard.setClipEntry(ClipEntry(data))
+                            }
                         }
                     }
                 }
@@ -234,293 +191,282 @@ fun TranslatorPage(vm: TranslatorVM = koinViewModel()) = SettingsChrome {
 }
 
 @Composable
-private fun TranslationCard(content: @Composable () -> Unit) {
+private fun TextPanel(title: Int, body: @Composable () -> Unit) {
     Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = SettingsDesign.card(),
-        contentColor = SettingsDesign.primary(),
         shape = SettingsDesign.CardShape,
+        contentColor = SettingsDesign.primary(),
+        color = SettingsDesign.card(),
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        Column { content() }
+        Column {
+            val inset = SettingsDesign.RowInset
+            Text(
+                stringResource(title),
+                style = MaterialTheme.typography.labelLarge,
+                color = SettingsDesign.secondary(),
+                modifier = Modifier.padding(start = inset, top = 12.dp, end = inset),
+            )
+            body()
+        }
     }
 }
 
 @Composable
-private fun EngineSelector(
-    engine: TranslationEngineChoice,
-    sourceLanguage: Locale,
-    targetLanguage: Locale,
-    packState: OfflinePackState?,
-    downloadBytes: Long?,
-    downloading: Boolean,
-    modelName: String?,
-    onSelectModel: () -> Unit,
-    onEngine: (TranslationEngineChoice) -> Unit,
-    onSource: (Locale) -> Unit,
-    onTarget: (Locale) -> Unit,
-    onDownload: (Boolean) -> Unit,
-    onCancelDownload: () -> Unit,
-) {
-    var languageRole by remember(engine) { mutableStateOf<LanguageRole?>(null) }
-    var chooseNetwork by remember(engine, sourceLanguage, targetLanguage) { mutableStateOf(false) }
-    val context = LocalContext.current
-    CardGroup {
-        item(
-            modifier = Modifier.semantics { selected = engine == TranslationEngineChoice.MODEL },
-            headlineContent = { Text(stringResource(R.string.translator_layout_ai)) },
-            supportingContent = { Text(stringResource(R.string.translator_layout_ai_description)) },
-            trailingContent = { EngineCheck(engine == TranslationEngineChoice.MODEL) },
-            onClick = { if (engine != TranslationEngineChoice.MODEL) onEngine(TranslationEngineChoice.MODEL) },
-        )
-        if (engine == TranslationEngineChoice.MODEL) {
-            item(
-                headlineContent = { Text(stringResource(R.string.translator_layout_select_ai_model)) },
-                supportingContent = {
-                    Text(modelName ?: stringResource(R.string.translator_layout_no_model))
-                },
-                trailingContent = { TranslatorChevron() },
-                onClick = onSelectModel,
-            )
-        }
-    }
-    CardGroup {
-        item(
-            modifier = Modifier.semantics { selected = engine == TranslationEngineChoice.OPEN_SOURCE },
-            headlineContent = { Text(stringResource(R.string.translator_layout_offline)) },
-            supportingContent = { Text(stringResource(R.string.translator_layout_offline_description)) },
-            trailingContent = { EngineCheck(engine == TranslationEngineChoice.OPEN_SOURCE) },
-            onClick = {
-                if (engine != TranslationEngineChoice.OPEN_SOURCE) onEngine(TranslationEngineChoice.OPEN_SOURCE)
-            },
-        )
-        if (engine == TranslationEngineChoice.OPEN_SOURCE) {
-            item(
-                headlineContent = {
-                    Text(stringResource(
-                        when {
-                            downloading -> R.string.translator_offline_downloading
-                            packState == OfflinePackState.READY -> R.string.translator_offline_ready
-                            packState == OfflinePackState.UNSUPPORTED -> R.string.translator_offline_unsupported
-                            packState == OfflinePackState.NOT_DOWNLOADED -> R.string.translator_offline_missing
-                            else -> R.string.translator_offline_checking
-                        }
-                    ))
-                },
-                supportingContent = {
-                    if (downloading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                },
-                trailingContent = {
-                    if (downloading) {
-                        TextButton(onClick = onCancelDownload) { Text(stringResource(R.string.translator_page_cancel)) }
-                    } else if (packState == OfflinePackState.NOT_DOWNLOADED) {
-                        TextButton(onClick = { chooseNetwork = true }) {
-                            Text(stringResource(R.string.translator_offline_download))
-                        }
-                    }
-                },
-            )
-        }
-    }
-    CardGroup {
-        item(
-            headlineContent = { Text(stringResource(R.string.translator_source_language)) },
-            supportingContent = {
-                Text(if (engine == TranslationEngineChoice.OPEN_SOURCE) languageName(sourceLanguage)
-                else stringResource(R.string.translator_layout_automatic_source))
-            },
-            trailingContent = { if (engine == TranslationEngineChoice.OPEN_SOURCE) TranslatorChevron() },
-            onClick = if (engine == TranslationEngineChoice.OPEN_SOURCE) ({ languageRole = LanguageRole.Source }) else null,
-        )
-        item(
-            headlineContent = { Text(stringResource(R.string.translator_layout_target)) },
-            supportingContent = { Text(languageName(targetLanguage)) },
-            trailingContent = { TranslatorChevron() },
-            onClick = { languageRole = LanguageRole.Target },
-        )
-    }
-    languageRole?.let { role ->
-        val isSource = role == LanguageRole.Source
-        LanguagePickerDialog(
-            title = stringResource(if (isSource) R.string.translator_source_language else R.string.translator_layout_target),
-            selectedLocale = if (isSource) sourceLanguage else targetLanguage,
-            options = if (engine == TranslationEngineChoice.OPEN_SOURCE) OfflineLocales else Locales,
-            onDismiss = { languageRole = null },
-            onSelect = { locale ->
-                if (isSource) onSource(locale) else onTarget(locale)
-                languageRole = null
-            },
-        )
-    }
-    if (chooseNetwork && packState == OfflinePackState.NOT_DOWNLOADED && !downloading) {
-        AppAlertDialog(
-            onDismissRequest = { chooseNetwork = false },
-            title = { Text(stringResource(R.string.translator_offline_download)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.translator_offline_oss_download))
-                    if (downloadBytes != null && downloadBytes > 0L) {
-                        Text(
-                            stringResource(
-                                R.string.translator_offline_download_size,
-                                android.text.format.Formatter.formatShortFileSize(context, downloadBytes),
-                            ),
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { chooseNetwork = false; onDownload(true) }) {
-                    Text(stringResource(R.string.translator_offline_wifi))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { chooseNetwork = false; onDownload(false) }) {
-                    Text(stringResource(R.string.translator_offline_any_network))
-                }
-            },
-        )
+private fun ClipboardAction(label: Int, action: () -> Unit) {
+    HorizontalDivider(color = SettingsDesign.divider(), modifier = Modifier.padding(horizontal = SettingsDesign.RowInset))
+    TextButton(shape = SettingsDesign.SearchShape, modifier = Modifier.padding(horizontal = 8.dp), onClick = action) {
+        Icon(HugeIcons.Clipboard, null, Modifier.size(18.dp))
+        Text(stringResource(label), Modifier.padding(start = 6.dp))
     }
 }
 
 private enum class LanguageRole { Source, Target }
 
 @Composable
-private fun EngineCheck(active: Boolean) {
-    if (active) Icon(HugeIcons.Tick01, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+private fun TranslationOptions(
+    vm: TranslatorVM,
+    engine: TranslationEngineChoice,
+    source: Locale,
+    target: Locale,
+    pack: OfflinePackInfo?,
+    fetching: Boolean,
+    model: String?,
+    openModels: () -> Unit,
+) {
+    var picking by remember(engine) { mutableStateOf<LanguageRole?>(null) }
+    var network by remember(engine, source, target) { mutableStateOf(false) }
+    val context = LocalContext.current
+    val offline = engine == TranslationEngineChoice.OPEN_SOURCE
+    val state = pack?.state
+    EngineGroup(
+        engine, TranslationEngineChoice.MODEL, R.string.translator_layout_ai,
+        R.string.translator_layout_ai_description, vm::setTranslationEngine,
+    ) {
+        item(
+            onClick = openModels,
+            headlineContent = { Text(stringResource(R.string.translator_layout_select_ai_model)) },
+            supportingContent = { Text(model ?: stringResource(R.string.translator_layout_no_model)) },
+            trailingContent = { ForwardArrow() },
+        )
+    }
+    EngineGroup(
+        engine, TranslationEngineChoice.OPEN_SOURCE, R.string.translator_layout_offline,
+        R.string.translator_layout_offline_description, vm::setTranslationEngine,
+    ) {
+        item(
+            headlineContent = { Text(stringResource(packLabel(fetching, state))) },
+            supportingContent = { if (fetching) LinearProgressIndicator(modifier = Modifier.fillMaxWidth()) },
+            trailingContent = {
+                if (fetching) {
+                    LabelButton(R.string.translator_page_cancel, vm::cancelDownload)
+                } else if (state == OfflinePackState.NOT_DOWNLOADED) {
+                    LabelButton(R.string.translator_offline_download) { network = true }
+                }
+            },
+        )
+    }
+    CardGroup {
+        item(
+            onClick = if (offline) ({ picking = LanguageRole.Source }) else null,
+            headlineContent = { Text(stringResource(R.string.translator_source_language)) },
+            supportingContent = {
+                val auto = R.string.translator_layout_automatic_source
+                Text(if (offline) languageName(source) else stringResource(auto))
+            },
+            trailingContent = { if (offline) ForwardArrow() },
+        )
+        item(
+            onClick = { picking = LanguageRole.Target },
+            headlineContent = { Text(stringResource(R.string.translator_layout_target)) },
+            supportingContent = { Text(languageName(target)) },
+            trailingContent = { ForwardArrow() },
+        )
+    }
+
+    picking?.let { role ->
+        val from = role == LanguageRole.Source
+        LanguageMenu(
+            title = if (from) R.string.translator_source_language else R.string.translator_layout_target,
+            current = if (from) source else target,
+            choices = if (offline) OfflineLocales else Locales,
+            close = { picking = null },
+        ) {
+            if (from) vm.setSourceLanguage(it) else vm.updateTargetLanguage(it)
+            picking = null
+        }
+    }
+    if (network && state == OfflinePackState.NOT_DOWNLOADED && !fetching) {
+        val bytes = pack?.downloadBytes
+        val downloadLabel = R.string.translator_offline_download
+        fun begin(wifi: Boolean) {
+            network = false
+            vm.downloadTranslationPack(wifi)
+        }
+        AppAlertDialog(
+            title = { Text(stringResource(downloadLabel)) },
+            onDismissRequest = { network = false },
+            confirmButton = { LabelButton(R.string.translator_offline_wifi) { begin(true) } },
+            dismissButton = { LabelButton(R.string.translator_offline_any_network) { begin(false) } },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.translator_offline_oss_download))
+                    if (bytes != null && bytes > 0L) {
+                        val size = android.text.format.Formatter.formatShortFileSize(context, bytes)
+                        Text(
+                            stringResource(R.string.translator_offline_download_size, size),
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+                }
+            },
+        )
+    }
+}
+
+private fun packLabel(fetching: Boolean, state: OfflinePackState?): Int {
+    if (fetching) return R.string.translator_offline_downloading
+    return when (state) {
+        OfflinePackState.READY -> R.string.translator_offline_ready
+        OfflinePackState.UNSUPPORTED -> R.string.translator_offline_unsupported
+        OfflinePackState.NOT_DOWNLOADED -> R.string.translator_offline_missing
+        else -> R.string.translator_offline_checking
+    }
 }
 
 @Composable
-private fun TranslatorChevron() {
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+private fun EngineGroup(
+    current: TranslationEngineChoice,
+    option: TranslationEngineChoice,
+    title: Int,
+    detail: Int,
+    choose: (TranslationEngineChoice) -> Unit,
+    extra: CardGroupScope.() -> Unit,
+) {
+    val active = current == option
+    CardGroup {
+        item(
+            onClick = { if (!active) choose(option) },
+            modifier = Modifier.semantics { selected = active },
+            headlineContent = { Text(stringResource(title)) },
+            supportingContent = { Text(stringResource(detail)) },
+            trailingContent = { ChoiceTick(active) },
+        )
+        if (active) extra()
+    }
+}
+
+@Composable
+private fun ChoiceTick(show: Boolean) {
+    if (!show) return
+    Icon(HugeIcons.Tick01, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+}
+
+@Composable
+private fun ForwardArrow() {
+    val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
     Icon(
         HugeIcons.ArrowRight01, null,
-        Modifier.size(18.dp).scale(scaleX = if (rtl) -1f else 1f, scaleY = 1f),
         tint = SettingsDesign.secondary(),
+        modifier = Modifier.size(18.dp).scale(direction, 1f),
     )
 }
 
 @Composable
-private fun TranslationSectionLabel(label: String) {
-    Text(
-        text = label,
-        modifier = Modifier.padding(start = SettingsDesign.RowInset, top = 12.dp, end = SettingsDesign.RowInset),
-        color = SettingsDesign.secondary(),
-        style = MaterialTheme.typography.labelLarge,
-    )
+private fun LabelButton(label: Int, action: () -> Unit) {
+    TextButton(onClick = action) { Text(stringResource(label)) }
 }
 
 private val OfflineLocales = listOf(
     Locale.SIMPLIFIED_CHINESE, Locale.ENGLISH, Locale.JAPANESE, Locale.KOREAN, Locale.GERMAN,
 )
 
-private val Locales by lazy {
-    listOf(
-        Locale.SIMPLIFIED_CHINESE,
-        Locale.ENGLISH,
-        Locale.TRADITIONAL_CHINESE,
-        Locale.JAPANESE,
-        Locale.KOREAN,
-        Locale.FRENCH,
-        Locale.GERMAN,
-        Locale.ITALIAN,
-        Locale.forLanguageTag("es-ES"),
-        Locale.forLanguageTag("ar"),
-        Locale.forLanguageTag("fa"),
-        Locale.forLanguageTag("ur")
+private val languageLabels by lazy {
+    linkedMapOf(
+        Locale.SIMPLIFIED_CHINESE to R.string.language_simplified_chinese,
+        Locale.ENGLISH to R.string.language_english,
+        Locale.TRADITIONAL_CHINESE to R.string.language_traditional_chinese,
+        Locale.JAPANESE to R.string.language_japanese,
+        Locale.KOREAN to R.string.language_korean,
+        Locale.FRENCH to R.string.language_french,
+        Locale.GERMAN to R.string.language_german,
+        Locale.ITALIAN to R.string.language_italian,
+        Locale.forLanguageTag("es-ES") to R.string.language_spanish,
+        Locale.forLanguageTag("ar") to R.string.language_arabic,
+        Locale.forLanguageTag("fa") to R.string.language_persian,
+        Locale.forLanguageTag("ur") to R.string.language_urdu,
     )
 }
 
+private val Locales by lazy { languageLabels.keys.toList() }
+
 @Composable
 private fun languageName(locale: Locale): String {
-    return when (locale) {
-        Locale.SIMPLIFIED_CHINESE -> stringResource(R.string.language_simplified_chinese)
-        Locale.ENGLISH -> stringResource(R.string.language_english)
-        Locale.TRADITIONAL_CHINESE -> stringResource(R.string.language_traditional_chinese)
-        Locale.JAPANESE -> stringResource(R.string.language_japanese)
-        Locale.KOREAN -> stringResource(R.string.language_korean)
-        Locale.FRENCH -> stringResource(R.string.language_french)
-        Locale.GERMAN -> stringResource(R.string.language_german)
-        Locale.ITALIAN -> stringResource(R.string.language_italian)
-        Locale.forLanguageTag("es-ES") -> stringResource(R.string.language_spanish)
-        Locale.forLanguageTag("ar") -> stringResource(R.string.language_arabic)
-        Locale.forLanguageTag("fa") -> stringResource(R.string.language_persian)
-        Locale.forLanguageTag("ur") -> stringResource(R.string.language_urdu)
-        else -> locale.getDisplayLanguage(Locale.getDefault())
-    }
+    val label = languageLabels[locale] ?: return locale.getDisplayLanguage(Locale.getDefault())
+    return stringResource(label)
 }
 
-
 @Composable
-private fun LanguagePickerDialog(
-    title: String,
-    selectedLocale: Locale,
-    options: List<Locale>,
-    onDismiss: () -> Unit,
-    onSelect: (Locale) -> Unit,
+private fun LanguageMenu(
+    title: Int,
+    current: Locale,
+    choices: List<Locale>,
+    close: () -> Unit,
+    select: (Locale) -> Unit,
 ) {
+    val heading = stringResource(title)
     AppAlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
+        title = { Text(heading) },
+        onDismissRequest = close,
+        confirmButton = { LabelButton(R.string.translator_page_cancel, close) },
         text = {
-            Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+            val scroll = rememberScrollState()
+            Column(Modifier.heightIn(max = 360.dp).verticalScroll(scroll)) {
                 CardGroup {
-                    options.forEach { option ->
-                        val active = option == selectedLocale
+                    for (language in choices) {
+                        val checked = language == current
                         item(
-                            modifier = Modifier.semantics { selected = active },
-                            headlineContent = { Text(languageName(option)) },
-                            trailingContent = { EngineCheck(active) },
-                            onClick = { onSelect(option) },
+                            onClick = { select(language) },
+                            modifier = Modifier.semantics { selected = checked },
+                            trailingContent = { ChoiceTick(checked) },
+                            headlineContent = { Text(languageName(language)) },
                         )
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.translator_page_cancel)) } },
     )
 }
 
 @Composable
-private fun BottomBar(
-    translating: Boolean,
-    canTranslate: Boolean,
-    onTranslate: () -> Unit,
-    onCancelTranslation: () -> Unit
-) {
+private fun TranslationActions(busy: Boolean, available: Boolean, start: () -> Unit, cancel: () -> Unit) {
     Column(Modifier.fillMaxWidth().background(SettingsDesign.card())) {
         HorizontalDivider(color = SettingsDesign.divider())
+        val sides = WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
         Row(
-            modifier = Modifier.fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-                .padding(horizontal = SettingsDesign.PageInset, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(sides))
+                .padding(horizontal = SettingsDesign.PageInset, vertical = 8.dp),
         ) {
-            Button(
-                onClick = if (translating) onCancelTranslation else onTranslate,
-                enabled = translating || canTranslate,
-                shape = SettingsDesign.SearchShape,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                colors = if (translating) {
-                    ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer,
-                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                    )
-                } else ButtonDefaults.buttonColors(),
-            ) {
-                if (!translating) {
-                    Icon(HugeIcons.LanguageCircle, null, Modifier.size(18.dp))
-                }
-                Text(
-                    stringResource(
-                        when {
-                            translating -> R.string.translator_page_cancel
-                            else -> R.string.translator_page_translate
-                        }
-                    ),
-                    modifier = Modifier.padding(start = if (translating) 0.dp else 6.dp),
+            val palette = MaterialTheme.colorScheme
+            val colors = if (busy) {
+                ButtonDefaults.buttonColors(
+                    contentColor = palette.onErrorContainer,
+                    containerColor = palette.errorContainer,
                 )
+            } else {
+                ButtonDefaults.buttonColors()
+            }
+            Button(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                shape = SettingsDesign.SearchShape,
+                colors = colors,
+                enabled = busy || available,
+                onClick = if (busy) cancel else start,
+            ) {
+                if (!busy) Icon(HugeIcons.LanguageCircle, null, Modifier.size(18.dp))
+                val label = if (busy) R.string.translator_page_cancel else R.string.translator_page_translate
+                Text(stringResource(label), Modifier.padding(start = if (busy) 0.dp else 6.dp))
             }
         }
     }

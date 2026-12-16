@@ -229,3 +229,17 @@ agent-pure 里 C2CWL 新增、但 CLmA 已删除的文件（悬浮球相关、Sp
 
 ## 页面第 F 批
 - 重写（Codex gpt-6.3-astra 起草，已人工逐个核对 diff）：chat/Background.kt、setting/SettingsSearchPage.kt、gettingstarted/GettingStartedPage.kt。公开 API、偏好键 GETTING_STARTED_SEEN_KEY、界面与跳转不变。
+
+## 页面第 G 批
+- 重写（Codex gpt-6.3-astra 起草，已人工逐个核对 diff）：setting/SettingAboutPage.kt（仓库与许可证链接保留）、setting/SettingAccessibilityPage.kt、setting/SettingPreferencesUIPage.kt、setting/SettingChatLayoutPage.kt、extensions/QuickMessagesPage.kt。公开 API、界面与设置写入不变。
+
+## 页面第 H 批
+- 重写（Codex gpt-6.3-astra 起草，已人工逐个核对 diff）：translator/TranslatorVM.kt、translator/TranslatorPage.kt、setting/SettingPreferencesGeneralPage.kt、setting/SettingToolApprovalsPage.kt。公开 API、偏好键、界面与设置写入不变。
+
+## 页面与零散文件：进度与剩余（2026-12-17 暂停时）
+- 已进 main：第 A–G 批（#744、#749、#750、#751、#752、#754、#760）。
+- 第 H 批（本 PR）：translator/TranslatorVM.kt、translator/TranslatorPage.kt、setting/SettingPreferencesGeneralPage.kt、setting/SettingToolApprovalsPage.kt。
+- 剩余可做的低/中风险页面（未开始）：extensions/PromptPage.kt、extensions/skills/*、log/LogPage.kt、log/ContextOperationLogPage.kt、setting/SettingFontsPage.kt、setting/SettingFloatingBallPage.kt、setting/SettingFilesPage.kt、setting/SettingPluginsPage.kt、setting/SettingSubAgentsPage.kt、setting/SettingSearchDetailPage.kt、setting/SettingPreferencesNetworkPage.kt、setting/SettingPreferencesThemePage.kt、setting/SettingThemePage.kt、setting/SettingRuntimePage.kt、setting/doctor/*、setting/scheduledjobs/*、stats/StatsPage.kt、imggen/*、videogen/*、assistant/AssistantPage.kt、assistant/detail 中不涉及数据层的页面、home/HomePage.kt、search/SearchPage.kt、chat 中的辅助文件（DrawerStyles、ChatMessageJumper 等），以及 common 里剩余的 Logging、JsonExpression、Request、SSE、cache 其余文件（SingleFileCacheStore 除外）。
+- 暂跳过（高风险或数据层/备份相关，需先报告）：backup/*、chat/ChatPage.kt、ChatList、ChatVM、Export、workspace/*、setting/components 的各 Provider 配置、SettingProviderPage/SettingProviderDetailPage、debug/DebugVM、HistoryVM、FavoriteVM、common/cache/SingleFileCacheStore.kt。
+- 不属于本分工：ui/components、ui/hooks、ui/theme、web/web-ui、webview/WebViewPage.kt、speech、search 模块。
+- document/src/main/java/com/artifex/mupdf/fitz/* 为 MuPDF 第三方绑定，不重写。

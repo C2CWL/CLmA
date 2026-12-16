@@ -94,6 +94,13 @@
 | ui/HazeGlassStyle.kt | 重写 | 玻璃参数、省电模式退回纯色底板不变 |
 | 新增测试 | | PickerRulesTest、MessageFooterRulesTest、ErrorCardActionTest |
 
+## 第 14 个 PR（用 Codex gpt-6.3-astra 改，人工逐个核对 diff）
+| 文件 | 处理 | 说明 |
+|---|---|---|
+| richtext/Markdown.kt | 重写 | 流式前后段拆分、代码块内公式不替换、块级公式换行折叠、引用角标、行内公式拆分、表格复制/导出 CSV 不变；拆出 internal markdownSource/markdownCsv 等 |
+| richtext/MarkdownNew.kt | 重写 | HTML 渲染路径：块级公式不折叠空白、数字区间波浪号保护、CSS 解析（rem 仍按 em 后缀处理）、进度条、任务列表不变；拆出 internal markdownCss/htmlProgressFraction |
+| 新增测试 | | MarkdownRenderingTest |
+
 ## 第 12 个 PR（用 Codex gpt-6.3-astra 改，人工逐个核对 diff）
 | 文件 | 处理 | 说明 |
 |---|---|---|
