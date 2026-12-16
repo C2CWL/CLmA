@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -50,7 +51,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -110,13 +111,14 @@ import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import kotlin.uuid.Uuid
 
-// The image-generation picker should surface any model that can OUTPUT images, not only ones
-// explicitly typed IMAGE: a model added before its type was known, or one the user tagged with an
-// image output modality by hand, still belongs there. Chat/embedding pickers stay an exact match.
-internal fun Model.matchesPickerType(pickerType: ModelType): Boolean =
-    type == pickerType ||
-        (pickerType == ModelType.IMAGE && Modality.IMAGE in outputModalities) ||
-        (pickerType == ModelType.VIDEO && Modality.VIDEO in outputModalities)
+internal fun Model.matchesPickerType(pickerType: ModelType): Boolean {
+    if (type == pickerType) return true
+    return when (pickerType) {
+        ModelType.IMAGE -> Modality.IMAGE in outputModalities
+        ModelType.VIDEO -> Modality.VIDEO in outputModalities
+        else -> false
+    }
+}
 
 class ModelListState internal constructor(
     modelId: Uuid?,
@@ -125,13 +127,10 @@ class ModelListState internal constructor(
 ) {
     var modelId by mutableStateOf(modelId)
         private set
-
     var providers by mutableStateOf(providers)
         private set
-
     var type by mutableStateOf(type)
         private set
-
     var visible by mutableStateOf(false)
         private set
 
@@ -139,17 +138,9 @@ class ModelListState internal constructor(
         get() = modelId?.let { providers.findModelById(it) }
 
     val filteredProviders: List<ProviderSetting>
-        get() = providers.fastFilter { provider ->
-            provider.enabled && provider.models.fastAny { model -> model.matchesPickerType(type) }
-        }
+        get() = providers.fastFilter { it.enabled && it.models.fastAny(::accepts) }
 
-    fun open() {
-        visible = true
-    }
-
-    fun close() {
-        visible = false
-    }
+    private fun accepts(model: Model) = model.matchesPickerType(type)
 
     internal fun update(
         modelId: Uuid?,
@@ -160,6 +151,14 @@ class ModelListState internal constructor(
         this.providers = providers
         this.type = type
     }
+
+    fun open() {
+        visible = true
+    }
+
+    fun close() {
+        visible = false
+    }
 }
 
 @Composable
@@ -168,19 +167,9 @@ fun rememberModelListState(
     providers: List<ProviderSetting>,
     type: ModelType,
 ): ModelListState {
-    return remember {
-        ModelListState(
-            modelId = modelId,
-            providers = providers,
-            type = type,
-        )
-    }.also {
-        it.update(
-            modelId = modelId,
-            providers = providers,
-            type = type,
-        )
-    }
+    val picker = remember { ModelListState(modelId, providers, type) }
+    picker.update(modelId, providers, type)
+    return picker
 }
 
 @Composable
@@ -193,24 +182,9 @@ fun ModelSelector(
     allowClear: Boolean = false,
     onSelect: (Model) -> Unit
 ) {
-    val state = rememberModelListState(
-        modelId = modelId,
-        providers = providers,
-        type = type,
-    )
-
-    ModelSelectorButton(
-        state = state,
-        modifier = modifier,
-        onlyIcon = onlyIcon,
-        allowClear = allowClear,
-        onClear = { onSelect(Model()) },
-    )
-
-    ModelListSheet(
-        state = state,
-        onSelect = onSelect,
-    )
+    val picker = rememberModelListState(modelId, providers, type)
+    ModelSelectorButton(picker, modifier, onlyIcon, allowClear) { onSelect(Model()) }
+    ModelListSheet(picker, onSelect)
 }
 
 @Composable
@@ -221,69 +195,45 @@ internal fun ModelSelectorButton(
     allowClear: Boolean = false,
     onClear: () -> Unit = {},
 ) {
-    val model = state.currentModel
-    val providerName = state.providers.firstOrNull { provider ->
-        provider.models.fastAny { it.id == model?.id }
-    }?.name
-
-    if (!onlyIcon) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TextButton(
-                onClick = {
-                    state.open()
-                },
-                modifier = modifier
-            ) {
-                if (model != null) {
-                    ModelAIIcon(
-                        modelId = model.modelId,
-                        displayName = model.displayName,
-                        providerName = providerName,
-                        modifier = Modifier.padding(end = 4.dp).size(36.dp),
-                    )
-                }
-                Text(
-                    text = model?.displayName ?: stringResource(R.string.model_list_select_model),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
-            if (allowClear && model != null) {
-                IconButton(
-                    onClick = onClear,
-                ) {
-                    Icon(
-                        imageVector = HugeIcons.Cancel01,
-                        contentDescription = stringResource(R.string.accessibility_clear_model_selection)
-                    )
-                }
+    val choice = state.currentModel
+    val owner = state.providers.firstOrNull { it.models.fastAny { entry -> entry.id == choice?.id } }
+    if (onlyIcon) {
+        IconButton(onClick = state::open) {
+            if (choice == null) {
+                Icon(HugeIcons.Cpu, stringResource(R.string.setting_model_page_chat_model), Modifier.size(20.dp))
+            } else {
+                ChoiceLogo(choice, owner?.name)
             }
         }
-    } else {
-        IconButton(
-            onClick = {
-                state.open()
-            },
-        ) {
-            if (model != null) {
-                ModelAIIcon(
-                    modelId = model.modelId,
-                    displayName = model.displayName,
-                    providerName = providerName,
-                    modifier = Modifier.size(36.dp),
-                )
-            } else {
-                Icon(
-                    imageVector = HugeIcons.Cpu,
-                    contentDescription = stringResource(R.string.setting_model_page_chat_model),
-                    modifier = Modifier.size(20.dp)
-                )
+        return
+    }
+
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        TextButton(onClick = state::open, modifier = modifier) {
+            if (choice != null) ChoiceLogo(choice, owner?.name, Modifier.padding(end = 4.dp))
+            Text(
+                choice?.displayName ?: stringResource(R.string.model_list_select_model),
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (choice != null && allowClear) {
+            IconButton(onClick = onClear) {
+                Icon(HugeIcons.Cancel01, stringResource(R.string.accessibility_clear_model_selection))
             }
         }
     }
+}
+
+@Composable
+private fun ChoiceLogo(model: Model, owner: String?, modifier: Modifier = Modifier) {
+    ModelAIIcon(
+        modelId = model.modelId,
+        displayName = model.displayName,
+        providerName = owner,
+        modifier = modifier.size(36.dp),
+    )
 }
 
 @Composable
@@ -293,746 +243,488 @@ fun ModelListSheet(
     header: (@Composable () -> Unit)? = null,
 ) {
     if (!state.visible) return
-
-    val coroutineScope = rememberCoroutineScope()
-    val sheetState = rememberBottomSheetState(
+    val scope = rememberCoroutineScope()
+    val sheet = rememberBottomSheetState(
         initialValue = SheetValue.Hidden,
-        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
     )
-
-    fun dismiss() {
-        coroutineScope.launch {
-            sheetState.hide()
+    val hide: () -> Unit = {
+        scope.launch {
+            sheet.hide()
             state.close()
         }
     }
-
-    AppBottomSheet(
-        onDismissRequest = {
-            state.close()
-        },
-        sheetState = sheetState,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxHeight(0.84f)
-                .imePadding(),
-        ) {
+    AppBottomSheet(onDismissRequest = state::close, sheetState = sheet) {
+        Column(Modifier.fillMaxHeight(0.84f).imePadding()) {
             Text(
-                text = stringResource(R.string.model_list_select_model),
-                style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, lineHeight = 23.sp, letterSpacing = 0.sp),
+                stringResource(R.string.model_list_select_model),
+                Modifier.padding(start = 19.dp, top = 4.dp, bottom = 9.dp).semantics { heading() },
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(start = 19.dp, top = 4.dp, bottom = 9.dp)
-                    .semantics { heading() },
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = 17.sp, lineHeight = 23.sp, letterSpacing = 0.sp,
+                ),
             )
-            if (header != null) {
-                header()
+            header?.invoke()
+            PickerBody(state.modelId, state.filteredProviders, state.type, hide) {
+                onSelect(it)
+                hide()
             }
-            ModelList(
-                currentModel = state.modelId,
-                providers = state.filteredProviders,
-                modelType = state.type,
-                onSelect = {
-                    onSelect(it)
-                    dismiss()
-                },
-                onDismiss = {
-                    dismiss()
-                }
-            )
         }
     }
 }
 
+internal fun pickerSelectionIndex(selected: Uuid?, favorites: List<Model>, groups: List<List<Model>>): Int {
+    if (selected == null) return 0
+    var header = if (groups.isEmpty()) 1 else 0
+    fun locate(rows: List<Model>): Int? {
+        val first = header + 1
+        header = first + rows.size
+        val offset = rows.indexOfFirst { it.id == selected }
+        return if (offset < 0) null else first + offset
+    }
+    if (favorites.isNotEmpty()) locate(favorites)?.let { return it }
+    return groups.firstNotNullOfOrNull(::locate) ?: 0
+}
+
+internal fun favoriteMove(from: Int, to: Int, count: Int, noProviders: Boolean): Pair<Int, Int>? {
+    val start = if (noProviders) 2 else 1
+    val rows = start until start + count
+    return if (from in rows && to in rows) (from - start) to (to - start) else null
+}
+
+private fun List<ProviderSetting>.pickerGroups(type: ModelType, query: String? = null) =
+    associate { source ->
+        source.id to source.models.fastFilter { candidate ->
+            candidate.matchesPickerType(type) &&
+                (query == null || candidate.displayName.contains(query, ignoreCase = true))
+        }
+    }
+
+private fun List<ProviderSetting>.headerIndices(count: Int, groups: Map<Uuid, List<Model>>): Map<Uuid, Int> {
+    var next = if (count == 0) 0 else count + 1
+    return associate { source ->
+        val index = next
+        next += 1 + groups[source.id].orEmpty().size
+        source.id to index
+    }
+}
+
 @Composable
-private fun ColumnScope.ModelList(
-    currentModel: Uuid? = null,
-    providers: List<ProviderSetting>,
-    modelType: ModelType,
-    onSelect: (Model) -> Unit,
-    onDismiss: () -> Unit
+private fun ColumnScope.PickerBody(
+    selectedId: Uuid?,
+    sources: List<ProviderSetting>,
+    type: ModelType,
+    dismiss: () -> Unit,
+    choose: (Model) -> Unit,
 ) {
-    val coroutineScope = rememberCoroutineScope()
-    val settingsStore = koinInject<SettingsStore>()
-    val settings = settingsStore.settingsFlow
-        .collectAsStateWithLifecycle()
-
-    val favoriteModels = settings.value.favoriteModels.mapNotNull { modelId ->
-        val model = settings.value.providers.findModelById(modelId) ?: return@mapNotNull null
-        if (!model.matchesPickerType(modelType)) return@mapNotNull null
-        val provider = model.findProvider(providers = settings.value.providers, checkOverwrite = false) ?: return@mapNotNull null
-        model to provider
+    val scope = rememberCoroutineScope()
+    val store = koinInject<SettingsStore>()
+    val settings by store.settingsFlow.collectAsStateWithLifecycle()
+    val favorites = settings.favoriteModels.mapNotNull { id ->
+        val entry = settings.providers.findModelById(id) ?: return@mapNotNull null
+        if (!entry.matchesPickerType(type)) return@mapNotNull null
+        entry.findProvider(settings.providers, checkOverwrite = false)?.let { entry to it }
     }
-
-    var searchKeywords by remember { mutableStateOf("") }
-    var sortFavorites by remember { mutableStateOf(false) }
-
-    val typeFilteredModelsByProvider = remember(providers, modelType) {
-        providers.associate { provider ->
-            provider.id to provider.models.fastFilter { it.matchesPickerType(modelType) }
+    var query by remember { mutableStateOf("") }
+    var sorting by remember { mutableStateOf(false) }
+    val all = remember(sources, type) { sources.pickerGroups(type) }
+    val matches = remember(sources, type, query) { sources.pickerGroups(type, query) }
+    val initial = remember(selectedId, favorites, sources, all) {
+        pickerSelectionIndex(selectedId, favorites.map { it.first }, sources.map { all[it.id].orEmpty() })
+    }
+    val list = rememberLazyListState(initialFirstVisibleItemIndex = initial)
+    val drag = rememberReorderableLazyListState(list) { origin, destination ->
+        favoriteMove(origin.index, destination.index, favorites.size, sources.isEmpty())?.let { (from, to) ->
+            // The stored order includes favorites hidden by the type filter.
+            val ids = settings.favoriteModels.toMutableList()
+            ids.add(to, ids.removeAt(from))
+            scope.launch { store.update { it.copy(favoriteModels = ids) } }
         }
     }
+    val feedback = LocalHapticFeedback.current
+    val headers = remember(sources, favorites, matches) { sources.headerIndices(favorites.size, matches) }
 
-    val searchFilteredModelsByProvider = remember(providers, modelType, searchKeywords) {
-        providers.associate { provider ->
-            provider.id to provider.models.fastFilter {
-                it.matchesPickerType(modelType) && it.displayName.contains(searchKeywords, true)
+    fun changeFavorite(id: Uuid, remove: Boolean) {
+        scope.launch {
+            store.update { current ->
+                val ids = current.favoriteModels
+                current.copy(favoriteModels = if (remove) ids.filterNot { it == id } else ids + id)
             }
         }
     }
 
-    // 计算当前选中模型的位置
-    val selectedModelPosition = remember(currentModel, favoriteModels, providers, typeFilteredModelsByProvider) {
-        if (currentModel == null) return@remember 0
-
-        var position = 0
-
-        // 跳过无providers提示
-        if (providers.isEmpty()) {
-            position += 1
-        }
-
-        // 检查是否在收藏列表中
-        val favoriteIndex = favoriteModels.indexOfFirst { it.first.id == currentModel }
-        if (favoriteIndex >= 0) {
-            if (favoriteModels.isNotEmpty()) {
-                position += 1 // favorite header
-            }
-            position += favoriteIndex
-            return@remember position
-        }
-
-        // 跳过收藏列表
-        if (favoriteModels.isNotEmpty()) {
-            position += 1 // favorite header
-            position += favoriteModels.size
-        }
-
-        // 在providers中查找
-        for (provider in providers) {
-            position += 1 // provider header
-            val models = typeFilteredModelsByProvider[provider.id].orEmpty()
-            val modelIndex = models.indexOfFirst { it.id == currentModel }
-            if (modelIndex >= 0) {
-                position += modelIndex
-                return@remember position
-            }
-            position += models.size
-        }
-
-        0
-    }
-
-    val lazyListState = rememberLazyListState(
-        initialFirstVisibleItemIndex = selectedModelPosition
-    )
-    val reorderableState = rememberReorderableLazyListState(lazyListState) { from, to ->
-        // 计算favorite models在列表中的位置偏移
-        var favoriteStartIndex = 0
-        if (providers.isEmpty()) {
-            favoriteStartIndex = 1 // no providers item
-        }
-        if (favoriteModels.isNotEmpty()) {
-            favoriteStartIndex += 1 // favorite header
-        }
-
-        val fromIndex = from.index - favoriteStartIndex
-        val toIndex = to.index - favoriteStartIndex
-
-        // 只处理favorite models范围内的拖拽
-        if (fromIndex >= 0 && toIndex >= 0 &&
-            fromIndex < favoriteModels.size && toIndex < favoriteModels.size
-        ) {
-            val newFavoriteModels = settings.value.favoriteModels.toMutableList().apply {
-                add(toIndex, removeAt(fromIndex))
-            }
-            coroutineScope.launch {
-                settingsStore.update { oldSettings ->
-                    oldSettings.copy(favoriteModels = newFavoriteModels)
-                }
-            }
-        }
-    }
-    val haptic = LocalHapticFeedback.current
-
-    val providerPositions = remember(providers, favoriteModels, searchFilteredModelsByProvider) {
-        var currentIndex = 0
-        if (providers.isEmpty()) {
-            currentIndex = 1 // no providers item
-        }
-        if (favoriteModels.isNotEmpty()) {
-            currentIndex += 1 // favorite header
-            currentIndex += favoriteModels.size // favorite models
-        }
-
-        providers.map { provider ->
-            val position = currentIndex
-            currentIndex += 1 // provider header
-            currentIndex += searchFilteredModelsByProvider[provider.id].orEmpty().size
-            provider.id to position
-        }.toMap()
-    }
-
-    ModelPickerSearch(
-        value = searchKeywords,
-        onValueChange = { searchKeywords = it },
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-    )
-
+    SearchModels(query) { query = it }
     LazyColumn(
-        state = lazyListState,
-        verticalArrangement = Arrangement.spacedBy(1.dp),
+        modifier = Modifier.weight(1f).fillMaxWidth().consumeSheetTopOverscroll(list),
+        state = list,
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 6.dp),
-        modifier = Modifier
-            .weight(1f)
-            .fillMaxWidth()
-            .consumeSheetTopOverscroll(lazyListState),
+        verticalArrangement = Arrangement.spacedBy(1.dp),
     ) {
-        if (providers.isEmpty()) {
-            item {
-                Text(
-                    text = stringResource(R.string.model_list_no_providers),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.extendColors.gray6,
-                    modifier = Modifier.padding(8.dp)
-                )
-            }
+        if (sources.isEmpty()) item {
+            Text(
+                stringResource(R.string.model_list_no_providers), Modifier.padding(8.dp),
+                color = MaterialTheme.extendColors.gray6, style = MaterialTheme.typography.bodyMedium,
+            )
         }
-
-        if (favoriteModels.isNotEmpty()) {
+        if (favorites.isNotEmpty()) {
+            val sortable = favorites.size > 1
             stickyHeader {
-                ModelPickerSectionHeader(stringResource(R.string.model_list_favorite)) {
-                    if (favoriteModels.size > 1) {
-                        TextButton(
-                            onClick = { sortFavorites = !sortFavorites },
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                            modifier = Modifier.heightIn(min = 44.dp),
-                        ) {
-                            Text(stringResource(
-                                if (sortFavorites) R.string.model_picker_finish_sorting
-                                else R.string.model_picker_sort_favorites,
-                            ))
-                        }
-                    }
+                SectionTitle(stringResource(R.string.model_list_favorite)) {
+                    if (sortable) SortButton(sorting) { sorting = !sorting }
                 }
             }
-
-            items(
-                items = favoriteModels,
-                key = { "favorite:" + it.first.id.toString() }
-            ) { (model, provider) ->
-                ReorderableItem(
-                    state = reorderableState,
-                    key = "favorite:" + model.id.toString()
-                ) { isDragging ->
-                    ModelItem(
-                        model = model,
-                        pickerType = modelType,
-                        onSelect = onSelect,
-                        modifier = Modifier
-                            .scale(if (isDragging) 0.95f else 1f)
-                            .animateItem(),
-                        providerSetting = provider,
-                        select = model.id == currentModel,
-                        onDismiss = {
-                            onDismiss()
-                        },
-                        tail = {
-                            IconButton(
-                                modifier = Modifier.size(44.dp),
-                                onClick = {
-                                    coroutineScope.launch {
-                                        settingsStore.update { settings ->
-                                            settings.copy(
-                                                favoriteModels = settings.favoriteModels.filter { it != model.id }
-                                            )
-                                        }
-                                    }
-                                }
-                            ) {
-                                Icon(
-                                    HeartIcon,
-                                    contentDescription = stringResource(R.string.chat_message_remove_favorite),
-                                    modifier = Modifier.size(17.dp),
-                                    tint = MaterialTheme.colorScheme.tertiary,
-                                )
-                            }
-                        },
-                        dragHandle = if (sortFavorites && favoriteModels.size > 1) ({
-                            Box(
-                                modifier = Modifier.size(width = 32.dp, height = 44.dp).longPressDraggableHandle(
+            items(favorites, key = { "favorite:${it.first.id}" }) { (entry, source) ->
+                ReorderableItem(state = drag, key = "favorite:${entry.id}") { moving ->
+                    PickerRow(
+                        entry, source, type, selectedId == entry.id, choose, dismiss,
+                        Modifier.scale(if (moving) 0.95f else 1f).animateItem(),
+                    ) {
+                        FavoriteButton(true) { changeFavorite(entry.id, true) }
+                        if (sortable && sorting) {
+                            DragGrip(
+                                Modifier.size(width = 32.dp, height = 44.dp).longPressDraggableHandle(
                                     onDragStarted = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                                        feedback.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
                                     },
-                                    onDragStopped = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.GestureEnd)
-                                    }
-                                ),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = HugeIcons.DragDropHorizontal,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(17.dp),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    onDragStopped = { feedback.performHapticFeedback(HapticFeedbackType.GestureEnd) },
                                 )
-                            }
-                        }) else null,
-                    )
-                }
-            }
-        }
-
-        providers.fastForEach { providerSetting ->
-            stickyHeader(key = "header:${providerSetting.id}") {
-                ModelPickerSectionHeader(providerSetting.name) {
-                    ProviderBalanceText(
-                        providerSetting = providerSetting,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        displayMode = ProviderBalanceDisplayMode.Chips,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                }
-            }
-
-            items(
-                items = searchFilteredModelsByProvider[providerSetting.id].orEmpty(),
-                key = { it.id }
-            ) { model ->
-                val favorite = settings.value.favoriteModels.contains(model.id)
-                ModelItem(
-                    model = model,
-                    pickerType = modelType,
-                    onSelect = onSelect,
-                    modifier = Modifier.animateItem(),
-                    providerSetting = providerSetting,
-                    select = currentModel == model.id,
-                    onDismiss = {
-                        onDismiss()
-                    },
-                    tail = {
-                        IconButton(
-                            modifier = Modifier.size(44.dp),
-                            onClick = {
-                                coroutineScope.launch {
-                                    settingsStore.update { settings ->
-                                        if (favorite) {
-                                            settings.copy(
-                                                favoriteModels = settings.favoriteModels.filter { it != model.id }
-                                            )
-
-                                        } else {
-                                            settings.copy(
-                                                favoriteModels = settings.favoriteModels + model.id
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        ) {
-                            if (favorite) {
-                                Icon(
-                                    HeartIcon,
-                                    contentDescription = stringResource(R.string.chat_message_remove_favorite),
-                                    modifier = Modifier.size(17.dp),
-                                    tint = MaterialTheme.colorScheme.tertiary,
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = HugeIcons.Favourite,
-                                    contentDescription = stringResource(R.string.chat_message_add_favorite),
-                                    modifier = Modifier.size(17.dp)
-                                )
-                            }
+                            )
                         }
                     }
-                )
+                }
+            }
+        }
+        sources.fastForEach { source ->
+            stickyHeader(key = "header:${source.id}") {
+                SectionTitle(source.name) {
+                    ProviderBalanceText(
+                        providerSetting = source,
+                        modifier = Modifier.weight(1f, fill = false),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                        displayMode = ProviderBalanceDisplayMode.Chips,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            items(matches[source.id].orEmpty(), key = { it.id }) { entry ->
+                val saved = entry.id in settings.favoriteModels
+                PickerRow(entry, source, type, selectedId == entry.id, choose, dismiss, Modifier.animateItem()) {
+                    FavoriteButton(saved) { changeFavorite(entry.id, saved) }
+                }
             }
         }
     }
+    ProviderStrip(list, sources, headers) { index -> scope.launch { list.animateScrollToItem(index) } }
+}
 
-    // 供应商Badge行
-    val providerBadgeListState = rememberLazyListState()
-    LaunchedEffect(lazyListState, providerPositions) {
-        // 当LazyColumn滚动时，LazyRow也跟随滚动
-        @OptIn(kotlinx.coroutines.FlowPreview::class)
-        snapshotFlow { lazyListState.firstVisibleItemIndex }
-            .distinctUntilChanged()
-            .debounce(100) // 防抖处理
-            .collect { index ->
-                val currentProvider = providerPositions.entries.findLast {
-                    index >= it.value
-                }
-                val providerIndex = providers.indexOfFirst { it.id == currentProvider?.key }
-                if (providerIndex >= 0) {
-                    providerBadgeListState.animateScrollToItem(providerIndex)
-                } else {
-                    providerBadgeListState.requestScrollToItem(0)
-                }
-            }
+@Composable
+private fun SortButton(active: Boolean, toggle: () -> Unit) {
+    TextButton(
+        onClick = toggle, modifier = Modifier.heightIn(min = 44.dp),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+    ) {
+        Text(stringResource(if (active) R.string.model_picker_finish_sorting else R.string.model_picker_sort_favorites))
     }
-    if (providers.isNotEmpty()) {
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.44f))
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-            state = providerBadgeListState
-        ) {
-            items(providers, key = { it.id }) { provider ->
-                val selected = remember(lazyListState.firstVisibleItemIndex, providerPositions, provider.id) {
-                    val index = lazyListState.firstVisibleItemIndex
-                    val current = providerPositions.entries.findLast { index >= it.value }
-                    current?.key == provider.id
-                }
-                ModelProviderChip(
-                    selected = selected,
-                    onClick = {
-                        val position = providerPositions[provider.id] ?: 0
-                        coroutineScope.launch {
-                            lazyListState.animateScrollToItem(position)
-                        }
-                    },
-                    icon = { AutoAIIcon(name = provider.name, modifier = Modifier.size(16.dp)) },
-                    label = { Text(provider.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                )
+}
+
+@Composable
+private fun DragGrip(modifier: Modifier) {
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Icon(HugeIcons.DragDropHorizontal, null, Modifier.size(17.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun FavoriteButton(saved: Boolean, click: () -> Unit) {
+    IconButton(onClick = click, modifier = Modifier.size(44.dp)) {
+        val size = Modifier.size(17.dp)
+        if (saved) {
+            Icon(HeartIcon, stringResource(R.string.chat_message_remove_favorite), size, tint = MaterialTheme.colorScheme.tertiary)
+        } else {
+            Icon(HugeIcons.Favourite, stringResource(R.string.chat_message_add_favorite), size)
+        }
+    }
+}
+
+@OptIn(kotlinx.coroutines.FlowPreview::class)
+@Composable
+private fun ProviderStrip(
+    list: LazyListState,
+    sources: List<ProviderSetting>,
+    headers: Map<Uuid, Int>,
+    jump: (Int) -> Unit,
+) {
+    val strip = rememberLazyListState()
+    fun active(row: Int) = headers.entries.lastOrNull { it.value <= row }?.key
+    LaunchedEffect(list, headers) {
+        snapshotFlow { list.firstVisibleItemIndex }.distinctUntilChanged().debounce(100).collect { row ->
+            val id = active(row)
+            val index = sources.indexOfFirst { it.id == id }
+            if (index < 0) strip.requestScrollToItem(0) else strip.animateScrollToItem(index)
+        }
+    }
+    if (sources.isEmpty()) return
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.44f))
+    LazyRow(
+        state = strip, modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        items(sources, key = { it.id }) { source ->
+            val highlighted = remember(list.firstVisibleItemIndex, headers, source.id) {
+                active(list.firstVisibleItemIndex) == source.id
             }
+            ModelProviderChip(
+                selected = highlighted,
+                icon = { AutoAIIcon(name = source.name, modifier = Modifier.size(16.dp)) },
+                label = { Text(source.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                onClick = { jump(headers[source.id] ?: 0) },
+            )
         }
     }
 }
 
 @Composable
-private fun ModelPickerSectionHeader(
-    title: String,
-    tail: @Composable RowScope.() -> Unit = {},
-) {
-    val colors = MiuixTheme.colorScheme
+private fun SectionTitle(name: String, actions: @Composable RowScope.() -> Unit) {
+    val palette = MiuixTheme.colorScheme
     Row(
-        modifier = Modifier.fillMaxWidth().background(colors.surfaceContainerHigh)
-            .padding(start = 7.dp, end = 4.dp, top = 4.dp, bottom = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        Modifier.fillMaxWidth().background(palette.surfaceContainerHigh)
+            .padding(start = 7.dp, top = 4.dp, end = 4.dp, bottom = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = title,
-            style = MiuixTheme.textStyles.footnote2.copy(fontSize = 12.sp, lineHeight = 17.sp, letterSpacing = 0.sp),
+            name, Modifier.weight(1f).semantics { heading() },
+            color = palette.onSurfaceContainerHigh,
             fontWeight = FontWeight.SemiBold,
-            color = colors.onSurfaceContainerHigh,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).semantics { heading() },
+            style = MiuixTheme.textStyles.footnote2.copy(
+                fontSize = 12.sp, lineHeight = 17.sp, letterSpacing = 0.sp,
+            ),
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
-        tail()
+        actions()
     }
 }
 
 @Composable
-private fun ModelPickerSearch(
-    value: String,
-    onValueChange: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = MiuixTheme.colorScheme
-    val style = MiuixTheme.textStyles.body2.copy(fontSize = 14.sp, lineHeight = 19.sp, letterSpacing = 0.sp)
-    val hint = stringResource(R.string.model_list_search_placeholder)
+private fun SearchModels(query: String, edit: (String) -> Unit) {
+    val palette = MiuixTheme.colorScheme
+    val font = MiuixTheme.textStyles.body2.copy(fontSize = 14.sp, lineHeight = 19.sp, letterSpacing = 0.sp)
+    val placeholder = stringResource(R.string.model_list_search_placeholder)
+    val empty = query.isEmpty()
+    val corners = RoundedCornerShape(10.dp)
     BasicTextField(
-        value = value,
-        onValueChange = onValueChange,
-        modifier = modifier.fillMaxWidth(),
-        textStyle = style.copy(color = colors.onSurface),
+        value = query,
+        onValueChange = edit,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp).fillMaxWidth(),
+        cursorBrush = SolidColor(palette.primary),
+        textStyle = font.copy(color = palette.onSurface),
         singleLine = true,
-        cursorBrush = SolidColor(colors.primary),
-        decorationBox = { input ->
-            Row(
-                modifier = Modifier.fillMaxWidth()
-                    .background(colors.surface, RoundedCornerShape(10.dp))
-                    .border(1.dp, colors.dividerLine, RoundedCornerShape(10.dp))
-                    .heightIn(min = 44.dp)
-                    .padding(start = 12.dp, end = if (value.isEmpty()) 12.dp else 3.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(HugeIcons.Search01, null, Modifier.size(17.dp), tint = colors.onSurfaceContainerHigh)
-                Box(Modifier.weight(1f)) {
-                    if (value.isEmpty()) {
-                        Text(hint, style = style, color = colors.onSurfaceContainerHigh, maxLines = 1,
-                            overflow = TextOverflow.Ellipsis)
-                    }
-                    input()
-                }
-                if (value.isNotEmpty()) {
-                    IconButton(onClick = { onValueChange("") }, modifier = Modifier.size(44.dp)) {
-                        Icon(HugeIcons.Cancel01, stringResource(R.string.model_picker_clear_search),
-                            Modifier.size(17.dp), tint = colors.onSurfaceContainerHigh)
-                    }
-                }
+    ) { field ->
+        Row(
+            Modifier.fillMaxWidth().background(palette.surface, corners)
+                .border(1.dp, palette.dividerLine, corners).heightIn(min = 44.dp)
+                .padding(start = 12.dp, end = if (empty) 12.dp else 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            val tint = palette.onSurfaceContainerHigh
+            Icon(HugeIcons.Search01, null, Modifier.size(17.dp), tint = tint)
+            Box(Modifier.weight(1f)) {
+                if (empty) Text(placeholder, style = font, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                field()
             }
-        },
-    )
+            if (!empty) IconButton(onClick = { edit("") }, modifier = Modifier.size(44.dp)) {
+                Icon(HugeIcons.Cancel01, stringResource(R.string.model_picker_clear_search), Modifier.size(17.dp), tint)
+            }
+        }
+    }
 }
 
 @Composable
-private fun ModelItem(
-    model: Model,
-    pickerType: ModelType,
-    providerSetting: ProviderSetting,
-    select: Boolean,
-    onSelect: (Model) -> Unit,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
-    tail: @Composable RowScope.() -> Unit = {},
-    dragHandle: @Composable (RowScope.() -> Unit)? = null
-) {
-    val navController = LocalNavController.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val colors = MaterialTheme.colorScheme
-    val openProvider = {
-        onDismiss()
-        navController.navigate(Screen.SettingProviderDetail(providerSetting.id.toString()))
+private fun Modifier.selectionFrame(chosen: Boolean): Modifier {
+    val palette = MaterialTheme.colorScheme
+    val corners = RoundedCornerShape(10.dp)
+    val base = fillMaxWidth().clip(corners)
+    if (chosen) return base.background(palette.primary.copy(alpha = 0.07f))
+        .border(1.dp, palette.primary.copy(alpha = 0.30f), corners)
+
+    val stroke = palette.outlineVariant.copy(alpha = 0.28f)
+    return base.drawBehind {
+        val half = size.width / 2
+        val leading = minOf(52.dp.toPx(), half)
+        val trailing = minOf(7.dp.toPx(), half)
+        val reversed = layoutDirection == LayoutDirection.Rtl
+        val left = if (reversed) trailing else leading
+        val right = size.width - (if (reversed) leading else trailing)
+        val baseline = size.height - 0.5.dp.toPx()
+        drawLine(stroke, Offset(left, baseline), Offset(right, baseline), 1.dp.toPx())
     }
-    val titleStyle = MaterialTheme.typography.bodyMedium.copy(
-        fontSize = 14.sp, lineHeight = 19.sp, letterSpacing = 0.sp,
-    )
-    val detailStyle = MaterialTheme.typography.labelSmall.copy(
-        fontSize = 11.sp, lineHeight = 15.sp, letterSpacing = 0.sp,
-    )
-    val rowShape = RoundedCornerShape(10.dp)
-    val divider = colors.outlineVariant.copy(alpha = 0.28f)
-    // Keep the name on the full row. Actions used to reserve up to 120dp next to it,
-    // forcing gateway model names to wrap even on ordinary phone widths.
+}
+
+@Composable
+private fun PickerRow(
+    entry: Model,
+    source: ProviderSetting,
+    type: ModelType,
+    chosen: Boolean,
+    choose: (Model) -> Unit,
+    dismiss: () -> Unit,
+    modifier: Modifier,
+    actions: @Composable RowScope.() -> Unit,
+) {
+    val navigator = LocalNavController.current
+    val interactions = remember { MutableInteractionSource() }
     Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(rowShape)
-            .then(
-                if (select) Modifier
-                    .background(colors.primary.copy(alpha = 0.07f))
-                    .border(1.dp, colors.primary.copy(alpha = 0.30f), rowShape)
-                else Modifier.drawBehind {
-                    val inset = 52.dp.toPx().coerceAtMost(size.width / 2)
-                    val y = size.height - 0.5.dp.toPx()
-                    val endInset = 7.dp.toPx().coerceAtMost(size.width / 2)
-                    val rtl = layoutDirection == LayoutDirection.Rtl
-                    drawLine(
-                        divider,
-                        Offset(if (rtl) endInset else inset, y),
-                        Offset(size.width - if (rtl) inset else endInset, y),
-                        1.dp.toPx(),
-                    )
-                },
-            )
-            .semantics { selected = select }
+        modifier.selectionFrame(chosen).semantics { selected = chosen }
             .combinedClickable(
-                onLongClickLabel = stringResource(R.string.model_picker_open_provider_settings),
-                onLongClick = openProvider,
-                onClick = { onSelect(model) },
-                interactionSource = interactionSource,
+                interactionSource = interactions,
                 indication = LocalIndication.current,
-            )
-            .padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 0.dp),
-        verticalAlignment = Alignment.Top,
+                onClick = { choose(entry) },
+                onLongClickLabel = stringResource(R.string.model_picker_open_provider_settings),
+                onLongClick = {
+                    dismiss()
+                    navigator.navigate(Screen.SettingProviderDetail(source.id.toString()))
+                },
+            ).padding(start = 10.dp, top = 6.dp, end = 4.dp, bottom = 0.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.Top,
     ) {
+        val tile = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f)
         Box(
-            modifier = Modifier.padding(top = 2.dp).size(32.dp)
-                .background(colors.surfaceContainerHighest.copy(alpha = 0.55f), RoundedCornerShape(10.dp)),
+            Modifier.padding(top = 2.dp).size(32.dp).background(tile, RoundedCornerShape(10.dp)),
             contentAlignment = Alignment.Center,
         ) {
             ModelAIIcon(
-                modelId = model.modelId,
-                displayName = model.displayName,
-                providerName = providerSetting.name,
-                modifier = Modifier.size(24.dp),
+                modelId = entry.modelId, displayName = entry.displayName,
+                providerName = source.name, modifier = Modifier.size(24.dp),
             )
         }
-
         Column(Modifier.weight(1f)) {
+            EntryName(entry, chosen)
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = model.displayName.ifBlank { model.modelId },
-                    style = titleStyle,
-                    color = colors.onSurface,
-                    fontWeight = if (select) FontWeight.SemiBold else FontWeight.Medium,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                if (select) {
-                    Icon(HugeIcons.Tick02, null, Modifier.size(17.dp), tint = colors.primary)
-                }
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(
                     Modifier.weight(1f).padding(vertical = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        if (providerSetting.name.isNotBlank()) {
-                            Text(
-                                text = providerSetting.name,
-                                style = detailStyle,
-                                color = colors.onSurfaceVariant,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        if (model.type != pickerType) {
-                            Text(
-                                text = stringResource(modelTypeLabel(model.type)),
-                                style = detailStyle,
-                                color = colors.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    ModelPickerCapabilities(model)
+                    EntryOrigin(source.name, entry.type, type)
+                    CapabilityLine(entry)
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    tail()
-                    dragHandle?.invoke(this)
-                }
+                Row(verticalAlignment = Alignment.CenterVertically, content = actions)
             }
         }
     }
 }
 
 @Composable
-private fun ModelPickerCapabilities(model: Model, modifier: Modifier = Modifier) {
-    val tint = MaterialTheme.colorScheme.onSurfaceVariant
-    val showModalities = model.inputModalities.any { it != Modality.TEXT } ||
-        model.outputModalities.any { it != Modality.TEXT }
-    if (!showModalities && model.abilities.isEmpty()) return
+private fun EntryName(entry: Model, chosen: Boolean) {
+    val palette = MaterialTheme.colorScheme
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            entry.displayName.ifBlank { entry.modelId }, Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontSize = 14.sp, lineHeight = 19.sp, letterSpacing = 0.sp,
+            ),
+            fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Medium,
+            color = palette.onSurface, maxLines = 3, overflow = TextOverflow.Ellipsis,
+        )
+        if (chosen) Icon(HugeIcons.Tick02, null, Modifier.size(17.dp), tint = palette.primary)
+    }
+}
 
+@Composable
+private fun EntryOrigin(provider: String, actual: ModelType, requested: ModelType) {
+    val font = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, lineHeight = 15.sp, letterSpacing = 0.sp)
+    val tint = MaterialTheme.colorScheme.onSurfaceVariant
     FlowRow(
-        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        if (provider.isNotBlank()) {
+            Text(provider, style = font, color = tint, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        if (actual != requested) Text(actual.caption(), style = font, color = tint)
+    }
+}
+
+@Composable
+private fun ModelType.caption(): String = stringResource(
+    when (this) {
+        ModelType.IMAGE -> R.string.setting_provider_page_image_model
+        ModelType.VIDEO -> R.string.setting_provider_page_video_model
+        ModelType.EMBEDDING -> R.string.setting_provider_page_embedding_model
+        ModelType.CHAT -> R.string.setting_provider_page_chat_model
+    }
+)
+
+private fun Modality.symbol(): ImageVector = when (this) {
+    Modality.AUDIO -> HugeIcons.MusicNote03
+    Modality.VIDEO -> HugeIcons.Video01
+    Modality.IMAGE -> HugeIcons.Image03
+    Modality.TEXT -> HugeIcons.Text
+}
+
+@Composable
+private fun ModalitySequence(model: Model, draw: @Composable (ImageVector, Boolean) -> Unit) {
+    model.inputModalities.fastForEach { draw(it.symbol(), false) }
+    draw(HugeIcons.ArrowRight01, true)
+    model.outputModalities.fastForEach { draw(it.symbol(), false) }
+}
+
+@Composable
+private fun CapabilityLine(entry: Model) {
+    val media = entry.inputModalities.any { it != Modality.TEXT } ||
+        entry.outputModalities.any { it != Modality.TEXT }
+    if (entry.abilities.isEmpty() && !media) return
+    val tint = MaterialTheme.colorScheme.onSurfaceVariant
+    FlowRow(
         horizontalArrangement = Arrangement.spacedBy(5.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        if (showModalities) {
-            model.inputModalities.fastForEach { ModelPickerModalityIcon(it, tint) }
-            Icon(HugeIcons.ArrowRight01, null, Modifier.size(11.dp), tint = tint)
-            model.outputModalities.fastForEach { ModelPickerModalityIcon(it, tint) }
+        if (media) ModalitySequence(entry) { symbol, arrow ->
+            Icon(symbol, null, Modifier.size(if (arrow) 11.dp else 13.dp), tint)
         }
-        model.abilities.fastForEach { ability ->
+        entry.abilities.fastForEach { ability ->
+            val size = Modifier.size(13.dp)
             when (ability) {
-                ModelAbility.TOOL -> Icon(
-                    HugeIcons.Tools, stringResource(R.string.model_picker_tool_capability),
-                    Modifier.size(13.dp), tint = tint,
-                )
                 ModelAbility.REASONING -> Icon(
-                    painterResource(R.drawable.deepthink), stringResource(R.string.model_picker_reasoning_capability),
-                    Modifier.size(13.dp), tint = tint,
+                    painterResource(R.drawable.deepthink),
+                    stringResource(R.string.model_picker_reasoning_capability), size, tint,
+                )
+                ModelAbility.TOOL -> Icon(
+                    HugeIcons.Tools, stringResource(R.string.model_picker_tool_capability), size, tint,
                 )
             }
         }
     }
-}
-
-@Composable
-private fun ModelPickerModalityIcon(modality: Modality, tint: Color) {
-    val icon = when (modality) {
-        Modality.TEXT -> HugeIcons.Text
-        Modality.IMAGE -> HugeIcons.Image03
-        Modality.AUDIO -> HugeIcons.MusicNote03
-        Modality.VIDEO -> HugeIcons.Video01
-    }
-    Icon(icon, contentDescription = null, modifier = Modifier.size(13.dp), tint = tint)
-}
-
-private fun modelTypeLabel(type: ModelType): Int = when (type) {
-    ModelType.CHAT -> R.string.setting_provider_page_chat_model
-    ModelType.EMBEDDING -> R.string.setting_provider_page_embedding_model
-    ModelType.IMAGE -> R.string.setting_provider_page_image_model
-    ModelType.VIDEO -> R.string.setting_provider_page_video_model
 }
 
 @Composable
 fun ModelTypeTag(model: Model) {
-    Tag(
-        type = TagType.DEFAULT
-    ) {
-        Text(
-            text = stringResource(modelTypeLabel(model.type))
-        )
-    }
+    Tag(type = TagType.DEFAULT) { Text(model.type.caption()) }
 }
 
 @Composable
 fun ModelModalityTag(model: Model) {
-    Tag(
-        type = TagType.DEFAULT
-    ) {
-        model.inputModalities.fastForEach { modality ->
-            Icon(
-                imageVector = when (modality) {
-                    Modality.TEXT -> HugeIcons.Text
-                    Modality.IMAGE -> HugeIcons.Image03
-                    Modality.AUDIO -> HugeIcons.MusicNote03
-                    Modality.VIDEO -> HugeIcons.Video01
-                },
-                contentDescription = null,
-                modifier = Modifier
-                    .size(LocalTextStyle.current.lineHeight.toDp())
-                    .padding(1.dp)
-            )
-        }
-        Icon(
-            imageVector = HugeIcons.ArrowRight01,
-            contentDescription = null,
-            modifier = Modifier.size(LocalTextStyle.current.lineHeight.toDp())
-        )
-        model.outputModalities.fastForEach { modality ->
-            Icon(
-                imageVector = when (modality) {
-                    Modality.TEXT -> HugeIcons.Text
-                    Modality.IMAGE -> HugeIcons.Image03
-                    Modality.AUDIO -> HugeIcons.MusicNote03
-                    Modality.VIDEO -> HugeIcons.Video01
-                },
-                contentDescription = null,
-                modifier = Modifier
-                    .size(LocalTextStyle.current.lineHeight.toDp())
-                    .padding(1.dp)
-            )
+    Tag(type = TagType.DEFAULT) {
+        ModalitySequence(model) { vector, arrow ->
+            val bounds = Modifier.size(LocalTextStyle.current.lineHeight.toDp())
+            Icon(vector, null, if (arrow) bounds else bounds.padding(1.dp))
         }
     }
 }
 
 @Composable
 fun ModelAbilityTag(model: Model) {
-    model.abilities.fastForEach { ability ->
-        when (ability) {
-            ModelAbility.TOOL -> {
-                Tag(
-                    type = TagType.DEFAULT
-                ) {
-                    Icon(
-                        imageVector = HugeIcons.Tools,
-                        contentDescription = null,
-                        modifier = Modifier.size(LocalTextStyle.current.lineHeight.toDp())
-                    )
-                }
-            }
-
-            ModelAbility.REASONING -> {
-                Tag(
-                    type = TagType.DEFAULT
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.deepthink),
-                        contentDescription = null,
-                        modifier = Modifier.size(LocalTextStyle.current.lineHeight.toDp()),
-                    )
-                }
+    model.abilities.fastForEach { feature ->
+        Tag(type = TagType.DEFAULT) {
+            val bounds = Modifier.size(LocalTextStyle.current.lineHeight.toDp())
+            when (feature) {
+                ModelAbility.REASONING -> Icon(painterResource(R.drawable.deepthink), null, bounds)
+                ModelAbility.TOOL -> Icon(HugeIcons.Tools, null, bounds)
             }
         }
     }
