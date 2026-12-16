@@ -24,187 +24,45 @@ import {
 import { copyTextToClipboard } from "~/lib/clipboard";
 import { cn } from "~/lib/utils";
 
-const MAX_SHIKI_CODE_LENGTH = 12000;
-const SHIKI_CACHE_LIMIT = 200;
-const SHIKI_THEME_LIGHT = "catppuccin-latte";
-const SHIKI_THEME_DARK = "catppuccin-mocha";
-
-interface KeyedToken {
-  key: string;
-  token: ThemedToken;
-}
-
-interface KeyedLine {
-  key: string;
-  tokens: KeyedToken[];
-}
-
 interface TokenizedCode {
   bg: string;
   fg: string;
   tokens: ThemedToken[][];
 }
 
-type CodeBlockProps = HTMLAttributes<HTMLDivElement> & {
-  code: string;
-  language: string;
-  onPreview?: () => void;
-  showLineNumbers?: boolean;
-  wrapLines?: boolean;
-};
+type Engine = HighlighterGeneric<BundledLanguage, BundledTheme>;
+type Listener = (value: TokenizedCode) => void;
 
-interface CodeBlockContextType {
-  code: string;
-  language: string;
-}
+const palette = { light: "catppuccin-latte", dark: "catppuccin-mocha" } as const;
+const engines = new Map<BundledLanguage, Engine | Promise<Engine>>();
+const recent = new Map<string, TokenizedCode>();
+const waiting = new Map<string, Set<Listener>>();
 
-const ITALIC_STYLES = new Set([1, 3, 5, 7]);
-const BOLD_STYLES = new Set([2, 3, 6, 7]);
-const UNDERLINE_STYLES = new Set([4, 5, 6, 7]);
-
-const CodeBlockContext = React.createContext<CodeBlockContextType>({
-  code: "",
-  language: "text",
-});
-
-const DEFAULT_DOWNLOAD_FILE_NAME = "code.txt";
-const CODE_LANGUAGE_EXTENSION_MAP: Record<string, string> = {
-  bash: "sh",
-  csharp: "cs",
-  javascript: "js",
-  js: "js",
-  jsx: "jsx",
-  kotlin: "kt",
-  markdown: "md",
-  plaintext: "txt",
-  python: "py",
-  shell: "sh",
-  typescript: "ts",
-  tsx: "tsx",
-};
-
-function toDownloadFileName(language: string): string {
-  const normalized = language.trim().toLowerCase();
-  if (!normalized) {
-    return DEFAULT_DOWNLOAD_FILE_NAME;
+function plain(source: string): TokenizedCode {
+  const tokens: ThemedToken[][] = [];
+  for (const content of source.split("\n")) {
+    tokens.push(content ? [{ content, color: "inherit" } as ThemedToken] : []);
   }
+  return { tokens, fg: "inherit", bg: "transparent" };
+}
 
-  const mappedExtension = CODE_LANGUAGE_EXTENSION_MAP[normalized];
-  if (mappedExtension) {
-    return `code.${mappedExtension}`;
+function tokenize(engine: Engine, lang: BundledLanguage, source: string): TokenizedCode {
+  const { tokens, fg, bg } = engine.codeToTokens(source, { lang, themes: palette });
+  return { bg: bg ?? "transparent", fg: fg ?? "inherit", tokens };
+}
+
+function remember(id: string, value: TokenizedCode) {
+  recent.delete(id);
+  recent.set(id, value);
+  if (recent.size > 200) {
+    const first = recent.keys().next();
+    if (!first.done) recent.delete(first.value);
   }
-
-  const safeExtension = normalized.replace(/[^a-z0-9]+/g, "");
-  if (!safeExtension) {
-    return DEFAULT_DOWNLOAD_FILE_NAME;
-  }
-
-  return `code.${safeExtension}`;
+  return value;
 }
 
-const highlighterCache = new Map<
-  BundledLanguage,
-  Promise<HighlighterGeneric<BundledLanguage, BundledTheme>>
->();
-const resolvedHighlighters = new Map<
-  BundledLanguage,
-  HighlighterGeneric<BundledLanguage, BundledTheme>
->();
-const tokensCache = new Map<string, TokenizedCode>();
-const subscribers = new Map<string, Set<(result: TokenizedCode) => void>>();
-
-function resolveShikiLanguage(language: string): BundledLanguage | null {
-  const normalized = language.trim().toLowerCase();
-  if (!normalized) {
-    return null;
-  }
-
-  if (!Object.prototype.hasOwnProperty.call(bundledLanguages, normalized)) {
-    return null;
-  }
-
-  return normalized as BundledLanguage;
-}
-
-function getTokensCacheKey(code: string, language: BundledLanguage): string {
-  return `${language}\u0000${code}`;
-}
-
-function readTokensFromCache(cacheKey: string): TokenizedCode | null {
-  const cached = tokensCache.get(cacheKey);
-  if (!cached) {
-    return null;
-  }
-
-  tokensCache.delete(cacheKey);
-  tokensCache.set(cacheKey, cached);
-  return cached;
-}
-
-function writeTokensToCache(cacheKey: string, tokenized: TokenizedCode): void {
-  if (tokensCache.size >= SHIKI_CACHE_LIMIT) {
-    const oldest = tokensCache.keys().next().value;
-    if (typeof oldest === "string") {
-      tokensCache.delete(oldest);
-    }
-  }
-
-  tokensCache.set(cacheKey, tokenized);
-}
-
-function getHighlighter(
-  language: BundledLanguage,
-): Promise<HighlighterGeneric<BundledLanguage, BundledTheme>> {
-  const cached = highlighterCache.get(language);
-  if (cached) {
-    return cached;
-  }
-
-  const highlighterPromise = createHighlighter({
-    langs: [language],
-    themes: [SHIKI_THEME_LIGHT, SHIKI_THEME_DARK],
-  });
-  highlighterCache.set(language, highlighterPromise);
-  return highlighterPromise;
-}
-
-function createRawTokens(code: string): TokenizedCode {
-  return {
-    bg: "transparent",
-    fg: "inherit",
-    tokens: code.split("\n").map((line) =>
-      line === ""
-        ? []
-        : [
-            {
-              color: "inherit",
-              content: line,
-            } as ThemedToken,
-          ],
-    ),
-  };
-}
-
-function addKeysToTokens(lines: ThemedToken[][]): KeyedLine[] {
-  return lines.map((line, lineIndex) => ({
-    key: `line-${lineIndex}`,
-    tokens: line.map((token, tokenIndex) => ({
-      key: `line-${lineIndex}-${tokenIndex}`,
-      token,
-    })),
-  }));
-}
-
-function isItalic(fontStyle: number | undefined): boolean {
-  return ITALIC_STYLES.has(fontStyle ?? 0);
-}
-
-function isBold(fontStyle: number | undefined): boolean {
-  return BOLD_STYLES.has(fontStyle ?? 0);
-}
-
-function isUnderline(fontStyle: number | undefined): boolean {
-  return UNDERLINE_STYLES.has(fontStyle ?? 0);
+function requestId(language: string, code: string) {
+  return language + "\0" + code;
 }
 
 export function highlightCode(
@@ -212,507 +70,340 @@ export function highlightCode(
   language: BundledLanguage,
   callback?: (result: TokenizedCode) => void,
 ): TokenizedCode | null {
-  const tokensCacheKey = getTokensCacheKey(code, language);
-  const cached = readTokensFromCache(tokensCacheKey);
-  if (cached) {
-    return cached;
+  const id = requestId(language, code);
+  const hit = recent.get(id);
+  if (hit) return remember(id, hit);
+
+  let engine = engines.get(language);
+  if (!engine) {
+    engine = createHighlighter({ themes: Object.values(palette), langs: [language] });
+    engines.set(language, engine);
+  }
+  if ("codeToTokens" in engine) {
+    return remember(id, tokenize(engine, language, code));
   }
 
-  // Synchronous path: if the highlighter is already loaded, highlight immediately
-  const resolved = resolvedHighlighters.get(language);
-  if (resolved) {
-    const tokenResult = resolved.codeToTokens(code, {
-      lang: language,
-      themes: {
-        light: SHIKI_THEME_LIGHT,
-        dark: SHIKI_THEME_DARK,
-      },
-    });
-
-    const tokenized: TokenizedCode = {
-      bg: tokenResult.bg ?? "transparent",
-      fg: tokenResult.fg ?? "inherit",
-      tokens: tokenResult.tokens,
-    };
-
-    writeTokensToCache(tokensCacheKey, tokenized);
-    return tokenized;
+  const listeners = waiting.get(id);
+  if (listeners) {
+    if (callback) listeners.add(callback);
+    return null;
   }
 
-  // Async path: first time loading this language's highlighter
-  if (callback) {
-    if (!subscribers.has(tokensCacheKey)) {
-      subscribers.set(tokensCacheKey, new Set());
-    }
-    subscribers.get(tokensCacheKey)?.add(callback);
+  const queue = new Set<Listener>();
+  if (callback) queue.add(callback);
+  waiting.set(id, queue);
+
+  function publish(value: TokenizedCode) {
+    remember(id, value);
+    waiting.delete(id);
+    for (const notify of queue) notify(value);
   }
 
-  void getHighlighter(language)
-    .then((highlighter) => {
-      resolvedHighlighters.set(language, highlighter);
-
-      const tokenResult = highlighter.codeToTokens(code, {
-        lang: language,
-        themes: {
-          light: SHIKI_THEME_LIGHT,
-          dark: SHIKI_THEME_DARK,
-        },
-      });
-
-      const tokenized: TokenizedCode = {
-        bg: tokenResult.bg ?? "transparent",
-        fg: tokenResult.fg ?? "inherit",
-        tokens: tokenResult.tokens,
-      };
-
-      writeTokensToCache(tokensCacheKey, tokenized);
-      const subs = subscribers.get(tokensCacheKey);
-      if (subs) {
-        for (const sub of subs) {
-          sub(tokenized);
-        }
-        subscribers.delete(tokensCacheKey);
-      }
-    })
-    .catch((e) => {
-      const fallback = createRawTokens(code);
-      writeTokensToCache(tokensCacheKey, fallback);
-      const subs = subscribers.get(tokensCacheKey);
-      if (subs) {
-        for (const sub of subs) {
-          sub(fallback);
-        }
-        subscribers.delete(tokensCacheKey);
-      }
-    });
-
+  void engine.then(loaded => {
+    engines.set(language, loaded);
+    publish(tokenize(loaded, language, code));
+  }).catch(() => publish(plain(code)));
   return null;
 }
 
-const LINE_NUMBER_CLASSES = cn(
-  "block",
-  "before:mr-4",
-  "before:inline-block",
-  "before:w-8",
-  "before:text-right",
-  "before:font-mono",
-  "before:text-muted-foreground/50",
-  "before:select-none",
-  "before:content-[counter(line)]",
-  "before:[counter-increment:line]",
-);
-
-function TokenSpan({ token }: { token: ThemedToken }) {
-  return (
-    <span
-      className="dark:!bg-[var(--shiki-dark-bg)] dark:!text-[var(--shiki-dark)]"
-      style={
-        {
-          backgroundColor: token.bgColor,
-          color: token.color,
-          fontStyle: isItalic(token.fontStyle) ? "italic" : undefined,
-          fontWeight: isBold(token.fontStyle) ? "bold" : undefined,
-          textDecoration: isUnderline(token.fontStyle) ? "underline" : undefined,
-          ...token.htmlStyle,
-        } as CSSProperties
-      }
-    >
-      {token.content}
-    </span>
+function useHighlight(code: string, language: BundledLanguage | null) {
+  const lang = code.length <= 12000 && language ? language : null;
+  const [value, display] = React.useState(() =>
+    (lang && highlightCode(code, lang)) || plain(code)
   );
-}
-
-function LineSpan({
-  keyedLine,
-  showLineNumbers,
-}: {
-  keyedLine: KeyedLine;
-  showLineNumbers: boolean;
-}) {
-  return (
-    <span className={showLineNumbers ? LINE_NUMBER_CLASSES : "block"}>
-      {keyedLine.tokens.length === 0
-        ? "\n"
-        : keyedLine.tokens.map(({ key, token }) => <TokenSpan key={key} token={token} />)}
-    </span>
-  );
-}
-
-const CodeBlockBody = React.memo(
-  ({
-    className,
-    showLineNumbers,
-    tokenized,
-    wrapLines,
-  }: {
-    className?: string;
-    showLineNumbers: boolean;
-    tokenized: TokenizedCode;
-    wrapLines: boolean;
-  }) => {
-    const preStyle = React.useMemo(
-      () => ({
-        backgroundColor: tokenized.bg,
-        color: tokenized.fg,
-      }),
-      [tokenized.bg, tokenized.fg],
-    );
-
-    const keyedLines = React.useMemo(() => addKeysToTokens(tokenized.tokens), [tokenized.tokens]);
-
-    return (
-      <pre
-        className={cn("m-0 p-3 text-sm", wrapLines ? "whitespace-pre-wrap" : "whitespace-pre", className)}
-        style={preStyle}
-      >
-        <code
-          className={cn(
-            "font-mono leading-relaxed",
-            showLineNumbers && "[counter-increment:line_0] [counter-reset:line]",
-          )}
-        >
-          {keyedLines.map((keyedLine) => (
-            <LineSpan key={keyedLine.key} keyedLine={keyedLine} showLineNumbers={showLineNumbers} />
-          ))}
-        </code>
-      </pre>
-    );
-  },
-  (prevProps, nextProps) =>
-    prevProps.className === nextProps.className &&
-    prevProps.showLineNumbers === nextProps.showLineNumbers &&
-    prevProps.wrapLines === nextProps.wrapLines &&
-    prevProps.tokenized === nextProps.tokenized,
-);
-
-CodeBlockBody.displayName = "CodeBlockBody";
-
-export function CodeBlockContainer({
-  className,
-  language,
-  style,
-  ...props
-}: HTMLAttributes<HTMLDivElement> & { language: string }) {
-  return (
-    <div
-      className={cn(
-        "code-block group relative w-full overflow-hidden rounded-lg border border-border",
-        className,
-      )}
-      data-language={language}
-      style={style}
-      {...props}
-    />
-  );
-}
-
-export function CodeBlockHeader({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn("code-block-header", className)} {...props} />;
-}
-
-export function CodeBlockTitle({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn("flex items-center gap-2", className)} {...props} />;
-}
-
-export function CodeBlockLanguage({ className, ...props }: HTMLAttributes<HTMLSpanElement>) {
-  return <span className={cn("code-block-language", className)} {...props} />;
-}
-
-export function CodeBlockActions({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn("code-block-actions", className)} {...props} />;
-}
-
-export function CodeBlockContent({
-  code,
-  language,
-  showLineNumbers = false,
-  wrapLines = false,
-}: {
-  code: string;
-  language: BundledLanguage | null;
-  showLineNumbers?: boolean;
-  wrapLines?: boolean;
-}) {
-  const rawTokens = React.useMemo(() => createRawTokens(code), [code]);
-  const shouldHighlight = Boolean(language) && code.length <= MAX_SHIKI_CODE_LENGTH;
-
-  const [tokenized, setTokenized] = React.useState<TokenizedCode>(() => {
-    if (!shouldHighlight || !language) {
-      return rawTokens;
-    }
-
-    return highlightCode(code, language) ?? rawTokens;
-  });
 
   React.useEffect(() => {
-    if (!shouldHighlight || !language) {
-      setTokenized(rawTokens);
+    if (!lang) {
+      display(plain(code));
       return;
     }
-
-    let cancelled = false;
-    const tokensCacheKey = getTokensCacheKey(code, language);
-    const onHighlighted = (result: TokenizedCode) => {
-      if (!cancelled) {
-        setTokenized(result);
-      }
-    };
-
-    const nextTokenized = highlightCode(code, language, onHighlighted);
-    if (nextTokenized) {
-      setTokenized(nextTokenized);
-    }
-    // If null (async loading), keep previous tokenized state to avoid flash
-
+    const receive: Listener = result => display(result);
+    const available = highlightCode(code, lang, receive);
+    if (available) display(available);
     return () => {
-      cancelled = true;
-      const subs = subscribers.get(tokensCacheKey);
-      subs?.delete(onHighlighted);
-      if (subs && subs.size === 0) {
-        subscribers.delete(tokensCacheKey);
-      }
+      waiting.get(requestId(lang, code))?.delete(receive);
     };
-  }, [code, language, rawTokens, shouldHighlight]);
+  }, [code, lang]);
+  return value;
+}
 
+const themeClasses = "dark:!bg-[var(--shiki-dark-bg)] dark:!text-[var(--shiki-dark)]";
+const numbered = cn(
+  "block before:mr-4 before:inline-block before:w-8 before:text-right before:font-mono before:text-muted-foreground/50 before:select-none before:content-[counter(line)] before:[counter-increment:line]",
+);
+
+function paint({ color, bgColor, content, fontStyle, htmlStyle }: ThemedToken, index: number) {
+  const flags = fontStyle && fontStyle > 0 && fontStyle <= 7 ? fontStyle : 0;
+  const style = {
+    backgroundColor: bgColor,
+    color,
+    fontStyle: flags & 1 ? "italic" : undefined,
+    fontWeight: flags & 2 ? "bold" : undefined,
+    textDecoration: flags & 4 ? "underline" : undefined,
+    ...htmlStyle,
+  } as CSSProperties;
+  return <span key={index} className={themeClasses} style={style}>{content}</span>;
+}
+
+const Source = React.memo(function Source({
+  value, numbers, wrap,
+}: { value: TokenizedCode; numbers: boolean; wrap: boolean }) {
+  const whitespace = wrap ? "whitespace-pre-wrap" : "whitespace-pre";
+  const counter = numbers && "[counter-increment:line_0] [counter-reset:line]";
   return (
-    <div className={cn("code-block-content relative", wrapLines ? "overflow-y-auto overflow-x-hidden" : "overflow-auto")}>
-      <CodeBlockBody
-        className="dark:!bg-[var(--shiki-dark-bg)] dark:!text-[var(--shiki-dark)]"
-        showLineNumbers={showLineNumbers}
-        tokenized={tokenized}
-        wrapLines={wrapLines}
-      />
+    <pre
+      style={{ backgroundColor: value.bg, color: value.fg }}
+      className={cn("m-0 p-3 text-sm", whitespace, themeClasses)}
+    >
+      <code className={cn("font-mono leading-relaxed", counter)}>
+        {value.tokens.map((line, index) => (
+          <span key={index} className={numbers ? numbered : "block"}>
+            {line.length ? line.map(paint) : "\n"}
+          </span>
+        ))}
+      </code>
+    </pre>
+  );
+});
+
+type ContentProps = {
+  language: BundledLanguage | null;
+  code: string;
+  wrapLines?: boolean;
+  showLineNumbers?: boolean;
+};
+
+export function CodeBlockContent(props: ContentProps) {
+  const { code, language, wrapLines = false, showLineNumbers = false } = props;
+  const value = useHighlight(code, language);
+  const overflow = wrapLines ? "overflow-y-auto overflow-x-hidden" : "overflow-auto";
+  return (
+    <div className={cn("code-block-content relative", overflow)}>
+      <Source value={value} numbers={showLineNumbers} wrap={wrapLines} />
     </div>
   );
 }
 
-export type CodeBlockCopyButtonProps = ComponentProps<typeof Button> & {
+type DivProps = HTMLAttributes<HTMLDivElement>;
+
+export function CodeBlockContainer(props: DivProps & { language: string }) {
+  const { language, className, ...attributes } = props;
+  const base = "code-block group relative w-full overflow-hidden rounded-lg border border-border";
+  return <div data-language={language} className={cn(base, className)} {...attributes} />;
+}
+
+function section(base: string, { className, ...attributes }: DivProps) {
+  return <div {...attributes} className={cn(base, className)} />;
+}
+
+export function CodeBlockActions(props: DivProps) {
+  return section("code-block-actions", props);
+}
+
+export function CodeBlockTitle(props: DivProps) {
+  return section("flex items-center gap-2", props);
+}
+
+export function CodeBlockHeader(props: DivProps) {
+  return section("code-block-header", props);
+}
+
+export function CodeBlockLanguage(props: HTMLAttributes<HTMLSpanElement>) {
+  return <span {...props} className={cn("code-block-language", props.className)} />;
+}
+
+const Snippet = React.createContext({ code: "", language: "text" });
+type ButtonProps = ComponentProps<typeof Button>;
+
+function Action({ className, ...attributes }: ButtonProps) {
+  return (
+    <Button
+      size="xs"
+      variant="ghost"
+      type="button"
+      className={cn("code-block-copy h-6 px-1.5", className)}
+      {...attributes}
+    />
+  );
+}
+
+export type CodeBlockPreviewButtonProps = Omit<ButtonProps, "onClick"> & {
+  onPreview: () => void;
+};
+
+export function CodeBlockPreviewButton(props: CodeBlockPreviewButtonProps) {
+  const { t } = useTranslation("markdown");
+  const { onPreview, children, ...attributes } = props;
+  return (
+    <Action aria-label={t("code_block.preview_code")} onClick={onPreview} {...attributes}>
+      {children ?? <span>{t("code_block.preview")}</span>}
+    </Action>
+  );
+}
+
+export type CodeBlockCopyButtonProps = ButtonProps & {
   onCopy?: () => void;
   onError?: (error: Error) => void;
   timeout?: number;
 };
 
-export function CodeBlockCopyButton({
-  children,
-  className,
-  onCopy,
-  onError,
-  timeout = 2000,
-  ...props
-}: CodeBlockCopyButtonProps) {
+export function CodeBlockCopyButton(props: CodeBlockCopyButtonProps) {
+  const { children, timeout = 2000, onCopy, onError, ...attributes } = props;
+  const { code } = React.useContext(Snippet);
   const { t } = useTranslation("markdown");
-  const [isCopied, setIsCopied] = React.useState(false);
-  const timeoutRef = React.useRef<number>(0);
-  const { code } = React.useContext(CodeBlockContext);
+  const timer = React.useRef(0);
+  const [copied, mark] = React.useState(false);
+  const Icon = copied ? Check : Copy;
 
-  const copyToClipboard = React.useCallback(async () => {
-    if (isCopied) {
-      return;
-    }
+  React.useEffect(() => {
+    return () => window.clearTimeout(timer.current);
+  }, []);
 
+  async function copy() {
+    if (copied) return;
     try {
       await copyTextToClipboard(code);
-      setIsCopied(true);
+      mark(true);
       onCopy?.();
-      timeoutRef.current = window.setTimeout(() => {
-        setIsCopied(false);
-      }, timeout);
-    } catch (error) {
-      onError?.(error as Error);
+      timer.current = window.setTimeout(() => mark(false), timeout);
+    } catch (cause) {
+      onError?.(cause as Error);
     }
-  }, [code, isCopied, onCopy, onError, timeout]);
-
-  React.useEffect(
-    () => () => {
-      window.clearTimeout(timeoutRef.current);
-    },
-    [],
-  );
+  }
 
   return (
-    <Button
-      aria-label={t("code_block.copy_code")}
-      className={cn("code-block-copy h-6 px-1.5", className)}
-      onClick={copyToClipboard}
-      size="xs"
-      type="button"
-      variant="ghost"
-      {...props}
-    >
-      {children ??
-        (isCopied ? (
-          <>
-            <Check className="size-3" />
-            <span>{t("code_block.copied")}</span>
-          </>
-        ) : (
-          <>
-            <Copy className="size-3" />
-            <span>{t("code_block.copy")}</span>
-          </>
-        ))}
-    </Button>
+    <Action aria-label={t("code_block.copy_code")} onClick={copy} {...attributes}>
+      {children ?? (
+        <>
+          <Icon className="size-3" />
+          <span>{copied ? t("code_block.copied") : t("code_block.copy")}</span>
+        </>
+      )}
+    </Action>
   );
 }
 
-export type CodeBlockPreviewButtonProps = Omit<ComponentProps<typeof Button>, "onClick"> & {
-  onPreview: () => void;
-};
-
-export function CodeBlockPreviewButton({
-  children,
-  className,
-  onPreview,
-  ...props
-}: CodeBlockPreviewButtonProps) {
-  const { t } = useTranslation("markdown");
-  return (
-    <Button
-      aria-label={t("code_block.preview_code")}
-      className={cn("code-block-copy h-6 px-1.5", className)}
-      onClick={onPreview}
-      size="xs"
-      type="button"
-      variant="ghost"
-      {...props}
-    >
-      {children ?? <span>{t("code_block.preview")}</span>}
-    </Button>
-  );
+function saveSource(code: string, language: string) {
+  const extensions: Record<string, string> = {
+    bash: "sh", shell: "sh", csharp: "cs", javascript: "js", kotlin: "kt",
+    markdown: "md", plaintext: "txt", python: "py", typescript: "ts",
+  };
+  const name = language.trim().toLowerCase();
+  const suffix = extensions[name] || name.replace(/[^a-z0-9]/g, "") || "txt";
+  const file = new Blob([code], { type: "text/plain;charset=utf-8" });
+  const href = window.URL.createObjectURL(file);
+  const anchor = document.createElement("a");
+  try {
+    Object.assign(anchor, { href, download: `code.${suffix}` });
+    document.body.append(anchor);
+    anchor.click();
+  } finally {
+    anchor.remove();
+    window.URL.revokeObjectURL(href);
+  }
 }
 
-export type CodeBlockDownloadButtonProps = ComponentProps<typeof Button> & {
+export type CodeBlockDownloadButtonProps = ButtonProps & {
   onDownload?: () => void;
   onError?: (error: Error) => void;
 };
 
-export function CodeBlockDownloadButton({
-  children,
-  className,
-  onDownload,
-  onError,
-  ...props
-}: CodeBlockDownloadButtonProps) {
+export function CodeBlockDownloadButton(props: CodeBlockDownloadButtonProps) {
+  const { children, onDownload, onError, ...attributes } = props;
   const { t } = useTranslation("markdown");
-  const { code, language } = React.useContext(CodeBlockContext);
-
-  const handleDownload = React.useCallback(() => {
+  const snippet = React.useContext(Snippet);
+  function download() {
     if (typeof window === "undefined") {
       onError?.(new Error(t("code_block.window_not_available")));
       return;
     }
-
     try {
-      const blob = new Blob([code], { type: "text/plain;charset=utf-8" });
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = toDownloadFileName(language);
-      document.body.append(link);
-      link.click();
-      link.remove();
-      window.URL.revokeObjectURL(url);
+      saveSource(snippet.code, snippet.language);
       onDownload?.();
-    } catch (error) {
-      onError?.(error as Error);
+    } catch (cause) {
+      onError?.(cause as Error);
     }
-  }, [code, language, onDownload, onError, t]);
-
+  }
   return (
-    <Button
-      aria-label={t("code_block.download_code")}
-      className={cn("code-block-copy h-6 px-1.5", className)}
-      onClick={handleDownload}
-      size="xs"
-      type="button"
-      variant="ghost"
-      {...props}
-    >
+    <Action aria-label={t("code_block.download_code")} onClick={download} {...attributes}>
       {children ?? (
         <>
           <Download className="size-3" />
           <span>{t("code_block.download")}</span>
         </>
       )}
-    </Button>
+    </Action>
   );
 }
 
 export type CodeBlockLanguageSelectorProps = ComponentProps<typeof Select>;
-
-export function CodeBlockLanguageSelector(props: CodeBlockLanguageSelectorProps) {
-  return <Select {...props} />;
-}
-
 export type CodeBlockLanguageSelectorTriggerProps = ComponentProps<typeof SelectTrigger>;
-
-export function CodeBlockLanguageSelectorTrigger({
-  className,
-  ...props
-}: CodeBlockLanguageSelectorTriggerProps) {
-  return (
-    <SelectTrigger
-      className={cn("h-7 border-none bg-transparent px-2 text-xs shadow-none", className)}
-      size="sm"
-      {...props}
-    />
-  );
-}
-
-export type CodeBlockLanguageSelectorValueProps = ComponentProps<typeof SelectValue>;
-
-export function CodeBlockLanguageSelectorValue(props: CodeBlockLanguageSelectorValueProps) {
-  return <SelectValue {...props} />;
-}
-
 export type CodeBlockLanguageSelectorContentProps = ComponentProps<typeof SelectContent>;
-
-export function CodeBlockLanguageSelectorContent({
-  align = "end",
-  ...props
-}: CodeBlockLanguageSelectorContentProps) {
-  return <SelectContent align={align} {...props} />;
-}
-
+export type CodeBlockLanguageSelectorValueProps = ComponentProps<typeof SelectValue>;
 export type CodeBlockLanguageSelectorItemProps = ComponentProps<typeof SelectItem>;
 
-export function CodeBlockLanguageSelectorItem(props: CodeBlockLanguageSelectorItemProps) {
-  return <SelectItem {...props} />;
+export function CodeBlockLanguageSelector(props: CodeBlockLanguageSelectorProps) {
+  return React.createElement(Select, props);
 }
 
-export function CodeBlock({
-  className,
-  code,
-  language,
-  onPreview,
-  showLineNumbers = false,
-  wrapLines = false,
-  ...props
-}: CodeBlockProps) {
-  const displayLanguage = language || "text";
-  const previewLanguage = React.useMemo(() => getCodePreviewLanguage(language), [language]);
-  const canPreview = Boolean(onPreview && previewLanguage);
-  const shikiLanguage = React.useMemo(() => resolveShikiLanguage(language), [language]);
-  const contextValue = React.useMemo(
-    () => ({ code, language: displayLanguage }),
-    [code, displayLanguage],
+export function CodeBlockLanguageSelectorTrigger(props: CodeBlockLanguageSelectorTriggerProps) {
+  const base = "h-7 border-none bg-transparent px-2 text-xs shadow-none";
+  return <SelectTrigger size="sm" {...props} className={cn(base, props.className)} />;
+}
+
+export function CodeBlockLanguageSelectorContent(props: CodeBlockLanguageSelectorContentProps) {
+  return <SelectContent {...props} align={props.align === undefined ? "end" : props.align} />;
+}
+
+export function CodeBlockLanguageSelectorValue(props: CodeBlockLanguageSelectorValueProps) {
+  return React.createElement(SelectValue, props);
+}
+
+export function CodeBlockLanguageSelectorItem(props: CodeBlockLanguageSelectorItemProps) {
+  return React.createElement(SelectItem, props);
+}
+
+type CodeBlockProps = DivProps & {
+  code: string;
+  language: string;
+  onPreview?: () => void;
+  showLineNumbers?: boolean;
+  wrapLines?: boolean;
+};
+
+export function CodeBlock(props: CodeBlockProps) {
+  const { code, language, onPreview, wrapLines, showLineNumbers, ...container } = props;
+  const label = language || "text";
+  const snippet = React.useMemo(() => ({ code, language: label }), [code, label]);
+  const normalized = language.trim().toLowerCase();
+  const lang = normalized && Object.hasOwn(bundledLanguages, normalized)
+    ? normalized as BundledLanguage
+    : null;
+  const preview = getCodePreviewLanguage(language) && onPreview;
+  const toolbar = (
+    <CodeBlockHeader>
+      <CodeBlockTitle>
+        <CodeBlockLanguage>{label}</CodeBlockLanguage>
+      </CodeBlockTitle>
+      <CodeBlockActions>
+        {preview ? <CodeBlockPreviewButton onPreview={preview} /> : null}
+        <CodeBlockDownloadButton />
+        <CodeBlockCopyButton />
+      </CodeBlockActions>
+    </CodeBlockHeader>
   );
 
   return (
-    <CodeBlockContext.Provider value={contextValue}>
-      <CodeBlockContainer className={className} language={displayLanguage} {...props}>
-        <CodeBlockHeader>
-          <CodeBlockTitle>
-            <CodeBlockLanguage>{displayLanguage}</CodeBlockLanguage>
-          </CodeBlockTitle>
-          <CodeBlockActions>
-            {canPreview && onPreview && <CodeBlockPreviewButton onPreview={onPreview} />}
-            <CodeBlockDownloadButton />
-            <CodeBlockCopyButton />
-          </CodeBlockActions>
-        </CodeBlockHeader>
-        <CodeBlockContent code={code} language={shikiLanguage} showLineNumbers={showLineNumbers} wrapLines={wrapLines} />
+    <Snippet.Provider value={snippet}>
+      <CodeBlockContainer {...container} language={label}>
+        {toolbar}
+        <CodeBlockContent
+          language={lang}
+          code={code}
+          wrapLines={wrapLines}
+          showLineNumbers={showLineNumbers}
+        />
       </CodeBlockContainer>
-    </CodeBlockContext.Provider>
+    </Snippet.Provider>
   );
 }

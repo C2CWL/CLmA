@@ -10,34 +10,45 @@ import type {
   UIMessagePart,
 } from "./parts";
 
+function selected<T>({ messages, selectIndex }: { messages: readonly T[]; selectIndex: number }): T {
+  return messages[selectIndex] ?? messages[0];
+}
+
 export function getCurrentMessage(node: MessageNode): UIMessage {
-  return node.messages[node.selectIndex] ?? node.messages[0];
+  return selected(node);
 }
 
 export function getCurrentMessageDto(node: MessageNodeDto): MessageDto {
-  return node.messages[node.selectIndex] ?? node.messages[0];
+  return selected(node);
 }
 
-export function getCurrentMessages(conversation: Conversation): UIMessage[] {
-  return conversation.messageNodes.map(getCurrentMessage);
+export function getCurrentMessages({ messageNodes }: Conversation): UIMessage[] {
+  return messageNodes.map(selected<UIMessage>);
+}
+
+function matches<K extends UIMessagePart["type"]>(
+  part: UIMessagePart,
+  kind: K,
+): part is Extract<UIMessagePart, { type: K }> {
+  return part.type === kind;
 }
 
 export function isTextPart(part: UIMessagePart): part is TextPart {
-  return part.type === "text";
+  return matches(part, "text");
 }
 
 export function isImagePart(part: UIMessagePart): part is ImagePart {
-  return part.type === "image";
+  return matches(part, "image");
 }
 
 export function isReasoningPart(part: UIMessagePart): part is ReasoningPart {
-  return part.type === "reasoning";
+  return matches(part, "reasoning");
 }
 
 export function isToolPart(part: UIMessagePart): part is ToolPart {
-  return part.type === "tool";
+  return matches(part, "tool");
 }
 
 export function isDocumentPart(part: UIMessagePart): part is DocumentPart {
-  return part.type === "document";
+  return matches(part, "document");
 }
