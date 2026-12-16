@@ -40,3 +40,11 @@
 | FontScale.kt、GlobalFont.kt | agent-pure 里由 C2CWL 所写，属于用户自己的代码 |
 | ChatFont.kt | 底子是 re-ovo 的，但 C2CWL 在 agent-pure 改过，且 CLmA 后来又加了聊天字号分离；任务说明列为跳过 |
 | AmoledColorScheme、CodeColor、MiuixBridge、RandomThemeAccent、RememberRandomThemeAccent、SettingsControls、SettingsDesign、SplashTheme、StartupMotion*、StartupSplashGate、VisualStyle | CLmA 自己写的或相似度很低 |
+
+### ui/theme（第三个 PR）
+| 文件 | 处理 | 说明 |
+|---|---|---|
+| Color.kt | 重写 | 扩展色改为 RGB 数值表；新增 ExtendColorsSnapshotTest 对比旧值（亮/暗各 50 色）；CustomColors 行为不变 |
+| Theme.kt | 重写 | 主题选择优先级、系统栏图标恢复、形状圆角不变；RikkahubTheme 名称保留（全 App 引用，改名要动其他目录） |
+| Type.kt | 重写 | 删掉无人使用的 val base 和一大段注释掉的旧排版；Typography、JetbrainsMono 不变 |
+| GoogleSans.kt | 删除 | GoogleSansFlex / ExtendedFontVariation 只在 Type.kt 的注释里出现，无实际调用；字体文件 res/font/google_sans_flex.ttf 属于资源，留给资源那一轮处理 |
