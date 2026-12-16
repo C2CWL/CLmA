@@ -1,89 +1,64 @@
 import type { ConversationDto, MessageDto } from "~/types";
 
-export function convertMessageToMarkdown(
-  message: MessageDto,
-  includeReasoning: boolean,
-): string {
-  const lines: string[] = [];
-
-  for (const part of message.parts) {
-    if (part.type === "text" && part.text.trim()) {
-      lines.push(part.text.trim());
-      lines.push("");
-    } else if (part.type === "reasoning" && includeReasoning && part.reasoning.trim()) {
-      lines.push("> **Thinking:**");
-      for (const line of part.reasoning.trim().split("\n")) {
-        lines.push(`> ${line}`);
-      }
-      lines.push("");
-    } else if (part.type === "image" && part.url) {
-      lines.push(`![image](${part.url})`);
-      lines.push("");
-    } else if (part.type === "document" && part.fileName) {
-      lines.push(`[${part.fileName}](${part.url})`);
-      lines.push("");
-    }
-  }
-
-  return lines.join("\n").trim();
+function quoteAsThinking(reasoning: string): string[] {
+  return ["> **Thinking:**", ...reasoning.trim().split("\n").map((line) => "> " + line), ""];
 }
 
-export function convertConversationToMarkdown(
-  detail: ConversationDto,
-  includeReasoning: boolean,
-): string {
-  const lines: string[] = [];
-
-  if (detail.title) {
-    lines.push(`# ${detail.title}`);
-    lines.push("");
-  }
-
-  for (const node of detail.messages) {
-    const message = node.messages[node.selectIndex] ?? node.messages[0];
-    if (!message) continue;
-
-    const roleLabel =
-      message.role === "USER"
-        ? "## User"
-        : message.role === "ASSISTANT"
-          ? "## Assistant"
-          : `## ${message.role}`;
-
-    lines.push(roleLabel);
-    lines.push("");
-
-    for (const part of message.parts) {
-      if (part.type === "text" && part.text.trim()) {
-        lines.push(part.text.trim());
-        lines.push("");
-      } else if (part.type === "reasoning" && includeReasoning && part.reasoning.trim()) {
-        lines.push("> **Thinking:**");
-        for (const line of part.reasoning.trim().split("\n")) {
-          lines.push(`> ${line}`);
-        }
-        lines.push("");
-      } else if (part.type === "image" && part.url) {
-        lines.push(`![image](${part.url})`);
-        lines.push("");
-      } else if (part.type === "document" && part.fileName) {
-        lines.push(`[${part.fileName}](${part.url})`);
-        lines.push("");
-      }
+/** Markdown lines for the parts of one message (text, optional reasoning, images, documents). */
+function partLines(message: MessageDto, includeReasoning: boolean): string[] {
+  const out: string[] = [];
+  for (const part of message.parts) {
+    switch (part.type) {
+      case "text":
+        if (part.text.trim()) out.push(part.text.trim(), "");
+        break;
+      case "reasoning":
+        if (includeReasoning && part.reasoning.trim()) out.push(...quoteAsThinking(part.reasoning));
+        break;
+      case "image":
+        if (part.url) out.push("![image](" + part.url + ")", "");
+        break;
+      case "document":
+        if (part.fileName) out.push("[" + part.fileName + "](" + part.url + ")", "");
+        break;
+      default:
+        break;
     }
   }
+  return out;
+}
 
-  return lines.join("\n").trim();
+export function convertMessageToMarkdown(message: MessageDto, includeReasoning: boolean): string {
+  return partLines(message, includeReasoning).join("\n").trim();
+}
+
+function roleHeading(role: string): string {
+  if (role === "USER") return "## User";
+  if (role === "ASSISTANT") return "## Assistant";
+  return "## " + role;
+}
+
+export function convertConversationToMarkdown(detail: ConversationDto, includeReasoning: boolean): string {
+  const out: string[] = [];
+  if (detail.title) out.push("# " + detail.title, "");
+
+  for (const node of detail.messages) {
+    // Only the currently selected branch of each node is exported.
+    const message = node.messages[node.selectIndex] ?? node.messages[0];
+    if (!message) continue;
+    out.push(roleHeading(message.role), "", ...partLines(message, includeReasoning));
+  }
+  return out.join("\n").trim();
 }
 
 export function downloadMarkdown(content: string, filename: string) {
   const blob = new Blob([content], { type: "text/markdown;charset=utf-8" });
   const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
   URL.revokeObjectURL(url);
 }

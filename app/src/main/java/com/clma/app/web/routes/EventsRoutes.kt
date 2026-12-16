@@ -1,17 +1,7 @@
 package com.clma.app.web.routes
+
 import com.clma.app.data.assistant.activeLibraryIsBot
 import com.clma.app.data.assistant.withAssistantInLibrary
-
-
-import io.ktor.server.routing.Route
-import io.ktor.server.sse.heartbeat
-import io.ktor.server.sse.sse
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.merge
 import com.clma.app.data.datastore.SettingsStore
 import com.clma.app.data.repository.ConversationRepository
 import com.clma.app.data.repository.FolderRepository
@@ -19,22 +9,31 @@ import com.clma.app.service.ChatService
 import com.clma.app.utils.JsonInstant
 import com.clma.app.web.dto.ConversationListInvalidateEvent
 import com.clma.app.web.dto.FolderListEvent
-import com.clma.app.web.dto.webSettingsSnapshot
 import com.clma.app.web.dto.toDto
+import com.clma.app.web.dto.webSettingsSnapshot
+import io.ktor.server.routing.Route
+import io.ktor.server.sse.heartbeat
+import io.ktor.server.sse.sse
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlin.time.Duration.Companion.seconds
+import kotlin.uuid.Uuid
 
 /**
- * Multiplexed server-sent events stream.
- *
- * A single `/api/events` connection carries several event types, distinguished by the
- * SSE `event:` field, so new event kinds can be added without opening a new connection:
- *  - `settings`                     -> Web settings snapshot
- *  - `conversation_list_invalidate` -> the conversation list for an assistant changed
- *  - `folders`                      -> the folder list for an assistant changed
- *
- * Per-conversation streaming (generation updates) keeps its own dedicated connection
- * at `/api/conversations/{id}/stream`.
+ * GET /api/events: one server-sent events connection that multiplexes several kinds of updates,
+ * told apart by the SSE event name:
+ *  - "settings": the web settings snapshot (credentials and private prompts are stripped)
+ *  - "conversation_list_invalidate": something affecting the conversation list changed
+ *  - "folders": the folder list of the selected assistant
+ * Live generation output of one conversation uses /api/conversations/{id}/stream instead.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 fun Route.eventsRoutes(
     chatService: ChatService,
     conversationRepo: ConversationRepository,
@@ -42,81 +41,69 @@ fun Route.eventsRoutes(
     settingsStore: SettingsStore,
 ) {
     sse("/events") {
-        heartbeat {
-            period = 15.seconds
+        heartbeat { period = 15.seconds }
+
+        val readySettings = settingsStore.settingsFlow.filter { !it.init }
+
+        val settingsUpdates: Flow<ServerEvent> = readySettings.map { settings ->
+            ServerEvent("settings", settings.webSettingsSnapshot().toString())
         }
 
-        // Web settings snapshot; StateFlow emits the current value immediately on connect.
-        val settingsEvents = settingsStore.settingsFlow.filter { !it.init }.map { settings ->
-            EventPayload(event = "settings", json = settings.webSettingsSnapshot().toString())
-        }
-
-        // Conversation list invalidation, scoped to the currently selected assistant.
-        val conversationListEvents = settingsStore.settingsFlow
-            .filter { !it.init }
+        val selectedAssistant: Flow<Uuid> = readySettings
             .map { it.withAssistantInLibrary(it.activeLibraryIsBot()).assistantId }
             .distinctUntilChanged()
+
+        val listInvalidations: Flow<ServerEvent> = selectedAssistant
             .flatMapLatest { assistantId ->
                 combine(
                     conversationRepo.getConversationsOfAssistant(assistantId),
-                    chatService.getConversationJobs()
-                ) { conversations, generationJobs ->
-                    // Key per conversation folds in generation state (so start/stop invalidates the
-                    // sidebar even when content isn't persisted) and folderId (so moving a
-                    // conversation between folders invalidates other clients' folder views).
-                    conversations.map { conversation ->
-                        buildString {
-                            append(conversation.id)
-                            append('|')
-                            append(conversation.updateAt.toEpochMilli())
-                            append('|')
-                            append(generationJobs[conversation.id] != null)
-                            append('|')
-                            append(conversation.folderId?.toString().orEmpty())
-                        }
+                    chatService.getConversationJobs(),
+                ) { conversations, jobs ->
+                    // Generation start/stop and folder moves must refresh other clients too,
+                    // even when the conversation content itself was not saved again.
+                    conversations.map { c ->
+                        listOf(
+                            c.id.toString(),
+                            c.updateAt.toEpochMilli().toString(),
+                            (jobs[c.id] != null).toString(),
+                            c.folderId?.toString().orEmpty(),
+                        ).joinToString("|")
                     }
                 }
                     .distinctUntilChanged()
                     .map { assistantId }
             }
             .map { assistantId ->
-                EventPayload(
-                    event = "conversation_list_invalidate",
-                    json = JsonInstant.encodeToString(
+                ServerEvent(
+                    "conversation_list_invalidate",
+                    JsonInstant.encodeToString(
                         ConversationListInvalidateEvent(
                             assistantId = assistantId.toString(),
-                            timestamp = System.currentTimeMillis()
+                            timestamp = System.currentTimeMillis(),
                         )
-                    )
+                    ),
                 )
             }
 
-        // Folder list for the currently selected assistant (Room flow emits on any change).
-        val folderEvents = settingsStore.settingsFlow
-            .filter { !it.init }
-            .map { it.withAssistantInLibrary(it.activeLibraryIsBot()).assistantId }
-            .distinctUntilChanged()
+        val folderUpdates: Flow<ServerEvent> = selectedAssistant
             .flatMapLatest { assistantId ->
                 folderRepo.getFoldersOfAssistant(assistantId).map { folders ->
-                    EventPayload(
-                        event = "folders",
-                        json = JsonInstant.encodeToString(
+                    ServerEvent(
+                        "folders",
+                        JsonInstant.encodeToString(
                             FolderListEvent(
                                 assistantId = assistantId.toString(),
-                                folders = folders.map { it.toDto() }
+                                folders = folders.map { it.toDto() },
                             )
-                        )
+                        ),
                     )
                 }
             }
 
-        merge(settingsEvents, conversationListEvents, folderEvents).collect { payload ->
-            send(data = payload.json, event = payload.event)
+        merge(settingsUpdates, listInvalidations, folderUpdates).collect { event ->
+            send(data = event.json, event = event.name)
         }
     }
 }
 
-private data class EventPayload(
-    val event: String,
-    val json: String,
-)
+private class ServerEvent(val name: String, val json: String)

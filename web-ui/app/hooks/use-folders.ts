@@ -1,4 +1,4 @@
-import * as React from "react";
+import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 
 import api from "~/services/api";
 import { EVENT_FOLDERS, subscribeToEvent } from "~/services/events";
@@ -7,7 +7,7 @@ import type { FolderDto, FolderListEventDto } from "~/types";
 export interface UseFoldersResult {
   folders: FolderDto[];
   selectedFolderId: string | null;
-  setSelectedFolderId: React.Dispatch<React.SetStateAction<string | null>>;
+  setSelectedFolderId: Dispatch<SetStateAction<string | null>>;
   loading: boolean;
   refreshFolders: () => Promise<void>;
   createFolder: (name: string) => Promise<FolderDto>;
@@ -17,86 +17,80 @@ export interface UseFoldersResult {
 }
 
 /**
- * Folder management for the current assistant. Folders are an assistant-scoped
- * grouping; switching assistant resets both the list and the selected folder.
+ * Folders of the currently selected assistant, plus the folder selected in the sidebar.
+ * Changing assistant clears the selection and reloads the list; "folders" events from any
+ * client replace the list when they belong to the current assistant.
  *
  * @see app/src/main/java/com/clma/app/ui/pages/chat/ChatDrawerVM.kt
  */
 export function useFolders(currentAssistantId: string | null): UseFoldersResult {
-  const [folders, setFolders] = React.useState<FolderDto[]>([]);
-  const [selectedFolderId, setSelectedFolderId] = React.useState<string | null>(null);
-  const [loading, setLoading] = React.useState(false);
-  const requestEpochRef = React.useRef(0);
-  const currentAssistantIdRef = React.useRef<string | null>(currentAssistantId);
+  const [folders, setFolders] = useState<FolderDto[]>([]);
+  const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
 
-  React.useEffect(() => {
-    currentAssistantIdRef.current = currentAssistantId;
+  // Responses of older requests are ignored once a newer request has started.
+  const latestRequest = useRef(0);
+  const assistantRef = useRef<string | null>(currentAssistantId);
+  useEffect(() => {
+    assistantRef.current = currentAssistantId;
   }, [currentAssistantId]);
 
-  const refreshFolders = React.useCallback(async () => {
-    const epoch = ++requestEpochRef.current;
+  const refreshFolders = useCallback(async () => {
+    const request = ++latestRequest.current;
     setLoading(true);
     try {
-      const data = await api.get<FolderDto[]>("folders");
-      if (epoch !== requestEpochRef.current) return;
-      setFolders(data);
+      const list = await api.get<FolderDto[]>("folders");
+      if (request === latestRequest.current) setFolders(list);
     } finally {
-      if (epoch === requestEpochRef.current) {
-        setLoading(false);
-      }
+      if (request === latestRequest.current) setLoading(false);
     }
   }, []);
 
-  // Reset selection and reload folders whenever the assistant changes.
-  React.useEffect(() => {
+  useEffect(() => {
     setSelectedFolderId(null);
     void refreshFolders();
   }, [currentAssistantId, refreshFolders]);
 
-  // Live folder updates for the current assistant (create/rename/delete from any client).
-  React.useEffect(() => {
-    return subscribeToEvent<FolderListEventDto>(EVENT_FOLDERS, (data) => {
-      if (data.assistantId !== currentAssistantIdRef.current) return;
-      setFolders(data.folders);
-    });
-  }, []);
-
-  const createFolder = React.useCallback(
-    async (name: string) => {
-      const folder = await api.post<FolderDto>("folders", { name });
-      await refreshFolders();
-      return folder;
-    },
-    [refreshFolders],
-  );
-
-  const renameFolder = React.useCallback(
-    async (id: string, name: string) => {
-      await api.post<{ status: string }>(`folders/${id}/rename`, { name });
-      await refreshFolders();
-    },
-    [refreshFolders],
-  );
-
-  const deleteFolder = React.useCallback(
-    async (id: string) => {
-      await api.delete<Record<string, never>>(`folders/${id}`, {
-        parseJson: (raw) => (raw ? JSON.parse(raw) : {}),
-      });
-      setSelectedFolderId((current) => (current === id ? null : current));
-      await refreshFolders();
-    },
-    [refreshFolders],
-  );
-
-  const moveConversationToFolder = React.useCallback(
-    async (conversationId: string, folderId: string | null) => {
-      await api.post<{ status: string }>(`conversations/${conversationId}/folder`, {
-        folderId,
-      });
-    },
+  useEffect(
+    () =>
+      subscribeToEvent<FolderListEventDto>(EVENT_FOLDERS, (event) => {
+        if (event.assistantId === assistantRef.current) setFolders(event.folders);
+      }),
     [],
   );
+
+  const createFolder = useCallback(
+    async (name: string) => {
+      const created = await api.post<FolderDto>("folders", { name });
+      await refreshFolders();
+      return created;
+    },
+    [refreshFolders],
+  );
+
+  const renameFolder = useCallback(
+    async (id: string, name: string) => {
+      await api.post<{ status: string }>("folders/" + id + "/rename", { name });
+      await refreshFolders();
+    },
+    [refreshFolders],
+  );
+
+  const deleteFolder = useCallback(
+    async (id: string) => {
+      // The endpoint answers 204 with an empty body.
+      await api.delete<Record<string, never>>("folders/" + id, {
+        parseJson: (raw) => (raw ? JSON.parse(raw) : {}),
+      });
+      setSelectedFolderId((selected) => (selected === id ? null : selected));
+      await refreshFolders();
+    },
+    [refreshFolders],
+  );
+
+  const moveConversationToFolder = useCallback(async (conversationId: string, folderId: string | null) => {
+    await api.post<{ status: string }>("conversations/" + conversationId + "/folder", { folderId });
+  }, []);
 
   return {
     folders,

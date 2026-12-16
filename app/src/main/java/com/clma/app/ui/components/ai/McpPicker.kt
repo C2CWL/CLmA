@@ -54,6 +54,7 @@ import com.clma.app.data.model.Assistant
 import com.clma.app.ui.components.ui.Tag
 import com.clma.app.ui.components.ui.TagType
 import com.clma.app.ui.components.ui.ToggleSurface
+import kotlin.uuid.Uuid
 import org.koin.compose.koinInject
 
 @Composable
@@ -64,97 +65,26 @@ fun McpPickerButton(
     modifier: Modifier = Modifier,
     onUpdateAssistant: (Assistant) -> Unit
 ) {
-    var showMcpPicker by remember { mutableStateOf(false) }
-    val status by mcpManager.syncingStatus.collectAsStateWithLifecycle()
-    val loading = status.values.any { it == McpStatus.Connecting }
-    val enabledServers = servers.fastFilter {
-        it.commonOptions.enable && assistant.mcpServers.contains(it.id)
-    }
-    ToggleSurface(
-        modifier = modifier,
-        checked = assistant.mcpServers.isNotEmpty(),
-        onClick = {
-            showMcpPicker = true
-        }
-    ) {
-        Row(
-            modifier = Modifier
-                .padding(vertical = 8.dp, horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Box(
-                modifier = Modifier.size(24.dp),
-                contentAlignment = Alignment.Center
+    ServerPickerHost(assistant, servers, mcpManager, onUpdateAssistant) { busy, count, open ->
+        ToggleSurface(modifier = modifier, checked = assistant.mcpServers.isNotEmpty(), onClick = open) {
+            Row(
+                modifier = Modifier.padding(vertical = 8.dp, horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (loading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp)
-                    )
-                } else {
-                    BadgedBox(
-                        badge = {
-                            if (enabledServers.isNotEmpty()) {
-                                Badge(
-                                    containerColor = MaterialTheme.colorScheme.tertiaryContainer
-                                ) {
-                                    Text(text = enabledServers.size.toString())
+                Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+                    if (busy) {
+                        CircularProgressIndicator(Modifier.size(20.dp))
+                    } else {
+                        BadgedBox(badge = {
+                            if (count > 0) {
+                                Badge(containerColor = MaterialTheme.colorScheme.tertiaryContainer) {
+                                    Text(count.toString())
                                 }
                             }
-                        }
-                    ) {
-                        Icon(
-                            imageVector = HugeIcons.McpServer,
-                            contentDescription = stringResource(R.string.mcp_picker_title),
-                        )
-                    }
-
-                }
-            }
-        }
-    }
-    if (showMcpPicker) {
-        ModalBottomSheet(
-            onDismissRequest = { showMcpPicker = false },
-            sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
-        ) {
-            Column(
-                modifier = Modifier.Companion
-                    .fillMaxWidth()
-                    .fillMaxHeight(0.7f)
-                    .padding(16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                Text(
-                    text = stringResource(id = R.string.mcp_picker_title),
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontWeight = FontWeight.Bold
-                    )
-                )
-                AnimatedVisibility(loading) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.padding(vertical = 4.dp)
-                    ) {
-                        LinearWavyProgressIndicator()
-                        Text(
-                            text = stringResource(id = R.string.mcp_picker_syncing),
-                            style = MaterialTheme.typography.bodyLarge
-                        )
+                        }) { ServerGlyph() }
                     }
                 }
-                McpPicker(
-                    assistant = assistant,
-                    servers = servers,
-                    onUpdateAssistant = {
-                        onUpdateAssistant(it)
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                )
             }
         }
     }
@@ -168,106 +98,68 @@ fun McpPickerListItem(
     modifier: Modifier = Modifier,
     onUpdateAssistant: (Assistant) -> Unit
 ) {
-    var showMcpPicker by remember { mutableStateOf(false) }
-    val status by mcpManager.syncingStatus.collectAsStateWithLifecycle()
-    val loading = status.values.any { it == McpStatus.Connecting }
-    val enabledServers = servers.fastFilter {
-        it.commonOptions.enable && assistant.mcpServers.contains(it.id)
-    }
-
-    ListItem(
-        leadingContent = {
-            if (loading) {
-                CircularProgressIndicator(modifier = Modifier.size(24.dp))
-            } else {
-                Icon(
-                    imageVector = HugeIcons.McpServer,
-                    contentDescription = stringResource(R.string.mcp_picker_title),
-                )
-            }
-        },
-        headlineContent = {
-            Text(stringResource(R.string.mcp_picker_title))
-        },
-        trailingContent = {
-            if (enabledServers.isNotEmpty()) {
-                Text(
-                    text = enabledServers.size.toString(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
-        },
-        colors = ListItemDefaults.colors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainer
-        ),
-        modifier = modifier
-            .clip(MaterialTheme.shapes.large)
-            .clickable {
-                showMcpPicker = true
+    ServerPickerHost(assistant, servers, mcpManager, onUpdateAssistant) { busy, count, open ->
+        ListItem(
+            modifier = modifier.clip(MaterialTheme.shapes.large).clickable(onClick = open),
+            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+            headlineContent = { Text(stringResource(R.string.mcp_picker_title)) },
+            leadingContent = {
+                if (busy) CircularProgressIndicator(Modifier.size(24.dp)) else ServerGlyph()
             },
-    )
-
-    if (showMcpPicker) {
-        McpPickerSheet(
-            assistant = assistant,
-            servers = servers,
-            loading = loading,
-            onUpdateAssistant = onUpdateAssistant,
-            onDismiss = { showMcpPicker = false },
+            trailingContent = {
+                if (count > 0) {
+                    Text(count.toString(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                }
+            },
         )
     }
 }
 
 @Composable
-private fun McpPickerSheet(
+private fun ServerGlyph() {
+    Icon(HugeIcons.McpServer, stringResource(R.string.mcp_picker_title))
+}
+
+@Composable
+private fun ServerPickerHost(
     assistant: Assistant,
     servers: List<McpServerConfig>,
-    loading: Boolean,
-    onUpdateAssistant: (Assistant) -> Unit,
-    onDismiss: () -> Unit,
+    manager: McpManager,
+    update: (Assistant) -> Unit,
+    trigger: @Composable (Boolean, Int, () -> Unit) -> Unit,
 ) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
-    ) {
+    var open by remember { mutableStateOf(false) }
+    val states by manager.syncingStatus.collectAsStateWithLifecycle()
+    val busy = states.values.any { it == McpStatus.Connecting }
+    val count = servers.count { it.commonOptions.enable && it.id in assistant.mcpServers }
+    trigger(busy, count) { open = true }
+    if (!open) return
+
+    val sheet = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+    )
+    ModalBottomSheet(onDismissRequest = { open = false }, sheetState = sheet) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(0.7f)
-                .padding(16.dp),
+            modifier = Modifier.fillMaxWidth().fillMaxHeight(0.7f).padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(
-                text = stringResource(id = R.string.mcp_picker_title),
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontWeight = FontWeight.Bold
-                )
+                stringResource(R.string.mcp_picker_title),
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
             )
-            AnimatedVisibility(loading) {
+            AnimatedVisibility(busy) {
                 Column(
+                    Modifier.padding(vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.padding(vertical = 4.dp)
                 ) {
                     LinearWavyProgressIndicator()
-                    Text(
-                        text = stringResource(id = R.string.mcp_picker_syncing),
-                        style = MaterialTheme.typography.bodyLarge
-                    )
+                    Text(stringResource(R.string.mcp_picker_syncing), style = MaterialTheme.typography.bodyLarge)
                 }
             }
-            McpPicker(
-                assistant = assistant,
-                servers = servers,
-                onUpdateAssistant = {
-                    onUpdateAssistant(it)
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-            )
+            McpPicker(assistant, servers, Modifier.fillMaxWidth().weight(1f), onUpdateAssistant = update)
         }
     }
 }
@@ -288,90 +180,64 @@ fun McpPicker(
     ) {
         items(servers.fastFilter { it.commonOptions.enable }, key = { it.id }) { server ->
             val status by mcpManager.getStatus(server).collectAsStateWithLifecycle(McpStatus.Idle)
-            Card {
-                Row(
-                    modifier = Modifier
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                        .fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    when (status) {
-                        McpStatus.Idle -> Icon(HugeIcons.Icon1stBracket, null)
-                        McpStatus.Connecting -> CircularProgressIndicator(
-                            modifier = Modifier.size(
-                                24.dp
-                            )
-                        )
+            ServerChoice(server, status, server.id in assistant.mcpServers) { enabled ->
+                val ids = updatedMcpIds(assistant.mcpServers, server.id, enabled, servers.map { it.id }.toSet())
+                onUpdateAssistant(assistant.copy(mcpServers = ids))
+            }
+        }
+    }
+}
 
-                        McpStatus.Connected -> Icon(HugeIcons.McpServer, null)
-                        is McpStatus.Reconnecting -> CircularProgressIndicator(
-                            modifier = Modifier.size(24.dp)
-                        )
-                        is McpStatus.Error -> Icon(HugeIcons.Alert01, null)
-                        McpStatus.NeedsAuthorization -> Icon(HugeIcons.Alert01, null)
-                        McpStatus.Authorizing -> CircularProgressIndicator(
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = server.commonOptions.name,
-                            style = MaterialTheme.typography.titleLarge,
-                        )
-                        Text(
-                            text = when (val s = status) {
-                                is McpStatus.Idle -> "Idle"
-                                is McpStatus.Connecting -> "Connecting"
-                                is McpStatus.Connected -> "Connected"
-                                is McpStatus.Reconnecting -> "Reconnecting (${s.attempt}/${s.maxAttempts})"
-                                is McpStatus.Error -> "Error: ${s.message}"
-                                is McpStatus.NeedsAuthorization -> "Needs authorization"
-                                is McpStatus.Authorizing -> "Authorizing"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = LocalContentColor.current.copy(alpha = 0.8f),
-                            maxLines = 5
-                        )
-                        if (status == McpStatus.Connected) {
-                            val tools = server.commonOptions.tools
-                            val enabledTools = tools.fastFilter { it.enable }
-                            Tag(
-                                type = TagType.INFO
-                            ) {
-                                Text("${enabledTools.size}/${tools.size} tools")
-                            }
-                        }
-                    }
-                    Switch(
-                        checked = server.id in assistant.mcpServers,
-                        onCheckedChange = {
-                            if (it) {
-                                val newServers = assistant.mcpServers.toMutableSet()
-                                newServers.add(server.id)
-                                newServers.removeIf { id -> servers.none { s -> s.id == id } } // remove invalid servers
-                                onUpdateAssistant(
-                                    assistant.copy(
-                                        mcpServers = newServers.toSet()
-                                    )
-                                )
-                            } else {
-                                val newServers = assistant.mcpServers.toMutableSet()
-                                newServers.remove(server.id)
-                                newServers.removeIf { id -> servers.none { s -> s.id == id } } //  remove invalid servers
-                                onUpdateAssistant(
-                                    assistant.copy(
-                                        mcpServers = newServers.toSet()
-                                    )
-                                )
-                            }
-                        }
-                    )
+internal fun updatedMcpIds(
+    selected: Set<Uuid>,
+    target: Uuid,
+    enabled: Boolean,
+    configured: Set<Uuid>,
+): Set<Uuid> {
+    val toggled = if (enabled) selected + target else selected - target
+    return toggled.intersect(configured)
+}
+
+private fun McpStatus.caption(): String = when (this) {
+    McpStatus.Idle -> "Idle"
+    McpStatus.Connecting -> "Connecting"
+    McpStatus.Connected -> "Connected"
+    is McpStatus.Reconnecting -> "Reconnecting ($attempt/$maxAttempts)"
+    is McpStatus.Error -> "Error: $message"
+    McpStatus.NeedsAuthorization -> "Needs authorization"
+    McpStatus.Authorizing -> "Authorizing"
+}
+
+@Composable
+private fun ServerChoice(server: McpServerConfig, state: McpStatus, checked: Boolean, toggle: (Boolean) -> Unit) {
+    Card {
+        Row(
+            Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            when (state) {
+                McpStatus.Idle -> Icon(HugeIcons.Icon1stBracket, null)
+                McpStatus.Connected -> Icon(HugeIcons.McpServer, null)
+                is McpStatus.Error, McpStatus.NeedsAuthorization -> Icon(HugeIcons.Alert01, null)
+                McpStatus.Connecting, is McpStatus.Reconnecting, McpStatus.Authorizing ->
+                    CircularProgressIndicator(Modifier.size(24.dp))
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(server.commonOptions.name, style = MaterialTheme.typography.titleLarge)
+                Text(
+                    state.caption(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = LocalContentColor.current.copy(alpha = 0.8f),
+                    maxLines = 5,
+                )
+                if (state == McpStatus.Connected) {
+                    val tools = server.commonOptions.tools
+                    val count = tools.count { it.enable }
+                    Tag(type = TagType.INFO) { Text("$count/${tools.size} tools") }
                 }
             }
+            Switch(checked = checked, onCheckedChange = toggle)
         }
     }
 }

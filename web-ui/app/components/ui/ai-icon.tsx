@@ -1,4 +1,4 @@
-import * as React from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { cn } from "~/lib/utils";
 
@@ -10,32 +10,17 @@ export interface AIIconProps {
   imageClassName?: string;
 }
 
-function toFallbackText(name: string): string {
-  const trimmed = name.trim();
-  if (trimmed.length === 0) {
-    return "A";
-  }
+const DEFAULT_NAME = "auto";
 
-  return trimmed.slice(0, 1).toUpperCase();
-}
+/** Round icon for a provider/model, loaded from /api/ai-icon; shows the first letter if the image fails. */
+export function AIIcon({ name, size = 24, loading = false, className, imageClassName }: AIIconProps) {
+  const displayName = name.trim() || DEFAULT_NAME;
+  const letter = displayName.slice(0, 1).toUpperCase() || "A";
+  const src = useMemo(() => "/api/ai-icon?name=" + encodeURIComponent(displayName), [displayName]);
+  const [failed, setFailed] = useState(false);
 
-export function AIIcon({
-  name,
-  size = 24,
-  loading = false,
-  className,
-  imageClassName,
-}: AIIconProps) {
-  const normalizedName = name.trim() || "auto";
-  const fallbackText = toFallbackText(normalizedName);
-  const src = React.useMemo(
-    () => `/api/ai-icon?name=${encodeURIComponent(normalizedName)}`,
-    [normalizedName],
-  );
-  const [loadFailed, setLoadFailed] = React.useState(false);
-
-  React.useEffect(() => {
-    setLoadFailed(false);
+  useEffect(() => {
+    setFailed(false);
   }, [src]);
 
   return (
@@ -46,21 +31,19 @@ export function AIIcon({
         className,
       )}
       style={{ width: size, height: size }}
-      aria-label={normalizedName}
-      title={normalizedName}
+      aria-label={displayName}
+      title={displayName}
     >
-      {loadFailed ? (
-        <span className="text-[10px] font-medium text-muted-foreground">{fallbackText}</span>
+      {failed ? (
+        <span className="text-[10px] font-medium text-muted-foreground">{letter}</span>
       ) : (
         <img
           src={src}
-          alt={normalizedName}
+          alt={displayName}
           className={cn("h-[72%] w-[72%] object-contain", imageClassName)}
           loading="lazy"
           decoding="async"
-          onError={() => {
-            setLoadFailed(true);
-          }}
+          onError={() => setFailed(true)}
         />
       )}
     </span>

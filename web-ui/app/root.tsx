@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   isRouteErrorResponse,
   Links,
@@ -7,14 +8,13 @@ import {
   ScrollRestoration,
 } from "react-router";
 
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { Route } from "./+types/root";
-import { useSettingsSubscription } from "~/stores";
-import "./app.css";
-import "./i18n";
 import { Toaster } from "./components/ui/sonner";
 import { ThemeProvider } from "./components/theme-provider";
 import { WebAuthGate } from "./components/web-auth-gate";
+import { useSettingsSubscription } from "~/stores";
+import "./app.css";
+import "./i18n";
 
 const queryClient = new QueryClient();
 
@@ -46,7 +46,7 @@ function AppContent() {
     <ThemeProvider defaultTheme="system">
       <Outlet />
       <WebAuthGate />
-      <Toaster position="top-center"/>
+      <Toaster position="top-center" />
     </ThemeProvider>
   );
 }
@@ -59,15 +59,17 @@ export default function App() {
   );
 }
 
+const LOADING_DOT_DELAYS = ["0s", "0.15s", "0.3s"];
+
 export function HydrateFallback() {
   return (
     <div className="flex items-center justify-center h-screen w-screen bg-background">
       <div className="flex items-center gap-1.5">
-        {[0, 1, 2].map((i) => (
+        {LOADING_DOT_DELAYS.map((delay) => (
           <div
-            key={i}
+            key={delay}
             className="h-2.5 w-2.5 rounded-full bg-primary animate-bounce"
-            style={{ animationDelay: `${i * 0.15}s` }}
+            style={{ animationDelay: delay }}
           />
         ))}
       </div>
@@ -81,10 +83,10 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
   let stack: string | undefined;
 
   if (isRouteErrorResponse(error)) {
-    message = error.status === 404 ? "404" : "Error";
-    details =
-      error.status === 404 ? "The requested page could not be found." : error.statusText || details;
-  } else if (import.meta.env.DEV && error && error instanceof Error) {
+    const notFound = error.status === 404;
+    message = notFound ? "404" : "Error";
+    details = notFound ? "The requested page could not be found." : error.statusText || details;
+  } else if (import.meta.env.DEV && error instanceof Error) {
     details = error.message;
     stack = error.stack;
   }

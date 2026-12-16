@@ -1,4 +1,4 @@
-import * as React from "react";
+import { useMemo } from "react";
 
 import { useSettingsStore } from "~/stores";
 import type { AssistantProfile, Settings } from "~/types";
@@ -10,26 +10,16 @@ export interface UseCurrentAssistantResult {
   currentAssistant: AssistantProfile | null;
 }
 
+/** The selected assistant, falling back to the first one when the selection is missing. */
 export function useCurrentAssistant(): UseCurrentAssistantResult {
   const settings = useSettingsStore((state) => state.settings);
-
   const assistants = settings?.assistants ?? [];
   const currentAssistantId = settings?.assistantId ?? null;
 
-  const currentAssistant = React.useMemo(() => {
-    if (assistants.length === 0) {
-      return null;
-    }
+  const currentAssistant = useMemo(
+    () => assistants.find((a) => a.id === currentAssistantId) ?? assistants[0] ?? null,
+    [assistants, currentAssistantId],
+  );
 
-    return (
-      assistants.find((assistant) => assistant.id === currentAssistantId) ?? assistants[0] ?? null
-    );
-  }, [assistants, currentAssistantId]);
-
-  return {
-    settings,
-    assistants,
-    currentAssistantId,
-    currentAssistant,
-  };
+  return { settings, assistants, currentAssistantId, currentAssistant };
 }

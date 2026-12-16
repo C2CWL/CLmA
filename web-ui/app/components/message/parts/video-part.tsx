@@ -1,22 +1,17 @@
-import * as React from "react";
+import { useState } from "react";
 import { Video, VideoOff } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { useFileUrl } from "~/lib/files";
 
-interface VideoPartProps {
-  url: string;
-}
-
-export function VideoPart({ url }: VideoPartProps) {
+export function VideoPart({ url }: { url: string }) {
   const { t } = useTranslation("message");
-  const [error, setError] = React.useState(false);
-
+  const [broken, setBroken] = useState(false);
   const { url: videoUrl, failed } = useFileUrl(url);
 
   if (!url) return null;
 
-  if (error || failed) {
+  if (broken || failed) {
     return (
       <div className="flex items-center gap-2 rounded-md border border-destructive/50 bg-destructive/10 px-3 py-2 text-sm text-destructive">
         <VideoOff className="h-4 w-4" />
@@ -30,7 +25,7 @@ export function VideoPart({ url }: VideoPartProps) {
       <video
         controls
         className="w-full rounded-md border border-muted bg-black/80"
-        onError={() => setError(true)}
+        onError={() => setBroken(true)}
         preload="metadata"
         src={videoUrl}
       />

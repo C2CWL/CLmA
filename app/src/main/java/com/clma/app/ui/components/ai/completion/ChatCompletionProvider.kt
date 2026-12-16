@@ -3,12 +3,18 @@ package com.clma.app.ui.components.ai.completion
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextRange
 
+interface ChatCompletionProvider {
+    val id: String
+
+    suspend fun complete(context: ChatCompletionContext): ChatCompletionList?
+}
+
 data class ChatCompletionContext(
     val text: String,
     val selection: TextRange,
 ) {
     val cursor: Int = selection.max
-    val hasSelection: Boolean = selection.min != selection.max
+    val hasSelection: Boolean = !selection.collapsed
 }
 
 data class ChatCompletionList(
@@ -24,9 +30,3 @@ data class ChatCompletionItem(
     val icon: ImageVector? = null,
     val sortScore: Int = 0,
 )
-
-interface ChatCompletionProvider {
-    val id: String
-
-    suspend fun complete(context: ChatCompletionContext): ChatCompletionList?
-}
