@@ -7,76 +7,67 @@ import java.io.InputStream
 import java.io.StringReader
 import java.util.zip.ZipFile
 
-private data class ManifestItem(
-    val id: String,
-    val href: String,
-    val mediaType: String
-)
+private class OpfItem(val href: String, val mediaType: String)
 
-// EPUB chapter markup is frequently loose HTML rather than strict XHTML: it uses named HTML
-// entities (&nbsp;, &mdash;, ...) and occasional bare "&" that the 5 XML-predefined entities
-// don't cover. With FEATURE_PROCESS_DOCDECL disabled (no DTD lookup), an unresolvable entity
-// makes parser.next() throw partway through the document, and the catch below silently drops
-// everything from that point on. Disarming any "&" that isn't already valid XML turns those
-// into literal text instead of a parser error, so one bad entity can no longer truncate the
-// rest of the chapter.
-private val UNRESOLVABLE_ENTITY_RE = Regex("&(?!amp;|lt;|gt;|quot;|apos;|#[0-9]+;|#x[0-9a-fA-F]+;)")
+// Chapter files in an EPUB are often loose HTML: they contain named entities such as &nbsp; and
+// stray ampersands. The reader does not load a DTD, so an entity it cannot resolve aborts parsing
+// and the rest of the chapter would be lost. Rewriting every ampersand that does not already start
+// a predefined or numeric entity as "&amp;" keeps it as literal text instead.
+private val LOOSE_AMPERSAND = Regex("&(?!amp;|lt;|gt;|quot;|apos;|#[0-9]+;|#x[0-9a-fA-F]+;)")
 
-internal fun escapeUnresolvableEntities(xml: String): String =
-    xml.replace(UNRESOLVABLE_ENTITY_RE, "&amp;")
+internal fun escapeUnresolvableEntities(xml: String): String = xml.replace(LOOSE_AMPERSAND, "&amp;")
 
+private val WHITESPACE_RUN = Regex("\\s+")
+private val BLANK_LINES = Regex("\n{3,}")
+private val HEADINGS = setOf("h1", "h2", "h3", "h4", "h5", "h6")
+
+/** Extracts readable text from EPUB files, rendered roughly as Markdown. */
 object EpubParser {
     fun parse(file: File): String = parse(file, Int.MAX_VALUE)
 
     /**
-     * @param maxChars stop once accumulated text reaches this many characters. The result may be
-     * a prefix and is not a complete extraction.
+     * Reads chapters in spine order until [maxChars] characters are collected. The result may be a
+     * prefix of the full text. Failures are reported as a short message instead of thrown.
      */
     fun parse(file: File, maxChars: Int): String {
         return try {
             ZipFile(file).use { zip ->
-                val opfPath = findOpfPath(zip)
-                    ?: return "Unable to find OPF file in EPUB"
+                val opfPath = locatePackageFile(zip) ?: return "Unable to find OPF file in EPUB"
+                val opfEntry = zip.getEntry(opfPath) ?: return "Unable to read OPF file in EPUB"
                 val opfDir = opfPath.substringBeforeLast('/', "")
+                val (items, spine) = zip.getInputStream(opfEntry).use { readPackage(it) }
 
-                val opfEntry = zip.getEntry(opfPath)
-                    ?: return "Unable to read OPF file in EPUB"
-                val (manifest, spine) = zip.getInputStream(opfEntry).use { parseOpf(it) }
-
-                val result = StringBuilder()
                 val limit = maxChars.coerceAtLeast(0)
-                for (itemId in spine) {
+                val result = StringBuilder()
+                for (id in spine) {
                     if (result.length >= limit) break
-                    val item = manifest[itemId] ?: continue
+                    val item = items[id] ?: continue
                     if (!item.mediaType.contains("html")) continue
-
-                    val itemPath = if (opfDir.isEmpty()) item.href else "$opfDir/${item.href}"
-                    val entry = zip.getEntry(itemPath) ?: continue
-                    val content = zip.getInputStream(entry).use { parseXhtml(it, limit - result.length) }
-                    if (content.isNotBlank()) {
-                        val room = limit - result.length
-                        if (content.length <= room) result.append(content) else result.append(content, 0, room)
-                        if (result.length < limit) result.append("\n\n")
-                    }
+                    val path = if (opfDir.isEmpty()) item.href else opfDir + "/" + item.href
+                    val entry = zip.getEntry(path) ?: continue
+                    val chapter = zip.getInputStream(entry).use { chapterToText(it, limit - result.length) }
+                    if (chapter.isBlank()) continue
+                    result.appendClipped(chapter, limit)
+                    if (result.length < limit) result.append("\n\n")
                 }
 
-                val out = result.toString()
-                if (out.length > limit) out.substring(0, limit)
-                else out.trim().ifEmpty { "No readable content found in EPUB file" }
+                val text = result.toString()
+                when {
+                    text.length > limit -> text.substring(0, limit)
+                    else -> text.trim().ifEmpty { "No readable content found in EPUB file" }
+                }
             }
         } catch (e: Exception) {
-            "Error parsing EPUB file: ${e.message}"
+            "Error parsing EPUB file: " + e.message
         }
     }
 
-    private fun findOpfPath(zip: ZipFile): String? {
-        val containerEntry = zip.getEntry("META-INF/container.xml") ?: return null
-        return zip.getInputStream(containerEntry).use { stream ->
-            val factory = XmlPullParserFactory.newInstance()
-            factory.isNamespaceAware = true
-            val parser = factory.newPullParser()
+    /** Follows META-INF/container.xml to the path of the first rootfile (the OPF package). */
+    private fun locatePackageFile(zip: ZipFile): String? {
+        val container = zip.getEntry("META-INF/container.xml") ?: return null
+        return zip.getInputStream(container).use { stream ->
+            val parser = newParser(namespaceAware = true)
             parser.setInput(stream, "UTF-8")
-
             while (parser.eventType != XmlPullParser.END_DOCUMENT) {
                 if (parser.eventType == XmlPullParser.START_TAG && parser.name == "rootfile") {
                     return@use parser.getAttributeValue(null, "full-path")
@@ -87,171 +78,106 @@ object EpubParser {
         }
     }
 
-    private fun parseOpf(inputStream: InputStream): Pair<Map<String, ManifestItem>, List<String>> {
-        val factory = XmlPullParserFactory.newInstance()
-        factory.isNamespaceAware = true
-        val parser = factory.newPullParser()
-        parser.setInput(inputStream, "UTF-8")
-
-        val manifest = mutableMapOf<String, ManifestItem>()
-        val spine = mutableListOf<String>()
-
+    /** Manifest items by id, and the spine as the ordered list of item ids. */
+    private fun readPackage(stream: InputStream): Pair<Map<String, OpfItem>, List<String>> {
+        val parser = newParser(namespaceAware = true)
+        parser.setInput(stream, "UTF-8")
+        val items = LinkedHashMap<String, OpfItem>()
+        val spine = ArrayList<String>()
         while (parser.eventType != XmlPullParser.END_DOCUMENT) {
             if (parser.eventType == XmlPullParser.START_TAG) {
                 when (parser.name) {
                     "item" -> {
-                        val id = parser.getAttributeValue(null, "id") ?: ""
-                        val href = parser.getAttributeValue(null, "href") ?: ""
-                        val mediaType = parser.getAttributeValue(null, "media-type") ?: ""
+                        val id = parser.getAttributeValue(null, "id").orEmpty()
                         if (id.isNotEmpty()) {
-                            manifest[id] = ManifestItem(id, href, mediaType)
+                            items[id] = OpfItem(
+                                href = parser.getAttributeValue(null, "href").orEmpty(),
+                                mediaType = parser.getAttributeValue(null, "media-type").orEmpty(),
+                            )
                         }
                     }
-
                     "itemref" -> {
-                        val idref = parser.getAttributeValue(null, "idref") ?: ""
-                        if (idref.isNotEmpty()) {
-                            spine.add(idref)
-                        }
+                        val ref = parser.getAttributeValue(null, "idref").orEmpty()
+                        if (ref.isNotEmpty()) spine.add(ref)
                     }
                 }
             }
             parser.next()
         }
-
-        return manifest to spine
+        return items to spine
     }
 
-    private fun parseXhtml(inputStream: InputStream, maxChars: Int = Int.MAX_VALUE): String {
+    private fun chapterToText(stream: InputStream, maxChars: Int): String {
         return try {
-            val reader = inputStream.bufferedReader(Charsets.UTF_8)
+            val reader = stream.bufferedReader(Charsets.UTF_8)
+            // With a budget, only read a bounded prefix of the chapter; markup is stripped later,
+            // so a little extra is read to leave room for tags.
             val raw = if (maxChars == Int.MAX_VALUE) {
                 reader.readText()
             } else {
-                val buf = CharArray((maxChars.coerceAtLeast(0) + 4_096).coerceAtMost(256_000))
-                val n = reader.read(buf)
-                if (n <= 0) "" else String(buf, 0, n)
+                val buffer = CharArray((maxChars.coerceAtLeast(0) + 4_096).coerceAtMost(256_000))
+                val read = reader.read(buffer)
+                if (read <= 0) "" else String(buffer, 0, read)
             }
-            val xml = escapeUnresolvableEntities(raw)
 
-            val factory = XmlPullParserFactory.newInstance()
-            factory.isNamespaceAware = false
-            val parser = factory.newPullParser()
+            val parser = newParser(namespaceAware = false)
             parser.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false)
-            parser.setInput(StringReader(xml))
+            parser.setInput(StringReader(escapeUnresolvableEntities(raw)))
 
-            val result = StringBuilder()
-            val tagStack = ArrayDeque<String>()
-            var inBody = false
-            var listCounter = 0
             val limit = maxChars.coerceAtLeast(0)
+            val out = StringBuilder()
+            val openTags = ArrayDeque<String>()
+            var inBody = false
+            var orderedIndex = 0
 
-            while (parser.eventType != XmlPullParser.END_DOCUMENT && result.length < limit) {
+            while (parser.eventType != XmlPullParser.END_DOCUMENT && out.length < limit) {
                 when (parser.eventType) {
                     XmlPullParser.START_TAG -> {
                         val tag = parser.name.lowercase()
-                        tagStack.addLast(tag)
-
+                        openTags.addLast(tag)
                         when (tag) {
                             "body" -> inBody = true
-                            "ol" -> listCounter = 0
+                            "ol" -> orderedIndex = 0
                             "li" -> {
-                                val parentTag = tagStack.dropLast(1).lastOrNull()
-                                if (parentTag == "ol") {
-                                    listCounter++
-                                    result.append("$listCounter. ")
-                                } else {
-                                    result.append("- ")
-                                }
+                                val parent = openTags.elementAtOrNull(openTags.size - 2)
+                                if (parent == "ol") out.append("${++orderedIndex}. ") else out.append("- ")
                             }
-
-                            "br" -> result.append("\n")
-                            "img" -> {
-                                if (inBody) {
-                                    val alt = parser.getAttributeValue(null, "alt")
-                                    if (!alt.isNullOrBlank()) {
-                                        result.append("[image: $alt]")
-                                    }
-                                }
+                            "br" -> out.append("\n")
+                            "img" -> if (inBody) {
+                                val alt = parser.getAttributeValue(null, "alt")
+                                if (!alt.isNullOrBlank()) out.append("[image: $alt]")
                             }
-
-                            "h1", "h2", "h3", "h4", "h5", "h6" -> {
-                                if (inBody) {
-                                    val level = tag[1].digitToInt()
-                                    result.append("${"#".repeat(level)} ")
-                                }
-                            }
-
-                            "strong", "b" -> {
-                                if (inBody) result.append("**")
-                            }
-
-                            "em", "i" -> {
-                                if (inBody) result.append("*")
-                            }
-
-                            "hr" -> {
-                                if (inBody) result.append("\n---\n")
-                            }
-
-                            "blockquote" -> {
-                                if (inBody) result.append("> ")
-                            }
+                            in HEADINGS -> if (inBody) out.append("#".repeat(tag[1].digitToInt()) + " ")
+                            "strong", "b" -> if (inBody) out.append("**")
+                            "em", "i" -> if (inBody) out.append("*")
+                            "hr" -> if (inBody) out.append("\n---\n")
+                            "blockquote" -> if (inBody) out.append("> ")
                         }
                     }
 
-                    XmlPullParser.TEXT -> {
-                        if (inBody) {
-                            val text = parser.text
-                                ?.replace('\n', ' ')
-                                ?.replace('\r', ' ')
-                                ?.replace("\\s+".toRegex(), " ")
-                            if (!text.isNullOrBlank()) {
-                                val room = (limit - result.length).coerceAtLeast(0)
-                                if (room > 0) {
-                                    result.append(if (text.length <= room) text else text.substring(0, room))
-                                }
-                            }
-                        }
+                    XmlPullParser.TEXT -> if (inBody) {
+                        val text = parser.text
+                            ?.replace('\n', ' ')
+                            ?.replace('\r', ' ')
+                            ?.replace(WHITESPACE_RUN, " ")
+                        if (!text.isNullOrBlank()) out.appendClipped(text, limit)
                     }
 
                     XmlPullParser.END_TAG -> {
                         val tag = parser.name.lowercase()
-                        if (tagStack.isNotEmpty()) tagStack.removeLast()
-
+                        if (openTags.isNotEmpty()) openTags.removeLast()
                         when (tag) {
                             "body" -> inBody = false
-                            "p", "div" -> {
-                                if (inBody) result.append("\n\n")
-                            }
-
-                            "h1", "h2", "h3", "h4", "h5", "h6" -> {
-                                if (inBody) result.append("\n\n")
-                            }
-
-                            "li" -> {
-                                if (inBody) result.append("\n")
-                            }
-
-                            "ul", "ol" -> {
-                                if (inBody) result.append("\n")
-                            }
-
-                            "br" -> {}
-                            "strong", "b" -> {
-                                if (inBody) result.append("**")
-                            }
-
-                            "em", "i" -> {
-                                if (inBody) result.append("*")
-                            }
-
-                            "blockquote" -> {
-                                if (inBody) result.append("\n")
-                            }
+                            "p", "div" -> if (inBody) out.append("\n\n")
+                            in HEADINGS -> if (inBody) out.append("\n\n")
+                            "li", "ul", "ol" -> if (inBody) out.append("\n")
+                            "strong", "b" -> if (inBody) out.append("**")
+                            "em", "i" -> if (inBody) out.append("*")
+                            "blockquote" -> if (inBody) out.append("\n")
                         }
                     }
                 }
+                // A malformed tail ends the chapter here; whatever was read so far is kept.
                 try {
                     parser.next()
                 } catch (_: Exception) {
@@ -259,10 +185,19 @@ object EpubParser {
                 }
             }
 
-            val out = result.toString().replace(Regex("\n{3,}"), "\n\n")
-            if (out.length > limit) out.substring(0, limit) else out.trim()
-        } catch (e: Exception) {
+            val text = out.toString().replace(BLANK_LINES, "\n\n")
+            if (text.length > limit) text.substring(0, limit) else text.trim()
+        } catch (_: Exception) {
             ""
         }
     }
+
+    private fun newParser(namespaceAware: Boolean): XmlPullParser =
+        XmlPullParserFactory.newInstance().apply { isNamespaceAware = namespaceAware }.newPullParser()
+}
+
+private fun StringBuilder.appendClipped(text: String, limit: Int) {
+    val room = limit - length
+    if (room <= 0) return
+    append(text, 0, minOf(room, text.length))
 }

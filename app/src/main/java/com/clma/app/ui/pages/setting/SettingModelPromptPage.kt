@@ -9,9 +9,9 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -23,8 +23,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.clma.ai.core.ReasoningLevel
-import me.rerere.hugeicons.HugeIcons
-import me.rerere.hugeicons.stroke.ArrowRight01
 import com.clma.app.R
 import com.clma.app.data.ai.prompts.DEFAULT_OCR_PROMPT
 import com.clma.app.data.ai.prompts.DEFAULT_TRANSLATION_PROMPT
@@ -35,8 +33,11 @@ import com.clma.app.ui.components.ui.CardGroup
 import com.clma.app.ui.components.ui.DialogSecondaryButton
 import com.clma.app.ui.hooks.rememberSyncedTextField
 import com.clma.app.utils.plus
+import me.rerere.hugeicons.HugeIcons
+import me.rerere.hugeicons.stroke.ArrowRight01
 import top.yukonga.miuix.kmp.basic.TextField as MiuixTextField
 
+/** Prompt settings for translation (with its reasoning level) and OCR. */
 @Composable
 internal fun PromptSettingsPage(settings: Settings, vm: SettingVM, contentPadding: PaddingValues) {
     LazyColumn(
@@ -45,23 +46,23 @@ internal fun PromptSettingsPage(settings: Settings, vm: SettingVM, contentPaddin
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
-            PromptSettingItem(
+            PromptEditorCard(
                 title = stringResource(R.string.setting_model_page_prompt_translation),
-                promptDescription = stringResource(R.string.setting_model_page_translate_prompt_vars),
-                promptValue = settings.translatePrompt,
+                description = stringResource(R.string.setting_model_page_translate_prompt_vars),
+                prompt = settings.translatePrompt,
                 onPromptChange = { text -> vm.updateSettings { it.copy(translatePrompt = text) } },
-                onResetPrompt = { vm.updateSettings(settings.copy(translatePrompt = DEFAULT_TRANSLATION_PROMPT)) },
-                reasoningLevel = ReasoningLevel.fromBudgetTokens(settings.translateThinkingBudget),
-                onUpdateReasoningLevel = { vm.updateSettings(settings.copy(translateThinkingBudget = it.budgetTokens)) },
+                onReset = { vm.updateSettings(settings.copy(translatePrompt = DEFAULT_TRANSLATION_PROMPT)) },
+                reasoning = ReasoningLevel.fromBudgetTokens(settings.translateThinkingBudget),
+                onReasoningChange = { level -> vm.updateSettings(settings.copy(translateThinkingBudget = level.budgetTokens)) },
             )
         }
         item {
-            PromptSettingItem(
+            PromptEditorCard(
                 title = stringResource(R.string.setting_model_page_prompt_ocr),
-                promptDescription = stringResource(R.string.setting_model_page_ocr_prompt_vars),
-                promptValue = settings.ocrPrompt,
+                description = stringResource(R.string.setting_model_page_ocr_prompt_vars),
+                prompt = settings.ocrPrompt,
                 onPromptChange = { text -> vm.updateSettings { it.copy(ocrPrompt = text) } },
-                onResetPrompt = { vm.updateSettings(settings.copy(ocrPrompt = DEFAULT_OCR_PROMPT)) },
+                onReset = { vm.updateSettings(settings.copy(ocrPrompt = DEFAULT_OCR_PROMPT)) },
             )
         }
     }
@@ -69,45 +70,38 @@ internal fun PromptSettingsPage(settings: Settings, vm: SettingVM, contentPaddin
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PromptSettingItem(
+private fun PromptEditorCard(
     title: String,
-    promptDescription: String,
-    promptValue: String,
+    description: String,
+    prompt: String,
     onPromptChange: (String) -> Unit,
-    onResetPrompt: () -> Unit,
-    reasoningLevel: ReasoningLevel? = null,
-    onUpdateReasoningLevel: ((ReasoningLevel) -> Unit)? = null,
+    onReset: () -> Unit,
+    reasoning: ReasoningLevel? = null,
+    onReasoningChange: ((ReasoningLevel) -> Unit)? = null,
 ) {
-    var showEditor by remember { mutableStateOf(false) }
+    var editorOpen by remember { mutableStateOf(false) }
 
     CardGroup(title = { Text(title) }) {
         item(
-            onClick = { showEditor = true },
+            onClick = { editorOpen = true },
             headlineContent = { Text(stringResource(R.string.setting_model_page_prompt)) },
             trailingContent = {
-                Icon(
-                    HugeIcons.ArrowRight01,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                )
+                Icon(HugeIcons.ArrowRight01, contentDescription = null, modifier = Modifier.size(16.dp))
             },
         )
-        if (reasoningLevel != null && onUpdateReasoningLevel != null) {
+        if (reasoning != null && onReasoningChange != null) {
             item(
                 headlineContent = { Text(stringResource(R.string.assistant_page_thinking_budget)) },
                 trailingContent = {
-                    ReasoningButton(
-                        reasoningLevel = reasoningLevel,
-                        onUpdateReasoningLevel = onUpdateReasoningLevel,
-                    )
+                    ReasoningButton(reasoningLevel = reasoning, onUpdateReasoningLevel = onReasoningChange)
                 },
             )
         }
     }
 
-    if (showEditor) {
+    if (editorOpen) {
         AppBottomSheet(
-            onDismissRequest = { showEditor = false },
+            onDismissRequest = { editorOpen = false },
             sheetState = rememberModalBottomSheetState(),
         ) {
             Column(
@@ -117,30 +111,27 @@ private fun PromptSettingItem(
                     .imePadding(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                Text(text = title, style = MaterialTheme.typography.titleMedium)
                 Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Text(
-                    text = promptDescription,
+                    text = description,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                // Local, IME-safe; binding promptValue directly let a late echo of an earlier
-                // keystroke overwrite the IME composition.
-                val promptField = rememberSyncedTextField(
-                    externalValue = promptValue,
+                // Edits stay local while typing; binding the stored value directly let a late echo
+                // of an earlier keystroke overwrite the IME composition.
+                val field = rememberSyncedTextField(
+                    externalValue = prompt,
                     key = Unit,
                     onValueChange = onPromptChange,
                 )
                 MiuixTextField(
-                    value = promptField.value,
+                    value = field.value,
                     label = stringResource(R.string.setting_model_page_prompt),
-                    onValueChange = promptField::onValueChange,
+                    onValueChange = field::onValueChange,
                     modifier = Modifier.fillMaxWidth(),
                     maxLines = 15,
                 )
-                DialogSecondaryButton(onClick = onResetPrompt) {
+                DialogSecondaryButton(onClick = onReset) {
                     Text(stringResource(R.string.setting_model_page_reset_to_default))
                 }
             }
