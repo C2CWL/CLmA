@@ -48,22 +48,12 @@ fun ModeInjectionsContent(
     modifier: Modifier = Modifier,
     onManage: (() -> Unit)? = null,
 ) {
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        items(modeInjections, key = { it.id }) { injection ->
-            ExtensionToggleRow(
-                title = injection.name.ifBlank { stringResource(R.string.extension_content_unnamed) },
-                checked = selectedIds.contains(injection.id),
-                onCheckedChange = { checked -> onToggle(injection.id, checked) },
-            )
-        }
-        if (onManage != null) {
-            item {
-                ManageButton(onClick = onManage)
-            }
-        }
+    ExtensionList(modifier, modeInjections, { it.id }, onManage) { mode ->
+        ExtensionToggleRow(
+            title = mode.name.ifBlank { stringResource(R.string.extension_content_unnamed) },
+            checked = mode.id in selectedIds,
+            onCheckedChange = { onToggle(mode.id, it) },
+        )
     }
 }
 
@@ -75,23 +65,13 @@ fun LorebooksContent(
     modifier: Modifier = Modifier,
     onManage: (() -> Unit)? = null,
 ) {
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        items(lorebooks, key = { it.id }) { lorebook ->
-            ExtensionToggleRow(
-                title = lorebook.name.ifBlank { stringResource(R.string.extension_content_unnamed_lorebook) },
-                description = lorebook.description,
-                checked = selectedIds.contains(lorebook.id),
-                onCheckedChange = { checked -> onToggle(lorebook.id, checked) },
-            )
-        }
-        if (onManage != null) {
-            item {
-                ManageButton(onClick = onManage)
-            }
-        }
+    ExtensionList(modifier, lorebooks, { it.id }, onManage) { book ->
+        ExtensionToggleRow(
+            title = book.name.ifBlank { stringResource(R.string.extension_content_unnamed_lorebook) },
+            checked = book.id in selectedIds,
+            onCheckedChange = { onToggle(book.id, it) },
+            description = book.description,
+        )
     }
 }
 
@@ -103,23 +83,13 @@ fun SkillsContent(
     modifier: Modifier = Modifier,
     onManage: (() -> Unit)? = null,
 ) {
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        items(skills, key = { it.skillDir.absolutePath }) { skill ->
-            ExtensionToggleRow(
-                title = skill.name,
-                description = skill.description,
-                checked = enabledSkills.contains(skill.name),
-                onCheckedChange = { checked -> onToggle(skill.name, checked) },
-            )
-        }
-        if (onManage != null) {
-            item {
-                ManageButton(onClick = onManage)
-            }
-        }
+    ExtensionList(modifier, skills, { it.skillDir.absolutePath }, onManage) { skill ->
+        ExtensionToggleRow(
+            title = skill.name,
+            checked = skill.name in enabledSkills,
+            onCheckedChange = { onToggle(skill.name, it) },
+            description = skill.description,
+        )
     }
 }
 
@@ -131,18 +101,37 @@ fun QuickMessagesContent(
     modifier: Modifier = Modifier,
     onManage: (() -> Unit)? = null,
 ) {
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        items(quickMessages, key = { it.id }) { quickMessage ->
-            ExtensionToggleRow(
-                title = quickMessage.title.ifBlank { stringResource(R.string.extension_content_unnamed) },
-                description = quickMessage.content,
-                descriptionMaxLines = 2,
-                checked = selectedIds.contains(quickMessage.id),
-                onCheckedChange = { checked -> onToggle(quickMessage.id, checked) },
-            )
+    // Quick messages have no management row.
+    ExtensionList(modifier, quickMessages, { it.id }, null) { message ->
+        ExtensionToggleRow(
+            title = message.title.ifBlank { stringResource(R.string.extension_content_unnamed) },
+            checked = message.id in selectedIds,
+            onCheckedChange = { onToggle(message.id, it) },
+            description = message.content,
+            descriptionMaxLines = 2,
+        )
+    }
+}
+
+@Composable
+private fun <T> ExtensionList(
+    modifier: Modifier,
+    entries: List<T>,
+    key: (T) -> Any,
+    manage: (() -> Unit)?,
+    row: @Composable (T) -> Unit,
+) {
+    LazyColumn(modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        items(entries, key = key) { row(it) }
+        if (manage != null) {
+            item {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    ExtensionAction(stringResource(R.string.extension_content_manage), Lucide.ExternalLink, manage)
+                }
+            }
         }
     }
 }
@@ -156,68 +145,28 @@ internal fun ExtensionToggleRow(
     description: String = "",
     descriptionMaxLines: Int = Int.MAX_VALUE,
 ) {
-    val colors = MiuixTheme.colorScheme
-    val styles = MiuixTheme.textStyles
+    val target = modifier.fillMaxWidth().heightIn(min = 52.dp)
+        .toggleable(checked, role = Role.Switch, onValueChange = onCheckedChange)
+        .padding(horizontal = 16.dp, vertical = 4.dp)
     Row(
-        modifier = modifier.fillMaxWidth()
-            .heightIn(min = 52.dp)
-            .toggleable(checked, role = Role.Switch, onValueChange = onCheckedChange)
-            .padding(horizontal = 16.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        target,
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
-            BasicText(title, style = styles.body2.copy(color = colors.onSurface))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            val ink = MiuixTheme.colorScheme.onSurface
+            val body = MiuixTheme.textStyles.body2
+            BasicText(title, style = body.copy(color = ink))
             if (description.isNotBlank()) {
                 BasicText(
-                    text = description,
-                    style = styles.body2.copy(color = colors.onSurface.copy(alpha = 0.72f)),
+                    description,
                     maxLines = descriptionMaxLines,
                     overflow = TextOverflow.Ellipsis,
+                    style = body.copy(color = ink.copy(alpha = 0.72f)),
                 )
             }
         }
         SettingsSwitch(checked, onCheckedChange = null)
-    }
-}
-
-@Composable
-private fun ManageButton(onClick: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.End,
-    ) {
-        ExtensionLinkButton(
-            label = stringResource(R.string.extension_content_manage),
-            icon = Lucide.ExternalLink,
-            onClick = onClick,
-        )
-    }
-}
-
-@Composable
-private fun ExtensionLinkButton(label: String, icon: ImageVector, onClick: () -> Unit) {
-    val accent = MiuixTheme.colorScheme.primary
-    val shape = SettingsDesign.BadgeShape
-    Row(
-        modifier = Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp)
-            .clip(shape)
-            .clickable(role = Role.Button, onClick = onClick)
-            .background(accent.copy(alpha = 0.12f))
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Image(
-            imageVector = icon,
-            contentDescription = null,
-            modifier = Modifier.size(16.dp),
-            colorFilter = ColorFilter.tint(accent),
-        )
-        BasicText(label, style = MiuixTheme.textStyles.body2.copy(color = accent))
     }
 }
 
@@ -228,19 +177,31 @@ fun ExtensionEmptyState(
     onAction: (() -> Unit)? = null,
 ) {
     Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+        Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        BasicText(
-            text = message,
-            style = MiuixTheme.textStyles.body2.copy(
-                color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.72f),
-                textAlign = TextAlign.Center,
-            ),
+        val caption = MiuixTheme.textStyles.body2.copy(
+            textAlign = TextAlign.Center,
+            color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.72f),
         )
-        if (buttonText != null && onAction != null) {
-            ExtensionLinkButton(buttonText, HugeIcons.Link01, onAction)
-        }
+        BasicText(message, style = caption)
+        if (onAction != null && buttonText != null) ExtensionAction(buttonText, HugeIcons.Link01, onAction)
+    }
+}
+
+@Composable
+private fun ExtensionAction(text: String, glyph: ImageVector, invoke: () -> Unit) {
+    val color = MiuixTheme.colorScheme.primary
+    val button = Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp)
+        .clip(SettingsDesign.BadgeShape).clickable(role = Role.Button, onClick = invoke)
+        .background(color.copy(alpha = 0.12f)).padding(horizontal = 12.dp, vertical = 8.dp)
+    Row(
+        button,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+    ) {
+        Image(glyph, null, modifier = Modifier.size(16.dp), colorFilter = ColorFilter.tint(color))
+        BasicText(text, style = MiuixTheme.textStyles.body2.copy(color = color))
     }
 }

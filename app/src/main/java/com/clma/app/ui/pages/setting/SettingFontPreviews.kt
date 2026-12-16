@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -36,115 +38,103 @@ import com.clma.app.ui.theme.LocalBaseFontScale
 import com.clma.app.ui.theme.rememberAppTypography
 import com.clma.app.ui.theme.rememberChatFontFamily
 
-/**
- * Live preview for the chat font: a user bubble and an assistant bubble drawn with the chosen chat
- * font, the chat font size and the current bubble style. Chat text ignores the UI font size, so
- * the sample is drawn inside [ChatTextScaleScope], exactly like the real chat list.
- */
+@Composable
+private fun PreviewFrame(label: Int, samples: @Composable ColumnScope.() -> Unit) {
+    val palette = MaterialTheme.colorScheme
+    val corners = RoundedCornerShape(16.dp)
+    val frame = Modifier.fillMaxWidth()
+        .clip(corners)
+        .background(palette.surfaceContainerLow)
+        .border(BorderStroke(1.dp, palette.outlineVariant), corners)
+        .padding(12.dp)
+
+    Column(frame, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(label), color = palette.primary, style = MaterialTheme.typography.labelMedium)
+        samples()
+    }
+}
+
 @Composable
 internal fun ChatFontPreview(display: DisplaySetting) {
-    val colors = MaterialTheme.colorScheme
-    val dark = colors.background.luminance() < 0.5f
-    val fontFamily = rememberChatFontFamily(display)
+    val palette = MaterialTheme.colorScheme
+    val isDark = palette.background.luminance() < 0.5f
+    val family = rememberChatFontFamily(display)
     ChatTextScaleScope {
-        val base = MaterialTheme.typography.bodyMedium
-        val body = base.copy(
-            fontFamily = fontFamily,
-            fontSize = base.fontSize * display.fontSizeRatio,
-            lineHeight = base.lineHeight * display.fontSizeRatio,
-        )
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(colors.surfaceContainerLow)
-                .border(BorderStroke(1.dp, colors.outlineVariant), RoundedCornerShape(16.dp))
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.setting_font_preview_chat_label),
-                style = MaterialTheme.typography.labelMedium,
-                color = colors.primary,
-            )
-            ChatBubbleSurface(
-                resolveBubbleStyle(display, dark, BubbleRole.USER, colors),
-                Modifier.align(Alignment.End).widthIn(max = 280.dp),
-            ) {
-                Text(stringResource(R.string.setting_font_preview_chat_user), style = body)
+        val ratio = display.fontSizeRatio
+        val sampleStyle = with(MaterialTheme.typography.bodyMedium) {
+            copy(fontSize = fontSize * ratio, lineHeight = lineHeight * ratio, fontFamily = family)
+        }
+        PreviewFrame(R.string.setting_font_preview_chat_label) {
+            val user = resolveBubbleStyle(display, isDark, BubbleRole.USER, palette)
+            ChatBubbleSurface(user, Modifier.align(Alignment.End).widthIn(max = 280.dp)) {
+                Text(stringResource(R.string.setting_font_preview_chat_user), style = sampleStyle)
             }
-            ChatBubbleSurface(resolveBubbleStyle(display, dark, BubbleRole.ASSISTANT, colors)) {
-                Text(stringResource(R.string.setting_font_preview_chat_reply), style = body)
+
+            val reply = resolveBubbleStyle(display, isDark, BubbleRole.ASSISTANT, palette)
+            ChatBubbleSurface(reply) {
+                Text(stringResource(R.string.setting_font_preview_chat_reply), style = sampleStyle)
             }
         }
     }
 }
 
-/**
- * Live preview for the interface font: a small settings row and a button drawn with the chosen UI
- * font and the UI font size. It follows the unsaved choice on this page, so it updates at once.
- */
+@Composable
+private fun previewDensity(display: DisplaySetting): Density {
+    val parent = LocalDensity.current
+    val base = LocalBaseFontScale.current ?: parent.fontScale
+    val scale = FontScale.effectiveFontScale(base, display.uiFontScale)
+    return remember(parent, scale) {
+        when (scale) {
+            parent.fontScale -> parent
+            else -> Density(parent.density, scale)
+        }
+    }
+}
+
 @Composable
 internal fun UiFontPreview(display: DisplaySetting) {
-    val outer = LocalDensity.current
-    val systemScale = LocalBaseFontScale.current ?: outer.fontScale
-    val fontScale = FontScale.effectiveFontScale(systemScale, display.uiFontScale)
-    val density = remember(outer, fontScale) {
-        if (fontScale == outer.fontScale) outer else Density(outer.density, fontScale)
-    }
-    val typography = rememberAppTypography(display)
-    val colors = MaterialTheme.colorScheme
+    val density = previewDensity(display)
+    val fonts = rememberAppTypography(display)
+    val palette = MaterialTheme.colorScheme
     CompositionLocalProvider(LocalDensity provides density) {
-        MaterialTheme(colorScheme = colors, shapes = MaterialTheme.shapes, typography = typography) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(colors.surfaceContainerLow)
-                    .border(BorderStroke(1.dp, colors.outlineVariant), RoundedCornerShape(16.dp))
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.setting_font_preview_ui_label),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.primary,
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
+        MaterialTheme(typography = fonts, shapes = MaterialTheme.shapes, colorScheme = palette) {
+            PreviewFrame(R.string.setting_font_preview_ui_label) {
+                val styles = MaterialTheme.typography
+                SampleRow {
                     Column(Modifier.weight(1f)) {
                         Text(
-                            text = stringResource(R.string.setting_font_preview_ui_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = colors.onSurface,
+                            stringResource(R.string.setting_font_preview_ui_title),
+                            color = palette.onSurface,
+                            style = styles.titleMedium,
                         )
                         Text(
-                            text = stringResource(R.string.setting_font_preview_ui_summary),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.onSurfaceVariant,
+                            stringResource(R.string.setting_font_preview_ui_summary),
+                            color = palette.onSurfaceVariant,
+                            style = styles.bodyMedium,
                         )
                     }
                     Switch(checked = true, onCheckedChange = null)
                 }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
+                SampleRow {
                     FilledTonalButton(onClick = {}) {
-                        Text(
-                            text = stringResource(R.string.setting_font_preview_ui_button),
-                            style = MaterialTheme.typography.labelLarge,
-                        )
+                        Text(stringResource(R.string.setting_font_preview_ui_button), style = styles.labelLarge)
                     }
                     Text(
-                        text = stringResource(R.string.setting_font_preview_ui_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant,
+                        stringResource(R.string.setting_font_preview_ui_hint),
+                        color = palette.onSurfaceVariant,
+                        style = styles.bodySmall,
                     )
                 }
             }
         }
     }
+}
+
+@Composable
+private fun SampleRow(content: @Composable RowScope.() -> Unit) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content,
+    )
 }
