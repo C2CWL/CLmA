@@ -2,154 +2,86 @@ package com.clma.tts.provider.providers
 
 import android.content.Context
 import android.util.Log
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import com.clma.common.http.SseEvent
-import com.clma.common.http.sseFlow
 import com.clma.tts.model.AudioChunk
 import com.clma.tts.model.AudioFormat
 import com.clma.tts.model.TTSRequest
-import com.clma.tts.net.SpeechHttp
 import com.clma.tts.provider.TTSProvider
-import com.clma.tts.provider.TTSProviderException
 import com.clma.tts.provider.TTSProviderSetting
-import okhttp3.MediaType.Companion.toMediaType
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 
-private const val TAG = "MiniMaxTTSProvider"
+private const val MINIMAX_RATE = 32000
 
-@Serializable
-private data class MiniMaxResponseData(
-    val audio: String,
-    val status: Int,
-    val ced: String
-)
-
-@Serializable
-private data class MiniMaxResponse(
-    val data: MiniMaxResponseData
-)
-
+/** MiniMax t2a_v2 in streaming mode; audio arrives as hex-encoded MP3 slices. */
 class MiniMaxTTSProvider : TTSProvider<TTSProviderSetting.MiniMax> {
-    private val httpClient = SpeechHttp.client(60)
-
-    private val json = Json {
-        ignoreUnknownKeys = true
-        encodeDefaults = true
-    }
-
     override fun generateSpeech(
         context: Context,
         providerSetting: TTSProviderSetting.MiniMax,
-        request: TTSRequest
+        request: TTSRequest,
     ): Flow<AudioChunk> = flow {
-        val requestBody = buildJsonObject {
-            put("model", providerSetting.model)
-            put("text", request.text)
-            put("stream", true)
-            put("output_format", "hex")
-            put("stream_options", buildJsonObject {
-                put("exclude_aggregated_audio", true)
-            })
-            put("voice_setting", buildJsonObject {
-                put("voice_id", providerSetting.voiceId)
-                put("speed", providerSetting.speed)
-            })
-        }
-
-        Log.i(TAG, "generateSpeech: $requestBody")
-
-        val httpRequest = Request.Builder()
-            .url("${providerSetting.baseUrl}/t2a_v2")
-            .addHeader("Authorization", "Bearer ${providerSetting.apiKey}")
-            .addHeader("Content-Type", "application/json")
-            .post(json.encodeToString(requestBody).toRequestBody("application/json".toMediaType()))
-            .build()
-
-        var hasEmittedAudio = false
-
-        httpClient.sseFlow(httpRequest).collect {
-            when (it) {
-                is SseEvent.Open -> Log.i(TAG, "SSE connection opened")
-                is SseEvent.Event -> {
-                    try {
-                        val data = json.decodeFromString<MiniMaxResponse>(it.data)
-
-                        // Convert hex string to bytes
-                        val audioBytes = hexStringToBytes(data.data.audio)
-
-                        emit(
-                            AudioChunk(
-                                data = audioBytes,
-                                format = AudioFormat.MP3, // MiniMax returns MP3 format
-                                sampleRate = 32000, // Default sample rate from MiniMax
-                                isLast = false, // Will be set to true on last chunk
-                                metadata = mapOf(
-                                    "provider" to "minimax",
-                                    "model" to providerSetting.model,
-                                    "voice" to providerSetting.voiceId,
-                                    "status" to data.data.status.toString(),
-                                    "ced" to data.data.ced
-                                )
-                            )
-                        )
-                        hasEmittedAudio = true
-                    } catch (e: Exception) {
-                        Log.e(TAG, "Failed to process audio chunk", e)
-                    }
-                }
-
-                is SseEvent.Closed -> {
-                    Log.i(TAG, "SSE connection closed")
-                    // Emit final chunk if we haven't already
-                    if (hasEmittedAudio) {
-                        emit(
-                            AudioChunk(
-                                data = byteArrayOf(), // Empty data for last chunk
-                                format = AudioFormat.MP3,
-                                sampleRate = 32000,
-                                isLast = true,
-                                metadata = mapOf("provider" to "minimax")
-                            )
-                        )
-                    }
-                }
-
-                is SseEvent.Failure -> {
-                    Log.e(TAG, "SSE connection failed", it.throwable)
-                    val statusCode = it.response?.code
-                    if (statusCode != null) {
-                        throw TTSProviderException(
-                            message = "MiniMax TTS streaming failed: HTTP $statusCode",
-                            statusCode = statusCode,
-                            cause = it.throwable
-                        )
-                    }
-                    throw it.throwable ?: Exception("MiniMax TTS streaming failed")
-                }
-            }
-        }
+        val decoder = MiniMaxStreamDecoder()
+        sseAudio(miniMaxSpeechCall(providerSetting, request.text), 60, decoder::accept).collect { emit(it) }
     }
 }
 
-private fun hexStringToBytes(hexString: String): ByteArray {
-    val cleanHex = hexString.replace("\\s+".toRegex(), "")
-    val length = cleanHex.length
+internal fun miniMaxSpeechCall(setting: TTSProviderSetting.MiniMax, text: String): Request = postJson(
+    url = "${setting.baseUrl}/t2a_v2",
+    payload = buildJsonObject {
+        put("model", setting.model)
+        put("text", text)
+        put("stream", true)
+        put("output_format", "hex")
+        putJsonObject("stream_options") { put("exclude_aggregated_audio", true) }
+        putJsonObject("voice_setting") {
+            put("voice_id", setting.voiceId)
+            put("speed", setting.speed)
+        }
+    },
+    bearer(setting.apiKey),
+)
 
-    // Check for even number of characters
-    if (length % 2 != 0) {
-        throw IllegalArgumentException("Hex string must have even number of characters")
+/**
+ * Turns MiniMax SSE events into MP3 chunks. Events whose data.audio is missing or unreadable are
+ * skipped; when the stream closes after delivering audio an empty terminal chunk is added.
+ */
+internal class MiniMaxStreamDecoder {
+    private var sawAudio = false
+
+    fun accept(event: SseEvent): AudioChunk? = when (event) {
+        is SseEvent.Event -> runCatching { audioOf(event.data) }
+            .onFailure { Log.w("MiniMaxTTS", "skipping unreadable event", it) }
+            .getOrNull()
+            ?.let { bytes ->
+                sawAudio = true
+                AudioChunk(data = bytes, format = AudioFormat.MP3, sampleRate = MINIMAX_RATE)
+            }
+        SseEvent.Closed -> if (sawAudio) {
+            AudioChunk(data = ByteArray(0), format = AudioFormat.MP3, sampleRate = MINIMAX_RATE, isLast = true)
+        } else null
+        is SseEvent.Failure -> streamFailure("MiniMax TTS", event)
+        SseEvent.Open -> null
     }
 
-    val bytes = ByteArray(length / 2)
-    for (i in 0 until length step 2) {
-        val hexByte = cleanHex.substring(i, i + 2)
-        bytes[i / 2] = hexByte.toInt(16).toByte()
+    private fun audioOf(data: String): ByteArray? {
+        val payload = (Json.parseToJsonElement(data) as? JsonObject)?.get("data") as? JsonObject
+        val hex = (payload?.get("audio") as? JsonPrimitive)?.takeIf { it.isString }?.content
+        return hex?.let(::hexToBytes)
     }
-    return bytes
+}
+
+/** Decodes a hex string (whitespace ignored); an odd digit count is rejected. */
+internal fun hexToBytes(hex: String): ByteArray {
+    val digits = hex.filterNot { it.isWhitespace() }
+    require(digits.length % 2 == 0) { "Hex string must have even number of characters" }
+    return ByteArray(digits.length / 2) { index ->
+        digits.substring(index * 2, index * 2 + 2).toInt(16).toByte()
+    }
 }

@@ -20,8 +20,10 @@
 | tts/provider/TTSProviderSetting.kt（只重写注释与样板，声明逐字段不变） | 块 S1 | TTSProviderSettingFormatTest（逐个钉死默认值编码后的 JSON） |
 | tts/provider/providers/OpenAI、Groq、XAI、ElevenLabs、FishAudio + 新共用 SpeechCalls.kt | 块 S1 | SimpleVendorCallsTest（URL、请求头、JSON 请求体） |
 
+| tts/provider/providers/Gemini、MiniMax、Qwen、Step、MiMo、Volcengine、System；SpeechCalls.kt 增加流式通用部分 | 块 S2 | StreamingVendorCallsTest（请求形状、流式解析、错误码）；保留旧 MiMoTTSProviderTest |
+
 ## 待做
-- TTS：Gemini、MiniMax、Qwen、Step、MiMo、Volcengine、System 各厂商；controller（AudioPlayer、TextChunker、TtsController、TtsSynthesizer、TtsAudioContainer）、PlaybackState。
+- TTS：controller（AudioPlayer、TextChunker、TtsController、TtsSynthesizer、TtsAudioContainer）、PlaybackState。
 - ASR：ASRProviderSetting（序列化格式不能变）、各家 Controller、VolcengineASRProtocol、AudioAmplitude、ASRState/ASRVoiceTurn。
 - speech/build.gradle.kts。
 
@@ -29,3 +31,6 @@
 - 请求 JSON 里的小数改用 kotlinx 编码：0.7f 发成 0.7（原来经 org.json 转 double 发成 0.699999988079071）。
 - 各厂商请求不再填写从没人读取的 AudioChunk.metadata。
 - HTTP 客户端改为每次请求时从 SpeechHttp 取，这样 App 启动后装好的代理设置一定生效（原来在厂商对象创建时取一次）。
+- 块 S2：所有 SSE 流式厂商（MiniMax、MiMo、Volcengine）统一用不限长度的缓冲接收事件（原来只有 Volcengine 这样做），音频突发时不会丢包。
+- 块 S2：Qwen/Gemini 的 base64 改用 java.util.Base64（MIME 解码器，容忍换行），与原 android.util.Base64.DEFAULT 等价。
+- 块 S2：MiniMax 流里只要 data.audio 存在就播放，不再要求每条事件都带 status/ced 字段；空音频片段直接跳过。
