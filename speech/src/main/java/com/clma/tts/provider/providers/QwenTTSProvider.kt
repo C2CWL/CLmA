@@ -1,134 +1,103 @@
 package com.clma.tts.provider.providers
 
 import android.content.Context
-import android.util.Base64
 import android.util.Log
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
 import com.clma.tts.model.AudioChunk
 import com.clma.tts.model.AudioFormat
 import com.clma.tts.model.TTSRequest
-import com.clma.tts.net.SpeechHttp
 import com.clma.tts.provider.TTSProvider
-import com.clma.tts.provider.TTSProviderException
 import com.clma.tts.provider.TTSProviderSetting
-import okhttp3.MediaType.Companion.toMediaType
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
-import org.json.JSONObject
+import java.util.Base64
 
-private const val TAG = "QwenTTSProvider"
-
+/** Alibaba Bailian (DashScope) SpeechSynthesizer over SSE; each event carries a base64 audio slice. */
 class QwenTTSProvider : TTSProvider<TTSProviderSetting.Qwen> {
-    private val httpClient = SpeechHttp.client(120)
-
     override fun generateSpeech(
         context: Context,
         providerSetting: TTSProviderSetting.Qwen,
-        request: TTSRequest
+        request: TTSRequest,
     ): Flow<AudioChunk> = flow {
-        require(!providerSetting.model.startsWith("qwen3-tts")) {
-            "旧版 Qwen3 TTS 模型已不再支持，请在 TTS 设置中改用 qwen-audio-3.1-tts-flash"
-        }
-        require(!providerSetting.baseUrl.contains("{WorkspaceId}")) {
-            "请在 Base URL 中将 {WorkspaceId} 替换为阿里云百炼业务空间 ID"
-        }
-
-        val requestBody = JSONObject().apply {
-            put("model", providerSetting.model)
-            put("input", JSONObject().apply {
-                put("text", request.text)
-                put("voice", providerSetting.voice)
-                put("format", providerSetting.format)
-                put("sample_rate", providerSetting.sampleRate)
-            })
-        }
-
-        Log.i(TAG, "generateSpeech: $requestBody")
-
-        val httpRequest = Request.Builder()
-            .url("${providerSetting.baseUrl.trimEnd('/')}/services/audio/tts/SpeechSynthesizer")
-            .addHeader("Authorization", "Bearer ${providerSetting.apiKey}")
-            .addHeader("Content-Type", "application/json")
-            .addHeader("X-DashScope-SSE", "enable")
-            .post(requestBody.toString().toRequestBody("application/json".toMediaType()))
-            .build()
-
-        httpClient.newCall(httpRequest).execute().use { response ->
-            if (!response.isSuccessful) {
-                val errorBody = response.body.string()
-                Log.e(
-                    TAG,
-                    "Qwen TTS request failed: ${response.code} ${response.message}, body: $errorBody"
-                )
-                throw TTSProviderException(
-                    message = "Qwen TTS request failed: ${response.code} ${response.message}",
-                    statusCode = response.code
-                )
-            }
-
-            response.body.byteStream().bufferedReader().use { reader ->
-                var currentData = StringBuilder()
-
-                reader.lineSequence().forEach { line ->
-                    when {
-                        line.startsWith("data:") -> {
-                            currentData.append(line.removePrefix("data:").trimStart())
-                        }
-
-                        line.isEmpty() && currentData.isNotEmpty() -> {
-                            parseSSEData(currentData.toString(), providerSetting)?.let { emit(it) }
-                            currentData = StringBuilder()
-                        }
-                    }
-                }
-
-                // 兼容最后一个 SSE event 后没有空行、直接 EOF 的响应。
-                if (currentData.isNotEmpty()) {
-                    parseSSEData(currentData.toString(), providerSetting)?.let { emit(it) }
+        val call = qwenSpeechCall(providerSetting, request.text)
+        openChecked(call, "QwenTTS", 120, plainFailure("Qwen TTS")).use { reply ->
+            reply.body.charStream().buffered().useLines { lines ->
+                for (block in sseDataBlocks(lines)) {
+                    qwenChunk(block, providerSetting)?.let { emit(it) }
                 }
             }
         }
     }
+}
 
-    private fun parseSSEData(
-        data: String,
-        providerSetting: TTSProviderSetting.Qwen,
-    ): AudioChunk? {
-        return try {
-            val json = JSONObject(data)
-            val output = json.optJSONObject("output") ?: return null
-            val audio = output.optJSONObject("audio") ?: return null
-            val audioBase64 = audio.optString("data", "")
-            val finishReason = output.optString("finish_reason", "")
-
-            if (audioBase64.isNotEmpty()) {
-                val audioData = Base64.decode(audioBase64, Base64.DEFAULT)
-                val isLast = finishReason == "stop"
-                AudioChunk(
-                    data = audioData,
-                    format = when (providerSetting.format.lowercase()) {
-                        "mp3" -> AudioFormat.MP3
-                        "pcm" -> AudioFormat.PCM
-                        "opus" -> AudioFormat.OPUS
-                        else -> AudioFormat.WAV
-                    },
-                    sampleRate = providerSetting.sampleRate,
-                    isLast = isLast,
-                    metadata = mapOf(
-                        "provider" to "qwen",
-                        "model" to providerSetting.model,
-                        "voice" to providerSetting.voice,
-                        "format" to providerSetting.format,
-                        "sampleRate" to providerSetting.sampleRate.toString(),
-                    )
-                )
-            } else {
-                null
+/** Validates the setting (old qwen3-tts models and an unfilled {WorkspaceId} are refused) and builds the call. */
+internal fun qwenSpeechCall(setting: TTSProviderSetting.Qwen, text: String): Request {
+    require(!setting.model.startsWith("qwen3-tts")) {
+        "旧版 Qwen3 TTS 模型已不再支持，请在 TTS 设置中改用 qwen-audio-3.1-tts-flash"
+    }
+    require("{WorkspaceId}" !in setting.baseUrl) {
+        "请在 Base URL 中将 {WorkspaceId} 替换为阿里云百炼业务空间 ID"
+    }
+    return postJson(
+        url = setting.baseUrl.trimEnd('/') + "/services/audio/tts/SpeechSynthesizer",
+        payload = buildJsonObject {
+            put("model", setting.model)
+            putJsonObject("input") {
+                put("text", text)
+                put("voice", setting.voice)
+                put("format", setting.format)
+                put("sample_rate", setting.sampleRate)
             }
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to parse SSE data: $data", e)
-            null
+        },
+        bearer(setting.apiKey),
+        "X-DashScope-SSE" to "enable",
+    )
+}
+
+/**
+ * Groups raw SSE lines into event payloads: the text after "data:" (leading spaces dropped) of
+ * consecutive data lines is joined; a blank line or the end of input finishes the event.
+ */
+internal fun sseDataBlocks(lines: Sequence<String>): Sequence<String> = sequence {
+    val pending = StringBuilder()
+    for (line in lines) {
+        if (line.startsWith("data:")) {
+            pending.append(line.substring(5).trimStart())
+        } else if (line.isEmpty() && pending.isNotEmpty()) {
+            yield(pending.toString())
+            pending.setLength(0)
         }
     }
+    if (pending.isNotEmpty()) yield(pending.toString())
+}
+
+/** One SSE payload to audio; null when it has no audio or cannot be parsed. finish_reason "stop" ends the clip. */
+internal fun qwenChunk(payload: String, setting: TTSProviderSetting.Qwen): AudioChunk? = try {
+    val output = (Json.parseToJsonElement(payload) as? JsonObject)?.get("output") as? JsonObject
+    val audio = output?.get("audio") as? JsonObject
+    val encoded = (audio?.get("data") as? JsonPrimitive)?.content.orEmpty()
+    if (encoded.isEmpty()) {
+        null
+    } else {
+        AudioChunk(
+            data = Base64.getMimeDecoder().decode(encoded),
+            format = when (setting.format.lowercase()) {
+                "mp3" -> AudioFormat.MP3
+                "pcm" -> AudioFormat.PCM
+                "opus" -> AudioFormat.OPUS
+                else -> AudioFormat.WAV
+            },
+            sampleRate = setting.sampleRate,
+            isLast = (output?.get("finish_reason") as? JsonPrimitive)?.content == "stop",
+        )
+    }
+} catch (e: Exception) {
+    Log.e("QwenTTS", "unreadable SSE payload", e)
+    null
 }
