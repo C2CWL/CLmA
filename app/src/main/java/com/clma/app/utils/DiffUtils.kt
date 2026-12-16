@@ -3,23 +3,18 @@ package com.clma.app.utils
 import com.github.difflib.DiffUtils
 import com.github.difflib.UnifiedDiffUtils
 
-private const val DEFAULT_CONTEXT_LINES = 3
-
-/**
- * 生成 [oldText] 到 [newText] 的 unified diff 文本, 内容相同时返回 null
- */
 fun generateUnifiedDiff(
     oldText: String,
     newText: String,
     path: String,
-    contextLines: Int = DEFAULT_CONTEXT_LINES,
+    contextLines: Int = 3,
 ): String? {
     if (oldText == newText) return null
-    val oldLines = oldText.lines()
-    val newLines = newText.lines()
-    val patch = DiffUtils.diff(oldLines, newLines)
+    val before = oldText.lines()
+    val patch = DiffUtils.diff(before, newText.lines())
     if (patch.deltas.isEmpty()) return null
-    return UnifiedDiffUtils
-        .generateUnifiedDiff("a/$path", "b/$path", oldLines, patch, contextLines)
-        .joinToString("\n")
+
+    return UnifiedDiffUtils.generateUnifiedDiff(
+        "a/$path", "b/$path", before, patch, contextLines
+    ).joinToString("\n")
 }

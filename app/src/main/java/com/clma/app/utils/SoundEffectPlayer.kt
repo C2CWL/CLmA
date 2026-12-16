@@ -6,7 +6,10 @@ import android.media.SoundPool
 import androidx.annotation.RawRes
 
 class SoundEffectPlayer(private val context: Context) {
-    private val soundPool = SoundPool.Builder()
+    private val samples = mutableMapOf<Int, Int>()
+    private val ready = mutableSetOf<Int>()
+    private val queuedVolumes = mutableMapOf<Int, Float>()
+    private val pool = SoundPool.Builder()
         .setMaxStreams(2)
         .setAudioAttributes(
             AudioAttributes.Builder()
@@ -16,46 +19,35 @@ class SoundEffectPlayer(private val context: Context) {
         )
         .build()
 
-    private val loadedSounds = mutableMapOf<Int, Int>()
-    private val readySounds = mutableSetOf<Int>()
-
     init {
-        soundPool.setOnLoadCompleteListener { _, sampleId, status ->
+        pool.setOnLoadCompleteListener { _, id, status ->
             if (status == 0) {
-                readySounds.add(sampleId)
-                val pending = pendingPlay.remove(sampleId)
-                if (pending != null) {
-                    soundPool.play(sampleId, pending, pending, 0, 0, 1f)
-                }
+                ready.add(id)
+                queuedVolumes.remove(id)?.let { playSample(id, it) }
             }
         }
     }
 
-    private val pendingPlay = mutableMapOf<Int, Float>()
+    private fun sampleFor(@RawRes resId: Int): Int =
+        samples.getOrPut(resId) { pool.load(context, resId, 1) }
+
+    private fun playSample(id: Int, volume: Float) {
+        pool.play(id, volume, volume, 0, 0, 1f)
+    }
 
     fun preload(@RawRes vararg resIds: Int) {
-        for (resId in resIds) {
-            if (resId !in loadedSounds) {
-                loadedSounds[resId] = soundPool.load(context, resId, 1)
-            }
-        }
+        for (resId in resIds) sampleFor(resId)
     }
 
     fun play(@RawRes resId: Int, volume: Float = 1f) {
-        val soundId = loadedSounds[resId] ?: soundPool.load(context, resId, 1).also {
-            loadedSounds[resId] = it
-        }
-        if (soundId in readySounds) {
-            soundPool.play(soundId, volume, volume, 0, 0, 1f)
-        } else {
-            pendingPlay[soundId] = volume
-        }
+        val id = sampleFor(resId)
+        if (id in ready) playSample(id, volume) else queuedVolumes[id] = volume
     }
 
     fun release() {
-        soundPool.release()
-        loadedSounds.clear()
-        readySounds.clear()
-        pendingPlay.clear()
+        pool.release()
+        samples.clear()
+        ready.clear()
+        queuedVolumes.clear()
     }
 }
