@@ -15,16 +15,21 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Cancel01
+import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
 import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.SearchBar as MiuixSearchBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.basic.Search
 
-/** Filters the caller's list in place while keeping the query when editing ends. */
+/**
+ * Miuix search field that filters the caller's list in place.
+ * The query survives leaving edit mode. Query changes reported while collapsed are ignored,
+ * because InputField may emit an empty query as it collapses. Leaving edit mode clears focus.
+ * A clear button appears when there is a query and [clearLabel] is provided.
+ */
 @Composable
 internal fun MiuixInlineSearchBar(
     query: String,
@@ -35,7 +40,7 @@ internal fun MiuixInlineSearchBar(
 ) {
     val focusManager = LocalFocusManager.current
     var editing by remember { mutableStateOf(false) }
-    fun setEditing(expanded: Boolean) {
+    val setEditing: (Boolean) -> Unit = { expanded ->
         if (!expanded) focusManager.clearFocus()
         editing = expanded
     }
@@ -43,7 +48,7 @@ internal fun MiuixInlineSearchBar(
     MiuixSearchBar(
         modifier = modifier.fillMaxWidth(),
         expanded = editing,
-        onExpandedChange = ::setEditing,
+        onExpandedChange = setEditing,
         inputField = {
             InputField(
                 modifier = Modifier.semantics {
@@ -54,11 +59,10 @@ internal fun MiuixInlineSearchBar(
                     }
                 },
                 query = query,
-                // InputField may emit an empty query as it collapses.
-                onQueryChange = { if (editing) onQueryChange(it) },
+                onQueryChange = { value -> if (editing) onQueryChange(value) },
                 onSearch = { setEditing(false) },
                 expanded = editing,
-                onExpandedChange = ::setEditing,
+                onExpandedChange = setEditing,
                 label = label,
                 leadingIcon = {
                     MiuixIcon(
@@ -68,7 +72,7 @@ internal fun MiuixInlineSearchBar(
                     )
                 },
                 trailingIcon = {
-                    if (query.isNotEmpty() && clearLabel != null) {
+                    if (clearLabel != null && query.isNotEmpty()) {
                         MiuixIconButton(onClick = { onQueryChange("") }) {
                             MiuixIcon(HugeIcons.Cancel01, contentDescription = clearLabel)
                         }

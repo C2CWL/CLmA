@@ -29,14 +29,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.util.fastForEach
-import me.rerere.hugeicons.HugeIcons
-import me.rerere.hugeicons.stroke.Add01
-import me.rerere.hugeicons.stroke.Cancel01
 import com.clma.app.R
 import com.clma.app.data.model.Tag
 import kotlin.uuid.Uuid
+import me.rerere.hugeicons.HugeIcons
+import me.rerere.hugeicons.stroke.Add01
+import me.rerere.hugeicons.stroke.Cancel01
 
+/**
+ * Shows the tags selected by [value] as chips with a remove icon, followed by an add button that
+ * opens a dialog. The dialog lists existing tags that are not selected yet, and lets the user
+ * type a new tag name. A new name that matches an existing tag (ignoring case) is rejected with
+ * an error. Every change is reported as (selected ids, all tags) through [onValueChange].
+ */
 @Composable
 fun TagsInput(
     value: List<Uuid>,
@@ -44,166 +49,151 @@ fun TagsInput(
     modifier: Modifier = Modifier,
     onValueChange: (value: List<Uuid>, tags: List<Tag>) -> Unit,
 ) {
-    var showAddDialog by remember { mutableStateOf(false) }
-
-    // 根据value获取对应的tags
-    val selectedTags = tags.filter { tag -> value.contains(tag.id) }
+    var dialogOpen by remember { mutableStateOf(false) }
+    val selected = tags.filter { it.id in value }
 
     FlowRow(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
-        itemVerticalAlignment = Alignment.CenterVertically
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        // 显示已选择的tags
-        selectedTags.fastForEach { tag ->
-            InputChip(onClick = {}, label = {
-                Text(tag.name)
-            }, selected = false, trailingIcon = {
-                Icon(
-                    imageVector = HugeIcons.Cancel01,
-                    contentDescription = null,
-                    modifier = Modifier
-                        .size(16.dp)
-                        .clickable {
-                            onValueChange(
-                                value.filter { it != tag.id }, tags
-                            )
-                        },
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            })
+        for (tag in selected) {
+            InputChip(
+                onClick = {},
+                selected = false,
+                label = { Text(tag.name) },
+                trailingIcon = {
+                    Icon(
+                        imageVector = HugeIcons.Cancel01,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .size(16.dp)
+                            .clickable { onValueChange(value.filterNot { it == tag.id }, tags) },
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                },
+            )
         }
-
-        // 添加按钮
         Surface(
             shape = CircleShape,
             tonalElevation = 2.dp,
             modifier = Modifier
                 .clip(CircleShape)
-                .clickable { showAddDialog = true }) {
+                .clickable { dialogOpen = true },
+        ) {
             Icon(
                 imageVector = HugeIcons.Add01,
                 contentDescription = stringResource(R.string.add),
                 modifier = Modifier
                     .padding(6.dp)
                     .size(16.dp),
-                tint = MaterialTheme.colorScheme.primary
+                tint = MaterialTheme.colorScheme.primary,
             )
         }
     }
 
-    // 添加tag对话框
-    if (showAddDialog) {
-        var tagName by remember { mutableStateOf("") }
-        var showError by remember { mutableStateOf(false) }
+    if (dialogOpen) {
+        AddTagDialog(
+            value = value,
+            tags = tags,
+            onValueChange = onValueChange,
+            onClose = { dialogOpen = false },
+        )
+    }
+}
 
-        // 获取未选择的标签
-        val unselectedTags = tags.filter { tag -> !value.contains(tag.id) }
+@Composable
+private fun AddTagDialog(
+    value: List<Uuid>,
+    tags: List<Tag>,
+    onValueChange: (value: List<Uuid>, tags: List<Tag>) -> Unit,
+    onClose: () -> Unit,
+) {
+    var name by remember { mutableStateOf("") }
+    var duplicate by remember { mutableStateOf(false) }
+    val notSelected = tags.filterNot { it.id in value }
 
-        AlertDialog(onDismissRequest = {
-            showAddDialog = false
-            tagName = ""
-            showError = false
-        }, title = {
-            Text(stringResource(R.string.tag_input_dialog_title))
-        }, text = {
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(stringResource(R.string.tag_input_dialog_title)) },
+        text = {
             Column {
-                // 显示现有标签列表（如果有未选择的标签）
-                if (unselectedTags.isNotEmpty()) {
-                    Text(
-                        text = stringResource(R.string.tag_input_dialog_existing_tags),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-
+                if (notSelected.isNotEmpty()) {
+                    DialogSectionLabel(stringResource(R.string.tag_input_dialog_existing_tags))
+                    Spacer(Modifier.height(8.dp))
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        unselectedTags.forEach { tag ->
+                        for (tag in notSelected) {
                             InputChip(
                                 onClick = {
                                     onValueChange(value + tag.id, tags)
-                                    showAddDialog = false
-                                    tagName = ""
-                                    showError = false
-                                }, label = { Text(tag.name) }, selected = false
+                                    onClose()
+                                },
+                                label = { Text(tag.name) },
+                                selected = false,
                             )
                         }
                     }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Text(
-                        text = stringResource(R.string.tag_input_dialog_create_new),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(Modifier.height(16.dp))
+                    DialogSectionLabel(stringResource(R.string.tag_input_dialog_create_new))
+                    Spacer(Modifier.height(8.dp))
                 }
-
-                // 输入新标签名称
                 OutlinedTextField(
-                    value = tagName,
+                    value = name,
                     onValueChange = {
-                        tagName = it
-                        showError = false
+                        name = it
+                        duplicate = false
                     },
                     label = { Text(stringResource(R.string.tag_input_dialog_label)) },
                     placeholder = { Text(stringResource(R.string.tag_input_dialog_placeholder)) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    isError = showError
+                    isError = duplicate,
                 )
-
-                // 显示错误信息
-                if (showError) {
-                    Spacer(modifier = Modifier.height(4.dp))
+                if (duplicate) {
+                    Spacer(Modifier.height(4.dp))
                     Text(
                         text = stringResource(R.string.tag_input_dialog_tag_exists),
                         color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall
+                        style = MaterialTheme.typography.bodySmall,
                     )
                 }
             }
-        }, confirmButton = {
+        },
+        confirmButton = {
             TextButton(
+                enabled = name.isNotBlank(),
                 onClick = {
-                    if (tagName.isNotBlank()) {
-                        val trimmedName = tagName.trim()
-                        // 检查是否已存在同名标签
-                        val existingTag =
-                            tags.find { it.name.equals(trimmedName, ignoreCase = true) }
-                        if (existingTag != null) {
-                            // 如果存在同名标签，显示错误信息
-                            showError = true
-                        } else {
-                            // 创建新标签
-                            val newTag = Tag(id = Uuid.random(), name = trimmedName)
-                            onValueChange(value + newTag.id, tags + newTag)
-                            showAddDialog = false
-                            tagName = ""
-                            showError = false
-                        }
+                    if (name.isBlank()) return@TextButton
+                    val trimmed = name.trim()
+                    if (tags.any { it.name.equals(trimmed, ignoreCase = true) }) {
+                        duplicate = true
+                    } else {
+                        val created = Tag(id = Uuid.random(), name = trimmed)
+                        onValueChange(value + created.id, tags + created)
+                        onClose()
                     }
-                }, enabled = tagName.isNotBlank()
+                },
             ) {
                 Text(stringResource(R.string.confirm))
             }
-        }, dismissButton = {
-            TextButton(
-                onClick = {
-                    showAddDialog = false
-                    tagName = ""
-                    showError = false
-                }) {
-                Text(stringResource(R.string.cancel))
-            }
-        })
-    }
+        },
+        dismissButton = {
+            TextButton(onClick = onClose) { Text(stringResource(R.string.cancel)) }
+        },
+    )
+}
+
+@Composable
+private fun DialogSectionLabel(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.Medium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }

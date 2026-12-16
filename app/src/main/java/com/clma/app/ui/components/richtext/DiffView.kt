@@ -19,32 +19,30 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.util.fastForEach
 
 internal val DiffAddedColor = Color(0xFF4CAF50)
 internal val DiffRemovedColor = Color(0xFFEF5350)
 
-/** unified diff 的增删行数统计 */
+/** Number of added and removed lines in a unified diff. */
 internal data class DiffStats(val additions: Int, val deletions: Int)
 
+/** Counts lines starting with "+" or "-", ignoring the "+++"/"---" file headers. */
 internal fun parseDiffStats(diff: String): DiffStats {
-    var additions = 0
-    var deletions = 0
-    diff.lineSequence().forEach { line ->
-        when {
-            line.startsWith("+++") || line.startsWith("---") -> {}
-            line.startsWith("+") -> additions++
-            line.startsWith("-") -> deletions++
-        }
+    var added = 0
+    var removed = 0
+    for (line in diff.lineSequence()) {
+        if (line.startsWith("+++") || line.startsWith("---")) continue
+        if (line.startsWith("+")) added++ else if (line.startsWith("-")) removed++
     }
-    return DiffStats(additions, deletions)
+    return DiffStats(added, removed)
 }
 
 /**
- * 渲染 unified diff 文本, 按行前缀着色, 支持横向滚动; 纵向滚动由调用方容器提供
+ * Shows unified diff text, coloring each line by its prefix. Scrolls horizontally; vertical
+ * scrolling is left to the caller.
  *
- * @param maxLines 最多渲染的行数, 超出部分折叠为一行提示
- * @param showFileHeader 是否渲染开头的 `---`/`+++` 文件头
+ * @param maxLines maximum number of rendered lines; the rest becomes one "… +N lines" hint.
+ * @param showFileHeader whether to show a leading "---"/"+++" file header pair.
  */
 @Composable
 fun DiffView(
@@ -54,17 +52,14 @@ fun DiffView(
     showFileHeader: Boolean = true,
 ) {
     val allLines = remember(diff, showFileHeader) {
-        val lines = diff.lines()
-        if (!showFileHeader && lines.size >= 2 &&
-            lines[0].startsWith("---") && lines[1].startsWith("+++")
-        ) {
-            lines.drop(2)
-        } else {
-            lines
-        }
+        val split = diff.lines()
+        val hasHeader = split.size >= 2 && split[0].startsWith("---") && split[1].startsWith("+++")
+        if (!showFileHeader && hasHeader) split.subList(2, split.size) else split
     }
-    val lines = remember(allLines, maxLines) { allLines.take(maxLines) }
-    val truncated = allLines.size - lines.size
+    val visible = remember(allLines, maxLines) {
+        if (maxLines < allLines.size) allLines.take(maxLines) else allLines
+    }
+    val hiddenCount = allLines.size - visible.size
 
     Column(
         modifier = modifier
@@ -74,12 +69,12 @@ fun DiffView(
             .width(IntrinsicSize.Max)
             .padding(vertical = 4.dp),
     ) {
-        lines.fastForEach { line ->
+        for (line in visible) {
             DiffLine(line)
         }
-        if (truncated > 0) {
+        if (hiddenCount > 0) {
             Text(
-                text = "… +$truncated lines",
+                text = "… +$hiddenCount lines",
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                 fontFamily = FontFamily.Monospace,
                 fontSize = 11.sp,
@@ -90,23 +85,27 @@ fun DiffView(
     }
 }
 
+private enum class DiffLineKind { FILE_HEADER, HUNK, ADDED, REMOVED, CONTEXT }
+
+private fun kindOf(line: String): DiffLineKind = when {
+    line.startsWith("+++") || line.startsWith("---") -> DiffLineKind.FILE_HEADER
+    line.startsWith("@@") -> DiffLineKind.HUNK
+    line.startsWith("+") -> DiffLineKind.ADDED
+    line.startsWith("-") -> DiffLineKind.REMOVED
+    else -> DiffLineKind.CONTEXT
+}
+
 @Composable
 private fun DiffLine(line: String) {
-    val (textColor, background) = when {
-        line.startsWith("+++") || line.startsWith("---") ->
-            MaterialTheme.colorScheme.onSurfaceVariant to Color.Transparent
-
-        line.startsWith("@@") ->
-            MaterialTheme.colorScheme.primary to Color.Transparent
-
-        line.startsWith("+") ->
-            DiffAddedColor to DiffAddedColor.copy(alpha = 0.12f)
-
-        line.startsWith("-") ->
-            DiffRemovedColor to DiffRemovedColor.copy(alpha = 0.12f)
-
-        else ->
-            MaterialTheme.colorScheme.onSurface to Color.Transparent
+    val scheme = MaterialTheme.colorScheme
+    val textColor: Color
+    val background: Color
+    when (kindOf(line)) {
+        DiffLineKind.FILE_HEADER -> { textColor = scheme.onSurfaceVariant; background = Color.Transparent }
+        DiffLineKind.HUNK -> { textColor = scheme.primary; background = Color.Transparent }
+        DiffLineKind.ADDED -> { textColor = DiffAddedColor; background = DiffAddedColor.copy(alpha = 0.12f) }
+        DiffLineKind.REMOVED -> { textColor = DiffRemovedColor; background = DiffRemovedColor.copy(alpha = 0.12f) }
+        DiffLineKind.CONTEXT -> { textColor = scheme.onSurface; background = Color.Transparent }
     }
     Text(
         text = line.ifEmpty { " " },
