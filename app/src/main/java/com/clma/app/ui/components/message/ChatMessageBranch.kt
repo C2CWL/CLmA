@@ -15,17 +15,23 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.clma.app.R
+import com.clma.app.data.model.MessageNode
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.ArrowLeft01
 import me.rerere.hugeicons.stroke.ArrowRight01
-import com.clma.app.R
-import com.clma.app.data.model.MessageNode
 
+/**
+ * "< n/total >" switcher between alternative replies of one [MessageNode].
+ * Shown only when the node has more than one message. Arrows at either end are dimmed and do
+ * nothing; otherwise a tap reports a copy of [node] with selectIndex moved by one.
+ */
 @Composable
 fun ChatMessageBranchSelector(
     node: MessageNode,
@@ -38,62 +44,55 @@ fun ChatMessageBranchSelector(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (node.messages.size > 1) {
-            val actionColor = color
+        val count = node.messages.size
+        if (count <= 1) return@Row
+        val index = node.selectIndex
+        val last = node.messages.lastIndex
 
-            Icon(
-                imageVector = HugeIcons.ArrowLeft01,
-                contentDescription = stringResource(R.string.accessibility_previous_branch),
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .alpha(if (node.selectIndex == 0) 0.5f else 1f)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = LocalIndication.current,
-                        onClick = {
-                            if (node.selectIndex > 0) {
-                                onUpdate(
-                                    node.copy(
-                                        selectIndex = node.selectIndex - 1
-                                    )
-                                )
-                            }
-                        }
-                    )
-                    .padding(8.dp)
-                    .size(16.dp),
-                tint = actionColor
-            )
-
-            Text(
-                text = "${node.selectIndex + 1}/${node.messages.size}",
-                style = MaterialTheme.typography.bodySmall,
-                color = actionColor
-            )
-
-            Icon(
-                imageVector = HugeIcons.ArrowRight01,
-                contentDescription = stringResource(R.string.accessibility_next_branch),
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .alpha(if (node.selectIndex == node.messages.lastIndex) 0.5f else 1f)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = LocalIndication.current,
-                        onClick = {
-                            if (node.selectIndex < node.messages.lastIndex) {
-                                onUpdate(
-                                    node.copy(
-                                        selectIndex = node.selectIndex + 1
-                                    )
-                                )
-                            }
-                        }
-                    )
-                    .padding(8.dp)
-                    .size(16.dp),
-                tint = actionColor
-            )
-        }
+        BranchArrow(
+            icon = HugeIcons.ArrowLeft01,
+            description = stringResource(R.string.accessibility_previous_branch),
+            atEnd = index == 0,
+            tint = color,
+            onClick = { if (index > 0) onUpdate(node.copy(selectIndex = index - 1)) },
+        )
+        Text(
+            text = "${index + 1}/$count",
+            style = MaterialTheme.typography.bodySmall,
+            color = color,
+        )
+        BranchArrow(
+            icon = HugeIcons.ArrowRight01,
+            description = stringResource(R.string.accessibility_next_branch),
+            atEnd = index == last,
+            tint = color,
+            onClick = { if (index < last) onUpdate(node.copy(selectIndex = index + 1)) },
+        )
     }
+}
+
+@Composable
+private fun BranchArrow(
+    icon: ImageVector,
+    description: String,
+    atEnd: Boolean,
+    tint: Color,
+    onClick: () -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    Icon(
+        imageVector = icon,
+        contentDescription = description,
+        tint = tint,
+        modifier = Modifier
+            .clip(CircleShape)
+            .alpha(if (atEnd) 0.5f else 1f)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                onClick = onClick,
+            )
+            .padding(8.dp)
+            .size(16.dp),
+    )
 }
