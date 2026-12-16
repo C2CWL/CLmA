@@ -72,6 +72,13 @@
 | webview/WebView.kt | 重写 | 控制台最多 64 条、释放顺序不变；拆出 internal needsUrlLoad |
 | 新增测试 | | InputComponentLogicTest、EditedPathTest、TranslationChoicesTest、WebRequestTest |
 
+## 第 13 个 PR（用 Codex gpt-6.3-astra 改，人工逐个核对 diff）
+| 文件 | 处理 | 说明 |
+|---|---|---|
+| ai/ModelList.kt | 重写 | 收藏排序拖拽范围、选中项定位、供应商角标跟随、长按进供应商设置不变；拆出 internal pickerSelectionIndex/favoriteMove |
+| message/tools/BuiltinToolUIs.kt | 重写 | 19 个内置工具渲染器的标题、摘要、详情不变；屏幕时间格式和搜索参数显示不变；拆出 internal speechExcerpt/usageMinutes/usageDuration/usageTimestamp/searchParameterText |
+| 新增测试 | | ModelPickerLogicTest、BuiltinToolLogicTest |
+
 ## 第 12 个 PR（用 Codex gpt-6.3-astra 改，人工逐个核对 diff）
 | 文件 | 处理 | 说明 |
 |---|---|---|

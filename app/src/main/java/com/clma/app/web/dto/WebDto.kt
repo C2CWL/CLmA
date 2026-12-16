@@ -8,6 +8,7 @@ import com.clma.ai.ui.UIMessage
 import com.clma.ai.ui.UIMessagePart
 import com.clma.app.data.model.Conversation
 import com.clma.app.data.model.MessageNode
+import kotlin.uuid.Uuid
 
 // ========== Request DTOs ==========
 
@@ -282,58 +283,64 @@ data class FolderListEvent(
     val folders: List<FolderDto>,
 )
 
-// ========== Conversion Extensions ==========
+// ========== Mapping domain objects to the web DTOs ==========
+// The DTO classes above define the JSON contract with web-ui and are intentionally left as they are.
 
-fun Conversation.toListDto(isGenerating: Boolean = false) = ConversationListDto(
-    id = id.toString(),
-    assistantId = assistantId.toString(),
-    title = title,
-    isPinned = isPinned,
-    folderId = folderId?.toString(),
-    createAt = createAt.toEpochMilli(),
-    updateAt = updateAt.toEpochMilli(),
-    isGenerating = isGenerating
-)
+fun Conversation.toListDto(isGenerating: Boolean = false): ConversationListDto =
+    ConversationListDto(
+        id = id.toString(),
+        assistantId = assistantId.toString(),
+        title = title,
+        isPinned = isPinned,
+        folderId = folderId?.toString(),
+        createAt = createAt.toEpochMilli(),
+        updateAt = updateAt.toEpochMilli(),
+        isGenerating = isGenerating,
+    )
 
-fun com.clma.app.data.model.Folder.toDto() = FolderDto(
-    id = id.toString(),
-    assistantId = assistantId.toString(),
-    name = name,
-    sortIndex = sortIndex,
-    createAt = createAt.toEpochMilli(),
-)
+fun com.clma.app.data.model.Folder.toDto(): FolderDto =
+    FolderDto(
+        id = id.toString(),
+        assistantId = assistantId.toString(),
+        name = name,
+        sortIndex = sortIndex,
+        createAt = createAt.toEpochMilli(),
+    )
 
-fun Conversation.toDto(isGenerating: Boolean = false) = ConversationDto(
-    id = id.toString(),
-    assistantId = assistantId.toString(),
-    title = title,
-    messages = messageNodes.map { it.toDto() },
-    chatSuggestions = chatSuggestions,
-    isPinned = isPinned,
-    customSystemPrompt = customSystemPrompt,
-    modeInjectionIds = modeInjectionIds.map { it.toString() },
-    lorebookIds = lorebookIds.map { it.toString() },
-    workspaceCwd = workspaceCwd,
-    folderId = folderId?.toString(),
-    createAt = createAt.toEpochMilli(),
-    updateAt = updateAt.toEpochMilli(),
-    isGenerating = isGenerating
-)
+fun Conversation.toDto(isGenerating: Boolean = false): ConversationDto =
+    ConversationDto(
+        id = id.toString(),
+        assistantId = assistantId.toString(),
+        title = title,
+        messages = messageNodes.map(MessageNode::toDto),
+        chatSuggestions = chatSuggestions,
+        isPinned = isPinned,
+        customSystemPrompt = customSystemPrompt,
+        modeInjectionIds = modeInjectionIds.map(Uuid::toString),
+        lorebookIds = lorebookIds.map(Uuid::toString),
+        workspaceCwd = workspaceCwd,
+        folderId = folderId?.toString(),
+        createAt = createAt.toEpochMilli(),
+        updateAt = updateAt.toEpochMilli(),
+        isGenerating = isGenerating,
+    )
 
-fun MessageNode.toDto() = MessageNodeDto(
-    id = id.toString(),
-    messages = messages.map { it.toDto() },
-    selectIndex = selectIndex
-)
+fun MessageNode.toDto(): MessageNodeDto =
+    MessageNodeDto(
+        id = id.toString(),
+        messages = messages.map(UIMessage::toDto),
+        selectIndex = selectIndex,
+    )
 
-fun UIMessage.toDto() = MessageDto(
-    id = id.toString(),
-    role = role.name,
-    parts = parts,
-    annotations = annotations,
-    createdAt = createdAt.toString(),
-    finishedAt = finishedAt?.toString(),
-    modelId = modelId?.toString(),
-    usage = usage,
-    translation = translation
-)
+fun UIMessage.toDto(): MessageDto =
+    MessageDto(
+        id = id.toString(),
+        role = role.name,
+        parts = parts,
+        annotations = annotations,
+        createdAt = createdAt.toString(),
+        finishedAt = finishedAt?.toString(),
+        modelId = modelId?.toString(),
+        usage = usage,
+        translation = translation,
+    )
