@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LocalContentColor
@@ -19,6 +18,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 
+/**
+ * Form row: a leading column (titleMedium [label], optional smaller faded [description], then
+ * [content]) that takes the remaining width, and an optional trailing [tail] such as a switch.
+ * [modifier] is applied to the row and again to the leading column, as callers rely on.
+ */
 @Composable
 fun FormItem(
     modifier: Modifier = Modifier,
@@ -33,22 +37,17 @@ fun FormItem(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(
+            modifier = modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(4.dp),
-            modifier = modifier.weight(1f)
         ) {
-            ProvideTextStyle(
-                value = MaterialTheme.typography.titleMedium
-            ) {
+            ProvideTextStyle(MaterialTheme.typography.titleMedium) {
                 label()
             }
-            ProvideTextStyle(
-                value = MaterialTheme.typography.labelSmall.copy(
-                    color = LocalContentColor.current.copy(alpha = 0.6f)
-                )
-            ) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
+            val hintStyle = MaterialTheme.typography.labelSmall.copy(
+                color = LocalContentColor.current.copy(alpha = 0.6f),
+            )
+            ProvideTextStyle(hintStyle) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     description?.invoke()
                 }
             }

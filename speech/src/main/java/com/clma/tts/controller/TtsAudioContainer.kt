@@ -2,46 +2,37 @@ package com.clma.tts.controller
 
 import com.clma.tts.model.AudioFormat
 import com.clma.tts.model.TTSResponse
-import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
+private const val WAV_HEADER_BYTES = 44
+private const val DEFAULT_PCM_RATE = 24000
+
+/**
+ * Bytes a media player or file can use directly: raw PCM (16-bit mono, [TTSResponse.sampleRate]
+ * or 24 kHz when unknown) is wrapped in a WAV header, every other format is returned unchanged.
+ */
 fun TTSResponse.containerAudioBytes(): ByteArray =
-    if (format == AudioFormat.PCM) pcmToWav(audioData, sampleRate ?: 24000) else audioData
+    if (format == AudioFormat.PCM) wrapPcmAsWav(audioData, sampleRate ?: DEFAULT_PCM_RATE) else audioData
 
-private fun pcmToWav(
-    pcm: ByteArray,
-    sampleRate: Int,
-    channels: Int = 1,
-    bitsPerSample: Int = 16
-): ByteArray {
-    val byteRate = sampleRate * channels * bitsPerSample / 8
-    val out = ByteArrayOutputStream()
-    with(out) {
-        write("RIFF".toByteArray())
-        write(intToBytes(36 + pcm.size))
-        write("WAVE".toByteArray())
-        write("fmt ".toByteArray())
-        write(intToBytes(16))
-        write(shortToBytes(1))
-        write(shortToBytes(channels.toShort()))
-        write(intToBytes(sampleRate))
-        write(intToBytes(byteRate))
-        write(shortToBytes((channels * bitsPerSample / 8).toShort()))
-        write(shortToBytes(bitsPerSample.toShort()))
-        write("data".toByteArray())
-        write(intToBytes(pcm.size))
-        write(pcm)
-    }
-    return out.toByteArray()
+internal fun wrapPcmAsWav(pcm: ByteArray, sampleRate: Int): ByteArray {
+    val channels = 1
+    val bitsPerSample = 16
+    val blockAlign = channels * bitsPerSample / 8
+    return ByteBuffer.allocate(WAV_HEADER_BYTES + pcm.size).order(ByteOrder.LITTLE_ENDIAN).apply {
+        put("RIFF".toByteArray(Charsets.US_ASCII))
+        putInt(WAV_HEADER_BYTES - 8 + pcm.size)
+        put("WAVE".toByteArray(Charsets.US_ASCII))
+        put("fmt ".toByteArray(Charsets.US_ASCII))
+        putInt(16) // PCM fmt chunk size
+        putShort(1) // integer PCM
+        putShort(channels.toShort())
+        putInt(sampleRate)
+        putInt(sampleRate * blockAlign)
+        putShort(blockAlign.toShort())
+        putShort(bitsPerSample.toShort())
+        put("data".toByteArray(Charsets.US_ASCII))
+        putInt(pcm.size)
+        put(pcm)
+    }.array()
 }
-
-private fun intToBytes(value: Int) = byteArrayOf(
-    (value and 0xFF).toByte(),
-    ((value shr 8) and 0xFF).toByte(),
-    ((value shr 16) and 0xFF).toByte(),
-    ((value shr 24) and 0xFF).toByte()
-)
-
-private fun shortToBytes(value: Short) = byteArrayOf(
-    (value.toInt() and 0xFF).toByte(),
-    ((value.toInt() shr 8) and 0xFF).toByte()
-)

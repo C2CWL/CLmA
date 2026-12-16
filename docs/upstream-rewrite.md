@@ -67,6 +67,9 @@
 | common/src/main/java/com/clma/common/http/Request.kt | 块 3 / #727 | 保留原 RequestTest |
 | common/src/main/java/com/clma/common/http/SSE.kt | 块 3 / #727 | 公开 API 不变 |
 | common/src/main/java/com/clma/common/http/JsonExpression.kt | 块 3 / #727 | 新测试 JsonExpressionCharacterizationTest（先在旧实现上跑通）；保留原 JsonExpressionTest |
+| ai/src/main/java/com/clma/ai/util/KeyRoulette.kt | 块 4 | 公开 API 不变；lru_key_roulette.json 格式不变；新测试 KeyRouletteSpecTest（仅 default 随机策略，lru 依赖 Android Context） |
+| ai/src/main/java/com/clma/ai/core/Reasoning.kt | 块 4 | 序列化名称不变；新测试 ReasoningLevelSpecTest |
+| ai/src/main/java/com/clma/ai/core/Tool.kt | 块 4 | 公开 API 与序列化注解不变（文件本身几乎只有声明） |
 
 ### 仍含上游代码（按模块，数字为当前快照）
 | 模块 | 文件数 | 行数 | 上游占比 | ≥80% 上游的文件数 |
@@ -197,3 +200,12 @@ agent-pure 里 C2CWL 新增、但 CLmA 已删除的文件（悬浮球相关、Sp
 ### 分工（2026-12-16 起）
 其他协作者负责 speech + trace-cli、search + oauth、ui/hooks + ui/theme，他们的台账写在 docs/rewrite-ledger/<chunk>.md，之后合并进本文件。
 从块 3 起改为手写，不再用 Codex；流程不变：先写行为规格和测试，再写新实现，保留旧测试作等价检查，不改持久化格式。没有调用方的死代码直接删除（涉及持久化数据或迁移/备份恢复的除外），删除项在 PR 说明和台账里标为 removed。
+
+## 块 4 记录
+- 重写（手写）：ai/util/KeyRoulette.kt、ai/core/Reasoning.kt、ai/core/Tool.kt。
+- 删除（removed）：ai/src/main/java/com/clma/ai/util/SSE.kt（SSEEventSource）。rg 全仓（含 xml、pro、json、测试）只在该文件自身出现；各 Provider 用的是 okhttp 自带的 EventSources.createFactory，common/http/SSE.kt 的 sseFlow 也用 okhttp 的工厂。它不读写持久化数据。
+- 其他协作者的台账：docs/rewrite-ledger/ 下的 search-oauth.md、speech.md、ui-hooks-theme.md，之后再合并进本文件。
+
+## 页面与零散文件 第 A 批
+- 重写（手写）：common/http/Json.kt、common/cache/CacheStore.kt、common/android/ContextUtil.kt、setting/SettingConnectorsPage.kt、setting/SettingColorModePage.kt、setting/SettingPreferencesNotificationPage.kt、share/handler/ShareHandlerPage.kt。公开 API 与界面不变。
+- document/src/main/java/com/artifex/mupdf/fitz/*：MuPDF（Artifex）第三方 JNI 绑定，带 Artifex 版权头，不是 RikkaHub 代码，不重写，按其自身许可证保留。

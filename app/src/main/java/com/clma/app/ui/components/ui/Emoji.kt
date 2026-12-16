@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -48,14 +47,34 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
-import kotlinx.coroutines.launch
-import me.rerere.hugeicons.HugeIcons
-import me.rerere.hugeicons.stroke.Search01
 import com.clma.app.R
 import com.clma.app.utils.Emoji
 import com.clma.app.utils.EmojiData
+import kotlinx.coroutines.launch
+import me.rerere.hugeicons.HugeIcons
+import me.rerere.hugeicons.stroke.Search01
 import org.koin.compose.koinInject
 
+/** Representative emoji shown on each category tab; unknown categories show their name. */
+internal fun categoryTabLabel(categoryName: String): String = when (categoryName) {
+    "Smileys & Emotion" -> "😃"
+    "People & Body" -> "👤"
+    "Component" -> "🧴"
+    "Animals & Nature" -> "🐻"
+    "Food & Drink" -> "🍛"
+    "Travel & Places" -> "🌄"
+    "Activities" -> "🎣"
+    "Objects" -> "💻"
+    "Symbols" -> "🌀"
+    "Flags" -> "🚩"
+    else -> categoryName
+}
+
+/**
+ * Emoji picker with optional search, category tabs and a grid. Search filters the selected
+ * category by emoji name (case-insensitive) or by the emoji character itself. Long pressing an
+ * emoji that has skin tone variants opens a variant picker.
+ */
 @Preview
 @Composable
 fun EmojiPicker(
@@ -64,170 +83,123 @@ fun EmojiPicker(
     showSearch: Boolean = true,
     height: Int = 400
 ) {
-    val emojiData = koinInject<EmojiData>()
-    var searchQuery by remember { mutableStateOf("") }
-    var selectedCategoryIndex by remember { mutableIntStateOf(0) }
-    var showModifierPicker by remember { mutableStateOf(false) }
-    var selectedEmojiForModifier by remember { mutableStateOf<Emoji?>(null) }
-    var modifierVariants by remember { mutableStateOf<List<Emoji>>(emptyList()) }
+    val data = koinInject<EmojiData>()
+    var query by remember { mutableStateOf("") }
+    var categoryIndex by remember { mutableIntStateOf(0) }
+    var variantChoices by remember { mutableStateOf<List<Emoji>?>(null) }
 
-    val lazyListState: LazyGridState = rememberLazyGridState()
-    val coroutineScope = rememberCoroutineScope()
+    val gridState = rememberLazyGridState()
+    val scope = rememberCoroutineScope()
 
-    emojiData.let { data ->
-        Box(modifier = modifier) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(height.dp)
-                    .background(
-                        MaterialTheme.colorScheme.surface,
-                        RoundedCornerShape(12.dp)
-                    )
-                    .padding(8.dp)
-            ) {
-                // Search bar
-                if (showSearch) {
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        placeholder = { Text(stringResource(R.string.emoji_picker_search_placeholder)) },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = HugeIcons.Search01,
-                                contentDescription = stringResource(R.string.accessibility_search)
-                            )
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 8.dp),
-                        keyboardOptions = KeyboardOptions(
-                            imeAction = ImeAction.Search
-                        ),
-                        keyboardActions = KeyboardActions(
-                            onSearch = { /* Handle search */ }
-                        ),
-                        singleLine = true,
-                        shape = RoundedCornerShape(50)
-                    )
-                }
-
-                // Category tabs
-                LazyRow(
+    Box(modifier = modifier) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(height.dp)
+                .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(12.dp))
+                .padding(8.dp),
+        ) {
+            if (showSearch) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text(stringResource(R.string.emoji_picker_search_placeholder)) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = HugeIcons.Search01,
+                            contentDescription = stringResource(R.string.accessibility_search),
+                        )
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(data.categories.size) { index ->
-                        val category = data.categories[index]
-                        val isSelected = selectedCategoryIndex == index
-
-                        Card(
-                            modifier = Modifier
-                                .clickable {
-                                    selectedCategoryIndex = index
-                                    coroutineScope.launch {
-                                        lazyListState.animateScrollToItem(0)
-                                    }
-                                }
-                                .clip(RoundedCornerShape(20.dp)),
-                            colors = CardDefaults.cardColors(
-                                containerColor = if (isSelected) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceVariant
-                                }
-                            )
-                        ) {
-                            Text(
-                                text = when (category.name) {
-                                    "Smileys & Emotion" -> "\uD83D\uDE03"
-                                    "People & Body" -> "\uD83D\uDC64"
-                                    "Component" -> "\uD83E\uDDF4"
-                                    "Animals & Nature" -> "\uD83D\uDC3B"
-                                    "Food & Drink" -> "\uD83C\uDF5B"
-                                    "Travel & Places" -> "\uD83C\uDF04"
-                                    "Activities" -> "\uD83C\uDFA3"
-                                    "Objects" -> "\uD83D\uDCBB"
-                                    "Symbols" -> "\uD83C\uDF00"
-                                    "Flags" -> "\uD83D\uDEA9"
-                                    else -> category.name
-                                },
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                                color = if (isSelected) {
-                                    MaterialTheme.colorScheme.onPrimary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
-                        }
-                    }
-                }
-
-                // Emoji grid
-                val selectedCategory = data.categories[selectedCategoryIndex]
-                val emojiVariants = remember(selectedCategoryIndex, data) {
-                    selectedCategory.getEmojiVariants()
-                }
-
-                val filteredEmojiVariants = remember(searchQuery, emojiVariants) {
-                    if (searchQuery.isBlank()) {
-                        emojiVariants
-                    } else {
-                        emojiVariants.filter { (baseEmoji, variants) ->
-                            variants.any { emoji ->
-                                emoji.name.contains(searchQuery, ignoreCase = true) ||
-                                    emoji.emoji.contains(searchQuery)
-                            }
-                        }
-                    }
-                }
-
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 40.dp),
-                    state = lazyListState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(4.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    items(filteredEmojiVariants.toList(), key = { it.first.emoji }) { (baseEmoji, variants) ->
-                        EmojiItem(
-                            emoji = baseEmoji,
-                            hasVariants = variants.size > 1,
-                            onClick = {
-                                onEmojiSelected(baseEmoji)
-                            },
-                            onLongClick = if (variants.size > 1) {
-                                {
-                                    selectedEmojiForModifier = baseEmoji
-                                    modifierVariants = variants
-                                    showModifierPicker = true
-                                }
-                            } else null
-                        )
-                    }
-                }
-            }
-
-            // Modifier picker popup
-            if (showModifierPicker && selectedEmojiForModifier != null) {
-                EmojiModifierPicker(
-                    variants = modifierVariants,
-                    onEmojiSelected = { emoji ->
-                        onEmojiSelected(emoji)
-                        showModifierPicker = false
-                        selectedEmojiForModifier = null
-                    },
-                    onDismiss = {
-                        showModifierPicker = false
-                        selectedEmojiForModifier = null
-                    }
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { }),
+                    singleLine = true,
+                    shape = RoundedCornerShape(percent = 50),
                 )
             }
+
+            LazyRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(data.categories.size) { index ->
+                    CategoryTab(
+                        label = categoryTabLabel(data.categories[index].name),
+                        selected = categoryIndex == index,
+                        onClick = {
+                            categoryIndex = index
+                            scope.launch { gridState.animateScrollToItem(0) }
+                        },
+                    )
+                }
+            }
+
+            val category = data.categories[categoryIndex]
+            val groups = remember(categoryIndex, data) { category.getEmojiVariants() }
+            val visibleGroups = remember(query, groups) {
+                if (query.isBlank()) {
+                    groups
+                } else {
+                    groups.filter { (_, variants) ->
+                        variants.any { e -> e.name.contains(query, ignoreCase = true) || e.emoji.contains(query) }
+                    }
+                }
+            }
+
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(minSize = 40.dp),
+                state = gridState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                items(visibleGroups.toList(), key = { it.first.emoji }) { (base, variants) ->
+                    val multiple = variants.size > 1
+                    EmojiItem(
+                        emoji = base,
+                        hasVariants = multiple,
+                        onClick = { onEmojiSelected(base) },
+                        onLongClick = if (multiple) ({ variantChoices = variants }) else null,
+                    )
+                }
+            }
         }
+
+        variantChoices?.let { variants ->
+            EmojiModifierPicker(
+                variants = variants,
+                onEmojiSelected = { picked ->
+                    onEmojiSelected(picked)
+                    variantChoices = null
+                },
+                onDismiss = { variantChoices = null },
+            )
+        }
+    }
+}
+
+@Composable
+private fun CategoryTab(label: String, selected: Boolean, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Card(
+        modifier = Modifier
+            .clickable(onClick = onClick)
+            .clip(RoundedCornerShape(20.dp)),
+        colors = CardDefaults.cardColors(
+            containerColor = if (selected) scheme.primary else scheme.surfaceVariant,
+        ),
+    ) {
+        Text(
+            text = label,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            color = if (selected) scheme.onPrimary else scheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyLarge,
+        )
     }
 }
 
@@ -241,23 +213,14 @@ private fun EmojiItem(
     Box(
         modifier = Modifier
             .size(40.dp)
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = onLongClick
-            )
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .clip(RoundedCornerShape(8.dp))
             .background(
-                MaterialTheme.colorScheme.surfaceVariant.copy(
-                    alpha = if (hasVariants) 0.5f else 0.3f
-                )
+                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (hasVariants) 0.5f else 0.3f),
             ),
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = emoji.emoji,
-            fontSize = 20.sp,
-            textAlign = TextAlign.Center
-        )
+        Text(text = emoji.emoji, fontSize = 20.sp, textAlign = TextAlign.Center)
     }
 }
 
@@ -272,8 +235,8 @@ private fun EmojiModifierPicker(
         properties = PopupProperties(
             focusable = true,
             dismissOnBackPress = true,
-            dismissOnClickOutside = true
-        )
+            dismissOnClickOutside = true,
+        ),
     ) {
         Surface(
             modifier = Modifier
@@ -282,20 +245,15 @@ private fun EmojiModifierPicker(
             shape = RoundedCornerShape(12.dp),
             color = MaterialTheme.colorScheme.surface,
             shadowElevation = 8.dp,
-            tonalElevation = 8.dp
+            tonalElevation = 8.dp,
         ) {
-            Column(
-                modifier = Modifier.padding(16.dp)
-            ) {
+            Column(modifier = Modifier.padding(16.dp)) {
                 Text(
                     text = stringResource(R.string.emoji_picker_select_skin_tone),
                     style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.padding(bottom = 12.dp)
+                    modifier = Modifier.padding(bottom = 12.dp),
                 )
-
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(variants) { variant ->
                         Box(
                             modifier = Modifier
@@ -303,13 +261,9 @@ private fun EmojiModifierPicker(
                                 .clickable { onEmojiSelected(variant) }
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)),
-                            contentAlignment = Alignment.Center
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Text(
-                                text = variant.emoji,
-                                fontSize = 24.sp,
-                                textAlign = TextAlign.Center
-                            )
+                            Text(text = variant.emoji, fontSize = 24.sp, textAlign = TextAlign.Center)
                         }
                     }
                 }

@@ -22,43 +22,44 @@ import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Link01
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
+private const val FAVICON_SERVICE = "https://favicone.com/"
+
+private fun hostOf(url: String): String? = url.toHttpUrlOrNull()?.host
+
+/** 20dp site icon for [url], loaded from the favicon service by host; a link icon while loading or on failure. */
 @Composable
 fun Favicon(
     url: String,
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(25),
 ) {
-    val faviconUrl = remember(url) {
-        url.toHttpUrlOrNull()?.host?.let { host ->
-            "https://favicone.com/$host"
-        }
-    }
+    val iconUrl = remember(url) { hostOf(url)?.let { FAVICON_SERVICE + it } }
+    val linkIcon = rememberVectorPainter(HugeIcons.Link01)
     AsyncImage(
-        model = faviconUrl,
+        model = iconUrl,
         modifier = modifier
             .size(20.dp)
             .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceContainer),
         contentDescription = null,
         contentScale = ContentScale.Crop,
-        placeholder = rememberVectorPainter(HugeIcons.Link01),
-        fallback = rememberVectorPainter(HugeIcons.Link01),
+        placeholder = linkIcon,
+        fallback = linkIcon,
     )
 }
 
+/** Up to three overlapping circular favicons, one per distinct host, later ones drawn on top. */
 @Composable
 fun FaviconRow(
     urls: List<String>,
     modifier: Modifier = Modifier,
     size: Dp = 20.dp
 ) {
-    val displayUrls = remember(urls) {
-        urls.distinctBy { it.toHttpUrlOrNull()?.host }
-    }.take(3)
+    val shown = remember(urls) { urls.distinctBy(::hostOf) }.take(3)
     Layout(
         modifier = modifier,
         content = {
-            displayUrls.forEachIndexed { index, url ->
+            shown.forEachIndexed { index, url ->
                 Favicon(
                     url = url,
                     modifier = Modifier
@@ -68,27 +69,17 @@ fun FaviconRow(
                     shape = CircleShape,
                 )
             }
-        }
+        },
     ) { measurables, constraints ->
-        val placeables = measurables.map { measurable ->
-            measurable.measure(constraints)
-        }
-        val faviconSize = size.roundToPx()
-        val overlap = 4.dp.roundToPx()
-        val step = faviconSize - overlap
-
-        val width = if (placeables.isEmpty()) {
-            0
-        } else {
-            faviconSize + (placeables.size - 1) * step
-        }
-        val height = if (placeables.isEmpty()) 0 else placeables.maxOfOrNull { it.height } ?: 0
-
+        val placed = measurables.map { it.measure(constraints) }
+        val iconPx = size.roundToPx()
+        val overlapPx = 4.dp.roundToPx()
+        val step = iconPx - overlapPx
+        val width = if (placed.isEmpty()) 0 else iconPx + (placed.size - 1) * step
+        val height = placed.maxOfOrNull { it.height } ?: 0
         layout(width, height) {
-            var xPosition = 0
-            placeables.forEach { placeable ->
-                placeable.placeRelative(x = xPosition, y = 0)
-                xPosition += step
+            placed.forEachIndexed { index, placeable ->
+                placeable.placeRelative(x = index * step, y = 0)
             }
         }
     }

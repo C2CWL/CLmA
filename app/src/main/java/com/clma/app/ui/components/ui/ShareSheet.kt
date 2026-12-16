@@ -11,8 +11,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,109 +25,94 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.clma.ai.provider.ProviderSetting
-import me.rerere.hugeicons.HugeIcons
-import me.rerere.hugeicons.stroke.Share03
 import com.clma.app.R
 import com.clma.app.utils.JsonInstant
 import kotlin.io.encoding.Base64
+import me.rerere.hugeicons.HugeIcons
+import me.rerere.hugeicons.stroke.Share03
 
-@Composable
-fun ShareSheet(
-    state: ShareSheetState,
-) {
-    val context = LocalContext.current
-    if (state.isShow) {
-        AppBottomSheet(
-            onDismissRequest = {
-                state.dismiss()
-            },
-            sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(stringResource(R.string.share_sheet_title), style = MaterialTheme.typography.titleLarge)
+private const val SHARE_PREFIX = "ai-provider:v1:"
 
-                    IconButton(
-                        onClick = {
-                            val intent = Intent(Intent.ACTION_SEND)
-                            intent.type = "text/plain"
-                            intent.putExtra(
-                                Intent.EXTRA_TEXT,
-                                state.currentProvider?.encodeForShare() ?: ""
-                            )
-                            try {
-                                context.startActivity(Intent.createChooser(intent, null))
-                            } catch (e: Exception) {
-                                e.printStackTrace()
-                            }
-                        }
-                    ) {
-                        Icon(HugeIcons.Share03, null)
-                    }
-                }
-
-                QRCode(
-                    value = state.currentProvider?.encodeForShare() ?: "",
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .fillMaxWidth()
-                        .aspectRatio(1f)
-                )
-            }
-        }
-    }
-}
-
+/** Serializes a provider (without its models) as "ai-provider:v1:" + base64 JSON. Format is shared with imports. */
 fun ProviderSetting.encodeForShare(): String {
-    return buildString {
-        append("ai-provider:")
-        append("v1:")
-
-        val value = JsonInstant.encodeToString(this@encodeForShare.copyProvider(models = emptyList()))
-        append(Base64.encode(value.encodeToByteArray()))
-    }
+    val withoutModels = copyProvider(models = emptyList())
+    val json = JsonInstant.encodeToString(withoutModels)
+    return SHARE_PREFIX + Base64.encode(json.encodeToByteArray())
 }
 
+/** Inverse of [encodeForShare]. Throws if the prefix is missing or the payload is invalid. */
 fun decodeProviderSetting(value: String): ProviderSetting {
-    require(value.startsWith("ai-provider:v1:")) { "Invalid provider setting string" }
-
-    // 去掉前缀
-    val base64Str = value.removePrefix("ai-provider:v1:")
-
-    // Base64解码
-    val jsonBytes = Base64.decode(base64Str)
-    val jsonStr = jsonBytes.decodeToString()
-
-    return JsonInstant.decodeFromString<ProviderSetting>(jsonStr)
+    require(value.startsWith(SHARE_PREFIX)) { "Invalid provider setting string" }
+    val json = Base64.decode(value.substring(SHARE_PREFIX.length)).decodeToString()
+    return JsonInstant.decodeFromString<ProviderSetting>(json)
 }
 
 class ShareSheetState {
     private var show by mutableStateOf(false)
-    val isShow get() = show
+    val isShow: Boolean get() = show
 
     private var provider by mutableStateOf<ProviderSetting?>(null)
-    val currentProvider get() = provider
+    val currentProvider: ProviderSetting? get() = provider
 
     fun show(provider: ProviderSetting) {
-        this.show = true
         this.provider = provider
+        this.show = true
     }
 
     fun dismiss() {
-        this.show = false
+        show = false
     }
 }
 
 @Composable
-fun rememberShareSheetState(): ShareSheetState {
-    return ShareSheetState()
+fun rememberShareSheetState(): ShareSheetState = ShareSheetState()
+
+/** Bottom sheet with a QR code of the provider share string and a button to share it as text. */
+@Composable
+fun ShareSheet(
+    state: ShareSheetState,
+) {
+    if (!state.isShow) return
+    val context = LocalContext.current
+    val shareText = state.currentProvider?.encodeForShare() ?: ""
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+    )
+    AppBottomSheet(onDismissRequest = { state.dismiss() }, sheetState = sheetState) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(stringResource(R.string.share_sheet_title), style = MaterialTheme.typography.titleLarge)
+                IconButton(onClick = {
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, shareText)
+                    }
+                    try {
+                        context.startActivity(Intent.createChooser(send, null))
+                    } catch (e: Exception) {
+                        e.printStackTrace()
+                    }
+                }) {
+                    Icon(HugeIcons.Share03, contentDescription = null)
+                }
+            }
+            QRCode(
+                value = shareText,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .fillMaxWidth()
+                    .aspectRatio(1f),
+            )
+        }
+    }
 }

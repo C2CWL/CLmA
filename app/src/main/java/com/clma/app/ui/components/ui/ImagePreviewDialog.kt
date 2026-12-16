@@ -19,17 +19,22 @@ import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import coil3.compose.rememberAsyncImagePainter
+import com.clma.app.R
+import com.clma.app.data.files.FilesManager
+import com.clma.app.ui.context.LocalToaster
 import com.dokar.sonner.ToastType
 import com.jvziyaoyao.scale.image.pager.ImagePager
 import com.jvziyaoyao.scale.zoomable.pager.rememberZoomablePagerState
 import kotlinx.coroutines.launch
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Download01
-import com.clma.app.R
-import com.clma.app.data.files.FilesManager
-import com.clma.app.ui.context.LocalToaster
 import org.koin.compose.koinInject
 
+/**
+ * Full screen zoomable pager over [images], starting at [initialPage].
+ * A download button at the bottom saves the currently shown image and reports progress with
+ * toasts. Tapping outside does not close the dialog; back does.
+ */
 @Composable
 fun ImagePreviewDialog(
     images: List<String>,
@@ -37,56 +42,51 @@ fun ImagePreviewDialog(
     onDismissRequest: () -> Unit,
 ) {
     val context = LocalContext.current
-    val filesManager: FilesManager = koinInject()
-    val state = rememberZoomablePagerState(initialPage = initialPage) { images.size }
+    val filesManager = koinInject<FilesManager>()
+    val pagerState = rememberZoomablePagerState(initialPage = initialPage) { images.size }
     val toaster = LocalToaster.current
     val lifecycleOwner = LocalLifecycleOwner.current
+
     Dialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(
             dismissOnClickOutside = false,
-            usePlatformDefaultWidth = false
-        )
+            usePlatformDefaultWidth = false,
+        ),
     ) {
         Box {
             ImagePager(
                 modifier = Modifier.fillMaxSize(),
-                pagerState = state,
+                pagerState = pagerState,
                 imageLoader = { index ->
                     val painter = rememberAsyncImagePainter(images[index])
-                    return@ImagePager Pair(painter, painter.intrinsicSize)
+                    Pair(painter, painter.intrinsicSize)
                 },
             )
-
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .zIndex(1f)
                     .padding(8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                IconButton(
-                    onClick = {
-                        lifecycleOwner.lifecycleScope.launch {
-                            runCatching {
-                                toaster.show(context.getString(R.string.image_preview_saving))
-                                val imgUrl = images[state.currentPage]
-                                filesManager.saveMessageImage(context, imgUrl)
-                                toaster.show(
-                                    message = context.getString(R.string.image_preview_saved),
-                                    type = ToastType.Success,
-                                )
-                            }.onFailure {
-                                it.printStackTrace()
-                                toaster.show(
-                                    message = it.toString(),
-                                    type = ToastType.Error
-                                )
-                            }
+                IconButton(onClick = {
+                    lifecycleOwner.lifecycleScope.launch {
+                        runCatching {
+                            toaster.show(context.getString(R.string.image_preview_saving))
+                            filesManager.saveMessageImage(context, images[pagerState.currentPage])
+                        }.onSuccess {
+                            toaster.show(
+                                message = context.getString(R.string.image_preview_saved),
+                                type = ToastType.Success,
+                            )
+                        }.onFailure { error ->
+                            error.printStackTrace()
+                            toaster.show(message = error.toString(), type = ToastType.Error)
                         }
                     }
-                ) {
-                    Icon(HugeIcons.Download01, null, tint = Color.White)
+                }) {
+                    Icon(HugeIcons.Download01, contentDescription = null, tint = Color.White)
                 }
             }
         }

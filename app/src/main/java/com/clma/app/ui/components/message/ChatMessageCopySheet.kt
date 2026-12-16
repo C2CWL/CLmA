@@ -17,10 +17,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import com.clma.app.ui.components.ui.AppBottomSheet
-import androidx.compose.material3.Text
-import com.clma.app.ui.components.ui.DialogSecondaryButton
 import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -33,16 +31,22 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.util.fastForEach
 import com.clma.ai.ui.UIMessage
 import com.clma.ai.ui.UIMessagePart
+import com.clma.app.R
+import com.clma.app.ui.components.ui.AppBottomSheet
+import com.clma.app.ui.components.ui.DialogSecondaryButton
+import com.clma.app.utils.copyMessageToClipboard
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Cancel01
 import me.rerere.hugeicons.stroke.Copy01
-import com.clma.app.R
-import com.clma.app.utils.copyMessageToClipboard
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
+/**
+ * Full height sheet showing the non-blank text parts of [message] as selectable text.
+ * "Copy all" copies the whole message and closes the sheet; the close button only closes it.
+ * Shows a hint when the message has no text.
+ */
 @Composable
 fun ChatMessageCopySheet(
     message: UIMessage,
@@ -51,9 +55,13 @@ fun ChatMessageCopySheet(
     val context = LocalContext.current
     val colors = MiuixTheme.colorScheme
     val styles = MiuixTheme.textStyles
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+    )
     AppBottomSheet(
         onDismissRequest = onDismissRequest,
-        sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
+        sheetState = sheetState,
         sheetGesturesEnabled = false,
         showHandle = false,
     ) {
@@ -63,14 +71,15 @@ fun ChatMessageCopySheet(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
-                    modifier = Modifier.size(48.dp).clip(CircleShape)
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
                         .clickable(role = Role.Button, onClick = onDismissRequest),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -81,50 +90,48 @@ fun ChatMessageCopySheet(
                         colorFilter = ColorFilter.tint(colors.onSurfaceContainerHigh),
                     )
                 }
-
                 Text(
                     text = stringResource(R.string.select_and_copy),
                     style = styles.main,
                     fontWeight = FontWeight.SemiBold,
                     color = colors.onSurfaceContainerHigh,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 8.dp),
                 )
-
-                DialogSecondaryButton(
-                    onClick = {
-                        context.copyMessageToClipboard(message)
-                        onDismissRequest()
-                    }
-                ) {
+                DialogSecondaryButton(onClick = {
+                    context.copyMessageToClipboard(message)
+                    onDismissRequest()
+                }) {
                     Icon(
                         imageVector = HugeIcons.Copy01,
                         contentDescription = null,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(16.dp),
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.copy_all))
                 }
             }
 
-            // Content
-            val textParts =
-                message.parts.filterIsInstance<UIMessagePart.Text>().filter { it.text.isNotBlank() }
+            val texts = message.parts
+                .filterIsInstance<UIMessagePart.Text>()
+                .map { it.text }
+                .filter { it.isNotBlank() }
 
-            if (textParts.isEmpty()) {
-                // No text content available
+            if (texts.isEmpty()) {
                 Column(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
+                    verticalArrangement = Arrangement.Center,
                 ) {
                     Text(
                         text = stringResource(R.string.no_text_content_to_copy),
                         style = styles.body2,
                         color = colors.onSurfaceVariantSummary,
-                        textAlign = TextAlign.Center
+                        textAlign = TextAlign.Center,
                     )
                 }
             } else {
@@ -133,11 +140,11 @@ fun ChatMessageCopySheet(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
+                            .verticalScroll(rememberScrollState()),
                     ) {
-                        textParts.fastForEach { textPart ->
+                        for (text in texts) {
                             Text(
-                                text = textPart.text,
+                                text = text,
                                 style = styles.body2,
                                 color = colors.onSurfaceContainerHigh,
                             )
