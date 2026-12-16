@@ -1,16 +1,16 @@
 import Markdown from "~/components/markdown/markdown";
 
-interface TextPartProps {
+type TextOptions = {
   text: string;
   isAnimating?: boolean;
   onClickCitation?: (id: string) => void;
-}
+};
 
-export function TextPart({ text, isAnimating, onClickCitation }: TextPartProps) {
-  if (!text) return null;
-  return (
+export function TextPart(options: TextOptions) {
+  const { text: content, onClickCitation, isAnimating } = options;
+  return content ? (
     <div data-part="text">
-      <Markdown content={text} isAnimating={isAnimating} onClickCitation={onClickCitation} />
+      <Markdown content={content} onClickCitation={onClickCitation} isAnimating={isAnimating} />
     </div>
-  );
+  ) : null;
 }

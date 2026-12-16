@@ -1,7 +1,6 @@
 import * as React from "react";
 
 import { useMutation } from "@tanstack/react-query";
-import type { TFunction } from "i18next";
 import { Check, Earth, LoaderCircle, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -11,7 +10,7 @@ import { usePickerPopover } from "~/hooks/use-picker-popover";
 import { extractErrorMessage } from "~/lib/error";
 import { cn } from "~/lib/utils";
 import api from "~/services/api";
-import type { BuiltInTool, ProviderModel, SearchServiceOption } from "~/types";
+import type { SearchServiceOption } from "~/types";
 import { AIIcon } from "~/components/ui/ai-icon";
 import { Button } from "~/components/ui/button";
 import {
@@ -24,9 +23,7 @@ import { Switch } from "~/components/ui/switch";
 
 import { PickerErrorAlert } from "./picker-error-alert";
 
-const SEARCH_TOOL_NAME = "search";
-
-const SEARCH_SERVICE_LABELS: Record<string, string> = {
+const names: Record<string, string> = {
   bing_local: "Bing",
   rikkahub: "RikkaHub",
   zhipu: "智谱",
@@ -48,55 +45,23 @@ export interface SearchPickerButtonProps {
   className?: string;
 }
 
-function getToolType(tool: BuiltInTool | string | null | undefined): string | null {
-  if (!tool) {
-    return null;
-  }
-
-  if (typeof tool === "string") {
-    return tool.trim().toLowerCase();
-  }
-
-  const value = tool.type;
-  if (typeof value === "string") {
-    return value.trim().toLowerCase();
-  }
-
-  return null;
+function identifier(value: unknown) {
+  return typeof value === "string" ? value.trim().toLowerCase() : "";
 }
 
-function hasBuiltInSearch(tools: ProviderModel["tools"] | undefined): boolean {
-  if (!tools || tools.length === 0) {
-    return false;
-  }
-
-  return tools.some((tool) => getToolType(tool) === SEARCH_TOOL_NAME);
-}
-
-function isGeminiModel(model: ProviderModel | null): boolean {
-  if (!model) {
-    return false;
-  }
-
-  return model.modelId.toLowerCase().includes("gemini");
-}
-
-function getServiceType(service: SearchServiceOption): string | null {
-  if (typeof service.type !== "string") {
-    return null;
-  }
-
-  const value = service.type.trim().toLowerCase();
-  return value.length > 0 ? value : null;
-}
-
-function getServiceLabel(service: SearchServiceOption, t: TFunction): string {
-  const type = getServiceType(service);
-  if (!type) {
-    return t("search.default_service_label");
-  }
-
-  return SEARCH_SERVICE_LABELS[type] ?? type;
+function searchOption(icon: React.ReactNode, title: string, detail: string, control: React.ReactNode) {
+  return (
+    <div className="flex items-center gap-3 py-1">
+      <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted">
+        {icon}
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="text-sm font-medium">{title}</div>
+        <div className="text-muted-foreground text-xs">{detail}</div>
+      </div>
+      {control}
+    </div>
+  );
 }
 
 export function SearchPickerButton({ disabled = false, className }: SearchPickerButtonProps) {
@@ -107,55 +72,45 @@ export function SearchPickerButton({ disabled = false, className }: SearchPicker
   const canUse = Boolean(settings && currentAssistant && !disabled);
   const { error, setError, popoverProps } = usePickerPopover(canUse);
 
-  const builtInSearchEnabled = hasBuiltInSearch(currentModel?.tools);
-  const searchEnabled = currentAssistant?.enableWebSearch ?? false;
-  const currentService = settings?.searchServices?.[settings.searchServiceSelected] ?? null;
-  const checked = searchEnabled || builtInSearchEnabled;
+  const native = currentModel?.tools?.some(tool =>
+    identifier(typeof tool === "string" ? tool : tool?.type) === "search",
+  ) ?? false;
+  const web = currentAssistant?.enableWebSearch ?? false;
+  const provider = settings?.searchServices?.[settings.searchServiceSelected];
+
+  function providerName(service: SearchServiceOption) {
+    const key = identifier(service.type);
+    return key ? names[key] ?? key : t("search.default_service_label");
+  }
 
   React.useEffect(() => {
-    if (!canUse) {
-      popoverProps.onOpenChange(false);
-    }
+    if (!canUse) popoverProps.onOpenChange(false);
   }, [canUse]);
 
-  const toggleSearchEnabledMutation = useMutation({
-    mutationFn: ({ enabled }: { enabled: boolean }) =>
-      api.post<{ status: string }>("settings/search/enabled", {
-        assistantId: currentAssistant?.id,
-        enabled,
-      }),
-    onError: (toggleError) => {
-      setError(extractErrorMessage(toggleError, t("search.update_search_failed")));
-    },
-    onSuccess: () => setError(null),
-  });
+  function feedback(key: string) {
+    return {
+      onSuccess: () => setError(null),
+      onError: (cause: Error) => setError(extractErrorMessage(cause, t(key))),
+    };
+  }
 
-  const selectServiceMutation = useMutation({
-    mutationFn: ({ index }: { index: number }) =>
-      api.post<{ status: string }>("settings/search/service", { index }),
-    onError: (serviceError) => {
-      setError(extractErrorMessage(serviceError, t("search.switch_service_failed")));
-    },
-    onSuccess: () => setError(null),
+  const assistantSearch = useMutation({
+    ...feedback("search.update_search_failed"),
+    mutationFn: (enabled: boolean) => api.post<{ status: string }>("settings/search/enabled", {
+      assistantId: currentAssistant?.id, enabled,
+    }),
   });
-
-  const toggleBuiltInSearchMutation = useMutation({
+  const serviceChoice = useMutation({
+    ...feedback("search.switch_service_failed"),
+    mutationFn: (index: number) => api.post<{ status: string }>("settings/search/service", { index }),
+  });
+  const modelSearch = useMutation({
+    ...feedback("search.update_builtin_failed"),
     mutationFn: ({ modelId, enabled }: { modelId: string; enabled: boolean }) =>
-      api.post<{ status: string }>("settings/model/built-in-tool", {
-        modelId,
-        tool: SEARCH_TOOL_NAME,
-        enabled,
-      }),
-    onError: (toolError) => {
-      setError(extractErrorMessage(toolError, t("search.update_builtin_failed")));
-    },
-    onSuccess: () => setError(null),
+      api.post<{ status: string }>("settings/model/built-in-tool", { modelId, tool: "search", enabled }),
   });
-
-  const loading =
-    toggleSearchEnabledMutation.isPending ||
-    toggleBuiltInSearchMutation.isPending ||
-    selectServiceMutation.isPending;
+  const toggling = assistantSearch.isPending || modelSearch.isPending;
+  const loading = toggling || serviceChoice.isPending;
 
   return (
     <Popover {...popoverProps}>
@@ -169,20 +124,20 @@ export function SearchPickerButton({ disabled = false, className }: SearchPicker
           disabled={!canUse || loading}
           className={cn(
             "h-8 rounded-full px-2 text-muted-foreground hover:text-foreground",
-            checked && "text-primary hover:bg-primary/10",
+            (web || native) && "text-primary hover:bg-primary/10",
             className,
           )}
         >
-          {toggleSearchEnabledMutation.isPending || toggleBuiltInSearchMutation.isPending ? (
+          {toggling ? (
             <LoaderCircle className="size-4 animate-spin" />
-          ) : searchEnabled && currentService ? (
+          ) : web && provider ? (
             <AIIcon
-              name={getServiceLabel(currentService, t)}
+              name={providerName(provider)}
               size={16}
               className="bg-transparent"
               imageClassName="h-full w-full"
             />
-          ) : builtInSearchEnabled ? (
+          ) : native ? (
             <Search className="size-4" />
           ) : (
             <Earth className="size-4" />
@@ -196,47 +151,33 @@ export function SearchPickerButton({ disabled = false, className }: SearchPicker
         <div className="space-y-3">
           <PickerErrorAlert error={error} />
 
-          {isGeminiModel(currentModel) ? (
-            <div className="flex items-center gap-3 py-1">
-              <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted">
-                <Search className="size-4" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="text-sm font-medium">{t("search.builtin_title")}</div>
-                <div className="text-muted-foreground text-xs">{t("search.builtin_desc")}</div>
-              </div>
-              <Switch
-                checked={builtInSearchEnabled}
-                disabled={disabled || loading}
-                onCheckedChange={(nextChecked) => {
-                  if (!canUse || !currentModel) return;
-                  toggleBuiltInSearchMutation.mutate({ modelId: currentModel.id, enabled: nextChecked });
-                }}
-              />
-            </div>
-          ) : null}
+          {currentModel?.modelId.toLowerCase().includes("gemini") && searchOption(
+            <Search className="size-4" />,
+            t("search.builtin_title"),
+            t("search.builtin_desc"),
+            <Switch
+              checked={native}
+              disabled={disabled || loading}
+              onCheckedChange={enabled => {
+                if (canUse && currentModel) modelSearch.mutate({ modelId: currentModel.id, enabled });
+              }}
+            />,
+          )}
 
-          {!builtInSearchEnabled ? (
+          {!native ? (
             <>
-              <div className="flex items-center gap-3 py-1">
-                <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted">
-                  <Earth className="size-4" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="text-sm font-medium">{t("search.web_title")}</div>
-                  <div className="text-muted-foreground text-xs">
-                    {searchEnabled ? t("search.status_enabled") : t("search.status_disabled")}
-                  </div>
-                </div>
+              {searchOption(
+                <Earth className="size-4" />,
+                t("search.web_title"),
+                web ? t("search.status_enabled") : t("search.status_disabled"),
                 <Switch
-                  checked={searchEnabled}
+                  checked={web}
                   disabled={disabled || loading}
-                  onCheckedChange={(nextChecked) => {
-                    if (!canUse) return;
-                    toggleSearchEnabledMutation.mutate({ enabled: nextChecked });
+                  onCheckedChange={enabled => {
+                    if (canUse) assistantSearch.mutate(enabled);
                   }}
-                />
-              </div>
+                />,
+              )}
 
               <div className="max-h-64 overflow-y-auto">
                 {settings?.searchServices?.length ? (
@@ -244,8 +185,8 @@ export function SearchPickerButton({ disabled = false, className }: SearchPicker
                     {settings.searchServices.map((service, index) => {
                       const selected = index === settings.searchServiceSelected;
                       const switching =
-                        selectServiceMutation.isPending &&
-                        selectServiceMutation.variables?.index === index;
+                        serviceChoice.isPending &&
+                        serviceChoice.variables === index;
 
                       return (
                         <button
@@ -259,21 +200,21 @@ export function SearchPickerButton({ disabled = false, className }: SearchPicker
                           onClick={() => {
                             if (!canUse || !settings || index === settings.searchServiceSelected)
                               return;
-                            selectServiceMutation.mutate({ index });
+                            serviceChoice.mutate(index);
                           }}
                         >
                           <AIIcon
-                            name={getServiceLabel(service, t)}
+                            name={providerName(service)}
                             size={20}
                             className="bg-transparent"
                             imageClassName="h-full w-full"
                           />
                           <div className="min-w-0 flex-1">
                             <div className="truncate text-sm font-medium">
-                              {getServiceLabel(service, t)}
+                              {providerName(service)}
                             </div>
                             <div className="text-muted-foreground truncate text-xs">
-                              {getServiceType(service) ?? t("search.unknown")}
+                              {identifier(service.type) || t("search.unknown")}
                             </div>
                           </div>
                           {switching ? <LoaderCircle className="size-3.5 animate-spin" /> : selected ? <Check className="size-3.5 text-primary" /> : null}

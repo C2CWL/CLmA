@@ -1,87 +1,52 @@
-import * as React from "react"
-import { Popover as PopoverPrimitive } from "radix-ui"
+import type { ComponentProps } from "react";
+import { Popover as Parts } from "radix-ui";
+import { cn } from "~/lib/utils";
 
-import { cn } from "~/lib/utils"
-
-function Popover({
-  ...props
-}: React.ComponentProps<typeof PopoverPrimitive.Root>) {
-  return <PopoverPrimitive.Root data-slot="popover" {...props} />
+export function Popover(options: ComponentProps<typeof Parts.Root>) {
+  return <Parts.Root data-slot="popover" {...options} />;
 }
 
-function PopoverTrigger({
-  ...props
-}: React.ComponentProps<typeof PopoverPrimitive.Trigger>) {
-  return <PopoverPrimitive.Trigger data-slot="popover-trigger" {...props} />
+export function PopoverAnchor(options: ComponentProps<typeof Parts.Anchor>) {
+  return <Parts.Anchor data-slot="popover-anchor" {...options} />;
 }
 
-function PopoverContent({
-  className,
-  align = "center",
-  sideOffset = 4,
-  ...props
-}: React.ComponentProps<typeof PopoverPrimitive.Content>) {
+export function PopoverTrigger(options: ComponentProps<typeof Parts.Trigger>) {
+  return <Parts.Trigger data-slot="popover-trigger" {...options} />;
+}
+
+export function PopoverContent(options: ComponentProps<typeof Parts.Content>) {
+  const { align = "center", sideOffset = 4, className, ...rest } = options;
+  const appearance = cn(
+    "bg-popover text-popover-foreground data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 z-50 w-72 origin-(--radix-popover-content-transform-origin) rounded-md border p-4 shadow-md outline-hidden",
+    className,
+  );
   return (
-    <PopoverPrimitive.Portal>
-      <PopoverPrimitive.Content
+    <Parts.Portal>
+      <Parts.Content
         data-slot="popover-content"
         align={align}
         sideOffset={sideOffset}
-        className={cn(
-          "bg-popover text-popover-foreground data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 z-50 w-72 origin-(--radix-popover-content-transform-origin) rounded-md border p-4 shadow-md outline-hidden",
-          className
-        )}
-        {...props}
+        className={appearance}
+        {...rest}
       />
-    </PopoverPrimitive.Portal>
-  )
+    </Parts.Portal>
+  );
 }
 
-function PopoverAnchor({
-  ...props
-}: React.ComponentProps<typeof PopoverPrimitive.Anchor>) {
-  return <PopoverPrimitive.Anchor data-slot="popover-anchor" {...props} />
+export function PopoverHeader(options: ComponentProps<"div">) {
+  const { className, ...rest } = options;
+  const appearance = cn("flex flex-col gap-1 text-sm", className);
+  return <div data-slot="popover-header" className={appearance} {...rest} />;
 }
 
-function PopoverHeader({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="popover-header"
-      className={cn("flex flex-col gap-1 text-sm", className)}
-      {...props}
-    />
-  )
+export function PopoverTitle(options: ComponentProps<"h2">) {
+  const { className, ...rest } = options;
+  const appearance = cn("font-medium", className);
+  return <div data-slot="popover-title" className={appearance} {...rest} />;
 }
 
-function PopoverTitle({ className, ...props }: React.ComponentProps<"h2">) {
-  return (
-    <div
-      data-slot="popover-title"
-      className={cn("font-medium", className)}
-      {...props}
-    />
-  )
-}
-
-function PopoverDescription({
-  className,
-  ...props
-}: React.ComponentProps<"p">) {
-  return (
-    <p
-      data-slot="popover-description"
-      className={cn("text-muted-foreground", className)}
-      {...props}
-    />
-  )
-}
-
-export {
-  Popover,
-  PopoverTrigger,
-  PopoverContent,
-  PopoverAnchor,
-  PopoverHeader,
-  PopoverTitle,
-  PopoverDescription,
+export function PopoverDescription(options: ComponentProps<"p">) {
+  const { className, ...rest } = options;
+  const appearance = cn("text-muted-foreground", className);
+  return <p data-slot="popover-description" className={appearance} {...rest} />;
 }

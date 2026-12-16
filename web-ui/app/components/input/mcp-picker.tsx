@@ -28,17 +28,12 @@ export interface McpPickerButtonProps {
   className?: string;
 }
 
-function getEnabledToolsCount(tools: McpToolOption[] | undefined): {
-  enabled: number;
-  total: number;
-} {
-  if (!tools || tools.length === 0) {
-    return { enabled: 0, total: 0 };
-  }
-
-  const total = tools.length;
-  const enabled = tools.filter((tool) => tool.enable).length;
-  return { enabled, total };
+function toolSummary(options: McpToolOption[] | undefined) {
+  const list = options ?? [];
+  return {
+    enabled: list.reduce((count, option) => option.enable ? count + 1 : count, 0),
+    total: list.length,
+  };
 }
 
 export function McpPickerButton({ disabled = false, className }: McpPickerButtonProps) {
@@ -48,82 +43,46 @@ export function McpPickerButton({ disabled = false, className }: McpPickerButton
   const canUse = Boolean(settings && currentAssistant && !disabled);
   const { error, setError, popoverProps } = usePickerPopover(canUse);
 
-  const allServers = settings?.mcpServers ?? [];
-  const knownServerIdSet = React.useMemo(
-    () => new Set(allServers.map((server) => server.id)),
-    [allServers],
-  );
-  const enabledServers = React.useMemo(
-    () => allServers.filter((server) => server.commonOptions?.enable),
-    [allServers],
-  );
-  const enabledServerIdSet = React.useMemo(
-    () => new Set(enabledServers.map((server) => server.id)),
-    [enabledServers],
-  );
+  const { visible, known, active } = React.useMemo(() => {
+    const servers = settings?.mcpServers ?? [];
+    const known = new Set<string>();
+    const active = new Set<string>();
+    const visible = servers.filter(server => {
+      known.add(server.id);
+      if (!server.commonOptions?.enable) return false;
+      active.add(server.id);
+      return true;
+    });
+    return { visible, known, active };
+  }, [settings?.mcpServers]);
 
-  const selectedServerIds = React.useMemo(
-    () => safeStringArray(currentAssistant?.mcpServers),
-    [currentAssistant?.mcpServers],
-  );
-
-  const selectedServerIdSet = React.useMemo(() => new Set(selectedServerIds), [selectedServerIds]);
-  const selectedEnabledCount = React.useMemo(
-    () => selectedServerIds.filter((serverId) => enabledServerIdSet.has(serverId)).length,
-    [enabledServerIdSet, selectedServerIds],
-  );
+  const ids = safeStringArray(currentAssistant?.mcpServers);
+  const membership = new Set(ids);
+  const count = ids.reduce((n, id) => active.has(id) ? n + 1 : n, 0);
 
   React.useEffect(() => {
-    if (!canUse) {
-      popoverProps.onOpenChange(false);
-    }
+    if (!canUse) popoverProps.onOpenChange(false);
   }, [canUse]);
 
-  const updateMcpMutation = useMutation({
-    mutationFn: ({
-      nextServerIds,
-      assistantId,
-    }: {
-      nextServerIds: string[];
+  const update = useMutation({
+    mutationFn: ({ assistantId, mcpServerIds }: {
       assistantId: string;
+      mcpServerIds: string[];
       serverId: string;
-    }) =>
-      api.post<{ status: string }>("settings/assistant/mcp", {
-        assistantId,
-        mcpServerIds: nextServerIds,
-      }),
-    onError: (updateError) => {
-      setError(extractErrorMessage(updateError, t("mcp.update_failed")));
-    },
-    onSuccess: () => {
-      setError(null);
-    },
+    }) => api.post<{ status: string }>("settings/assistant/mcp", { assistantId, mcpServerIds }),
+    onSuccess: () => setError(null),
+    onError: cause => setError(extractErrorMessage(cause, t("mcp.update_failed"))),
   });
 
-  const handleToggleServer = React.useCallback(
-    (serverId: string, enabled: boolean) => {
-      if (!canUse || !currentAssistant) {
-        return;
-      }
-
-      const nextServerIds = new Set(
-        selectedServerIds.filter((selectedServerId) => knownServerIdSet.has(selectedServerId)),
-      );
-
-      if (enabled) {
-        nextServerIds.add(serverId);
-      } else {
-        nextServerIds.delete(serverId);
-      }
-
-      updateMcpMutation.mutate({
-        nextServerIds: Array.from(nextServerIds),
-        assistantId: currentAssistant.id,
-        serverId,
-      });
-    },
-    [canUse, currentAssistant, knownServerIdSet, selectedServerIds, updateMcpMutation],
-  );
+  function toggle(serverId: string, checked: boolean) {
+    if (!currentAssistant || !canUse) return;
+    const retained = new Set<string>();
+    for (const id of membership) {
+      if (known.has(id) && (checked || id !== serverId)) retained.add(id);
+    }
+    if (checked) retained.add(serverId);
+    update.mutate({ assistantId: currentAssistant.id, serverId, mcpServerIds: [...retained] });
+  }
 
   return (
     <Popover {...popoverProps}>
@@ -134,21 +93,21 @@ export function McpPickerButton({ disabled = false, className }: McpPickerButton
           title={t("mcp.title")}
           variant="ghost"
           size="sm"
-          disabled={!canUse || updateMcpMutation.isPending}
+          disabled={!canUse || update.isPending}
           className={cn(
             "h-8 rounded-full px-2 text-muted-foreground hover:text-foreground",
-            selectedEnabledCount > 0 && "text-primary hover:bg-primary/10",
+            count > 0 && "text-primary hover:bg-primary/10",
             className,
           )}
         >
-          {updateMcpMutation.isPending ? (
+          {update.isPending ? (
             <LoaderCircle className="size-3.5 animate-spin" />
           ) : (
             <Terminal className="size-3.5" />
           )}
-          {selectedEnabledCount > 0 ? (
+          {count > 0 ? (
             <span className="rounded-full bg-primary/10 px-1 py-0.5 text-[9px] text-primary">
-              {selectedEnabledCount}
+              {count}
             </span>
           ) : null}
         </Button>
@@ -161,14 +120,14 @@ export function McpPickerButton({ disabled = false, className }: McpPickerButton
           <PickerErrorAlert error={error} />
 
           <div className="max-h-64 overflow-y-auto">
-            {enabledServers.length > 0 ? (
+            {visible.length > 0 ? (
               <div className="space-y-1">
-                {enabledServers.map((server) => {
-                  const selected = selectedServerIdSet.has(server.id);
+                {visible.map((server) => {
+                  const selected = membership.has(server.id);
                   const switching =
-                    updateMcpMutation.isPending &&
-                    updateMcpMutation.variables?.serverId === server.id;
-                  const tools = getEnabledToolsCount(server.commonOptions?.tools);
+                    update.isPending &&
+                    update.variables?.serverId === server.id;
+                  const tools = toolSummary(server.commonOptions?.tools);
 
                   return (
                     <div
@@ -191,19 +150,16 @@ export function McpPickerButton({ disabled = false, className }: McpPickerButton
                           {getDisplayName(server.commonOptions?.name, t("mcp.unnamed_server"))}
                         </div>
                         <div className="text-muted-foreground text-xs leading-tight">
-                          {t("mcp.tools_enabled", {
-                            enabled: tools.enabled,
-                            total: tools.total,
-                          })}
+                          {t("mcp.tools_enabled", tools)}
                         </div>
                       </div>
 
                       <Switch
                         size="sm"
                         checked={selected}
-                        disabled={disabled || updateMcpMutation.isPending}
+                        disabled={disabled || update.isPending}
                         onCheckedChange={(nextChecked) => {
-                          handleToggleServer(server.id, nextChecked);
+                          toggle(server.id, nextChecked);
                         }}
                       />
                     </div>

@@ -7,60 +7,34 @@ import { ChainOfThought } from "./chain-of-thought";
 import { AudioPart } from "./parts/audio-part";
 import { DocumentPart } from "./parts/document-part";
 import { ImagePart } from "./parts/image-part";
-import { ReasoningPart as ReasoningFallbackPart } from "./parts/reasoning-part";
+import { ReasoningPart as ReasoningText } from "./parts/reasoning-part";
 import { ReasoningStepPart } from "./parts/reasoning-step-part";
 import { TextPart } from "./parts/text-part";
 import { ToolPart as ToolStepPart } from "./parts/tool-part";
 import { VideoPart } from "./parts/video-part";
 
-type ThinkingStep =
-  | {
-      type: "reasoning";
-      reasoning: ReasoningPart;
+type TraceEntry =
+  | { type: "reasoning"; reasoning: ReasoningPart }
+  | { type: "tool"; tool: ToolPart };
+
+type Segment =
+  | { type: "content"; part: UIMessagePart; index: number }
+  | { type: "thinking"; steps: TraceEntry[] };
+
+export function groupMessageParts(parts: UIMessagePart[]): Segment[] {
+  return parts.reduce<Segment[]>((segments, part, index) => {
+    if (part.type !== "reasoning" && part.type !== "tool") {
+      segments.push({ type: "content", index, part });
+    } else {
+      const previous = segments.at(-1);
+      const entry: TraceEntry = part.type === "tool"
+        ? { type: "tool", tool: part }
+        : { type: "reasoning", reasoning: part };
+      if (previous?.type === "thinking") previous.steps.push(entry);
+      else segments.push({ type: "thinking", steps: [entry] });
     }
-  | {
-      type: "tool";
-      tool: ToolPart;
-    };
-
-type MessagePartBlock =
-  | {
-      type: "thinking";
-      steps: ThinkingStep[];
-    }
-  | {
-      type: "content";
-      part: UIMessagePart;
-      index: number;
-    };
-
-export function groupMessageParts(parts: UIMessagePart[]): MessagePartBlock[] {
-  const result: MessagePartBlock[] = [];
-  let currentThinkingSteps: ThinkingStep[] = [];
-
-  const flushThinkingSteps = () => {
-    if (currentThinkingSteps.length === 0) return;
-    result.push({ type: "thinking", steps: currentThinkingSteps });
-    currentThinkingSteps = [];
-  };
-
-  parts.forEach((part, index) => {
-    if (part.type === "reasoning") {
-      currentThinkingSteps.push({ type: "reasoning", reasoning: part });
-      return;
-    }
-
-    if (part.type === "tool") {
-      currentThinkingSteps.push({ type: "tool", tool: part });
-      return;
-    }
-
-    flushThinkingSteps();
-    result.push({ type: "content", part, index });
-  });
-
-  flushThinkingSteps();
-  return result;
+    return segments;
+  }, []);
 }
 
 interface MessagePartsProps {
@@ -70,33 +44,7 @@ interface MessagePartsProps {
   onClickCitation?: (id: string) => void;
 }
 
-function renderContentPart(
-  part: UIMessagePart,
-  t: (key: string, options?: Record<string, unknown>) => string,
-  loading?: boolean,
-  onClickCitation?: (id: string) => void,
-) {
-  switch (part.type) {
-    case "text":
-      return <TextPart text={part.text} isAnimating={loading} onClickCitation={onClickCitation} />;
-    case "image":
-      return <ImagePart url={part.url} />;
-    case "video":
-      return <VideoPart url={part.url} />;
-    case "audio":
-      return <AudioPart url={part.url} />;
-    case "document":
-      return <DocumentPart url={part.url} fileName={part.fileName} mime={part.mime} />;
-    case "reasoning":
-      return (
-        <ReasoningFallbackPart reasoning={part.reasoning} isFinished={part.finishedAt != null} />
-      );
-    case "tool":
-      return (
-        <div className="text-xs text-muted-foreground">{t("message_parts.tool_step_hint")}</div>
-      );
-  }
-}
+const media = { image: ImagePart, video: VideoPart, audio: AudioPart };
 
 export const MessageParts = React.memo(({
   parts,
@@ -105,84 +53,75 @@ export const MessageParts = React.memo(({
   onClickCitation,
 }: MessagePartsProps) => {
   const { t } = useTranslation("message");
-  const groupedParts = React.useMemo(() => groupMessageParts(parts), [parts]);
+  const segments = React.useMemo(() => groupMessageParts(parts), [parts]);
 
   return (
     <>
-      {groupedParts.map((block, blockIndex) => {
-        if (block.type === "thinking") {
-          if (block.steps.length === 0) return null;
-
-          const isReasoningOnlyBlock = block.steps.every((step) => step.type === "reasoning");
-          const hasLoadingReasoning = block.steps.some(
-            (step) => step.type === "reasoning" && step.reasoning.finishedAt == null,
-          );
-          const enableAdaptiveWidth = isReasoningOnlyBlock && !hasLoadingReasoning;
-
-          return (
-            <ChainOfThought
-              key={`thinking-${blockIndex}`}
-              className="my-1"
-              collapsedAdaptiveWidth={enableAdaptiveWidth}
-              collapseLabel={t("message_parts.collapse_thinking")}
-              showMoreLabel={(hiddenCount) =>
-                t("message_parts.expand_thinking_steps", { count: hiddenCount })
-              }
-              steps={block.steps}
-              renderStep={(step, stepIndex, { isFirst, isLast }) => {
-                if (step.type === "reasoning") {
-                  const stepKey = step.reasoning.createdAt ?? `${blockIndex}-${stepIndex}`;
-                  return (
-                    <ReasoningStepPart
-                      key={stepKey}
-                      reasoning={step.reasoning}
-                      collapsedAdaptiveWidth={enableAdaptiveWidth}
-                      isFirst={isFirst}
-                      isLast={isLast}
-                    />
-                  );
-                }
-
-                const stepKey = step.tool.toolCallId || `${blockIndex}-${stepIndex}`;
-                return (
-                  <ToolStepPart
-                    key={stepKey}
-                    tool={step.tool}
-                    loading={loading && step.tool.output.length === 0}
-                    onToolApproval={onToolApproval}
-                    isFirst={isFirst}
-                    isLast={isLast}
-                  />
-                );
-              }}
-            />
-          );
+      {segments.map((block, blockIndex) => {
+        if (block.type === "content") {
+          const { part, index } = block;
+          let body: React.ReactNode;
+          if (part.type === "text") {
+            body = <TextPart text={part.text} isAnimating={loading} onClickCitation={onClickCitation} />;
+          } else if (part.type === "tool") {
+            body = <div className="text-xs text-muted-foreground">{t("message_parts.tool_step_hint")}</div>;
+          } else if (part.type === "reasoning") {
+            body = <ReasoningText reasoning={part.reasoning} isFinished={part.finishedAt != null} />;
+          } else if (part.type === "document") {
+            body = <DocumentPart url={part.url} fileName={part.fileName} mime={part.mime} />;
+          } else if (part.type === "image" || part.type === "video" || part.type === "audio") {
+            const Player = media[part.type];
+            body = <Player url={part.url} />;
+          }
+          return <React.Fragment key={`content-${index}`}>{body}</React.Fragment>;
         }
 
+        const compact = block.steps.every(
+          entry => entry.type === "reasoning" && entry.reasoning.finishedAt != null,
+        );
         return (
-          <React.Fragment key={`content-${block.index}`}>
-            {renderContentPart(block.part, t, loading, onClickCitation)}
-          </React.Fragment>
+          <ChainOfThought
+            key={`thinking-${blockIndex}`}
+            className="my-1"
+            collapsedAdaptiveWidth={compact}
+            collapseLabel={t("message_parts.collapse_thinking")}
+            showMoreLabel={(hiddenCount) =>
+              t("message_parts.expand_thinking_steps", { count: hiddenCount })
+            }
+            steps={block.steps}
+            renderStep={(entry, position, edges) => {
+              const fallback = `${blockIndex}-${position}`;
+              if (entry.type === "tool") {
+                const { tool } = entry;
+                return (
+                  <ToolStepPart
+                    key={tool.toolCallId || fallback}
+                    {...edges}
+                    tool={tool}
+                    loading={loading && tool.output.length === 0}
+                    onToolApproval={onToolApproval}
+                  />
+                );
+              }
+              return (
+                <ReasoningStepPart
+                  key={entry.reasoning.createdAt ?? fallback}
+                  {...edges}
+                  reasoning={entry.reasoning}
+                  collapsedAdaptiveWidth={compact}
+                />
+              );
+            }}
+          />
         );
       })}
     </>
   );
 });
 
-interface MessagePartProps {
-  part: UIMessagePart;
-  loading?: boolean;
-  onToolApproval?: (toolCallId: string, approved: boolean, reason: string, answer?: string) => void | Promise<void>;
-  onClickCitation?: (id: string) => void;
-}
+type MessagePartProps = Omit<MessagePartsProps, "parts"> & { part: UIMessagePart };
 
 export function MessagePart({ part, loading, onToolApproval, onClickCitation }: MessagePartProps) {
-  return (
-    <MessageParts
-      parts={[part]}
-      loading={loading}
-      onToolApproval={onToolApproval}
-      onClickCitation={onClickCitation}
-    />
-  );
+  const options = { loading, onToolApproval, onClickCitation };
+  return <MessageParts parts={[part]} {...options} />;
 }
