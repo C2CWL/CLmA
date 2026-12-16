@@ -1,53 +1,32 @@
 package com.clma.app.ui.components.richtext
 
-import android.util.Log
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentSize
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.Placeholder
-import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -67,14 +46,6 @@ import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastForEach
 import androidx.core.graphics.toColorInt
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.conflate
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.mapLatest
-import me.rerere.hugeicons.HugeIcons
-import me.rerere.hugeicons.stroke.Tick01
 import com.clma.app.ui.components.table.DataTable
 import com.clma.app.ui.context.LocalSettings
 import com.clma.app.ui.theme.JetbrainsMono
@@ -87,43 +58,15 @@ import org.jsoup.nodes.Element
 import org.jsoup.nodes.Node
 import org.jsoup.nodes.TextNode
 
-// ---- Preprocessing (mirrors Markdown.kt logic) ----
-
 private const val TAG = "MarkdownNew"
+private val htmlDialect by lazy { GFMFlavourDescriptor(makeHttpsAutoLinks = true, useSafeLinks = true) }
+private val htmlParser by lazy { MarkdownParser(htmlDialect) }
 
-private val INLINE_LATEX_REGEX = Regex("\\\\\\((.+?)\\\\\\)")
-private val BLOCK_LATEX_REGEX = Regex("\\\\\\[(.+?)\\\\\\]", RegexOption.DOT_MATCHES_ALL)
-private val CODE_BLOCK_REGEX = Regex("```[\\s\\S]*?```|`[^`\n]*`", RegexOption.DOT_MATCHES_ALL)
-
-private fun preProcess(content: String): String {
-    val codeBlocks = mutableListOf<IntRange>()
-    CODE_BLOCK_REGEX.findAll(content).forEach { codeBlocks.add(it.range) }
-    fun isInCodeBlock(pos: Int) = codeBlocks.any { pos in it }
-
-    var result = INLINE_LATEX_REGEX.replace(content) { m ->
-        if (isInCodeBlock(m.range.first)) m.value else "$" + m.groupValues[1] + "$"
-    }
-    result = BLOCK_LATEX_REGEX.replace(result) { m ->
-        if (isInCodeBlock(m.range.first)) m.value else "$$" + m.groupValues[1] + "$$"
-    }
-    return protectNumericRangeTildes(result)
+private fun toHtml(input: String): String {
+    val source = markdownSource(input, html = true)
+    val tree = htmlParser.buildMarkdownTreeFromString(source)
+    return HtmlGenerator(source, tree, htmlDialect).generateHtml()
 }
-
-// ---- HTML generation ----
-
-private val flavour by lazy {
-    GFMFlavourDescriptor(makeHttpsAutoLinks = true, useSafeLinks = true)
-}
-
-private val parser by lazy { MarkdownParser(flavour) }
-
-private fun generateMarkdownHtml(content: String): String {
-    val preprocessed = preProcess(content)
-    val tree = parser.buildMarkdownTreeFromString(preprocessed)
-    return HtmlGenerator(preprocessed, tree, flavour).generateHtml()
-}
-
-// ---- Main composable ----
 
 @Composable
 fun MarkdownNew(
@@ -132,1415 +75,559 @@ fun MarkdownNew(
     style: TextStyle = LocalTextStyle.current,
     onClickCitation: (String) -> Unit = {},
 ) {
-    val linkClick = rememberMarkdownLinkClickHandler()
-    CompositionLocalProvider(LocalMarkdownLinkClick provides linkClick) {
-        var html by remember {
-            mutableStateOf(
-                value = generateMarkdownHtml(content),
-            )
-        }
-
-        val updatedContent by rememberUpdatedState(content)
-        LaunchedEffect(Unit) {
-            snapshotFlow { updatedContent }
-                .distinctUntilChanged()
-                // UI 层已合并 token；解析只跳过积压值，不再叠加定时采样。
-                .conflate()
-                .mapLatest { generateMarkdownHtml(it) }
-                .catch { Log.e(TAG, "MarkdownNew: failed to generate markdown HTML", it) }
-                .flowOn(Dispatchers.Default)
-                .collect { html = it }
-        }
-
-        val document = remember(html) {
-            runCatching { Jsoup.parse(html) }.getOrElse { Jsoup.parse("") }
-        }
-
+    val handler = rememberMarkdownLinkClickHandler()
+    CompositionLocalProvider(LocalMarkdownLinkClick provides handler) {
+        val html = rememberMarkdownResult(content, TAG, "MarkdownNew: failed to generate markdown HTML", ::toHtml)
+        val document = remember(html) { runCatching { Jsoup.parse(html) }.getOrElse { Jsoup.parse("") } }
         ProvideTextStyle(style) {
-            Column(modifier = modifier.padding(start = 4.dp)) {
-                document.body().childNodes().fastForEach { node ->
-                    HtmlBodyNode(node = node, onClickCitation = onClickCitation)
-                }
-            }
+            Column(modifier.padding(start = 4.dp)) { document.body().Blocks(onClickCitation) }
         }
     }
 }
 
-// ---- Node dispatching ----
+private val Element.tagKey get() = tagName().lowercase()
+private val Element.displayMath get() = hasClass("math") && attr("inline") != "true"
 
 @Composable
-private fun HtmlStyledElement(
-    element: Element,
-    content: @Composable () -> Unit,
-) {
-    val baseTextStyle = LocalTextStyle.current
+private fun Element.Styled(body: @Composable () -> Unit) {
+    val base = LocalTextStyle.current
     val density = LocalDensity.current
-    val elementStyle = remember(element.attr("style"), density, baseTextStyle) {
-        element.attr("style").takeIf { it.isNotBlank() }?.let {
-            parseBlockTextStyle(
-                style = it,
-                density = density,
-                baseTextStyle = baseTextStyle,
-            )
-        }
+    val css = attr("style")
+    val extra = remember(css, density, base) {
+        if (css.isBlank()) null else CssText(density, base.fontSize).block(css)
     }
+    if (extra == null) body() else ProvideTextStyle(base.merge(extra), body)
+}
 
-    if (elementStyle != null) {
-        ProvideTextStyle(baseTextStyle.merge(elementStyle), content)
-    } else {
-        content()
+@Composable
+private fun Element.Blocks(cite: (String) -> Unit) {
+    childNodes().fastForEach { it.Body(cite) }
+}
+
+@Composable
+private fun Node.Body(cite: (String) -> Unit) {
+    when (this) {
+        is Element -> BlockView(cite)
+        is TextNode -> PlainText(text().trim())
     }
 }
 
 @Composable
-private fun HtmlBodyNode(node: Node, onClickCitation: (String) -> Unit) {
-    when (node) {
-        is Element -> HtmlBlockElement(element = node, onClickCitation = onClickCitation)
-        is TextNode -> {
-            val text = node.text().trim()
-            if (text.isNotEmpty()) Text(text = text.restoreChatContacts(LocalChatContactAliases.current))
+private fun PlainText(value: String) {
+    if (value.isNotEmpty()) Text(value.restoreChatContacts(LocalChatContactAliases.current))
+}
+
+@Composable
+private fun Element.BlockView(cite: (String) -> Unit) {
+    when (tagKey) {
+        "p" -> {
+            val spacing = if (nextElementSibling() == null) Modifier
+                else Modifier.padding(bottom = LocalTextStyle.current.fontSize.toDp())
+            ParagraphView(cite, spacing)
         }
+        "h1", "h2", "h3", "h4", "h5", "h6" -> HeadingView(cite)
+        "ul" -> ListView(false, 0, cite)
+        "ol" -> ListView(true, 0, cite)
+        "pre" -> CodeView()
+        "blockquote" -> Styled { MarkdownQuote { Blocks(cite) } }
+        "table" -> Styled { TableView(cite) }
+        "hr" -> MarkdownRule()
+        "img" -> ImageView(center = true)
+        "span" -> if (displayMath) DisplayFormula(text()) else InlineGroup(listOf(this), cite)
+        "details" -> Styled { Disclosure(cite) }
+        "progress" -> ProgressView()
+        "div" -> Styled { Column(Modifier.fillMaxWidth()) { Blocks(cite) } }
+        else -> Styled { Blocks(cite) }
     }
 }
 
 @Composable
-private fun HtmlBlockElement(
-    element: Element,
-    onClickCitation: (String) -> Unit,
-    listLevel: Int = 0,
-) {
-    when (element.tagName().lowercase()) {
-        "p" -> HtmlParagraph(
-            element = element,
-            onClickCitation = onClickCitation,
-            modifier = if (element.nextElementSibling() != null)
-                Modifier.padding(bottom = LocalTextStyle.current.fontSize.toDp())
-            else Modifier,
-        )
-
-        "h1", "h2", "h3", "h4", "h5", "h6" -> HtmlHeading(
-            element = element,
-            onClickCitation = onClickCitation,
-        )
-
-        "ul" -> HtmlList(
-            element = element,
-            ordered = false,
-            onClickCitation = onClickCitation,
-            level = listLevel,
-        )
-
-        "ol" -> HtmlList(
-            element = element,
-            ordered = true,
-            onClickCitation = onClickCitation,
-            level = listLevel,
-        )
-
-        "pre" -> HtmlCodeBlock(element = element)
-
-        "blockquote" -> HtmlStyledElement(element = element) {
-            HtmlBlockquote(element = element, onClickCitation = onClickCitation)
-        }
-
-        "table" -> HtmlStyledElement(element = element) {
-            HtmlTable(element = element, onClickCitation = onClickCitation)
-        }
-
-        "hr" -> HorizontalDivider(
-            modifier = Modifier.padding(vertical = 16.dp),
-            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
-            thickness = 0.5.dp,
-        )
-
-        "img" -> {
-            val src = element.attr("src")
-            val alt = element.attr("alt")
-            if (src.isNotEmpty()) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    ZoomableAsyncImage(
-                        model = src,
-                        contentDescription = alt.takeIf { it.isNotEmpty() },
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .widthIn(min = 120.dp)
-                            .heightIn(min = 120.dp),
-                    )
-                }
-            }
-        }
-
-        "span" -> {
-            // Block-level math span emitted directly into body
-            if (element.hasClass("math") && element.attr("inline") != "true") {
-                HtmlMathBlock(formula = element.text())
-            } else {
-                HtmlInlineGroup(nodes = listOf(element), onClickCitation = onClickCitation)
-            }
-        }
-
-        "details" -> HtmlStyledElement(element = element) {
-            HtmlDetails(element = element, onClickCitation = onClickCitation)
-        }
-
-        "progress" -> HtmlProgress(element = element)
-
-        "div" -> HtmlStyledElement(element = element) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                element.childNodes().fastForEach { HtmlBodyNode(it, onClickCitation) }
-            }
-        }
-
-        else -> HtmlStyledElement(element = element) {
-            // Generic fallback: recurse into children
-            element.childNodes().forEach { HtmlBodyNode(it, onClickCitation) }
-        }
-    }
-}
-
-// ---- Block renderers ----
-
-@Composable
-private fun HtmlParagraph(
-    element: Element,
-    onClickCitation: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val baseTextStyle = LocalTextStyle.current
-    val density = LocalDensity.current
-    val paragraphStyle = remember(element.attr("style"), density, baseTextStyle) {
-        element.attr("style").takeIf { it.isNotBlank() }?.let {
-            parseBlockTextStyle(
-                style = it,
-                density = density,
-                baseTextStyle = baseTextStyle,
-            )
-        }
-    }
-
-    if (paragraphStyle != null) {
-        ProvideTextStyle(baseTextStyle.merge(paragraphStyle)) {
-            HtmlParagraphContent(element = element, onClickCitation = onClickCitation, density = density, modifier = modifier)
-        }
-    } else {
-        HtmlParagraphContent(element = element, onClickCitation = onClickCitation, density = density, modifier = modifier)
-    }
+private fun Element.ImageView(center: Boolean) {
+    val url = attr("src")
+    val description = attr("alt").takeIf { it.isNotEmpty() }
+    if (url.isEmpty()) return
+    if (center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) { MarkdownImage(url, description) }
+    } else MarkdownImage(url, description)
 }
 
 @Composable
-private fun HtmlParagraphContent(
-    element: Element,
-    onClickCitation: (String) -> Unit,
-    density: Density,
-    modifier: Modifier = Modifier,
-) {
-    val hasImages = element.select("img").isNotEmpty()
-    // A span.math with inline != "true" is a block math element
-    val hasBlockMath = element.select("span.math").any { it.attr("inline") != "true" }
-
-    if (hasImages || hasBlockMath) {
-        // Mixed block content: render children individually in a FlowRow
-        FlowRow(
-            modifier = modifier.fillMaxWidth(),
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            element.childNodes().fastForEach { child ->
-                HtmlInlineAsComposable(node = child, onClickCitation = onClickCitation)
-            }
-        }
-        return
-    }
-
-    val enableLatexRendering = LocalSettings.current.displaySetting.enableLatexRendering
-    val hasInlineMath = element.select("span.math").any { it.attr("inline") == "true" }
-    val colorScheme = MaterialTheme.colorScheme
-    val textStyle = LocalTextStyle.current
-    // Per-paragraph direction from the first strong directional character so an
-    // Arabic paragraph renders RTL and an English one stays LTR in one message.
-    val textDirection = remember(element.outerHtml()) {
-        resolveTextDirection(element.text())
-    }
-
-    val (annotatedString, inlineContents) = remember(
-        element.outerHtml(),
-        enableLatexRendering,
-        colorScheme,
-        density,
-        textStyle,
-        onClickCitation,
-    ) {
-        val contents = mutableMapOf<String, InlineTextContent>()
-        val text = buildAnnotatedString {
-            element.childNodes().forEach { child ->
-                appendHtmlInlineNode(
-                    node = child,
-                    colorScheme = colorScheme,
-                    inlineContents = contents,
-                    density = density,
-                    style = textStyle,
-                    enableLatexRendering = enableLatexRendering,
-                    onClickCitation = onClickCitation,
-                )
-            }
-        }
-        text to contents
-    }
-
-    val aliases = LocalChatContactAliases.current
-    val visible = remember(annotatedString, aliases) { annotatedString.restoreChatContacts(aliases) }
-    var textLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
-    Text(
-        text = visible,
-        inlineContent = inlineContents,
-        softWrap = true,
-        overflow = TextOverflow.Visible,
-        modifier = modifier
-            .fillMaxWidth()
-            .selectableLinks(
-                { textLayoutResult },
-                visible,
-                LocalMarkdownLinkClick.current,
-            ),
-        style = textStyle.copy(
-            lineHeight = if (hasInlineMath && enableLatexRendering)
-                TextUnit.Unspecified
-            else
-                textStyle.lineHeight,
-            textDirection = textDirection,
-        ),
-        onTextLayout = { textLayoutResult = it },
-    )
+private fun DisplayFormula(value: String) {
+    val bounds = Modifier.fillMaxWidth().padding(vertical = 8.dp)
+    if (LocalSettings.current.displaySetting.enableLatexRendering) MathBlock(value, bounds)
+    else Text(value, bounds, fontFamily = FontFamily.Monospace)
 }
 
 @Composable
-private fun HtmlHeading(element: Element, onClickCitation: (String) -> Unit) {
-    val level = element.tagName().removePrefix("h").toIntOrNull() ?: 1
-    val headingStyle = HeaderStyle.fromLevel(
-        level = level,
-        fontSizeRatio = LocalSettings.current.displaySetting.fontSizeRatio,
-    )
-    val verticalPadding = HeaderStyle.verticalPadding(level)
-    ProvideTextStyle(LocalTextStyle.current.merge(headingStyle)) {
-        Box(modifier = Modifier.padding(vertical = verticalPadding)) {
-            HtmlParagraph(element = element, onClickCitation = onClickCitation)
-        }
-    }
-}
-
-@Composable
-private fun HtmlList(
-    element: Element,
-    ordered: Boolean,
-    onClickCitation: (String) -> Unit,
-    level: Int,
-) {
-    HtmlStyledElement(element = element) {
-        Column(modifier = Modifier.padding(start = (level * 8).dp, top = 4.dp, bottom = 4.dp)) {
-            val bulletBase = when (level % 3) {
-                0 -> "•"; 1 -> "◦"; else -> "▪"
-            }
-            var orderedIndex = 1
-            element.children().fastForEach { item ->
-                if (item.tagName().lowercase() == "li") {
-                    val bullet = if (ordered) "${orderedIndex++}. " else "$bulletBase "
-                    HtmlListItem(
-                        item = item,
-                        bulletText = bullet,
-                        onClickCitation = onClickCitation,
-                        level = level,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun HtmlListItem(
-    item: Element,
-    bulletText: String,
-    onClickCitation: (String) -> Unit,
-    level: Int,
-) {
-    val isTaskItem = item.hasClass("task-list-item")
-    val checkboxInput = item.selectFirst("input[type=checkbox]")
-    val isChecked = checkboxInput?.hasAttr("checked") == true
-
-    HtmlStyledElement(element = item) {
-        Column {
-            Row(
-                verticalAlignment = Alignment.Top,
-                modifier = Modifier.padding(vertical = 2.dp),
-            ) {
-                if (isTaskItem && checkboxInput != null) {
-                    // Checkbox indicator
-                    Surface(
-                        shape = RoundedCornerShape(2.dp),
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
-                        modifier = Modifier.padding(end = 4.dp, top = 2.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .padding(2.dp)
-                                .size(LocalTextStyle.current.fontSize.toDp() * 0.8f),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (isChecked) {
-                                Icon(
-                                    imageVector = HugeIcons.Tick01,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                        }
-                    }
-                } else {
-                    Text(
-                        text = bulletText,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.alignByBaseline(),
-                    )
-                }
-
-                // Item inline content (excluding nested lists and the checkbox input)
-                Column(modifier = Modifier.weight(1f)) {
-                    val directContentNodes = item.childNodes().filter { node ->
-                        !(node is Element &&
-                            (node.tagName().lowercase() in listOf("ul", "ol") ||
-                                (node.tagName().lowercase() == "input" && node.attr("type") == "checkbox")))
-                    }
-                    // Group consecutive inline nodes and render as a single paragraph
-                    val groups = mutableListOf<MutableList<Node>>()
-                    directContentNodes.fastForEach { node ->
-                        if (node is Element && node.tagName().lowercase() == "p") {
-                            groups.add(mutableListOf(node))
-                        } else {
-                            val last = groups.lastOrNull()
-                            if (last != null && last.none {
-                                    it is Element && it.tagName().lowercase() == "p"
-                                }) {
-                                last.add(node)
-                            } else {
-                                groups.add(mutableListOf(node))
-                            }
-                        }
-                    }
-                    groups.fastForEach { group ->
-                        val first = group.firstOrNull()
-                        if (first is Element && first.tagName().lowercase() == "p") {
-                            HtmlParagraph(element = first, onClickCitation = onClickCitation)
-                        } else {
-                            HtmlInlineGroup(nodes = group, onClickCitation = onClickCitation)
-                        }
-                    }
-                }
-            }
-
-            // Nested lists
-            item.children().fastForEach { child ->
-                val tag = child.tagName().lowercase()
-                if (tag == "ul" || tag == "ol") {
-                    HtmlList(
-                        element = child,
-                        ordered = tag == "ol",
-                        onClickCitation = onClickCitation,
-                        level = level + 1,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun HtmlCodeBlock(element: Element) {
-    val codeElement = element.selectFirst("code")
-    val language = codeElement?.classNames()
-        ?.find { it.startsWith("language-") }
-        ?.removePrefix("language-")
-        ?: "plaintext"
-    val code = codeElement?.wholeText()?.trimEnd('\n') ?: element.wholeText().trimEnd('\n')
-
+private fun Element.CodeView() {
+    val code = selectFirst("code")
+    val language = code?.classNames()?.firstOrNull { it.startsWith("language-") }?.removePrefix("language-")
     HighlightCodeBlock(
-        code = code,
-        language = language,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 4.dp),
+        (code ?: this).wholeText().trimEnd('\n'),
+        language ?: "plaintext",
+        Modifier.fillMaxWidth().padding(bottom = 4.dp),
         completeCodeBlock = true,
     )
 }
 
 @Composable
-private fun HtmlBlockquote(element: Element, onClickCitation: (String) -> Unit) {
-    ProvideTextStyle(LocalTextStyle.current.copy(fontStyle = FontStyle.Italic)) {
-        val borderColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
-        val bgColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f)
-        Column(
-            modifier = Modifier
-                .drawWithContent {
-                    drawContent()
-                    drawRect(color = bgColor, size = size)
-                    drawRect(color = borderColor, size = Size(10f, size.height))
+private fun Element.HeadingView(cite: (String) -> Unit) {
+    val level = tagName().removePrefix("h").toIntOrNull() ?: 1
+    val style = HeaderStyle.fromLevel(level, LocalSettings.current.displaySetting.fontSizeRatio)
+    val inset = HeaderStyle.verticalPadding(level)
+    ProvideTextStyle(LocalTextStyle.current.merge(style)) {
+        Box(Modifier.padding(vertical = inset)) { ParagraphView(cite) }
+    }
+}
+
+@Composable
+private fun Element.ListView(ordered: Boolean, depth: Int, cite: (String) -> Unit) {
+    Styled {
+        Column(Modifier.padding(start = (depth * 8).dp, top = 4.dp, bottom = 4.dp)) {
+            var number = 1
+            children().fastForEach { item ->
+                if (item.tagKey == "li") {
+                    val marker = if (ordered) "${number++}. " else markdownBullet(depth)
+                    item.Entry(marker, depth, cite)
                 }
-                .padding(8.dp),
-        ) {
-            element.childNodes().fastForEach { HtmlBodyNode(it, onClickCitation) }
+            }
+        }
+    }
+}
+
+private fun Element.inlineRuns(): List<List<Node>> = buildList {
+    var pending = mutableListOf<Node>()
+    for (child in childNodes()) {
+        if (child is Element) {
+            when (child.tagKey) {
+                "ul", "ol" -> continue
+                "input" -> if (child.attr("type") == "checkbox") continue
+                "p" -> {
+                    if (pending.isNotEmpty()) add(pending)
+                    pending = mutableListOf()
+                    add(listOf(child))
+                    continue
+                }
+            }
+        }
+        pending.add(child)
+    }
+    if (pending.isNotEmpty()) add(pending)
+}
+
+@Composable
+private fun Element.Entry(marker: String, depth: Int, cite: (String) -> Unit) {
+    val task = hasClass("task-list-item")
+    val input = selectFirst("input[type=checkbox]")
+    val checked = input?.hasAttr("checked") == true
+    Styled {
+        Column {
+            Row(Modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.Top) {
+                if (task && input != null) {
+                    MarkdownCheck(checked, Modifier.padding(end = 4.dp, top = 2.dp))
+                } else Text(marker, Modifier.alignByBaseline(), color = MaterialTheme.colorScheme.primary)
+                Column(Modifier.weight(1f)) {
+                    inlineRuns().fastForEach { run ->
+                        val first = run.first()
+                        if (first is Element && first.tagKey == "p") first.ParagraphView(cite)
+                        else InlineGroup(run, cite)
+                    }
+                }
+            }
+            children().fastForEach { child ->
+                val tag = child.tagKey
+                if (tag == "ol" || tag == "ul") child.ListView(tag == "ol", depth + 1, cite)
+            }
         }
     }
 }
 
 @Composable
-private fun HtmlMathBlock(formula: String) {
-    val enableLatexRendering = LocalSettings.current.displaySetting.enableLatexRendering
-    if (enableLatexRendering) {
-        MathBlock(
-            latex = formula,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 8.dp),
-        )
-    } else {
-        Text(
-            text = formula,
-            fontFamily = FontFamily.Monospace,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 8.dp),
-        )
-    }
-}
-
-@Composable
-private fun HtmlTable(element: Element, onClickCitation: (String) -> Unit) {
-    val headerElements = element.select("thead tr th")
-    val columnCount = headerElements.size.takeIf { it > 0 }
-        ?: element.select("tbody tr:first-child td").size
-    if (columnCount == 0) return
-
-    val headers = List(columnCount) { col ->
+private fun Element.TableView(cite: (String) -> Unit) {
+    val titles = select("thead tr th")
+    val count = if (titles.isEmpty()) select("tbody tr:first-child td").size else titles.size
+    if (count == 0) return
+    fun row(cells: List<Element>): List<@Composable () -> Unit> = List(count) { index ->
         @Composable {
-            if (col < headerElements.size) {
-                HtmlStyledElement(element = headerElements[col]) {
-                    HtmlInlineGroup(
-                        nodes = headerElements[col].childNodes(),
-                        onClickCitation = onClickCitation,
-                    )
-                }
-            }
+            val cell = cells.getOrNull(index)
+            if (cell != null) cell.Styled { InlineGroup(cell.childNodes(), cite) }
         }
     }
-
-    val bodyRows = element.select("tbody tr")
-    val rows = bodyRows.map { tr ->
-        val cellElements = tr.select("td")
-        List(columnCount) { col ->
-            @Composable {
-                if (col < cellElements.size) {
-                    HtmlStyledElement(element = cellElements[col]) {
-                        HtmlInlineGroup(
-                            nodes = cellElements[col].childNodes(),
-                            onClickCitation = onClickCitation,
-                        )
-                    }
-                }
-            }
-        }
-    }
-
     DataTable(
-        headers = headers,
-        rows = rows,
+        row(titles), select("tbody tr").map { row(it.select("td")) },
         modifier = Modifier.padding(vertical = 8.dp),
-        columnMinWidths = List(columnCount) { 80.dp },
-        columnMaxWidths = List(columnCount) { 200.dp },
+        columnMinWidths = List(count) { 80.dp },
+        columnMaxWidths = List(count) { 200.dp },
     )
 }
 
 @Composable
-private fun HtmlDetails(element: Element, onClickCitation: (String) -> Unit) {
-    // Delegate to the existing SimpleHtmlBlock details renderer via a mini-document
-    val summaryElement = element.children().find { it.tagName().lowercase() == "summary" }
-    val summaryText = summaryElement?.text() ?: "Details"
-
-    var expanded by remember { mutableStateOf(element.hasAttr("open")) }
-
-    Column(modifier = Modifier.padding(vertical = 4.dp)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { expanded = !expanded }
-                .padding(vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(text = if (expanded) "▼ " else "▶ ")
-            Text(text = summaryText.restoreChatContacts(LocalChatContactAliases.current), fontWeight = FontWeight.Medium)
+private fun Element.Disclosure(cite: (String) -> Unit) {
+    val label = children().firstOrNull { it.tagKey == "summary" }?.text() ?: "Details"
+    var open by remember { mutableStateOf(hasAttr("open")) }
+    Column(Modifier.padding(vertical = 4.dp)) {
+        val toggle = Modifier.fillMaxWidth().clickable { open = !open }.padding(vertical = 8.dp)
+        Row(toggle, verticalAlignment = Alignment.CenterVertically) {
+            Text(if (open) "▼ " else "▶ ")
+            Text(label.restoreChatContacts(LocalChatContactAliases.current), fontWeight = FontWeight.Medium)
         }
-        if (expanded) {
-            Column(modifier = Modifier.padding(start = 16.dp)) {
-                element.childNodes().fastForEach { child ->
-                    if (!(child is Element && child.tagName().lowercase() == "summary")) {
-                        HtmlBodyNode(child, onClickCitation)
-                    }
-                }
+        if (open) Column(Modifier.padding(start = 16.dp)) {
+            childNodes().fastForEach {
+                if (it !is Element || it.tagKey != "summary") it.Body(cite)
             }
         }
     }
 }
 
+internal fun htmlProgressFraction(value: String, maximum: String): Float {
+    val current = value.toFloatOrNull() ?: 0f
+    val limit = maximum.toFloatOrNull()?.takeIf { it > 0 } ?: 100f
+    return (current / limit).coerceIn(0f, 1f)
+}
+
 @Composable
-private fun HtmlProgress(element: Element) {
-    val value = element.attr("value").toFloatOrNull() ?: 0f
-    val max = element.attr("max").toFloatOrNull()?.takeIf { it > 0 } ?: 100f
-    val progress = (value / max).coerceIn(0f, 1f)
-
-    val style = element.attr("style")
-    val widthValue = parseCssDeclarations(style)["width"] ?: element.attr("width")
-
-    val widthModifier = when {
-        widthValue.endsWith("%") -> widthValue.removeSuffix("%").toFloatOrNull()
-            ?.let { Modifier.fillMaxWidth(it / 100f) } ?: Modifier.fillMaxWidth()
-        widthValue.endsWith("px") -> widthValue.removeSuffix("px").toIntOrNull()
-            ?.let { Modifier.width(it.dp) } ?: Modifier.fillMaxWidth()
-        widthValue.isNotEmpty() -> widthValue.toIntOrNull()
-            ?.let { Modifier.width(it.dp) } ?: Modifier.fillMaxWidth()
-        else -> Modifier.fillMaxWidth()
-    }
-
+private fun Element.ProgressView() {
+    val fraction = htmlProgressFraction(attr("value"), attr("max"))
+    val width = markdownCss(attr("style"))["width"] ?: attr("width")
+    val bounds = if (width.endsWith("%")) {
+        width.dropLast(1).toFloatOrNull()?.let { Modifier.fillMaxWidth(it / 100f) }
+    } else width.removeSuffix("px").toIntOrNull()?.let { Modifier.width(it.dp) }
     androidx.compose.material3.LinearProgressIndicator(
-        progress = { progress },
-        modifier = widthModifier.padding(vertical = 4.dp),
+        progress = { fraction },
+        modifier = (bounds ?: Modifier.fillMaxWidth()).padding(vertical = 4.dp),
     )
 }
 
-// ---- Inline group rendering (for list items with mixed inline nodes) ----
-
-/**
- * Renders a list of inline Jsoup nodes as a single Text composable with AnnotatedString.
- * This prevents inline siblings (e.g. <strong>A</strong>和<strong>B</strong>) from being
- * rendered on separate lines.
- */
 @Composable
-private fun HtmlInlineGroup(nodes: List<Node>, onClickCitation: (String) -> Unit) {
-    val enableLatexRendering = LocalSettings.current.displaySetting.enableLatexRendering
-    val colorScheme = MaterialTheme.colorScheme
-    val textStyle = LocalTextStyle.current
-    val density = LocalDensity.current
-
-    val key = remember(nodes) { nodes.joinToString("") { if (it is Element) it.outerHtml() else it.toString() } }
-    // Per-block direction so RTL list items / table cells render right-aligned.
-    val textDirection = remember(key) {
-        resolveTextDirection(
-            nodes.joinToString("") { if (it is Element) it.text() else it.toString() }
-        )
-    }
-    val (annotatedString, inlineContents) = remember(
-        key,
-        enableLatexRendering,
-        colorScheme,
-        density,
-        textStyle,
-        onClickCitation,
-    ) {
-        val contents = mutableMapOf<String, InlineTextContent>()
-        val text = buildAnnotatedString {
-            nodes.fastForEach { node ->
-                appendHtmlInlineNode(
-                    node = node,
-                    colorScheme = colorScheme,
-                    inlineContents = contents,
-                    density = density,
-                    style = textStyle,
-                    enableLatexRendering = enableLatexRendering,
-                    onClickCitation = onClickCitation,
-                )
+private fun Element.ParagraphView(cite: (String) -> Unit, modifier: Modifier = Modifier) {
+    Styled {
+        val images = select("img").isNotEmpty()
+        val blocks = select("span.math").any { it.attr("inline") != "true" }
+        if (images || blocks) {
+            FlowRow(modifier.fillMaxWidth(), itemVerticalAlignment = Alignment.CenterVertically) {
+                childNodes().fastForEach { it.Fragment(cite) }
             }
-        }
-        text to contents
-    }
-
-    if (annotatedString.isNotEmpty()) {
-        val aliases = LocalChatContactAliases.current
-        val visible = remember(annotatedString, aliases) { annotatedString.restoreChatContacts(aliases) }
-        var textLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
-        Text(
-            text = visible,
-            inlineContent = inlineContents,
-            modifier = Modifier.selectableLinks(
-                { textLayoutResult },
-                visible,
-                LocalMarkdownLinkClick.current,
-            ),
-            style = LocalTextStyle.current.copy(textDirection = textDirection),
-            onTextLayout = { textLayoutResult = it },
-        )
-    }
-}
-
-// ---- Inline-as-Composable rendering (for FlowRow mixed content) ----
-
-/**
- * Renders an individual Jsoup node as a standalone Composable.
- * Used inside FlowRow for paragraphs that mix images, math, and text.
- */
-@Composable
-private fun HtmlInlineAsComposable(node: Node, onClickCitation: (String) -> Unit) {
-    when (node) {
-        is TextNode -> {
-            val text = node.text()
-            if (text.isNotEmpty()) Text(text = text.restoreChatContacts(LocalChatContactAliases.current))
-        }
-
-        is Element -> {
-            val tag = node.tagName().lowercase()
-            when {
-                tag == "img" -> {
-                    val src = node.attr("src")
-                    val alt = node.attr("alt")
-                    if (src.isNotEmpty()) {
-                        ZoomableAsyncImage(
-                            model = src,
-                            contentDescription = alt.takeIf { it.isNotEmpty() },
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .widthIn(min = 120.dp)
-                                .heightIn(min = 120.dp),
-                        )
-                    }
-                }
-
-                tag == "span" && node.hasClass("math") && node.attr("inline") != "true" -> {
-                    HtmlMathBlock(formula = node.text())
-                }
-
-                tag == "br" -> {
-                    // handled by inline text
-                }
-
-                else -> {
-                    // Render as an inline text segment
-                    val colorScheme = MaterialTheme.colorScheme
-                    val textStyle = LocalTextStyle.current
-                    val density = LocalDensity.current
-                    val enableLatexRendering = LocalSettings.current.displaySetting.enableLatexRendering
-                    val (annotated, inlineContents) = remember(
-                        node.outerHtml(),
-                        enableLatexRendering,
-                        colorScheme,
-                        density,
-                        textStyle,
-                        onClickCitation,
-                    ) {
-                        val contents = mutableMapOf<String, InlineTextContent>()
-                        val text = buildAnnotatedString {
-                            appendHtmlInlineElement(
-                                element = node,
-                                colorScheme = colorScheme,
-                                inlineContents = contents,
-                                density = density,
-                                style = textStyle,
-                                enableLatexRendering = enableLatexRendering,
-                                onClickCitation = onClickCitation,
-                            )
-                        }
-                        text to contents
-                    }
-                    val aliases = LocalChatContactAliases.current
-                    val visible = remember(annotated, aliases) { annotated.restoreChatContacts(aliases) }
-                    var textLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
-                    Text(
-                        text = visible,
-                        inlineContent = inlineContents,
-                        modifier = Modifier.selectableLinks(
-                            { textLayoutResult },
-                            visible,
-                            LocalMarkdownLinkClick.current,
-                        ),
-                        onTextLayout = { textLayoutResult = it },
-                    )
-                }
-            }
-        }
-    }
-}
-
-// ---- Inline AnnotatedString building ----
-
-private fun AnnotatedString.Builder.appendHtmlInlineNode(
-    node: Node,
-    colorScheme: androidx.compose.material3.ColorScheme,
-    inlineContents: MutableMap<String, InlineTextContent>,
-    density: Density,
-    style: TextStyle,
-    enableLatexRendering: Boolean,
-    onClickCitation: (String) -> Unit,
-) {
-    when (node) {
-        is TextNode -> append(node.text())
-        is Element -> appendHtmlInlineElement(
-            element = node,
-            colorScheme = colorScheme,
-            inlineContents = inlineContents,
-            density = density,
-            style = style,
-            enableLatexRendering = enableLatexRendering,
-            onClickCitation = onClickCitation,
-        )
-    }
-}
-
-private fun AnnotatedString.Builder.appendHtmlInlineElement(
-    element: Element,
-    colorScheme: androidx.compose.material3.ColorScheme,
-    inlineContents: MutableMap<String, InlineTextContent>,
-    density: Density,
-    style: TextStyle,
-    enableLatexRendering: Boolean,
-    onClickCitation: (String) -> Unit,
-) {
-    val cssStyle = element.attr("style").takeIf { it.isNotBlank() }?.let {
-        parseInlineSpanStyle(
-            style = it,
-            density = density,
-            baseFontSize = style.fontSize,
-        )
-    }
-
-    fun recurseChildren(el: Element, inheritedStyle: TextStyle = style) = el.childNodes().fastForEach {
-        appendHtmlInlineNode(
-            node = it,
-            colorScheme = colorScheme,
-            inlineContents = inlineContents,
-            density = density,
-            style = inheritedStyle,
-            enableLatexRendering = enableLatexRendering,
-            onClickCitation = onClickCitation,
-        )
-    }
-
-    fun appendStyledChildren(spanStyle: SpanStyle) = withStyle(spanStyle) {
-        recurseChildren(element, style.merge(spanStyle.asTextStyle()))
-    }
-
-    fun appendElementChildren(tagStyle: SpanStyle = SpanStyle()) {
-        val elementStyle = tagStyle.merge(cssStyle ?: SpanStyle())
-        if (elementStyle == SpanStyle()) {
-            recurseChildren(element)
         } else {
-            appendStyledChildren(elementStyle)
+            val math = select("span.math").any { it.attr("inline") == "true" }
+            val key = outerHtml()
+            val direction = remember(key) { resolveTextDirection(text()) }
+            InlineText(key, cite, direction, modifier.fillMaxWidth(), math) { childNodes() }
         }
-    }
-
-    when (element.tagName().lowercase()) {
-        "b", "strong" -> appendElementChildren(SpanStyle(fontWeight = FontWeight.Bold))
-
-        "i", "em" -> appendElementChildren(SpanStyle(fontStyle = FontStyle.Italic))
-
-        "del", "s", "strike" -> appendElementChildren(SpanStyle(textDecoration = TextDecoration.LineThrough))
-
-        "u" -> appendElementChildren(SpanStyle(textDecoration = TextDecoration.Underline))
-
-        "code" -> withStyle(
-            SpanStyle(
-                fontFamily = JetbrainsMono,
-                fontSize = 0.9.em,
-                color = colorScheme.primary,
-            ).merge(cssStyle ?: SpanStyle())
-        ) {
-            append(' ')
-            append(element.text())
-            append(' ')
-        }
-
-        "a" -> {
-            val href = element.attr("href")
-            val text = element.text()
-            when {
-                text.startsWith("citation,") -> {
-                    // Citation link: [citation,domain](id)
-                    val domain = text.substringAfter("citation,")
-                    val id = href
-                    if (id.length == 6) {
-                        inlineContents.putIfAbsent(
-                            "citation:$id",
-                            InlineTextContent(
-                                placeholder = Placeholder(
-                                    width = (domain.length * 7).sp,
-                                    height = 1.em,
-                                    placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter,
-                                ),
-                                children = {
-                                    Box(
-                                        modifier = Modifier
-                                            .clickable { onClickCitation(id.trim()) }
-                                            .fillMaxSize()
-                                            .clip(CircleShape)
-                                            .background(colorScheme.tertiaryContainer.copy(0.2f)),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text(
-                                            text = domain,
-                                            modifier = Modifier.wrapContentSize(),
-                                            style = TextStyle(
-                                                fontSize = 10.sp,
-                                                lineHeight = 10.sp,
-                                                fontFamily = JetbrainsMono,
-                                                color = colorScheme.onTertiaryContainer,
-                                                fontWeight = FontWeight.Thin,
-                                            ),
-                                        )
-                                    }
-                                },
-                            ),
-                        )
-                        appendInlineContent("citation:$id")
-                    }
-                }
-
-                href.isNotEmpty() -> {
-                    val linkStyle = SpanStyle(
-                        color = colorScheme.primary,
-                        textDecoration = TextDecoration.Underline,
-                    ).merge(cssStyle ?: SpanStyle())
-                    withSelectableLink(href) {
-                        withStyle(linkStyle) {
-                            recurseChildren(element, style.merge(linkStyle.asTextStyle()))
-                        }
-                    }
-                }
-
-                else -> appendElementChildren()
-            }
-        }
-
-        "span" -> {
-            if (element.hasClass("math") && element.attr("inline") == "true") {
-                val formula = element.text()
-                if (enableLatexRendering) {
-                    appendInlineContent(formula, "[Latex]")
-                    val (width, height) = with(density) {
-                        assumeLatexSize(latex = formula, fontSize = style.fontSize.toPx()).let {
-                            it.width().toSp() to it.height().toSp()
-                        }
-                    }
-                    inlineContents.putIfAbsent(
-                        formula,
-                        InlineTextContent(
-                            placeholder = Placeholder(
-                                width = width,
-                                height = height,
-                                placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter,
-                            ),
-                            children = {
-                                MathInline(latex = formula, modifier = Modifier, fontSize = style.fontSize)
-                            },
-                        ),
-                    )
-                } else {
-                    withStyle(SpanStyle(fontFamily = FontFamily.Monospace, fontSize = 0.95.em)) {
-                        append(formula)
-                    }
-                }
-            } else {
-                appendElementChildren()
-            }
-        }
-
-        "font" -> {
-            val inlineStyle = buildFontTagStyle(
-                element = element,
-                density = density,
-                baseFontSize = style.fontSize,
-            )
-            if (inlineStyle != null) {
-                appendStyledChildren(inlineStyle)
-            } else {
-                appendElementChildren()
-            }
-        }
-
-        "br" -> append("\n")
-
-        else -> appendElementChildren()
     }
 }
 
-private fun SpanStyle.asTextStyle(): TextStyle {
-    return TextStyle(
-        color = color,
-        fontSize = fontSize,
-        fontWeight = fontWeight,
-        fontStyle = fontStyle,
-        fontFamily = fontFamily,
-        letterSpacing = letterSpacing,
-        background = background,
-        textDecoration = textDecoration,
-    )
+@Composable
+private fun Node.Fragment(cite: (String) -> Unit) {
+    when (this) {
+        is TextNode -> PlainText(text())
+        is Element -> when (val tag = tagKey) {
+            "img" -> ImageView(center = false)
+            "br" -> Unit
+            else -> if (tag == "span" && displayMath) DisplayFormula(text())
+                else InlineText(outerHtml(), cite) { listOf(this) }
+        }
+    }
 }
 
-private fun buildFontTagStyle(
-    element: Element,
-    density: Density,
-    baseFontSize: TextUnit,
-): SpanStyle? {
-    val color = element.attr("color").takeIf { it.isNotBlank() }?.let(::parseColor)
-    val styleAttr = element.attr("style").takeIf { it.isNotBlank() }?.let {
-        parseInlineSpanStyle(
-            style = it,
-            density = density,
-            baseFontSize = baseFontSize,
+@Composable
+private fun InlineGroup(nodes: List<Node>, cite: (String) -> Unit) {
+    val key = remember(nodes) { nodes.joinToString("") { if (it is Element) it.outerHtml() else it.toString() } }
+    val direction = remember(key) {
+        resolveTextDirection(nodes.joinToString("") { if (it is Element) it.text() else it.toString() })
+    }
+    InlineText(key, cite, direction) { nodes }
+}
+
+@Composable
+private fun InlineText(
+    key: String,
+    cite: (String) -> Unit,
+    direction: TextDirection? = null,
+    paragraph: Modifier? = null,
+    math: Boolean = false,
+    nodes: () -> List<Node>,
+) {
+    val enabled = LocalSettings.current.displaySetting.enableLatexRendering
+    val colors = MaterialTheme.colorScheme
+    val density = LocalDensity.current
+    val base = LocalTextStyle.current
+    val (annotation, slots) = remember(key, enabled, colors, density, base, cite) {
+        val writer = HtmlWriter(colors, density, enabled, cite)
+        val text = buildAnnotatedString { writer.write(this, nodes(), base) }
+        text to writer.slots
+    }
+    when {
+        paragraph != null -> LinkedMarkdownText(
+            annotation, paragraph, slots,
+            base.copy(
+                textDirection = direction ?: base.textDirection,
+                lineHeight = if (enabled && math) TextUnit.Unspecified else base.lineHeight,
+            ),
+            TextOverflow.Visible,
         )
-    }
-    val sizeAttr = element.attr("size").takeIf { it.isNotBlank() }?.let {
-        parseLegacyFontSize(
-            fontSize = it,
-            density = density,
-            baseFontSize = baseFontSize,
-        )
-    }
-
-    var resolvedStyle = styleAttr ?: SpanStyle()
-    color?.let { resolvedStyle = resolvedStyle.merge(SpanStyle(color = it)) }
-    sizeAttr?.let { resolvedStyle = resolvedStyle.merge(SpanStyle(fontSize = it)) }
-
-    return resolvedStyle.takeIf {
-        color != null || styleAttr != null || sizeAttr != null
+        direction == null -> LinkedMarkdownText(annotation, Modifier, slots)
+        annotation.isNotEmpty() -> LinkedMarkdownText(annotation, Modifier, slots, base.copy(textDirection = direction))
     }
 }
 
-private fun parseInlineSpanStyle(
-    style: String,
-    density: Density,
-    baseFontSize: TextUnit,
-): SpanStyle? {
-    val properties = parseCssDeclarations(style)
+private class HtmlWriter(
+    val colors: ColorScheme,
+    val density: Density,
+    val enabled: Boolean,
+    val cite: (String) -> Unit,
+) {
+    val slots = mutableMapOf<String, InlineTextContent>()
 
-    var hasStyle = false
-    var spanStyle = SpanStyle()
-
-    properties["color"]?.let { value ->
-        parseColor(value)?.let {
-            spanStyle = spanStyle.merge(SpanStyle(color = it))
-            hasStyle = true
+    fun write(out: AnnotatedString.Builder, nodes: List<Node>, base: TextStyle) {
+        nodes.fastForEach { node ->
+            when (node) {
+                is TextNode -> out.append(node.text())
+                is Element -> out.element(node, base)
+            }
         }
     }
 
-    properties["background-color"]?.let { value ->
-        parseColor(value)?.let {
-            spanStyle = spanStyle.merge(SpanStyle(background = it))
-            hasStyle = true
+    private fun AnnotatedString.Builder.element(node: Element, base: TextStyle) {
+        val parser = CssText(density, base.fontSize)
+        val css = node.attr("style").takeIf { it.isNotBlank() }?.let(parser::span)
+        fun children(span: SpanStyle, force: Boolean = false) {
+            if (!force && span == SpanStyle()) write(this, node.childNodes(), base)
+            else withStyle(span) { write(this, node.childNodes(), base.merge(span.toBlockStyle())) }
+        }
+        fun styled(defaults: SpanStyle = SpanStyle()) = children(defaults.merge(css ?: SpanStyle()))
+
+        when (node.tagKey) {
+            "br" -> append("\n")
+            "b", "strong" -> styled(SpanStyle(fontWeight = FontWeight.Bold))
+            "i", "em" -> styled(SpanStyle(fontStyle = FontStyle.Italic))
+            "del", "s", "strike" -> styled(SpanStyle(textDecoration = TextDecoration.LineThrough))
+            "u" -> styled(SpanStyle(textDecoration = TextDecoration.Underline))
+            "code" -> {
+                val code = SpanStyle(fontFamily = JetbrainsMono, fontSize = 0.9.em, color = colors.primary)
+                withStyle(code.merge(css ?: SpanStyle())) {
+                    append(' ')
+                    append(node.text())
+                    append(' ')
+                }
+            }
+            "a" -> {
+                val href = node.attr("href")
+                val label = node.text()
+                when {
+                    label.startsWith("citation,") ->
+                        markdownCitation(href, label.substringAfter("citation,"), colors, slots, cite)
+                    href.isEmpty() -> styled()
+                    else -> {
+                        val link = SpanStyle(color = colors.primary, textDecoration = TextDecoration.Underline)
+                        withSelectableLink(href) { children(link.merge(css ?: SpanStyle()), force = true) }
+                    }
+                }
+            }
+            "font" -> {
+                val font = parser.font(node)
+                if (font == null) styled() else children(font, force = true)
+            }
+            "span" -> if (node.hasClass("math") && node.attr("inline") == "true") {
+                formula(node.text(), base.fontSize)
+            } else styled()
+            else -> styled()
         }
     }
 
-    properties["font-weight"]?.let { value ->
-        parseFontWeight(value)?.let {
-            spanStyle = spanStyle.merge(SpanStyle(fontWeight = it))
-            hasStyle = true
-        }
+    private fun AnnotatedString.Builder.formula(value: String, size: TextUnit) {
+        if (!enabled) return literalFormula(value)
+        appendInlineContent(value, "[Latex]")
+        val bounds = assumeLatexSize(value, with(density) { size.toPx() })
+        slots.mathSlot(value, density, bounds) { MathInline(value, Modifier, size) }
     }
-
-    properties["font-style"]?.let { value ->
-        parseFontStyle(value)?.let {
-            spanStyle = spanStyle.merge(SpanStyle(fontStyle = it))
-            hasStyle = true
-        }
-    }
-
-    properties["font-family"]?.let { value ->
-        parseFontFamily(value)?.let {
-            spanStyle = spanStyle.merge(SpanStyle(fontFamily = it))
-            hasStyle = true
-        }
-    }
-
-    properties["font-size"]?.let { value ->
-        parseFontSize(
-            fontSize = value,
-            density = density,
-            baseFontSize = baseFontSize,
-        )?.let {
-            spanStyle = spanStyle.merge(SpanStyle(fontSize = it))
-            hasStyle = true
-        }
-    }
-
-    properties["letter-spacing"]?.let { value ->
-        parseSpacing(
-            spacing = value,
-            density = density,
-            baseFontSize = baseFontSize,
-        )?.let {
-            spanStyle = spanStyle.merge(SpanStyle(letterSpacing = it))
-            hasStyle = true
-        }
-    }
-
-    properties["text-decoration"]?.let { value ->
-        parseTextDecoration(value)?.let {
-            spanStyle = spanStyle.merge(SpanStyle(textDecoration = it))
-            hasStyle = true
-        }
-    }
-
-    val backgroundValue = properties["background-color"] ?: properties["background"]
-    backgroundValue?.let { value ->
-        parseColor(value)?.let {
-            spanStyle = spanStyle.merge(SpanStyle(background = it))
-            hasStyle = true
-        }
-    }
-
-    return spanStyle.takeIf { hasStyle }
 }
 
-private fun parseBlockTextStyle(
-    style: String,
-    density: Density,
-    baseTextStyle: TextStyle,
-): TextStyle? {
-    val properties = parseCssDeclarations(style)
-
-    val inlineStyle = parseInlineSpanStyle(
-        style = style,
-        density = density,
-        baseFontSize = baseTextStyle.fontSize,
-    )
-
-    var hasStyle = inlineStyle != null
-    var textStyle = TextStyle(
-        color = inlineStyle?.color ?: Color.Unspecified,
-        fontSize = inlineStyle?.fontSize ?: TextUnit.Unspecified,
-        fontWeight = inlineStyle?.fontWeight,
-        fontStyle = inlineStyle?.fontStyle,
-        fontFamily = inlineStyle?.fontFamily,
-        letterSpacing = inlineStyle?.letterSpacing ?: TextUnit.Unspecified,
-        background = inlineStyle?.background ?: Color.Unspecified,
-        textDecoration = inlineStyle?.textDecoration,
-    )
-
-    properties["line-height"]?.let { value ->
-        parseLineHeight(
-            lineHeight = value,
-            density = density,
-            baseFontSize = baseTextStyle.fontSize,
-        )?.let {
-            textStyle = textStyle.merge(TextStyle(lineHeight = it))
-            hasStyle = true
-        }
+internal fun markdownCss(source: String): Map<String, String> = buildMap {
+    for (entry in source.split(';')) {
+        val separator = entry.indexOf(':')
+        if (separator < 0) continue
+        val key = entry.substring(0, separator).trim().lowercase()
+        put(key, entry.substring(separator + 1).trim())
     }
-
-    properties["text-align"]?.let { value ->
-        parseTextAlign(value)?.let {
-            textStyle = textStyle.merge(TextStyle(textAlign = it))
-            hasStyle = true
-        }
-    }
-
-    return textStyle.takeIf { hasStyle }
 }
 
-private fun parseCssDeclarations(style: String): Map<String, String> {
-    return style
-        .split(";")
-        .mapNotNull { property ->
-            val parts = property.split(":", limit = 2)
-            if (parts.size == 2) parts[0].trim().lowercase() to parts[1].trim() else null
+private fun SpanStyle.toBlockStyle() = TextStyle(
+    color = color,
+    background = background,
+    fontSize = fontSize,
+    fontWeight = fontWeight,
+    fontStyle = fontStyle,
+    fontFamily = fontFamily,
+    textDecoration = textDecoration,
+    letterSpacing = letterSpacing,
+)
+
+private class CssText(val density: Density, val base: TextUnit) {
+    fun block(source: String): TextStyle? {
+        val declarations = markdownCss(source)
+        var result = inlineStyle(declarations)?.toBlockStyle()
+        declarations["line-height"]?.let { lineHeight(it) }?.let {
+            result = (result ?: TextStyle()).merge(TextStyle(lineHeight = it))
         }
-        .toMap()
-}
+        declarations["text-align"]?.let(::alignment)?.let {
+            result = (result ?: TextStyle()).merge(TextStyle(textAlign = it))
+        }
+        return result
+    }
 
-private fun parseFontSize(
-    fontSize: String,
-    density: Density,
-    baseFontSize: TextUnit,
-): TextUnit? {
-    val normalized = fontSize.trim().lowercase()
-    if (normalized.isEmpty()) return null
+    fun font(node: Element): SpanStyle? {
+        val color = node.attr("color").takeUnless { it.isBlank() }?.let(::cssColor)
+        var result = node.attr("style").takeUnless { it.isBlank() }?.let(::span)
+        val size = node.attr("size").takeUnless { it.isBlank() }?.let { legacy(it.trim()) }
+        if (color != null) result = (result ?: SpanStyle()).merge(SpanStyle(color = color))
+        if (size != null) result = (result ?: SpanStyle()).merge(SpanStyle(fontSize = size))
+        return result
+    }
 
-    fun scaleBase(multiplier: Float): TextUnit? {
-        if (!baseFontSize.isSpecified) return null
-        return when (baseFontSize.type) {
-            TextUnitType.Sp -> (baseFontSize.value * multiplier).sp
-            TextUnitType.Em -> (baseFontSize.value * multiplier).em
+    fun span(source: String) = inlineStyle(markdownCss(source))
+
+    private fun inlineStyle(values: Map<String, String>): SpanStyle? {
+        var result: SpanStyle? = null
+        fun applyStyle(delta: SpanStyle) {
+            result = (result ?: SpanStyle()).merge(delta)
+        }
+        values["color"]?.let(::cssColor)?.let { applyStyle(SpanStyle(color = it)) }
+        values["background-color"]?.let(::cssColor)?.let { applyStyle(SpanStyle(background = it)) }
+        values["font-weight"]?.let(::weight)?.let { applyStyle(SpanStyle(fontWeight = it)) }
+        val slant = when (values["font-style"]?.lowercase()) {
+            "normal" -> FontStyle.Normal
+            "italic", "oblique" -> FontStyle.Italic
             else -> null
         }
+        if (slant != null) applyStyle(SpanStyle(fontStyle = slant))
+        values["font-family"]?.let(::family)?.let { applyStyle(SpanStyle(fontFamily = it)) }
+        values["font-size"]?.let { length(it) }?.let { applyStyle(SpanStyle(fontSize = it)) }
+        values["letter-spacing"]?.let { length(it, spacing = true) }?.let { applyStyle(SpanStyle(letterSpacing = it)) }
+        values["text-decoration"]?.let(::decoration)?.let { applyStyle(SpanStyle(textDecoration = it)) }
+        val background = values["background-color"] ?: values["background"]
+        background?.let(::cssColor)?.let { applyStyle(SpanStyle(background = it)) }
+        return result
     }
 
-    val absoluteKeywordScale = when (normalized) {
-        "xx-small" -> 0.6f
-        "x-small" -> 0.75f
-        "small" -> 0.89f
-        "medium" -> 1f
-        "large" -> 1.2f
-        "x-large" -> 1.5f
-        "xx-large" -> 2f
-        "smaller" -> 0.833f
-        "larger" -> 1.2f
+    private fun scaled(multiplier: Float, divisor: Float = 1f): TextUnit? = when (base.type) {
+        TextUnitType.Sp -> (base.value * multiplier / divisor).sp
+        TextUnitType.Em -> (base.value * multiplier / divisor).em
         else -> null
     }
-    if (absoluteKeywordScale != null) {
-        return scaleBase(absoluteKeywordScale)
+
+    private fun lineHeight(input: String): TextUnit? {
+        val value = input.trim().lowercase()
+        return if (value.matches(Regex("[0-9]*\\.?[0-9]+"))) {
+            if (base.isSpecified) scaled(value.toFloat()) else null
+        } else length(value)
     }
 
-    return when {
-        normalized.endsWith("sp") -> normalized.removeSuffix("sp").trim().toFloatOrNull()?.sp
-        normalized.endsWith("px") -> normalized.removeSuffix("px").trim().toFloatOrNull()?.let {
-            with(density) { it.toSp() }
-        }
-
-        normalized.endsWith("em") -> normalized.removeSuffix("em").trim().toFloatOrNull()?.em
-        normalized.endsWith("rem") -> normalized.removeSuffix("rem").trim().toFloatOrNull()?.let {
-            if (baseFontSize.isSpecified && baseFontSize.type == TextUnitType.Sp) {
-                (baseFontSize.value * it).sp
-            } else {
-                16.sp * it
+    private fun length(input: String, spacing: Boolean = false): TextUnit? {
+        val value = input.trim().lowercase()
+        if (value.isEmpty()) return null
+        if (!spacing) sizeScales[value]?.let { return scaled(it) }
+        fun number(suffix: String) = value.removeSuffix(suffix).trim().toFloatOrNull()
+        // The original em suffix also consumes rem, which fails numeric parsing.
+        return when {
+            value.endsWith("sp") -> number("sp")?.sp
+            value.endsWith("px") -> number("px")?.let { with(density) { it.toSp() } }
+            value.endsWith("em") -> number("em")?.em
+            value.endsWith("%") -> number("%")?.let {
+                if (spacing) scaled(it, 100f) else scaled(it / 100f)
             }
-        }
-
-        normalized.endsWith("%") -> normalized.removeSuffix("%").trim().toFloatOrNull()?.let {
-            scaleBase(it / 100f)
-        }
-
-        else -> normalized.toFloatOrNull()?.let {
-            with(density) { it.toSp() }
+            else -> value.toFloatOrNull()?.let { with(density) { it.toSp() } }
         }
     }
-}
 
-private fun parseSpacing(
-    spacing: String,
-    density: Density,
-    baseFontSize: TextUnit,
-): TextUnit? {
-    val normalized = spacing.trim().lowercase()
-    if (normalized.isEmpty()) return null
-
-    return when {
-        normalized.endsWith("sp") -> normalized.removeSuffix("sp").trim().toFloatOrNull()?.sp
-        normalized.endsWith("px") -> normalized.removeSuffix("px").trim().toFloatOrNull()?.let {
-            with(density) { it.toSp() }
+    private fun legacy(value: String): TextUnit? {
+        val level = when {
+            value.length == 1 && value[0] in '1'..'7' -> value.toInt()
+            base.isSpecified && (value.startsWith('+') || value.startsWith('-')) ->
+                (3 + (value.toIntOrNull() ?: return null)).coerceIn(1, 7)
+            else -> return length(value)
         }
-
-        normalized.endsWith("em") -> normalized.removeSuffix("em").trim().toFloatOrNull()?.em
-        normalized.endsWith("rem") -> normalized.removeSuffix("rem").trim().toFloatOrNull()?.let {
-            if (baseFontSize.isSpecified && baseFontSize.type == TextUnitType.Sp) {
-                (baseFontSize.value * it).sp
-            } else {
-                16.sp * it
-            }
-        }
-
-        normalized.endsWith("%") -> normalized.removeSuffix("%").trim().toFloatOrNull()?.let {
-            if (!baseFontSize.isSpecified) return@let null
-            when (baseFontSize.type) {
-                TextUnitType.Sp -> (baseFontSize.value * it / 100f).sp
-                TextUnitType.Em -> (baseFontSize.value * it / 100f).em
-                else -> null
-            }
-        }
-
-        else -> normalized.toFloatOrNull()?.let {
-            with(density) { it.toSp() }
-        }
+        val percent = legacyScales[level - 1] * 100
+        val context = if (base.isSpecified) this else CssText(density, 16.sp)
+        return context.length("$percent%")
     }
 }
 
-private fun parseLineHeight(
-    lineHeight: String,
-    density: Density,
-    baseFontSize: TextUnit,
-): TextUnit? {
-    val normalized = lineHeight.trim().lowercase()
-    if (normalized.isEmpty()) return null
+private val legacyScales = floatArrayOf(0.625f, 0.8125f, 1f, 1.125f, 1.5f, 2f, 3f)
+private val sizeScales = mapOf(
+    "xx-small" to 0.6f, "x-small" to 0.75f, "small" to 0.89f, "medium" to 1f,
+    "large" to 1.2f, "x-large" to 1.5f, "xx-large" to 2f, "smaller" to 0.833f, "larger" to 1.2f,
+)
 
-    if (normalized.matches(Regex("[0-9]*\\.?[0-9]+"))) {
-        if (!baseFontSize.isSpecified) return null
-        return when (baseFontSize.type) {
-            TextUnitType.Sp -> (baseFontSize.value * normalized.toFloat()).sp
-            TextUnitType.Em -> (baseFontSize.value * normalized.toFloat()).em
+private fun family(input: String): FontFamily? {
+    val first = input.substringBefore(',').trim().trim('"', '\'').lowercase()
+    fun matches(vararg names: String) = names.any { first.contains(it) }
+    return when {
+        matches("mono", "courier") -> FontFamily.Monospace
+        matches("serif", "georgia", "times") -> FontFamily.Serif
+        matches("sans", "arial", "helvetica") -> FontFamily.SansSerif
+        matches("cursive") -> FontFamily.Cursive
+        else -> null
+    }
+}
+
+private val weights = mapOf(
+    "normal" to FontWeight.Normal, "bold" to FontWeight.Bold,
+    "bolder" to FontWeight.ExtraBold, "lighter" to FontWeight.Light,
+    "100" to FontWeight.W100, "200" to FontWeight.W200, "300" to FontWeight.W300,
+    "400" to FontWeight.W400, "500" to FontWeight.W500, "600" to FontWeight.W600,
+    "700" to FontWeight.W700, "800" to FontWeight.W800, "900" to FontWeight.W900,
+)
+
+private fun weight(value: String) = weights[value.lowercase()]
+
+private fun alignment(value: String) = when (value.trim().lowercase()) {
+    "left", "start" -> TextAlign.Start
+    "right", "end" -> TextAlign.End
+    "center" -> TextAlign.Center
+    "justify" -> TextAlign.Justify
+    else -> null
+}
+
+private fun decoration(value: String): TextDecoration? {
+    val tokens = value.lowercase().split(Regex("\\s+"))
+    val underline = "underline" in tokens
+    val strike = "line-through" in tokens
+    return when {
+        underline && strike -> TextDecoration.combine(listOf(TextDecoration.Underline, TextDecoration.LineThrough))
+        underline -> TextDecoration.Underline
+        strike -> TextDecoration.LineThrough
+        else -> null
+    }
+}
+
+private val namedColors = mapOf(
+    "red" to Color.Red, "green" to Color.Green, "blue" to Color.Blue,
+    "black" to Color.Black, "white" to Color.White, "gray" to Color.Gray, "grey" to Color.Gray,
+    "yellow" to Color.Yellow, "cyan" to Color.Cyan, "magenta" to Color.Magenta,
+    "orange" to Color(0xFFFFA500), "purple" to Color(0xFF800080),
+    "brown" to Color(0xFFA52A2A), "pink" to Color(0xFFFFC0CB),
+)
+
+private fun cssColor(input: String): Color? = try {
+    when {
+        input.startsWith("#") -> when (input.length) {
+            7 -> Color(input.toColorInt())
+            4 -> Color(input.drop(1).map { "$it$it" }.joinToString("", prefix = "#").toColorInt())
             else -> null
         }
+        input.startsWith("rgb(") -> channels(input.drop(4), false)
+        input.startsWith("rgba(") -> channels(input.drop(5), true)
+        else -> namedColors[input.lowercase()]
     }
-
-    return parseFontSize(
-        fontSize = normalized,
-        density = density,
-        baseFontSize = baseFontSize,
-    )
+} catch (_: Exception) {
+    null
 }
 
-private fun parseLegacyFontSize(
-    fontSize: String,
-    density: Density,
-    baseFontSize: TextUnit,
-): TextUnit? {
-    val normalized = fontSize.trim()
-    val legacyScale = when (normalized) {
-        "1" -> 0.625f
-        "2" -> 0.8125f
-        "3" -> 1f
-        "4" -> 1.125f
-        "5" -> 1.5f
-        "6" -> 2f
-        "7" -> 3f
-        else -> null
-    }
-    if (legacyScale != null) {
-        return parseFontSize(
-            fontSize = "${legacyScale * 100}%",
-            density = density,
-            baseFontSize = if (baseFontSize.isSpecified) baseFontSize else 16.sp,
-        )
-    }
-
-    if ((normalized.startsWith("+") || normalized.startsWith("-")) && baseFontSize.isSpecified) {
-        val delta = normalized.toIntOrNull() ?: return null
-        val adjustedLevel = (3 + delta).coerceIn(1, 7)
-        return parseLegacyFontSize(
-            fontSize = adjustedLevel.toString(),
-            density = density,
-            baseFontSize = baseFontSize,
-        )
-    }
-
-    return parseFontSize(
-        fontSize = normalized,
-        density = density,
-        baseFontSize = baseFontSize,
-    )
-}
-
-private fun parseFontFamily(fontFamily: String): FontFamily? {
-    val normalized = fontFamily
-        .split(",")
-        .map { it.trim().trim('"', '\'').lowercase() }
-        .firstOrNull()
-        ?: return null
-
-    return when {
-        normalized.contains("mono") || normalized.contains("courier") -> FontFamily.Monospace
-        normalized.contains("serif") || normalized.contains("georgia") || normalized.contains("times") -> FontFamily.Serif
-        normalized.contains("sans") || normalized.contains("arial") || normalized.contains("helvetica") -> FontFamily.SansSerif
-        normalized.contains("cursive") -> FontFamily.Cursive
-        else -> null
-    }
-}
-
-private fun parseColor(colorString: String): Color? {
-    return try {
-        when {
-            colorString.startsWith("#") -> {
-                val hex = colorString.removePrefix("#")
-                when (hex.length) {
-                    6 -> Color("#$hex".toColorInt())
-                    3 -> {
-                        val r = hex[0].toString().repeat(2)
-                        val g = hex[1].toString().repeat(2)
-                        val b = hex[2].toString().repeat(2)
-                        Color("#$r$g$b".toColorInt())
-                    }
-
-                    else -> null
-                }
-            }
-
-            colorString.startsWith("rgb(") -> {
-                val rgb = colorString.removePrefix("rgb(").removeSuffix(")")
-                val values = rgb.split(",").map { it.trim().toIntOrNull() }
-                if (values.size == 3 && values.all { it != null && it in 0..255 }) {
-                    Color(values[0]!!, values[1]!!, values[2]!!)
-                } else null
-            }
-
-            colorString.startsWith("rgba(") -> {
-                val rgba = colorString.removePrefix("rgba(").removeSuffix(")")
-                val values = rgba.split(",").map { it.trim() }
-                if (values.size == 4) {
-                    val r = values[0].toIntOrNull()
-                    val g = values[1].toIntOrNull()
-                    val b = values[2].toIntOrNull()
-                    val a = values[3].toFloatOrNull()
-                    if (r != null && g != null && b != null && a != null &&
-                        r in 0..255 && g in 0..255 && b in 0..255 && a in 0f..1f
-                    ) {
-                        Color(r, g, b, (a * 255).toInt())
-                    } else null
-                } else null
-            }
-
-            else -> {
-                when (colorString.lowercase()) {
-                    "red" -> Color.Red
-                    "green" -> Color.Green
-                    "blue" -> Color.Blue
-                    "black" -> Color.Black
-                    "white" -> Color.White
-                    "gray", "grey" -> Color.Gray
-                    "yellow" -> Color.Yellow
-                    "cyan" -> Color.Cyan
-                    "magenta" -> Color.Magenta
-                    "orange" -> Color(0xFFFFA500)
-                    "purple" -> Color(0xFF800080)
-                    "brown" -> Color(0xFFA52A2A)
-                    "pink" -> Color(0xFFFFC0CB)
-                    else -> null
-                }
-            }
-        }
-    } catch (_: Exception) {
-        null
-    }
-}
-
-private fun parseFontWeight(weightString: String): FontWeight? {
-    return when (weightString.lowercase()) {
-        "normal" -> FontWeight.Normal
-        "bold" -> FontWeight.Bold
-        "bolder" -> FontWeight.ExtraBold
-        "lighter" -> FontWeight.Light
-        "100" -> FontWeight.W100
-        "200" -> FontWeight.W200
-        "300" -> FontWeight.W300
-        "400" -> FontWeight.W400
-        "500" -> FontWeight.W500
-        "600" -> FontWeight.W600
-        "700" -> FontWeight.W700
-        "800" -> FontWeight.W800
-        "900" -> FontWeight.W900
-        else -> null
-    }
-}
-
-private fun parseFontStyle(fontStyle: String): FontStyle? {
-    return when (fontStyle.lowercase()) {
-        "italic", "oblique" -> FontStyle.Italic
-        "normal" -> FontStyle.Normal
-        else -> null
-    }
-}
-
-private fun parseTextDecoration(textDecoration: String): TextDecoration? {
-    val parts = textDecoration.lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
-    if (parts.isEmpty()) return null
-
-    val decorations = buildList {
-        if ("underline" in parts) add(TextDecoration.Underline)
-        if ("line-through" in parts) add(TextDecoration.LineThrough)
-    }
-
-    return when (decorations.size) {
-        0 -> null
-        1 -> decorations.first()
-        else -> TextDecoration.combine(decorations)
-    }
-}
-
-private fun parseTextAlign(textAlign: String): TextAlign? {
-    return when (textAlign.trim().lowercase()) {
-        "left", "start" -> TextAlign.Start
-        "right", "end" -> TextAlign.End
-        "center" -> TextAlign.Center
-        "justify" -> TextAlign.Justify
-        else -> null
-    }
+private fun channels(input: String, alpha: Boolean): Color? {
+    val parts = input.removeSuffix(")").split(',').map { it.trim() }
+    if (parts.size != (if (alpha) 4 else 3)) return null
+    val rgb = parts.take(3).map { part -> part.toIntOrNull()?.takeIf { it in 0..255 } ?: return null }
+    if (!alpha) return Color(rgb[0], rgb[1], rgb[2])
+    val opacity = parts.last().toFloatOrNull()?.takeIf { it in 0f..1f } ?: return null
+    return Color(rgb[0], rgb[1], rgb[2], (opacity * 255).toInt())
 }
