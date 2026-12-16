@@ -1,5 +1,7 @@
 package com.clma.app.ui.pages.setting.shizuku
 
+import android.content.Context
+import android.content.pm.PackageManager
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.Canvas
@@ -29,6 +31,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.dokar.sonner.ToastType
 import com.clma.app.R
+import com.clma.app.Screen
+import com.clma.app.ui.components.ui.CardGroupScope
+import com.clma.app.ui.context.LocalNavController
 import com.clma.app.shizuku.ShizukuManager
 import com.clma.app.shizuku.ShizukuStatus
 import com.clma.app.ui.components.nav.BackButton
@@ -37,184 +42,154 @@ import com.clma.app.ui.context.LocalToaster
 import com.clma.app.ui.theme.CustomColors
 import rikka.shizuku.Shizuku
 
-// `moe.shizuku.manager` is only the Java namespace / permission prefix, never an installed
-// package; the real application id is `moe.shizuku.privileged.api` (verified with
-// `pm list packages`).
 private const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
 private const val SHIZUKU_RELEASES_URL = "https://github.com/RikkaApps/Shizuku/releases/latest"
 
-/**
- * Settings -> Shizuku. Mirrors the Termux settings page's structure: a status section with
- * tap actions (app installed, service running, permission granted), then a help section.
- * The permission is only ever requested from the explicit tap here, never at app start or
- * on first chat.
- */
-@Composable
-fun SettingShizukuPage() {
-    val navigator = com.clma.app.ui.context.LocalNavController.current
-    val ctx = LocalContext.current
-    val toaster = LocalToaster.current
-
-    var status by remember { mutableStateOf(ShizukuManager.status(ctx)) }
-    fun refresh() {
-        status = ShizukuManager.status(ctx)
-    }
-
-    // Live updates: binder appearing/dying, plus the async result of a permission request.
-    DisposableEffect(Unit) {
-        val binderReceived = Shizuku.OnBinderReceivedListener { refresh() }
-        val binderDead = Shizuku.OnBinderDeadListener { refresh() }
-        val permissionResult = Shizuku.OnRequestPermissionResultListener { _, grantResult ->
-            refresh()
-            val granted = grantResult == android.content.pm.PackageManager.PERMISSION_GRANTED
-            toaster.show(
-                ctx.getString(
-                    if (granted) R.string.setting_shizuku_toast_permission_granted
-                    else R.string.setting_shizuku_toast_permission_denied
-                ),
-                type = if (granted) ToastType.Success else ToastType.Error,
-            )
-        }
-        ShizukuManager.addBinderReceivedListener(binderReceived)
-        ShizukuManager.addBinderDeadListener(binderDead)
-        ShizukuManager.addRequestPermissionResultListener(permissionResult)
-        onDispose {
-            ShizukuManager.removeBinderReceivedListener(binderReceived)
-            ShizukuManager.removeBinderDeadListener(binderDead)
-            ShizukuManager.removeRequestPermissionResultListener(permissionResult)
-        }
-    }
-
-    // Re-check on resume so returning from the Shizuku app (installed / service started)
-    // updates the rows immediately.
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) refresh()
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
-    Scaffold(
-        topBar = {
-            SettingsTopBar(
-                title = { Text(stringResource(R.string.setting_shizuku_title)) },
-                navigationIcon = { BackButton() },
-
-
-            )
-        },
-
-        containerColor = CustomColors.topBarColors.containerColor,
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(16.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            CardGroup(
-                title = { Text(stringResource(R.string.setting_shizuku_section_status)) },
-            ) {
-                val appInstalled = status != ShizukuStatus.NOT_INSTALLED
-                val serviceRunning = status == ShizukuStatus.PERMISSION_DENIED || status == ShizukuStatus.READY
-                val permissionGranted = status == ShizukuStatus.READY
-
-                item(
-                    onClick = {
-                        runCatching {
-                            val launchIntent = ctx.packageManager.getLaunchIntentForPackage(SHIZUKU_PACKAGE)
-                            ctx.startActivity(
-                                launchIntent?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    ?: Intent(Intent.ACTION_VIEW).apply {
-                                        data = Uri.parse(SHIZUKU_RELEASES_URL)
-                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    }
-                            )
-                        }
-                    },
-                    headlineContent = { Text(stringResource(R.string.setting_shizuku_status_app)) },
-                    supportingContent = {
-                        Text(
-                            if (appInstalled) stringResource(R.string.setting_shizuku_status_app_installed)
-                            else stringResource(R.string.setting_shizuku_status_app_missing)
-                        )
-                    },
-                    leadingContent = {
-                        StatusDot(color = if (appInstalled) StatusColor.Green else StatusColor.Red)
-                    },
-                )
-                item(
-                    headlineContent = { Text(stringResource(R.string.setting_shizuku_status_service)) },
-                    supportingContent = {
-                        Text(
-                            if (serviceRunning) stringResource(R.string.setting_shizuku_status_service_running)
-                            else stringResource(R.string.setting_shizuku_status_service_not_running)
-                        )
-                    },
-                    leadingContent = {
-                        StatusDot(color = if (serviceRunning) StatusColor.Green else StatusColor.Red)
-                    },
-                )
-                item(
-                    onClick = {
-                        if (!serviceRunning) {
-                            toaster.show(
-                                ctx.getString(R.string.setting_shizuku_toast_service_not_running),
-                                type = ToastType.Error,
-                            )
-                        } else {
-                            ShizukuManager.requestPermission()
-                        }
-                    },
-                    headlineContent = { Text(stringResource(R.string.setting_shizuku_status_permission)) },
-                    supportingContent = {
-                        Text(
-                            if (permissionGranted) stringResource(R.string.setting_shizuku_status_permission_granted)
-                            else stringResource(R.string.setting_shizuku_status_permission_missing)
-                        )
-                    },
-                    leadingContent = {
-                        StatusDot(color = if (permissionGranted) StatusColor.Green else StatusColor.Red)
-                    },
-                )
-            }
-
-            CardGroup {
-                item(
-                    onClick = { navigator.navigate(com.clma.app.Screen.VirtualDisplays) },
-                    headlineContent = { Text(stringResource(R.string.virtual_display_manage_title)) },
-                )
-            }
-
-            CardGroup(
-                title = { Text(stringResource(R.string.setting_shizuku_section_help)) },
-            ) {
-                item(
-                    headlineContent = { Text(stringResource(R.string.setting_shizuku_help_title)) },
-                    supportingContent = { Text(stringResource(R.string.setting_shizuku_help_body)) },
-                )
-            }
-        }
+private fun Context.openShizuku() {
+    runCatching {
+        val target = packageManager.getLaunchIntentForPackage(SHIZUKU_PACKAGE)
+            ?: Intent(Intent.ACTION_VIEW, Uri.parse(SHIZUKU_RELEASES_URL))
+        startActivity(target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 }
 
-private enum class StatusColor { Green, Red }
+@Composable
+private fun ObserveShizuku(refresh: () -> Unit, reportPermission: (Boolean) -> Unit) {
+    DisposableEffect(Unit) {
+        val connected = Shizuku.OnBinderReceivedListener { refresh() }
+        val disconnected = Shizuku.OnBinderDeadListener { refresh() }
+        val result = Shizuku.OnRequestPermissionResultListener { _, code ->
+            refresh()
+            reportPermission(code == PackageManager.PERMISSION_GRANTED)
+        }
+        with(ShizukuManager) {
+            addBinderReceivedListener(connected)
+            addBinderDeadListener(disconnected)
+            addRequestPermissionResultListener(result)
+        }
+        onDispose {
+            with(ShizukuManager) {
+                removeBinderReceivedListener(connected)
+                removeBinderDeadListener(disconnected)
+                removeRequestPermissionResultListener(result)
+            }
+        }
+    }
+
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val listener = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) refresh()
+        }
+        owner.lifecycle.addObserver(listener)
+        onDispose { owner.lifecycle.removeObserver(listener) }
+    }
+}
+
+private fun CardGroupScope.statusRow(
+    title: Int,
+    active: Boolean,
+    positive: Int,
+    negative: Int,
+    action: (() -> Unit)? = null,
+) {
+    val detail = if (active) positive else negative
+    item(
+        onClick = action,
+        headlineContent = { Text(stringResource(title)) },
+        supportingContent = { Text(stringResource(detail)) },
+        leadingContent = {
+            val colors = MaterialTheme.colorScheme
+            val tint = if (active) colors.primary else colors.error
+            Canvas(Modifier.size(10.dp).padding(end = 4.dp, top = 2.dp)) {
+                drawCircle(color = tint)
+            }
+        },
+    )
+}
+
+private fun CardGroupScope.shizukuRows(
+    status: ShizukuStatus,
+    openApp: () -> Unit,
+    serviceUnavailable: () -> Unit,
+) {
+    val running = status == ShizukuStatus.PERMISSION_DENIED || status == ShizukuStatus.READY
+    statusRow(
+        R.string.setting_shizuku_status_app,
+        status != ShizukuStatus.NOT_INSTALLED,
+        R.string.setting_shizuku_status_app_installed,
+        R.string.setting_shizuku_status_app_missing,
+        openApp,
+    )
+    statusRow(
+        R.string.setting_shizuku_status_service,
+        running,
+        R.string.setting_shizuku_status_service_running,
+        R.string.setting_shizuku_status_service_not_running,
+    )
+    statusRow(
+        R.string.setting_shizuku_status_permission,
+        status == ShizukuStatus.READY,
+        R.string.setting_shizuku_status_permission_granted,
+        R.string.setting_shizuku_status_permission_missing,
+    ) {
+        if (!running) serviceUnavailable() else ShizukuManager.requestPermission()
+    }
+}
 
 @Composable
-private fun StatusDot(color: StatusColor) {
-    val tint = when (color) {
-        StatusColor.Green -> MaterialTheme.colorScheme.primary
-        StatusColor.Red -> MaterialTheme.colorScheme.error
+fun SettingShizukuPage() {
+    val nav = LocalNavController.current
+    val context = LocalContext.current
+    val toaster = LocalToaster.current
+    var status by remember { mutableStateOf(ShizukuManager.status(context)) }
+
+    ObserveShizuku(refresh = { status = ShizukuManager.status(context) }) { granted ->
+        if (granted) {
+            toaster.show(
+                context.getString(R.string.setting_shizuku_toast_permission_granted),
+                type = ToastType.Success,
+            )
+        } else {
+            toaster.show(
+                context.getString(R.string.setting_shizuku_toast_permission_denied),
+                type = ToastType.Error,
+            )
+        }
     }
-    Canvas(
-        modifier = Modifier
-            .size(10.dp)
-            .padding(end = 4.dp, top = 2.dp),
-    ) {
-        drawCircle(color = tint)
+
+    Scaffold(
+        containerColor = CustomColors.topBarColors.containerColor,
+        topBar = {
+            SettingsTopBar(
+                navigationIcon = { BackButton() },
+                title = { Text(stringResource(R.string.setting_shizuku_title)) },
+            )
+        },
+    ) { insets ->
+        val body = Modifier.fillMaxSize().padding(insets).padding(16.dp)
+        Column(
+            modifier = body.verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            CardGroup(title = { Text(stringResource(R.string.setting_shizuku_section_status)) }) {
+                shizukuRows(status, openApp = { context.openShizuku() }) {
+                    toaster.show(
+                        context.getString(R.string.setting_shizuku_toast_service_not_running),
+                        type = ToastType.Error,
+                    )
+                }
+            }
+            CardGroup {
+                item(onClick = { nav.navigate(Screen.VirtualDisplays) }) {
+                    Text(stringResource(R.string.virtual_display_manage_title))
+                }
+            }
+            CardGroup(title = { Text(stringResource(R.string.setting_shizuku_section_help)) }) {
+                item(supportingContent = { Text(stringResource(R.string.setting_shizuku_help_body)) }) {
+                    Text(stringResource(R.string.setting_shizuku_help_title))
+                }
+            }
+        }
     }
 }

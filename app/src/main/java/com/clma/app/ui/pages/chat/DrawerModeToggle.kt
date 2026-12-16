@@ -30,160 +30,127 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.clma.app.R
 import com.composables.icons.lucide.Bot
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.MessageSquare
 
-private val ModeTrackShape = RoundedCornerShape(10.dp)
-private val ModeThumbShape = RoundedCornerShape(8.dp)
+private val track = RoundedCornerShape(10.dp)
+private val tab = RoundedCornerShape(8.dp)
+private val cell = 30.dp
 
-/** 侧边栏「聊天 | Agent」分段切换（助手卡片样式，整行宽）。 */
+@Composable
+private fun Modifier.modeTrack(agentMode: Boolean): Modifier {
+    val description = stringResource(R.string.chat_agent_mode_toggle)
+    val state = stringResource(
+        if (agentMode) R.string.chat_agent_mode_on else R.string.chat_agent_mode_off,
+    )
+    return clip(track)
+        .background(drawerTonalColor())
+        .padding(3.dp)
+        .semantics {
+            contentDescription = description
+            stateDescription = state
+        }
+}
+
+@Composable
+private fun indicatorOffset(agent: Boolean, distance: Dp, label: String): Dp {
+    val position by animateDpAsState(
+        targetValue = if (agent) distance else 0.dp,
+        animationSpec = Motion.springGentle(),
+        label = label,
+    )
+    return position
+}
+
+@Composable
+private fun Indicator(bounds: Modifier) {
+    Box(bounds.clip(tab).background(MaterialTheme.colorScheme.primaryContainer))
+}
+
 @Composable
 internal fun DrawerModeSegmented(
     agentMode: Boolean,
     onChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val groupDesc = stringResource(R.string.chat_agent_mode_toggle)
-    val stateDesc = stringResource(if (agentMode) R.string.chat_agent_mode_on else R.string.chat_agent_mode_off)
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(36.dp)
-            .clip(ModeTrackShape)
-            .background(drawerTonalColor())
-            .padding(3.dp)
-            .semantics {
-                contentDescription = groupDesc
-                stateDescription = stateDesc
-            },
-    ) {
-        val segW = maxWidth / 2
-        val thumbX by animateDpAsState(
-            targetValue = if (agentMode) segW else 0.dp,
-            animationSpec = Motion.springGentle(),
-            label = "modeThumb",
-        )
-        Box(
-            modifier = Modifier
-                .offset(x = thumbX)
-                .width(segW)
-                .fillMaxHeight()
-                .clip(ModeThumbShape)
-                .background(MaterialTheme.colorScheme.primaryContainer)
-        )
-        Row(modifier = Modifier.fillMaxSize().selectableGroup()) {
-            ModeSegment(Lucide.MessageSquare, stringResource(R.string.chat_chat_mode), !agentMode, { onChange(false) }, Modifier.weight(1f))
-            ModeSegment(Lucide.Bot, stringResource(R.string.chat_agent_mode), agentMode, { onChange(true) }, Modifier.weight(1f))
+    BoxWithConstraints(modifier.fillMaxWidth().height(36.dp).modeTrack(agentMode)) {
+        val half = maxWidth / 2
+        val x = indicatorOffset(agentMode, half, "modeThumb")
+        Indicator(Modifier.offset(x = x).width(half).fillMaxHeight())
+        Row(Modifier.fillMaxSize().selectableGroup()) {
+            val bounds = Modifier.weight(1f).fillMaxHeight()
+            ModeTab(false, agentMode, onChange, bounds, rail = false)
+            ModeTab(true, agentMode, onChange, bounds, rail = false)
         }
     }
 }
 
-@Composable
-private fun ModeSegment(
-    icon: ImageVector,
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val color by animateColorAsState(
-        if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-        animationSpec = Motion.enter(Motion.FAST),
-        label = "modeSegColor",
-    )
-    Row(
-        modifier = modifier
-            .fillMaxHeight()
-            .clip(ModeThumbShape)
-            .selectable(selected = selected, onClick = onClick, role = Role.Tab),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(15.dp))
-        Spacer(Modifier.width(6.dp))
-        Text(
-            text = label,
-            color = color,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            maxLines = 1,
-        )
-    }
-}
-
-/** 助手导轨上的紧凑竖向两态切换：上「聊天」下「Agent」，只显示图标。 */
 @Composable
 internal fun DrawerModeRailToggle(
     agentMode: Boolean,
     onChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val groupDesc = stringResource(R.string.chat_agent_mode_toggle)
-    val stateDesc = stringResource(if (agentMode) R.string.chat_agent_mode_on else R.string.chat_agent_mode_off)
-    val cell = 30.dp
-    val thumbY by animateDpAsState(
-        targetValue = if (agentMode) cell else 0.dp,
-        animationSpec = Motion.springGentle(),
-        label = "railModeThumb",
-    )
-    Box(
-        modifier = modifier
-            .width(cell + 6.dp)
-            .height(cell * 2 + 6.dp)
-            .clip(ModeTrackShape)
-            .background(drawerTonalColor())
-            .padding(3.dp)
-            .semantics {
-                contentDescription = groupDesc
-                stateDescription = stateDesc
-            },
-    ) {
-        Box(
-            modifier = Modifier
-                .offset(y = thumbY)
-                .size(cell)
-                .clip(ModeThumbShape)
-                .background(MaterialTheme.colorScheme.primaryContainer)
-        )
-        Column(modifier = Modifier.selectableGroup()) {
-            RailModeCell(Lucide.MessageSquare, stringResource(R.string.chat_chat_mode), !agentMode, { onChange(false) }, cell)
-            RailModeCell(Lucide.Bot, stringResource(R.string.chat_agent_mode), agentMode, { onChange(true) }, cell)
+    val y = indicatorOffset(agentMode, cell, "railModeThumb")
+    val bounds = modifier.width(cell + 6.dp).height(cell * 2 + 6.dp)
+    Box(bounds.modeTrack(agentMode)) {
+        Indicator(Modifier.offset(y = y).size(cell))
+        Column(Modifier.selectableGroup()) {
+            ModeTab(false, agentMode, onChange, Modifier.size(cell), rail = true)
+            ModeTab(true, agentMode, onChange, Modifier.size(cell), rail = true)
         }
     }
 }
 
 @Composable
-private fun RailModeCell(
-    icon: ImageVector,
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    cell: androidx.compose.ui.unit.Dp,
+private fun ModeTab(
+    agent: Boolean,
+    agentMode: Boolean,
+    onChange: (Boolean) -> Unit,
+    bounds: Modifier,
+    rail: Boolean,
 ) {
-    val color by animateColorAsState(
-        if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+    val selected = agent == agentMode
+    val icon = if (agent) Lucide.Bot else Lucide.MessageSquare
+    val title = stringResource(if (agent) R.string.chat_agent_mode else R.string.chat_chat_mode)
+    val palette = MaterialTheme.colorScheme
+    val tint by animateColorAsState(
+        targetValue = if (selected) palette.onPrimaryContainer else palette.onSurfaceVariant,
         animationSpec = Motion.enter(Motion.FAST),
-        label = "railModeColor",
+        label = if (rail) "railModeColor" else "modeSegColor",
     )
-    Box(
-        modifier = Modifier
-            .size(cell)
-            .clip(ModeThumbShape)
-            .background(Color.Transparent)
-            .selectable(selected = selected, onClick = onClick, role = Role.Tab)
-            .semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(16.dp))
+    val clipped = bounds.clip(tab)
+    val surface = if (rail) clipped.background(Color.Transparent) else clipped
+    val action = surface.selectable(selected = selected, role = Role.Tab) { onChange(agent) }
+    if (rail) {
+        Box(action.semantics { contentDescription = title }, contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp), tint = tint)
+        }
+    } else {
+        Row(
+            modifier = action,
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(15.dp), tint = tint)
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                color = tint,
+            )
+        }
     }
 }
