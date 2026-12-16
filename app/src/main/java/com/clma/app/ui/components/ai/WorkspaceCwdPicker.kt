@@ -50,6 +50,24 @@ import com.clma.workspace.WorkspaceFileEntry
 import com.clma.workspace.WorkspaceStorageArea
 import org.koin.compose.koinInject
 
+private const val WORKSPACE_PREFIX = "/workspace"
+
+internal fun pickerRelativePath(path: String?): String =
+    path?.takeUnless { it.isBlank() }?.removePrefix("$WORKSPACE_PREFIX/")?.removePrefix(WORKSPACE_PREFIX).orEmpty()
+
+internal fun pickerAbsolutePath(path: String): String =
+    if (path.isBlank()) WORKSPACE_PREFIX else "$WORKSPACE_PREFIX/$path"
+
+internal fun childDirectory(parent: String, input: String): String? {
+    val leaf = input.trim()
+    return when {
+        leaf.isEmpty() || leaf == "." || leaf == ".." -> null
+        '/' in leaf || '\\' in leaf -> null
+        parent.isBlank() -> leaf
+        else -> "$parent/$leaf"
+    }
+}
+
 @Composable
 fun WorkspaceCwdPickerSheet(
     workspaceId: String,
@@ -57,231 +75,176 @@ fun WorkspaceCwdPickerSheet(
     onSelectCwd: (String?) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val workspaceRepository: WorkspaceRepository = koinInject()
-
-    var browsePath by remember { mutableStateOf(fromAbsolutePath(currentCwd)) }
-    var entries by remember { mutableStateOf<List<WorkspaceFileEntry>>(emptyList()) }
-    var loading by remember { mutableStateOf(true) }
+    val repository = koinInject<WorkspaceRepository>()
+    var path by remember { mutableStateOf(pickerRelativePath(currentCwd)) }
+    var listing by remember { mutableStateOf(emptyList<WorkspaceFileEntry>()) }
+    var busy by remember { mutableStateOf(true) }
     val scope = rememberCoroutineScope()
-    var showNewFolder by remember { mutableStateOf(false) }
-    var newFolderName by remember { mutableStateOf("") }
-    var newFolderError by remember { mutableStateOf<String?>(null) }
+    var creating by remember { mutableStateOf(false) }
+    var draft by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(browsePath) {
-        loading = true
+    LaunchedEffect(path) {
+        busy = true
         try {
-            val result = withContext(Dispatchers.IO) {
-                workspaceRepository.listFiles(workspaceId, WorkspaceStorageArea.FILES, browsePath)
+            val children = withContext(Dispatchers.IO) {
+                repository.listFiles(workspaceId, WorkspaceStorageArea.FILES, path)
             }
-            entries = result.sortedWith(compareByDescending<WorkspaceFileEntry> { it.isDirectory }.thenBy { it.name })
-            loading = false
-        } catch (e: CancellationException) {
-            throw e
+            listing = children.sortedWith(compareByDescending<WorkspaceFileEntry> { it.isDirectory }.thenBy { it.name })
+            busy = false
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (_: Exception) {
-            entries = emptyList()
-            loading = false
+            listing = emptyList()
+            busy = false
+        }
+    }
+
+    fun select(value: String?) {
+        onSelectCwd(value)
+        onDismiss()
+    }
+
+    fun create(invalid: String) {
+        val target = childDirectory(path, draft)
+        if (target == null) {
+            error = invalid
+            return
+        }
+        scope.launch {
+            runCatching {
+                repository.createDirectory(workspaceId, WorkspaceStorageArea.FILES, target)
+            }.onSuccess {
+                creating = false
+                path = it.path
+            }.onFailure { error = it.message ?: invalid }
         }
     }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 16.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = stringResource(R.string.workspace_cwd_select_directory),
+                stringResource(R.string.workspace_cwd_select_directory),
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
             )
-            Text(
-                text = stringResource(R.string.workspace_cwd_select_desc),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            DirectoryCaption(stringResource(R.string.workspace_cwd_select_desc))
+            DirectoryToolbar(
+                path = path,
+                up = { path = path.substringBeforeLast('/', "") },
+                add = {
+                    draft = ""
+                    error = null
+                    creating = true
+                },
             )
-
+            HorizontalDivider()
+            DirectoryList(listing, busy) { path = it }
+            HorizontalDivider()
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                IconButton(
-                    enabled = browsePath.isNotBlank(),
-                    onClick = {
-                        browsePath = browsePath.substringBeforeLast('/', missingDelimiterValue = "")
-                    },
-                ) {
-                    Icon(HugeIcons.ArrowTurnBackward, contentDescription = stringResource(R.string.accessibility_navigate_up_directory))
-                }
-                Text(
-                    text = toAbsolutePath(browsePath),
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                // Without this the picker could only ever select a folder that already existed,
-                // so a feature that needs its own directory (cold memory) had nothing to point
-                // at and no way to make one.
-                IconButton(
-                    onClick = {
-                        newFolderName = ""
-                        newFolderError = null
-                        showNewFolder = true
-                    },
-                ) {
-                    Icon(
-                        HugeIcons.Add01,
-                        contentDescription = stringResource(R.string.workspace_cwd_new_folder),
-                    )
-                }
-            }
-
-            HorizontalDivider()
-
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 350.dp),
-            ) {
-                val dirs = entries.filter { it.isDirectory }
-                items(dirs, key = { it.path }) { entry ->
-                    ListItem(
-                        headlineContent = {
-                            Text(
-                                text = entry.name,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        leadingContent = {
-                            Icon(
-                                imageVector = HugeIcons.Folder01,
-                                contentDescription = null,
-                                modifier = Modifier.size(22.dp),
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                        },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        modifier = Modifier.clickable {
-                            browsePath = entry.path
-                        },
-                    )
-                }
-
-                if (!loading && dirs.isEmpty()) {
-                    item {
-                        Text(
-                            text = stringResource(R.string.workspace_cwd_no_subdirectories),
-                            modifier = Modifier.padding(16.dp),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-
-            HorizontalDivider()
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (currentCwd != null) {
-                    TextButton(onClick = {
-                        onSelectCwd(null)
-                        onDismiss()
-                    }) {
-                        Text(stringResource(R.string.workspace_cwd_reset))
-                    }
+                    TextButton(onClick = { select(null) }) { Text(stringResource(R.string.workspace_cwd_reset)) }
                 }
-                FilledTonalButton(onClick = {
-                    onSelectCwd(toAbsolutePath(browsePath))
-                    onDismiss()
-                }) {
+                FilledTonalButton(onClick = { select(pickerAbsolutePath(path)) }) {
                     Text(stringResource(R.string.workspace_cwd_set))
                 }
             }
         }
     }
 
-    if (showNewFolder) {
-        val invalidNameMessage = stringResource(R.string.workspace_cwd_new_folder_invalid)
-        AlertDialog(
-            onDismissRequest = { showNewFolder = false },
-            title = { Text(stringResource(R.string.workspace_cwd_new_folder)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = newFolderName,
-                        onValueChange = {
-                            newFolderName = it
-                            newFolderError = null
-                        },
-                        singleLine = true,
-                        label = { Text(stringResource(R.string.workspace_cwd_new_folder_hint)) },
-                    )
-                    newFolderError?.let {
-                        Text(
-                            text = it,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                }
+    if (creating) {
+        val invalid = stringResource(R.string.workspace_cwd_new_folder_invalid)
+        FolderPrompt(
+            name = draft,
+            error = error,
+            change = {
+                draft = it
+                error = null
             },
-            confirmButton = {
-                TextButton(
-                    enabled = newFolderName.isNotBlank(),
-                    onClick = {
-                        val name = newFolderName.trim()
-                        if (name.isEmpty() || name == "." || name == ".." ||
-                            name.contains('/') || name.contains('\\')
-                        ) {
-                            newFolderError = invalidNameMessage
-                            return@TextButton
-                        }
-                        val target = if (browsePath.isBlank()) name else "$browsePath/$name"
-                        scope.launch {
-                            runCatching {
-                                workspaceRepository.createDirectory(
-                                    workspaceId,
-                                    WorkspaceStorageArea.FILES,
-                                    target,
-                                )
-                            }.onSuccess { entry ->
-                                showNewFolder = false
-                                // Descend into the folder just made, so the next tap on "Set"
-                                // picks it — the whole point of offering the button here.
-                                browsePath = entry.path
-                            }.onFailure { e ->
-                                newFolderError = e.message ?: invalidNameMessage
-                            }
-                        }
-                    },
-                ) {
-                    Text(stringResource(R.string.confirm))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showNewFolder = false }) {
-                    Text(stringResource(R.string.cancel))
-                }
-            },
+            submit = { create(invalid) },
+            dismiss = { creating = false },
         )
     }
 }
 
-private const val WORKSPACE_PREFIX = "/workspace"
-
-private fun toAbsolutePath(relativePath: String): String {
-    return if (relativePath.isBlank()) WORKSPACE_PREFIX else "$WORKSPACE_PREFIX/$relativePath"
+@Composable
+private fun DirectoryCaption(text: String, modifier: Modifier = Modifier) {
+    Text(text, modifier, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-private fun fromAbsolutePath(absolutePath: String?): String {
-    if (absolutePath.isNullOrBlank()) return ""
-    return absolutePath.removePrefix("$WORKSPACE_PREFIX/").removePrefix(WORKSPACE_PREFIX)
+@Composable
+private fun DirectoryToolbar(path: String, up: () -> Unit, add: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = up, enabled = path.isNotBlank()) {
+            Icon(HugeIcons.ArrowTurnBackward, stringResource(R.string.accessibility_navigate_up_directory))
+        }
+        Text(
+            pickerAbsolutePath(path),
+            Modifier.weight(1f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        IconButton(onClick = add) { Icon(HugeIcons.Add01, stringResource(R.string.workspace_cwd_new_folder)) }
+    }
+}
+
+@Composable
+private fun DirectoryList(entries: List<WorkspaceFileEntry>, loading: Boolean, enter: (String) -> Unit) {
+    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 350.dp)) {
+        val folders = entries.filter { it.isDirectory }
+        items(folders, key = { it.path }) { folder ->
+            ListItem(
+                modifier = Modifier.clickable { enter(folder.path) },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                headlineContent = { Text(folder.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                leadingContent = {
+                    Icon(HugeIcons.Folder01, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
+                },
+            )
+        }
+        if (folders.isEmpty() && !loading) {
+            item { DirectoryCaption(stringResource(R.string.workspace_cwd_no_subdirectories), Modifier.padding(16.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun FolderPrompt(
+    name: String,
+    error: String?,
+    change: (String) -> Unit,
+    submit: () -> Unit,
+    dismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = dismiss,
+        title = { Text(stringResource(R.string.workspace_cwd_new_folder)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = change,
+                    label = { Text(stringResource(R.string.workspace_cwd_new_folder_hint)) },
+                    singleLine = true,
+                )
+                if (error != null) Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) } },
+        confirmButton = {
+            TextButton(enabled = name.isNotBlank(), onClick = submit) { Text(stringResource(R.string.confirm)) }
+        },
+    )
 }

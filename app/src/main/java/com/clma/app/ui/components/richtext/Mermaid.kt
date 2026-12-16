@@ -39,145 +39,99 @@ import com.clma.app.ui.theme.LocalDarkMode
 import com.clma.app.utils.escapeHtml
 import com.clma.app.utils.exportImage
 import com.clma.app.utils.toCssHex
+import android.app.Activity
+import android.content.Context
 
 @Composable
 fun Mermaid(
     code: String,
     modifier: Modifier = Modifier,
 ) {
-    val colorScheme = MaterialTheme.colorScheme
-    val darkMode = LocalDarkMode.current
+    val palette = MaterialTheme.colorScheme
+    val dark = LocalDarkMode.current
     val context = LocalContext.current
     val activity = LocalActivity.current
-    val toaster = LocalToaster.current
-    val navController = LocalNavController.current
+    val messages = LocalToaster.current
+    val navigation = LocalNavController.current
 
-    val jsInterface = remember {
-        MermaidInterface(
-            onExportImage = { base64Image ->
-                runCatching {
-                    activity?.let {
-                        try {
-                            val imageBytes = Base64.decode(base64Image, Base64.DEFAULT)
-                            val bitmap =
-                                BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size)
-                            context.exportImage(
-                                it,
-                                bitmap,
-                                "mermaid_${System.currentTimeMillis()}.png"
-                            )
-                        } catch (e: Exception) {
-                            e.printStackTrace()
-                        }
-                    }
-                    toaster.show(
-                        context.getString(R.string.mermaid_export_success),
-                        type = ToastType.Success
-                    )
-                }.onFailure {
-                    it.printStackTrace()
-                    toaster.show(
-                        context.getString(R.string.mermaid_export_failed),
-                        type = ToastType.Error
-                    )
-                }
+    val bridge = remember {
+        MermaidInterface { encoded ->
+            runCatching {
+                if (activity != null) context.saveDiagram(activity, encoded)
+                messages.show(context.getString(R.string.mermaid_export_success), type = ToastType.Success)
+            }.onFailure { failure ->
+                failure.printStackTrace()
+                messages.show(context.getString(R.string.mermaid_export_failed), type = ToastType.Error)
             }
-        )
+        }
     }
-
-    val html = remember(code, colorScheme, darkMode) {
-        buildMermaidHtml(
-            code = code,
-            colorScheme = colorScheme,
-        )
-    }
-
-    val webViewState = rememberWebViewState(
-        data = html,
+    val document = remember(code, palette, dark) { palette.diagramDocument(code) }
+    val browser = rememberWebViewState(
+        data = document,
         baseUrl = WEB_VIEW_BASE_URL,
         mimeType = "text/html",
         encoding = "UTF-8",
-        interfaces = mapOf(
-            "AndroidInterface" to jsInterface
-        ),
+        interfaces = mapOf("AndroidInterface" to bridge),
         settings = {
             builtInZoomControls = true
             displayZoomControls = false
             useWideViewPort = true
             loadWithOverviewMode = true
-        }
+        },
     )
 
-    Column(
-        modifier = modifier
-    ) {
-        WebView(
-            state = webViewState,
-            modifier = Modifier
-                .clip(RoundedCornerShape(4.dp))
-                .height(200.dp),
-        )
-
+    Column(modifier) {
+        WebView(state = browser, modifier = Modifier.clip(RoundedCornerShape(4.dp)).height(200.dp))
         if (activity != null) {
-            Row(
-                modifier = Modifier
-                    .align(Alignment.End)
-                    .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                IconButton(
-                    onClick = {
-                        val contentId = WebViewContentCache.store(context.cacheDir, html)
-                        navController.navigate(Screen.WebView(contentId = contentId))
-                    },
-                ) {
-                    Icon(
-                        HugeIcons.View,
-                        contentDescription = stringResource(R.string.code_block_preview)
-                    )
-                }
-                IconButton(
-                    onClick = {
-                        webViewState.webView?.evaluateJavascript(
-                            "exportSvgToPng();",
-                            null
-                        )
-                    },
-                ) {
-                    Icon(
-                        HugeIcons.Download01,
-                        contentDescription = stringResource(R.string.mermaid_export)
-                    )
-                }
-            }
+            DiagramActions(
+                modifier = Modifier.align(Alignment.End).padding(4.dp),
+                preview = {
+                    val id = WebViewContentCache.store(context.cacheDir, document)
+                    navigation.navigate(Screen.WebView(contentId = id))
+                },
+                download = { browser.webView?.evaluateJavascript("exportSvgToPng();", null) },
+            )
         }
     }
 }
 
-private class MermaidInterface(
-    private val onExportImage: (String) -> Unit
-) {
-    @JavascriptInterface
-    fun exportImage(base64Image: String) {
-        onExportImage(base64Image)
+@Composable
+private fun DiagramActions(modifier: Modifier, preview: () -> Unit, download: () -> Unit) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        IconButton(onClick = preview) {
+            Icon(HugeIcons.View, stringResource(R.string.code_block_preview))
+        }
+        IconButton(onClick = download) {
+            Icon(HugeIcons.Download01, stringResource(R.string.mermaid_export))
+        }
     }
 }
 
-private fun buildMermaidHtml(
-    code: String,
-    colorScheme: ColorScheme,
-): String {
-    val primaryColor = colorScheme.primaryContainer.toCssHex()
-    val secondaryColor = colorScheme.secondaryContainer.toCssHex()
-    val tertiaryColor = colorScheme.tertiaryContainer.toCssHex()
-    val background = colorScheme.background.toCssHex()
-    val surface = colorScheme.surface.toCssHex()
-    val onPrimary = colorScheme.onPrimaryContainer.toCssHex()
-    val onSecondary = colorScheme.onSecondaryContainer.toCssHex()
-    val onTertiary = colorScheme.onTertiaryContainer.toCssHex()
-    val onBackground = colorScheme.onBackground.toCssHex()
-    val errorColor = colorScheme.error.toCssHex()
-    val onErrorColor = colorScheme.onError.toCssHex()
+private class MermaidInterface(private val receive: (String) -> Unit) {
+    @JavascriptInterface
+    fun exportImage(base64Image: String) {
+        receive(base64Image)
+    }
+}
+
+private fun Context.saveDiagram(activity: Activity, encoded: String) {
+    try {
+        val bytes = Base64.decode(encoded, Base64.DEFAULT)
+        val image = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        exportImage(activity, image, "mermaid_${System.currentTimeMillis()}.png")
+    } catch (failure: Exception) {
+        failure.printStackTrace()
+    }
+}
+
+private fun ColorScheme.diagramDocument(source: String): String {
+    val paper = background.toCssHex()
+    val ink = onBackground.toCssHex()
+    val main = primaryContainer.toCssHex()
+    val second = secondaryContainer.toCssHex()
+    val third = tertiaryContainer.toCssHex()
+    val node = surface.toCssHex()
+    val contrast = onPrimaryContainer.toCssHex()
 
     return """
         <!DOCTYPE html>
@@ -185,117 +139,70 @@ private fun buildMermaidHtml(
         <head>
             <meta charset="UTF-8">
             <meta name="viewport" content="width=1024">
-            <script src="${WEB_VIEW_ASSET_URL}/html/mermaid.min.js"></script>
+            <script src="$WEB_VIEW_ASSET_URL/html/mermaid.min.js"></script>
             <style>
-                body {
-                    margin: 0;
-                    padding: 0;
-                    display: flex;
-                    justify-content: center;
-                    background-color: ${background};
-                }
-                .mermaid {
-                    padding: 8px;
-                    width: fit-content;
-                    min-width: 100%;
-                }
-                .mermaid svg {
-                    background: transparent !important;
-                }
+                body { margin: 0; padding: 0; display: flex; justify-content: center; background-color: $paper; }
+                .mermaid { padding: 8px; width: fit-content; min-width: 100%; }
+                .mermaid svg { background: transparent !important; }
             </style>
         </head>
         <body>
             <pre class="mermaid">
-                ${code.escapeHtml()}
+                ${source.escapeHtml()}
             </pre>
             <script>
-              mermaid.initialize({
+                mermaid.initialize({
                     startOnLoad: true,
                     theme: 'base',
                     themeVariables: {
-                        primaryColor: '${primaryColor}',
-                        primaryTextColor: '${onPrimary}',
-                        primaryBorderColor: '${primaryColor}',
-
-                        secondaryColor: '${secondaryColor}',
-                        secondaryTextColor: '${onSecondary}',
-                        secondaryBorderColor: '${secondaryColor}',
-
-                        tertiaryColor: '${tertiaryColor}',
-                        tertiaryTextColor: '${onTertiary}',
-                        tertiaryBorderColor: '${tertiaryColor}',
-
-                        background: '${background}',
-                        mainBkg: '${primaryColor}',
-                        secondBkg: '${secondaryColor}',
-
-                        lineColor: '${onBackground}',
-                        textColor: '${onBackground}',
-
-                        nodeBkg: '${surface}',
-                        nodeBorder: '${primaryColor}',
-                        clusterBkg: '${surface}',
-                        clusterBorder: '${primaryColor}',
-
-                        actorBorder: '${primaryColor}',
-                        actorBkg: '${surface}',
-                        actorTextColor: '${onBackground}',
-                        actorLineColor: '${primaryColor}',
-
-                        taskBorderColor: '${primaryColor}',
-                        taskBkgColor: '${primaryColor}',
-                        taskTextLightColor: '${onPrimary}',
-                        taskTextDarkColor: '${onBackground}',
-
-                        labelColor: '${onBackground}',
-                        errorBkgColor: '${errorColor}',
-                        errorTextColor: '${onErrorColor}'
+                        primaryColor: '$main', primaryTextColor: '$contrast', primaryBorderColor: '$main',
+                        secondaryColor: '$second', secondaryTextColor: '${onSecondaryContainer.toCssHex()}',
+                        secondaryBorderColor: '$second',
+                        tertiaryColor: '$third', tertiaryTextColor: '${onTertiaryContainer.toCssHex()}',
+                        tertiaryBorderColor: '$third',
+                        background: '$paper', mainBkg: '$main', secondBkg: '$second',
+                        lineColor: '$ink', textColor: '$ink',
+                        nodeBkg: '$node', nodeBorder: '$main', clusterBkg: '$node', clusterBorder: '$main',
+                        actorBorder: '$main', actorBkg: '$node', actorTextColor: '$ink', actorLineColor: '$main',
+                        taskBorderColor: '$main', taskBkgColor: '$main',
+                        taskTextLightColor: '$contrast', taskTextDarkColor: '$ink',
+                        labelColor: '$ink', errorBkgColor: '${error.toCssHex()}', errorTextColor: '${onError.toCssHex()}'
                     }
-              });
+                });
 
-              window.exportSvgToPng = function() {
-                try {
-                    const svgElement = document.querySelector('.mermaid svg');
-                    if (!svgElement) {
-                        AndroidInterface.exportImage('');
-                        return;
-                    }
-
-                    const canvas = document.createElement('canvas');
-                    const ctx = canvas.getContext('2d');
-
-                    const svgRect = svgElement.getBoundingClientRect();
-                    const width = svgRect.width;
-                    const height = svgRect.height;
-
-                    const scaleFactor = window.devicePixelRatio * 2;
-                    canvas.width = width * scaleFactor;
-                    canvas.height = height * scaleFactor;
-
-                    const svgXml = new XMLSerializer().serializeToString(svgElement);
-                    const svgBase64 = btoa(unescape(encodeURIComponent(svgXml)));
-
-                    const img = new Image();
-                    img.onload = function() {
-                        ctx.fillStyle = '${background}';
-                        ctx.fillRect(0, 0, canvas.width, canvas.height);
-                        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-
-                        ctx.font = '14px Arial';
-                        ctx.fillStyle = '${onBackground}';
-                        ctx.fillText('CLmA', 20, canvas.height - 10);
-
-                        const pngBase64 = canvas.toDataURL('image/png').split(',')[1];
-                        AndroidInterface.exportImage(pngBase64);
-                    };
-                    img.onerror = function(e) {
+                window.exportSvgToPng = function() {
+                    function failed() {
                         AndroidInterface.exportImage('');
                     }
-                    img.src = 'data:image/svg+xml;base64,' + svgBase64;
-                } catch (e) {
-                    AndroidInterface.exportImage('');
-                }
-              };
+                    try {
+                        const diagram = document.querySelector('.mermaid svg');
+                        if (!diagram) return failed();
+
+                        const output = document.createElement('canvas');
+                        const brush = output.getContext('2d');
+                        const bounds = diagram.getBoundingClientRect();
+                        const ratio = window.devicePixelRatio * 2;
+                        output.width = bounds.width * ratio;
+                        output.height = bounds.height * ratio;
+
+                        const markup = new XMLSerializer().serializeToString(diagram);
+                        const encoded = btoa(unescape(encodeURIComponent(markup)));
+                        const raster = new Image();
+                        raster.onload = function() {
+                            brush.fillStyle = '$paper';
+                            brush.fillRect(0, 0, output.width, output.height);
+                            brush.drawImage(raster, 0, 0, output.width, output.height);
+                            brush.font = '14px Arial';
+                            brush.fillStyle = '$ink';
+                            brush.fillText('CLmA', 20, output.height - 10);
+                            AndroidInterface.exportImage(output.toDataURL('image/png').split(',')[1]);
+                        };
+                        raster.onerror = failed;
+                        raster.src = 'data:image/svg+xml;base64,' + encoded;
+                    } catch (failure) {
+                        failed();
+                    }
+                };
             </script>
         </body>
         </html>

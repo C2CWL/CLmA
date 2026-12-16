@@ -24,3 +24,18 @@
 | ui/theme/ChatFont.kt | 重写上游部分 | re-ovo 的字体解析部分重写；C2CWL 加的界面字体解析、#724 的 ChatTextScaleScope 聊天字号分离逻辑原样保留 |
 | ai/AgentControlCard.kt | 删除 | 全仓 rg 只有定义，无调用（2026-11-05 #217 后不再使用） |
 | ui/ViewText.kt | 删除 | 全仓 rg 只有定义和自身预览，无调用 |
+
+## 第 10 个 PR（用 Codex gpt-6.3-astra 改，人工逐个核对 diff）
+| 文件 | 处理 | 说明 |
+|---|---|---|
+| ai/AsrButton.kt | 重写 | 省电模式不脉冲、颜色/动画参数不变；拆出 internal meterSamples |
+| ai/AssistantPicker.kt | 重写 | 关闭前先收起面板的逻辑不变；拆出 internal matchesAssistantTags |
+| ai/AttachmentChips.kt | 重写 | 删除附件仍先从消息里移除，再按 shouldDeleteFileOnRemove 决定是否删文件；拆出 internal attachmentLabel |
+| ai/CompressContextDialog.kt | 重写 | 失败时保持打开并显示错误；拆出 internal compressionTokens |
+| ai/ExtensionContent.kt | 重写 | 快捷消息仍没有管理入口 |
+| ai/WorkspaceCwdPicker.kt | 重写 | 取消异常继续抛出；拆出 internal pickerRelativePath/pickerAbsolutePath/childDirectory |
+| message/ChatMessageEditedFiles.kt | 重写 | 缓存目录 workspace_open/workspace_share 不变；拆出 internal editedFileLocation |
+| message/ChatMessageTranslation.kt | 重写 | 语言顺序不变；拆出 internal translationChoices |
+| richtext/Mermaid.kt | 重写 | 导出文件名 mermaid_<时间>.png、桥名 AndroidInterface 不变 |
+| webview/WebView.kt | 重写 | 控制台最多 64 条、释放顺序不变；拆出 internal needsUrlLoad |
+| 新增测试 | | InputComponentLogicTest、EditedPathTest、TranslationChoicesTest、WebRequestTest |
