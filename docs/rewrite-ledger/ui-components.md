@@ -25,6 +25,38 @@
 | ai/AgentControlCard.kt | 删除 | 全仓 rg 只有定义，无调用（2026-11-05 #217 后不再使用） |
 | ui/ViewText.kt | 删除 | 全仓 rg 只有定义和自身预览，无调用 |
 
+## 第 2–8 个 PR（已合并）
+| PR | 文件 | 处理 | 说明 |
+|---|---|---|---|
+| #741 | ai/WorkspaceSelectSheet, message/ChatMessageBranch, ui/DotLoading, miuix/MiuixInlineSearchBar, ui/FloatingWindow, richtext/MathBlock, ui/AppBottomSheet, richtext/DiffView, ui/BackupReminderCard, ui/TagList | 重写 | DotLoading 透明度公式保留；BackupReminderCard 拆出 isBackupReminderDue/daysSinceBackup；新增 DiffStatsSpecTest、BackupReminderDueTest |
+| #742 | ui/permission/PermissionTypes, PermissionState, RememberPermissionState, PermissionRationaleDialog, ui/Switch, ui/TTSController, richtext/LatexText, richtext/MarkdownWeb | 重写 | 首次 CI 失败：LatexText 重写时丢了公开的 LatexDrawable，Markdown.kt 编译不过；另外 stripMathDelimiters 与原来的 processLatex 在重复分隔符（如 "$a$b$"）时结果不同。修复后补回 LatexDrawable，stripMathDelimiters 恢复原来的 matches + find 逻辑，补测试 |
+| #743 | message/ChatMessageAvatar, message/tools/ToolResultImage, richtext/ZoomableAsyncImage, richtext/WorkspaceImageResolver, ui/ImagePreviewDialog, ui/Favicon, ui/Input | 重写 | isValidNumberInput/parseNumberInput 改为 internal；新增 NumberInputParseTest |
+| #745 | message/ChatMessageCopySheet, message/ChatMessageActionsSheet, ai/MessageQueuePanel, ai/VoiceModeRow, ui/ChatActionControls | 重写 | |
+| #746 | ui/BitmapComposer, ui/ExtensionSelector | 重写 | |
+| #747 | ui/Emoji, ui/Select | 重写 | 新增 EmojiCategoryTabLabelTest |
+| #748 | ui/ShareSheet, ui/AIIcon, ui/JsonTree | 重写 | 分享格式 "ai-provider:v1:" + base64 不变；新增 JsonDisplayEscapeTest |
+
+## 第 9 个 PR（本批，用 Codex gpt-6.3-astra 改，人工逐个核对 diff）
+| 文件 | 处理 | 说明 |
+|---|---|---|
+| ai/CropLauncher.kt | 重写 | 临时文件名 crop_output_<时间>.jpg、finally 删除临时文件、错误提示文字不变 |
+| ai/completion/ChatCompletionProvider.kt | 重写 | hasSelection 改用 !selection.collapsed，含义相同 |
+| ai/completion/WorkspaceCompletionProvider.kt | 重写 | 遍历、缓存 5 秒、打分、排序、取消异常继续抛出均不变；拆出 internal workspaceMentionRange/workspaceScore |
+| ai/completion/WorkspaceIgnoreMatcher.kt | 重写 | gitignore 规则解析不变 |
+| easteregg/EmojiBurst.kt | 重写 | 物理参数（重力 2500、阻尼、寿命 4 秒等）不变 |
+| message/SkillWebviewCard.kt | 重写 | 缓存目录 skill-webview、SHA-256 文件名、临时文件原子改名不变 |
+| message/UserMessageCollapse.kt | 重写 | 旧测试保留 |
+| message/tools/ToolUI.kt | 重写 | 注册表里的渲染器及顺序不变；拆出 internal formatToolOutput |
+| richtext/TextDirectionResolver.kt | 重写 | RTL 区块优先判断保留；旧测试保留 |
+| table/DataTable.kt | 重写 | 两遍测量、斑马纹、列宽拉伸不变；拆出 internal stretchColumns；新增 TableWidthsTest |
+| ui/BounceOverscroll.kt | 重写 | 阻力、回弹弹簧参数不变 |
+| ui/TextArea.kt | 重写 | label 为空时不显示输入框的旧行为保留 |
+| 新增测试 | | WorkspaceRulesTest、ToolFormattingTest、TableWidthsTest |
+
+## 跳过
+- C2CWL 自己写的：message/ChatMessagePartVisibility, ChatMessageStepCollapse, MessageActionsStyle, ToolCallPresentation, UsageLineStyle, WallpaperContrastPlate, richtext/HtmlEntities, ui/CleanPanel, ExpressiveMenu, FrostedPlate, FrostedPlateSpec, LoopPhase, PercentSlider, SettingSlider, ai/ToolDisplay, ai/ModelProviderChip, ai/ChatConversationSettingsPanel, ai/ChatToolPresetSheet, message/BotVoiceNote, message/ChatMessageTimeline, message/MessageActionFooter, message/ModernTurnUsageChip, message/SecretResultCard, ui/AppAlertDialog, ui/SheetListOverscroll, ui/ThinkingIndicators, update/VersionChangelog
+- 图标（规定不碰）：ui/icons/Heart.kt, ui/icons/Reasoning.kt
+
 ## 第 10 个 PR（用 Codex gpt-6.3-astra 改，人工逐个核对 diff）
 | 文件 | 处理 | 说明 |
 |---|---|---|

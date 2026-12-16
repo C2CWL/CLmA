@@ -33,60 +33,46 @@ internal fun useCropLauncher(
     val context = LocalContext.current
     val toaster = LocalToaster.current
     val scope = rememberCoroutineScope()
-    var cropOutputUri by remember { mutableStateOf<Uri?>(null) }
+    var pending by remember { mutableStateOf<Uri?>(null) }
 
-    val cropActivityLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        val outputUri = cropOutputUri
-        cropOutputUri = null
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val destination = pending
+        pending = null
         scope.launch {
             try {
-                when (result.resultCode) {
-                    android.app.Activity.RESULT_OK -> {
-                        outputUri?.let { croppedUri ->
-                            onCroppedImageReady(croppedUri)
-                        }
-                    }
-
-                    UCrop.RESULT_ERROR -> {
-                        val error = result.data?.let { UCrop.getError(it) }
-                        Logging.log(
-                            "CropLauncher",
-                            "crop failed: ${error?.message} | ${error?.stackTraceToString()}"
-                        )
-                        toaster.show(
-                            "Failed to crop image: ${error?.message ?: "unknown error"}",
-                            type = ToastType.Error
-                        )
-                    }
+                if (result.resultCode == android.app.Activity.RESULT_OK) {
+                    if (destination != null) onCroppedImageReady(destination)
+                } else if (result.resultCode == UCrop.RESULT_ERROR) {
+                    val cause = result.data?.let { UCrop.getError(it) }
+                    Logging.log(
+                        "CropLauncher",
+                        "crop failed: ${cause?.message} | ${cause?.stackTraceToString()}"
+                    )
+                    toaster.show("Failed to crop image: ${cause?.message ?: "unknown error"}", type = ToastType.Error)
                 }
             } finally {
-                // Consumers must finish copying the crop before its temporary file is removed.
-                outputUri?.toFile()?.delete()
+                destination?.toFile()?.delete()
                 onCleanup?.invoke()
             }
         }
     }
 
-    val launchCrop: (Uri) -> Unit = { sourceUri ->
-        val outputFile = File(context.appTempFolder, "crop_output_${System.currentTimeMillis()}.jpg")
-        cropOutputUri = Uri.fromFile(outputFile)
-
-        var crop = UCrop.of(sourceUri, cropOutputUri!!).withOptions(UCrop.Options().apply {
-            setFreeStyleCropEnabled(freeStyleCropEnabled)
-            setAllowedGestures(
-                UCropActivity.SCALE, UCropActivity.ROTATE, UCropActivity.NONE
-            )
-            setCompressionFormat(Bitmap.CompressFormat.PNG)
-        }).withMaxResultSize(4096, 4096)
-        aspectRatio?.let { (x, y) ->
-            crop = crop.withAspectRatio(x, y)
-        }
-        val cropIntent = crop.getIntent(context)
-
-        cropActivityLauncher.launch(cropIntent)
+    val start: (Uri) -> Unit = { input ->
+        val file = File(context.appTempFolder, "crop_output_${System.currentTimeMillis()}.jpg")
+        val output = Uri.fromFile(file)
+        pending = output
+        val request = cropRequest(input, output, freeStyleCropEnabled, aspectRatio)
+        launcher.launch(request.getIntent(context))
     }
+    return launcher to start
+}
 
-    return Pair(cropActivityLauncher, launchCrop)
+private fun cropRequest(source: Uri, target: Uri, free: Boolean, ratio: Pair<Float, Float>?): UCrop {
+    val crop = UCrop.of(source, target)
+    val options = UCrop.Options()
+    options.setFreeStyleCropEnabled(free)
+    options.setAllowedGestures(UCropActivity.SCALE, UCropActivity.ROTATE, UCropActivity.NONE)
+    options.setCompressionFormat(Bitmap.CompressFormat.PNG)
+    val configured = crop.withOptions(options).withMaxResultSize(4096, 4096)
+    return if (ratio == null) configured else configured.withAspectRatio(ratio.first, ratio.second)
 }

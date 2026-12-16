@@ -14,14 +14,14 @@ class DeveloperVM(
     val contextInspectionEnabled = aiLoggingManager.getContextInspectionEnabled()
 
     fun setContextInspectionEnabled(enabled: Boolean) {
-        viewModelScope.launch {
-            aiLoggingManager.setContextInspectionEnabled(enabled)
-        }
+        update { setContextInspectionEnabled(enabled) }
     }
 
     fun setLogLevel(level: AiLogLevel) {
-        viewModelScope.launch {
-            aiLoggingManager.setLogLevel(level)
-        }
+        update { setLogLevel(level) }
+    }
+
+    private fun update(change: suspend AILoggingManager.() -> Unit) {
+        viewModelScope.launch { aiLoggingManager.change() }
     }
 }
