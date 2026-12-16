@@ -1,0 +1,21 @@
+## CLmA 9.0
+
+- 预发布版：只在 GitHub 自动编译和测试中通过，还没在手机上实际试过。更新前请先备份数据：设置 →「备份与同步」→「本地」→「导出为文件」
+- 新增「本地备份密码」：在「备份与同步」→「本地」里存一次密码，以后导出自动加密、恢复自动解密；没存密码时导出不加密，也不再要求输密码
+- 修复设了密码后本地备份导出失败的问题
+- 新增「开屏动画」页底部的实时预览，可按所选动画和速度播放，支持重播
+- 新增 4 个开屏动画：柔光绽放、玻璃涟漪、流光掠影、星尘散逸
+- 新增「字体与排版」页的字体预览
+- 调整「界面字体大小」和「聊天字体大小」分开生效，互不影响
+- 调整 Agent / 聊天模式按助手分别记住，新开对话沿用该助手上次的模式
+
+## Changes
+
+- Pre-release: only passed automated builds and tests on GitHub, not yet tried on a real device. Please back up your data first: Settings → "Backup & sync" → "Local" → "Export to File"
+- Add a saved local backup password: exports are encrypted and restores decrypted automatically; without one, exports are unencrypted and never ask for a password
+- Fix local encrypted backup export failing after entering a password
+- Add a live preview with replay at the bottom of the launch animation page
+- Add 4 launch animations: Soft Bloom, Glass Ripple, Light Sheen, Stardust
+- Add font previews on the Fonts & text size page
+- Make interface font size and chat font size apply separately
+- Remember Agent / chat mode per assistant; new chats use that assistant's last mode
