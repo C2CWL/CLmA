@@ -213,3 +213,6 @@ agent-pure 里 C2CWL 新增、但 CLmA 已删除的文件（悬浮球相关、Sp
 ## 页面第 B 批
 - 重写（手写）：setting/SettingModelPromptPage.kt、setting/SettingPermissionsPage.kt、setting/SettingNotificationsPage.kt、setting/SettingVM.kt（构造参数不变）、extensions/PromptVM.kt、extensions/QuickMessagesVM.kt、share/handler/ShareHandlerVM.kt。界面与存储行为不变。
 - 暂跳过：common/cache/SingleFileCacheStore.kt（带加密和旧明文缓存迁移，属持久数据相关，接近数据层）。
+
+## 页面与文档解析 第 B 批
+- 重写（手写）：document/PdfParser.kt、document/EpubParser.kt。公开函数、输出文字格式（页眉 "---Page N:"、截断提示、EPUB 错误提示）不变；已有 EpubParserTest 作为等价检查。
