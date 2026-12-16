@@ -102,6 +102,6 @@ private fun <T> CancellableContinuation<T>.succeed(value: T) {
     if (isActive) resume(value)
 }
 
-private fun CancellableContinuation<*>.fail(error: Throwable) {
+private fun <T> CancellableContinuation<T>.fail(error: Throwable) {
     if (isActive) resumeWithException(error)
 }
