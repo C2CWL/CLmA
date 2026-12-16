@@ -1,90 +1,51 @@
 package com.clma.tts.provider.providers
 
 import android.content.Context
-import android.util.Log
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
 import com.clma.tts.model.AudioChunk
 import com.clma.tts.model.AudioFormat
 import com.clma.tts.model.TTSRequest
-import com.clma.tts.net.SpeechHttp
 import com.clma.tts.provider.TTSProvider
-import com.clma.tts.provider.TTSProviderException
 import com.clma.tts.provider.TTSProviderSetting
-import okhttp3.MediaType.Companion.toMediaType
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
-import org.json.JSONObject
 
-private const val TAG = "FishAudioTTSProvider"
-
+/** Fish Audio /v1/tts; the output encoding follows the user's chosen format. */
 class FishAudioTTSProvider : TTSProvider<TTSProviderSetting.FishAudio> {
-    private val httpClient = SpeechHttp.client(120)
-
     override fun generateSpeech(
         context: Context,
         providerSetting: TTSProviderSetting.FishAudio,
-        request: TTSRequest
+        request: TTSRequest,
     ): Flow<AudioChunk> = flow {
-        val requestBody = JSONObject().apply {
-            put("text", request.text)
-            if (providerSetting.referenceId.isNotBlank()) {
-                put("reference_id", providerSetting.referenceId)
-            }
-            put("format", providerSetting.format)
-            put("temperature", providerSetting.temperature.toDouble())
-            put("top_p", providerSetting.topP.toDouble())
-            put("prosody", JSONObject().apply {
-                put("speed", providerSetting.speed.toDouble())
-            })
-            put("chunk_length", providerSetting.chunkLength)
-            put("normalize", providerSetting.normalize)
-            put("latency", providerSetting.latency)
-        }
-
-        Log.i(TAG, "generateSpeech: model=${providerSetting.model}, referenceId=${providerSetting.referenceId}")
-
-        val httpRequest = Request.Builder()
-            .url("${providerSetting.baseUrl}/v1/tts")
-            .addHeader("Authorization", "Bearer ${providerSetting.apiKey}")
-            .addHeader("Content-Type", "application/json")
-            .addHeader("model", providerSetting.model)
-            .post(requestBody.toString().toRequestBody("application/json".toMediaType()))
-            .build()
-
-        val response = httpClient.newCall(httpRequest).execute()
-
-        if (!response.isSuccessful) {
-            val errorBody = response.body?.string()
-            Log.e(TAG, "generateSpeech: ${response.code} ${response.message}")
-            Log.e(TAG, "generateSpeech: $errorBody")
-            throw TTSProviderException(
-                message = "Fish Audio TTS request failed: ${response.code} ${response.message}",
-                statusCode = response.code
-            )
-        }
-
-        val audioData = response.body.bytes()
-
-        val audioFormat = when (providerSetting.format.lowercase()) {
-            "mp3" -> AudioFormat.MP3
-            "wav" -> AudioFormat.WAV
-            "pcm" -> AudioFormat.PCM
-            "opus" -> AudioFormat.OPUS
-            else -> AudioFormat.MP3
-        }
-
-        emit(
-            AudioChunk(
-                data = audioData,
-                format = audioFormat,
-                isLast = true,
-                metadata = mapOf(
-                    "provider" to "fish-audio",
-                    "model" to providerSetting.model,
-                    "referenceId" to providerSetting.referenceId
-                )
-            )
-        )
+        val clip = downloadClip(fishAudioSpeechCall(providerSetting, request.text), "Fish Audio TTS", "FishAudioTTS")
+        emit(AudioChunk(data = clip, format = fishAudioFormat(providerSetting.format), isLast = true))
     }
 }
+
+/** Maps the configured format name (any case) to [AudioFormat]; unknown names are treated as MP3. */
+internal fun fishAudioFormat(name: String): AudioFormat = when (name.lowercase()) {
+    "wav" -> AudioFormat.WAV
+    "pcm" -> AudioFormat.PCM
+    "opus" -> AudioFormat.OPUS
+    else -> AudioFormat.MP3
+}
+
+internal fun fishAudioSpeechCall(setting: TTSProviderSetting.FishAudio, text: String): Request = postJson(
+    url = "${setting.baseUrl}/v1/tts",
+    payload = buildJsonObject {
+        put("text", text)
+        setting.referenceId.takeIf { it.isNotBlank() }?.let { put("reference_id", it) }
+        put("format", setting.format)
+        put("temperature", setting.temperature)
+        put("top_p", setting.topP)
+        putJsonObject("prosody") { put("speed", setting.speed) }
+        put("chunk_length", setting.chunkLength)
+        put("normalize", setting.normalize)
+        put("latency", setting.latency)
+    },
+    bearer(setting.apiKey),
+    "model" to setting.model,
+)
