@@ -18,16 +18,14 @@ import java.io.File
 /**
  * A tool-result image.
  *
- * Screen-automation screenshots are transient: unless the model asked to keep one (`keep=true`),
- * the file is deleted when the turn ends (`ScreenshotLedger.purge`). A chat bubble that outlives
- * its file must not turn into a broken image, so a `file://` url whose file is gone renders a
+ * Screen-automation screenshots are transient: unless the model asked to keep one (keep=true),
+ * the file is deleted when the turn ends (ScreenshotLedger.purge). A chat bubble that outlives
+ * its file must not turn into a broken image, so a file:// url whose file is gone renders a
  * small "[screenshot cleaned up]" placeholder instead of the picture.
  */
 @Composable
 fun ToolResultImage(url: String, modifier: Modifier = Modifier) {
-    val missing = url.startsWith("file://") &&
-        !File(Uri.parse(url).path.orEmpty()).exists()
-    if (missing) {
+    if (isMissingLocalFile(url)) {
         Box(
             modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center,
@@ -39,11 +37,17 @@ fun ToolResultImage(url: String, modifier: Modifier = Modifier) {
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
             )
         }
-    } else {
-        ZoomableAsyncImage(
-            model = url,
-            contentDescription = null,
-            modifier = modifier,
-        )
+        return
     }
+    ZoomableAsyncImage(
+        model = url,
+        contentDescription = null,
+        modifier = modifier,
+    )
+}
+
+private fun isMissingLocalFile(url: String): Boolean {
+    if (!url.startsWith("file://")) return false
+    val path = Uri.parse(url).path ?: ""
+    return !File(path).exists()
 }
