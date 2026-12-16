@@ -1,6 +1,12 @@
 package com.clma.asr
 
-/** One server-VAD utterance. A stopped event alone does not contain the final transcript. */
+/**
+ * Tracks the first utterance detected by a server-side voice activity detector.
+ *
+ * The first non-blank id seen claims the turn; events for other ids are ignored. The turn is
+ * complete only once the speech has ended and its final text has arrived; an end event alone
+ * carries no text.
+ */
 data class ASRVoiceTurn(
     val itemId: String? = null,
     val speechEnded: Boolean = false,
@@ -11,11 +17,11 @@ data class ASRVoiceTurn(
     fun started(id: String): ASRVoiceTurn =
         if (itemId == null && id.isNotBlank()) copy(itemId = id) else this
 
-    fun stopped(id: String): ASRVoiceTurn = started(id).let {
-        if (id.isNotBlank() && it.itemId == id) it.copy(speechEnded = true) else it
-    }
+    fun stopped(id: String): ASRVoiceTurn =
+        started(id).let { turn -> if (turn.belongsTo(id)) turn.copy(speechEnded = true) else turn }
 
-    fun completed(id: String, text: String): ASRVoiceTurn = started(id).let {
-        if (id.isNotBlank() && it.itemId == id) it.copy(finalText = text.trim()) else it
-    }
+    fun completed(id: String, text: String): ASRVoiceTurn =
+        started(id).let { turn -> if (turn.belongsTo(id)) turn.copy(finalText = text.trim()) else turn }
+
+    private fun belongsTo(id: String): Boolean = id.isNotBlank() && itemId == id
 }

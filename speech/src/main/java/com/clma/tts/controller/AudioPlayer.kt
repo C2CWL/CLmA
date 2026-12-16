@@ -12,6 +12,9 @@ import androidx.media3.datasource.ByteArrayDataSource
 import androidx.media3.datasource.DataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import com.clma.tts.model.PlaybackState
+import com.clma.tts.model.PlaybackStatus
+import com.clma.tts.model.TTSResponse
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -21,130 +24,132 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
-import com.clma.tts.model.PlaybackState
-import com.clma.tts.model.PlaybackStatus
-import com.clma.tts.model.TTSResponse
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
+private const val POSITION_TICK_MS = 100L
+
+/**
+ * Plays synthesized clips from memory with ExoPlayer and reports progress as [PlaybackState].
+ * [play] suspends until the clip ends, fails with the player error, or is cancelled (which stops
+ * playback). While playing, position is refreshed every 100 ms.
+ */
 class AudioPlayer(context: Context) {
-    private val player = ExoPlayer.Builder(context).build()
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val exo = ExoPlayer.Builder(context).build()
+    private val ui = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var ticker: Job? = null
 
-    private val _playbackState = MutableStateFlow(PlaybackState())
-    val playbackState: StateFlow<PlaybackState> = _playbackState.asStateFlow()
+    private val state = MutableStateFlow(PlaybackState())
+    val playbackState: StateFlow<PlaybackState> = state.asStateFlow()
 
-    private var positionJob: Job? = null
+    fun pause() = exo.pause()
+    fun resume() = exo.play()
+    fun stop() = exo.stop()
+    fun clear() = exo.clearMediaItems()
+    fun release() = exo.release()
+    fun seekBy(ms: Long) = exo.seekTo(exo.currentPosition + ms)
 
-    fun pause() = player.pause()
-    fun resume() = player.play()
-    fun stop() = player.stop()
-    fun clear() = player.clearMediaItems()
-    fun release() = player.release()
-    fun seekBy(ms: Long) = player.seekTo(player.currentPosition + ms)
     fun setSpeed(speed: Float) {
-        player.playbackParameters = PlaybackParameters(speed)
-        _playbackState.update { it.copy(speed = speed) }
+        exo.playbackParameters = PlaybackParameters(speed)
+        state.update { it.copy(speed = speed) }
     }
 
     @OptIn(UnstableApi::class)
-    suspend fun play(response: TTSResponse) = suspendCancellableCoroutine<Unit> { cont ->
-        val bytes = response.containerAudioBytes()
+    suspend fun play(response: TTSResponse) {
+        val clip = response.containerAudioBytes()
+        suspendCancellableCoroutine<Unit> { cont ->
+            val source = ProgressiveMediaSource.Factory(DataSource.Factory { ByteArrayDataSource(clip) })
+                .createMediaSource(MediaItem.fromUri(Uri.EMPTY))
+            exo.setMediaSource(source)
+            exo.prepare()
+            exo.play()
+            state.update {
+                it.copy(
+                    status = PlaybackStatus.Buffering,
+                    positionMs = 0L,
+                    durationMs = response.duration?.let { seconds -> (seconds * 1000).toLong() } ?: it.durationMs,
+                )
+            }
 
-        val dataSourceFactory = DataSource.Factory { ByteArrayDataSource(bytes) }
-        val mediaSource = ProgressiveMediaSource.Factory(dataSourceFactory)
-            .createMediaSource(MediaItem.fromUri(Uri.EMPTY))
-
-        player.setMediaSource(mediaSource)
-        player.prepare()
-        player.play()
-
-        _playbackState.update {
-            it.copy(
-                status = PlaybackStatus.Buffering,
-                positionMs = 0L,
-                durationMs = (response.duration?.times(1000))?.toLong() ?: it.durationMs
-            )
-        }
-
-        val listener = object : Player.Listener {
-            override fun onPlaybackStateChanged(state: Int) {
-                when (state) {
-                    Player.STATE_BUFFERING -> {
-                        _playbackState.update { it.copy(status = PlaybackStatus.Buffering) }
-                        stopPositionUpdates()
-                    }
-                    Player.STATE_READY -> {
-                        val isPlaying = player.isPlaying
-                        val duration = if (player.duration > 0) player.duration else playbackState.value.durationMs
-                        _playbackState.update {
-                            it.copy(
-                                status = if (isPlaying) PlaybackStatus.Playing else PlaybackStatus.Paused,
-                                durationMs = duration,
-                                positionMs = player.currentPosition
-                            )
+            val watcher = object : Player.Listener {
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    when (playbackState) {
+                        Player.STATE_IDLE -> {
+                            stopTicker()
+                            state.update { it.copy(status = PlaybackStatus.Idle) }
                         }
-                        if (isPlaying) startPositionUpdates() else stopPositionUpdates()
-                    }
-                    Player.STATE_ENDED -> {
-                        stopPositionUpdates()
-                        _playbackState.update {
-                            it.copy(
-                                status = PlaybackStatus.Ended,
-                                positionMs = player.duration.coerceAtLeast(it.positionMs),
-                                durationMs = if (player.duration > 0) player.duration else it.durationMs
-                            )
+                        Player.STATE_BUFFERING -> {
+                            stopTicker()
+                            state.update { it.copy(status = PlaybackStatus.Buffering) }
                         }
-                        player.removeListener(this)
-                        if (cont.isActive) cont.resume(Unit)
-                    }
-                    Player.STATE_IDLE -> {
-                        stopPositionUpdates()
-                        _playbackState.update { it.copy(status = PlaybackStatus.Idle) }
+                        Player.STATE_READY -> {
+                            val playing = exo.isPlaying
+                            state.update {
+                                it.copy(
+                                    status = if (playing) PlaybackStatus.Playing else PlaybackStatus.Paused,
+                                    durationMs = knownDuration(it.durationMs),
+                                    positionMs = exo.currentPosition,
+                                )
+                            }
+                            followPosition(playing)
+                        }
+                        Player.STATE_ENDED -> {
+                            stopTicker()
+                            state.update {
+                                it.copy(
+                                    status = PlaybackStatus.Ended,
+                                    positionMs = maxOf(exo.duration, it.positionMs),
+                                    durationMs = knownDuration(it.durationMs),
+                                )
+                            }
+                            exo.removeListener(this)
+                            if (cont.isActive) cont.resume(Unit)
+                        }
                     }
                 }
-            }
 
-            override fun onPlayerError(error: PlaybackException) {
-                player.removeListener(this)
-                stopPositionUpdates()
-                _playbackState.update { it.copy(status = PlaybackStatus.Error, errorMessage = error.message) }
-                if (cont.isActive) cont.resumeWithException(error)
-            }
-
-            override fun onIsPlayingChanged(isPlaying: Boolean) {
-                val status = if (isPlaying) PlaybackStatus.Playing else PlaybackStatus.Paused
-                _playbackState.update { it.copy(status = status) }
-                if (isPlaying) startPositionUpdates() else stopPositionUpdates()
-            }
-        }
-        player.addListener(listener)
-        cont.invokeOnCancellation {
-            player.removeListener(listener)
-            player.stop()
-            stopPositionUpdates()
-        }
-    }
-
-    private fun startPositionUpdates() {
-        if (positionJob?.isActive == true) return
-        positionJob = scope.launch(Dispatchers.Main.immediate) {
-            while (true) {
-                _playbackState.update {
-                    it.copy(
-                        positionMs = player.currentPosition,
-                        durationMs = if (player.duration > 0) player.duration else it.durationMs
-                    )
+                override fun onIsPlayingChanged(isPlaying: Boolean) {
+                    state.update { it.copy(status = if (isPlaying) PlaybackStatus.Playing else PlaybackStatus.Paused) }
+                    followPosition(isPlaying)
                 }
-                delay(100)
+
+                override fun onPlayerError(error: PlaybackException) {
+                    exo.removeListener(this)
+                    stopTicker()
+                    state.update { it.copy(status = PlaybackStatus.Error, errorMessage = error.message) }
+                    if (cont.isActive) cont.resumeWithException(error)
+                }
+            }
+            exo.addListener(watcher)
+            cont.invokeOnCancellation {
+                exo.removeListener(watcher)
+                exo.stop()
+                stopTicker()
             }
         }
     }
 
-    private fun stopPositionUpdates() {
-        positionJob?.cancel()
-        positionJob = null
+    private fun knownDuration(fallback: Long): Long = exo.duration.takeIf { it > 0 } ?: fallback
+
+    private fun followPosition(playing: Boolean) {
+        if (!playing) {
+            stopTicker()
+            return
+        }
+        if (ticker?.isActive == true) return
+        ticker = ui.launch {
+            while (isActive) {
+                state.update { it.copy(positionMs = exo.currentPosition, durationMs = knownDuration(it.durationMs)) }
+                delay(POSITION_TICK_MS)
+            }
+        }
+    }
+
+    private fun stopTicker() {
+        ticker?.cancel()
+        ticker = null
     }
 }

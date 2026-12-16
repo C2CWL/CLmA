@@ -2,8 +2,14 @@ package com.clma.tts.controller
 
 import android.content.Context
 import android.util.Log
+import com.clma.tts.model.PlaybackState
+import com.clma.tts.model.PlaybackStatus
+import com.clma.tts.model.TTSResponse
+import com.clma.tts.provider.TTSManager
+import com.clma.tts.provider.TTSProviderSetting
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -17,81 +23,44 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import com.clma.tts.model.PlaybackState
-import com.clma.tts.model.PlaybackStatus
-import com.clma.tts.model.TTSResponse
-import com.clma.tts.provider.TTSManager
-import com.clma.tts.provider.TTSProviderSetting
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
 
-private const val TAG = "TtsController"
-
-// A transient synthesis failure (one flaky network call) used to drop that chunk from the
-// read-aloud text forever: awaitOrCreate never retried, and the failed Deferred stayed cached,
-// so even a manual replay of the same chunk id would just replay the same old failure.
-private const val MAX_SYNTHESIS_ATTEMPTS = 2
-
-/**
- * Retries a cached suspending computation up to [maxAttempts] times, evicting the failed
- * [kotlinx.coroutines.Deferred] from [cache] before each retry so a fresh attempt (or a later
- * replay of the same [key]) actually resynthesizes instead of replaying the same cached
- * failure. Pulled out of [TtsController.awaitOrCreate] as a plain, generic helper - it touches
- * only the map and the Deferred it's given, never Context or Dispatchers.Main - so the
- * retry/eviction bookkeeping itself is unit testable without the Android runtime.
- */
-internal suspend fun <K : Any, V> awaitWithRetry(
-    cache: java.util.concurrent.ConcurrentMap<K, kotlinx.coroutines.Deferred<V>>,
-    key: K,
-    maxAttempts: Int,
-    create: () -> kotlinx.coroutines.Deferred<V>
-): V {
-    var lastError: Throwable? = null
-    repeat(maxAttempts) {
-        val deferred = cache.computeIfAbsent(key) { create() }
-        try {
-            return deferred.await()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            lastError = e
-            cache.remove(key, deferred)
-        }
-    }
-    throw lastError ?: IllegalStateException("Synthesis retries exhausted for key $key")
-}
+private const val LOG_TAG = "TtsController"
+private const val SYNTHESIS_ATTEMPTS = 2
+private const val LOOKAHEAD = 2
+private const val GAP_BETWEEN_CHUNKS_MS = 120L
+private const val PAUSE_POLL_MS = 80L
+private const val NO_PROVIDER = "No TTS provider selected"
 
 /**
- * TTS 控制器（重构版）
- * - 负责文本分片、预取合成、排队播放与状态上报
- * - 对外 API 与原版兼容
+ * Read-aloud engine used by the app.
+ *
+ * Text is cut into chunks, chunks are played strictly in order, and the next [LOOKAHEAD] chunks
+ * are synthesized in the background while the current one plays. A failed synthesis is retried
+ * once; if it still fails the error is published and that chunk is skipped. Each chunk's audio is
+ * dropped from memory once it has been played.
  */
 class TtsController(
     context: Context,
-    private val ttsManager: TTSManager
+    private val ttsManager: TTSManager,
 ) {
-    // 协程作用域
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-
-    // 组件
     private val chunker = TextChunker(maxChunkLength = 160)
     private val synthesizer = TtsSynthesizer(ttsManager)
-    private val audio = AudioPlayer(context)
+    private val player = AudioPlayer(context)
 
-    // Provider & 作业
-    private var currentProvider: TTSProviderSetting? = null
-    private var workerJob: Job? = null
-    private var isPaused = false
+    private var provider: TTSProviderSetting? = null
+    private var worker: Job? = null
+    private var paused = false
 
-    // 队列与缓存（基于稳定 ID）
-    private val queue: java.util.concurrent.ConcurrentLinkedQueue<TtsChunk> = java.util.concurrent.ConcurrentLinkedQueue()
-    private val allChunks: MutableList<TtsChunk> = mutableListOf()
-    private val cache = java.util.concurrent.ConcurrentHashMap<UUID, kotlinx.coroutines.Deferred<TTSResponse>>()
+    /** Chunks still waiting to be played, in order. */
+    private val pending = ConcurrentLinkedQueue<TtsChunk>()
+    /** Every chunk of the current session; list position equals [TtsChunk.index]. */
+    private val session = mutableListOf<TtsChunk>()
+    private val clips = ConcurrentHashMap<UUID, Deferred<TTSResponse>>()
 
-    // 行为参数
-    private val chunkDelayMs = 120L
-    private val prefetchCount = 2
-
-    // 状态流（保留与旧版兼容的 StateFlow）
     private val _isAvailable = MutableStateFlow(false)
     val isAvailable: StateFlow<Boolean> = _isAvailable.asStateFlow()
 
@@ -101,260 +70,189 @@ class TtsController(
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
+    /** 1-based number of the chunk being handled; 0 before the first one. */
     private val _currentChunk = MutableStateFlow(0)
     val currentChunk: StateFlow<Int> = _currentChunk.asStateFlow()
 
+    /** Chunks left, counting the current one. */
     private val _totalChunks = MutableStateFlow(0)
     val totalChunks: StateFlow<Int> = _totalChunks.asStateFlow()
 
-    // 统一播放状态（融合音频播放 + 分片进度）
     private val _playbackState = MutableStateFlow(PlaybackState())
     val playbackState: StateFlow<PlaybackState> = _playbackState.asStateFlow()
 
     init {
-        // 同步底层播放器状态到统一状态，并补充分片信息
+        // The player's own state plus chunk progress; always Idle while no engine is selected.
         scope.launch {
-            audio.playbackState.collectLatest { audioState ->
-                _playbackState.update {
-                    audioState.copy(
-                        currentChunkIndex = _currentChunk.value,
-                        totalChunks = _totalChunks.value,
-                        status = if (!_isAvailable.value) PlaybackStatus.Idle else audioState.status
-                    )
-                }
+            player.playbackState.collectLatest { fromPlayer ->
+                _playbackState.value = fromPlayer.copy(
+                    status = if (_isAvailable.value) fromPlayer.status else PlaybackStatus.Idle,
+                    currentChunkIndex = _currentChunk.value,
+                    totalChunks = _totalChunks.value,
+                )
             }
         }
     }
 
-    /** 选择/取消选择 Provider */
+    /** Selects the speech engine; null disables read-aloud and stops anything playing. */
     fun setProvider(provider: TTSProviderSetting?) {
-        currentProvider = provider
-        _isAvailable.update { provider != null }
+        this.provider = provider
+        _isAvailable.value = provider != null
         if (provider == null) stop()
     }
 
     /**
-     * 朗读文本
-     * - flush=true: 清空当前进度并重新开始
-     * - flush=false: 继续队列，追加朗读
+     * Speaks [text]. With [flush] the current session is discarded first; without it the new
+     * chunks are appended after whatever is still queued.
      */
     fun speak(text: String, flush: Boolean = true) {
         if (text.isBlank()) return
-        val provider = currentProvider
         if (provider == null) {
-            _error.update { "No TTS provider selected" }
+            _error.value = NO_PROVIDER
             return
         }
+        val fresh = chunker.split(text)
+        if (fresh.isEmpty()) return
 
-        val newChunks = chunker.split(text)
-        if (newChunks.isEmpty()) return
-
-        if (flush) {
-            internalReset()
-            allChunks.addAll(newChunks)
-            queue.addAll(newChunks)
-            _currentChunk.update { 0 }
+        val added = if (flush) {
+            stop()
+            fresh
         } else {
-            // 追加时，重映射 index 以保持全局顺序
-            val startIndex = (allChunks.lastOrNull()?.index ?: -1) + 1
-            val remapped = newChunks.mapIndexed { i, c -> c.copy(index = startIndex + i) }
-            allChunks.addAll(remapped)
-            queue.addAll(remapped)
+            val offset = session.size.takeIf { it > 0 }?.let { session.last().index + 1 } ?: 0
+            fresh.map { it.copy(index = it.index + offset) }
         }
-        _totalChunks.update { queue.size }
-        _error.update { null }
+        session += added
+        pending += added
 
+        _totalChunks.value = pending.size
+        _error.value = null
         _playbackState.update {
             it.copy(
+                status = PlaybackStatus.Buffering,
                 currentChunkIndex = _currentChunk.value,
                 totalChunks = _totalChunks.value,
-                status = PlaybackStatus.Buffering
             )
         }
-
-        if (workerJob?.isActive != true) startWorker()
+        if (worker?.isActive != true) startWorker()
     }
 
-    private fun internalReset() {
-        // Reset current session while keeping provider availability
-        workerJob?.cancel()
-        audio.stop()
-        audio.clear()
-        isPaused = false
-        queue.clear()
-        allChunks.clear()
-        cache.values.forEach { it.cancel(CancellationException("Reset")) }
-        cache.clear()
-        _isSpeaking.update { false }
-        _currentChunk.update { 0 }
-        _totalChunks.update { 0 }
-        _error.update { null }
-        _playbackState.update { PlaybackState(status = PlaybackStatus.Idle) }
-    }
-
-    /** 暂停播放（保留进度） */
     fun pause() {
-        isPaused = true
-        audio.pause()
+        paused = true
+        player.pause()
         _playbackState.update { it.copy(status = PlaybackStatus.Paused) }
     }
 
-    /** 恢复播放 */
     fun resume() {
-        isPaused = false
-        audio.resume()
+        paused = false
+        player.resume()
         _playbackState.update { it.copy(status = PlaybackStatus.Playing) }
     }
 
-    /** 快进当前音频 */
-    fun fastForward(ms: Long = 5_000) {
-        audio.seekBy(ms)
-    }
+    /** Seeks forward inside the clip that is playing. */
+    fun fastForward(ms: Long = 5_000) = player.seekBy(ms)
 
-    /** 设置播放速度 */
-    fun setSpeed(speed: Float) {
-        audio.setSpeed(speed)
-    }
+    fun setSpeed(speed: Float) = player.setSpeed(speed)
 
-    /** 跳过下一段（不打断当前正在播放） */
+    /** Drops the next queued chunk without interrupting the one playing now. */
     fun skipNext() {
-        val skipped = queue.poll()
-        if (skipped != null) {
-            cache.remove(skipped.id)
-            _totalChunks.update { queue.size }
-        }
+        val dropped = pending.poll() ?: return
+        clips.remove(dropped.id)
+        _totalChunks.value = pending.size
     }
 
-    /** 停止并清空状态 */
+    /** Stops playback and forgets the whole session. The selected engine stays. */
     fun stop() {
-        workerJob?.cancel()
-        audio.stop()
-        audio.clear()
-        isPaused = false
-        queue.clear()
-        allChunks.clear()
-        cache.values.forEach { it.cancel(CancellationException("Stopped")) }
-        cache.clear()
-        _isSpeaking.update { false }
-        _currentChunk.update { 0 }
-        _totalChunks.update { 0 }
-        _playbackState.update { PlaybackState(status = PlaybackStatus.Idle) }
+        worker?.cancel()
+        player.stop()
+        player.clear()
+        paused = false
+        pending.clear()
+        session.clear()
+        clips.values.forEach { it.cancel(CancellationException("Stopped")) }
+        clips.clear()
+        _isSpeaking.value = false
+        _currentChunk.value = 0
+        _totalChunks.value = 0
+        _playbackState.value = PlaybackState(status = PlaybackStatus.Idle)
     }
 
-    /** 释放资源 */
+    /** Stops and releases the player; the controller cannot be used afterwards. */
     fun dispose() {
         stop()
         scope.cancel()
-        audio.release()
+        player.release()
     }
 
-    // region 内部：播放调度
     private fun startWorker() {
-        val provider = currentProvider
-        if (provider == null) {
-            _error.update { "No TTS provider selected" }
+        val engine = provider ?: run {
+            _error.value = NO_PROVIDER
             return
         }
-
-        workerJob = scope.launch {
-            _isSpeaking.update { true }
-            var processedCount = _currentChunk.value
+        worker = scope.launch {
+            _isSpeaking.value = true
+            var finished = _currentChunk.value
             try {
                 while (isActive) {
-                    if (isPaused) {
-                        delay(80)
+                    if (paused) {
+                        delay(PAUSE_POLL_MS)
                         continue
                     }
-
-                    val chunk = queue.poll() ?: break
-
-                    // 更新状态（1-based）
-                    _currentChunk.update { processedCount + 1 }
-                    _totalChunks.update { queue.size + 1 }
-                    _playbackState.update {
-                        it.copy(
-                            currentChunkIndex = _currentChunk.value,
-                            totalChunks = _totalChunks.value
-                        )
+                    val chunk = pending.poll() ?: break
+                    showProgress(current = finished + 1, remaining = pending.size + 1)
+                    prefetchAfter(chunk.index, engine)
+                    val clip = clipFor(chunk, engine)
+                    if (clip != null) {
+                        playOnce(chunk, clip)
+                        if (pending.isNotEmpty()) delay(GAP_BETWEEN_CHUNKS_MS)
                     }
-
-                    // 仅预取当前分片后的固定窗口
-                    prefetchNextChunks(chunk.index)
-
-                    val response = try {
-                        awaitOrCreate(chunk, provider)
-                    } catch (e: Exception) {
-                        if (e is CancellationException) throw e
-                        Log.e(TAG, "Synthesis error", e)
-                        _error.update { e.message ?: "TTS synthesis error" }
-                        processedCount++
-                        continue
-                    }
-
-                    // 播放
-                    try {
-                        audio.play(response)
-                    } catch (e: Exception) {
-                        if (e is CancellationException) throw e
-                        Log.e(TAG, "Playback error", e)
-                        _error.update { e.message ?: "Audio playback error" }
-                    } finally {
-                        // Playback is strictly sequential and this chunk is now done, so its
-                        // synthesized audio is never needed again: evict it instead of letting
-                        // the cache grow for the rest of a long session.
-                        cache.remove(chunk.id)
-                    }
-
-                    if (queue.isNotEmpty()) delay(chunkDelayMs)
-
-                    processedCount++
+                    finished++
                 }
             } finally {
-                _isSpeaking.update { false }
-                if (queue.isEmpty()) {
-                    _playbackState.update { it.copy(status = PlaybackStatus.Ended) }
-                }
+                _isSpeaking.value = false
+                if (pending.isEmpty()) _playbackState.update { it.copy(status = PlaybackStatus.Ended) }
             }
         }
     }
 
-    private fun prefetchNextChunks(currentIndex: Int) {
-        val provider = currentProvider ?: return
-        val begin = currentIndex + 1
-        val endExclusive = (begin + prefetchCount).coerceAtMost(allChunks.size)
-        if (begin >= endExclusive) return
+    private fun showProgress(current: Int, remaining: Int) {
+        _currentChunk.value = current
+        _totalChunks.value = remaining
+        _playbackState.update { it.copy(currentChunkIndex = current, totalChunks = remaining) }
+    }
 
-        for (i in begin until endExclusive) {
-            val chunk = allChunks.getOrNull(i) ?: continue
-            getOrCreateSynthesis(chunk, provider)
+    /** The chunk's audio, or null (with the error published) when synthesis kept failing. */
+    private suspend fun clipFor(chunk: TtsChunk, engine: TTSProviderSetting): TTSResponse? = try {
+        awaitWithRetry(clips, chunk.id, SYNTHESIS_ATTEMPTS) { synthesisOf(chunk, engine) }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.e(LOG_TAG, "Synthesis error", e)
+        _error.value = e.message ?: "TTS synthesis error"
+        null
+    }
+
+    private suspend fun playOnce(chunk: TtsChunk, clip: TTSResponse) {
+        try {
+            player.play(clip)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(LOG_TAG, "Playback error", e)
+            _error.value = e.message ?: "Audio playback error"
+        } finally {
+            clips.remove(chunk.id)
         }
     }
 
-    // Retry/eviction bookkeeping lives in the top-level awaitWithRetry (see
-    // TtsControllerAwaitWithRetryTest); this call site just supplies this controller's cache,
-    // key and synthesis lambda.
-    private suspend fun awaitOrCreate(chunk: TtsChunk, provider: TTSProviderSetting): TTSResponse =
-        awaitWithRetry(cache, chunk.id, MAX_SYNTHESIS_ATTEMPTS) {
-            scope.async(Dispatchers.IO) { synthesizer.synthesize(provider, chunk) }
-        }
-
-    // Prefetch-only cache warm-up: no retry here on purpose. If this fails, the entry is never
-    // populated (computeIfAbsent doesn't cache a value for a failed async build until awaited),
-    // so the eventual awaitOrCreate call for this chunk goes through awaitWithRetry as usual.
-    private fun getOrCreateSynthesis(
-        chunk: TtsChunk,
-        provider: TTSProviderSetting
-    ): kotlinx.coroutines.Deferred<TTSResponse> {
-        return cache.computeIfAbsent(chunk.id) {
-            scope.async(Dispatchers.IO) { synthesizer.synthesize(provider, chunk) }
-        }
+    /** Starts background synthesis for the next few chunks; failures surface later via [clipFor]. */
+    private fun prefetchAfter(index: Int, engine: TTSProviderSetting) {
+        val upcoming = session.subList(
+            (index + 1).coerceAtMost(session.size),
+            (index + 1 + LOOKAHEAD).coerceAtMost(session.size),
+        ).toList()
+        for (chunk in upcoming) clips.computeIfAbsent(chunk.id) { synthesisOf(chunk, engine) }
     }
-    // endregion
 
-    // skipNext's cache.remove(skipped.id) and the playback finally block's cache.remove(chunk.id)
-    // (both above) are one-line evictions against this controller's own live queue/cache/audio
-    // pipeline; exercising them meaningfully needs a real Context, TTSManager and ExoPlayer, none
-    // of which this JVM-only module can construct without Robolectric or mockk (neither is a
-    // dependency here). They stay covered by the awaitWithRetry test only insofar as that proves
-    // the eviction primitive itself is correct; the call sites are not separately unit tested.
+    private fun synthesisOf(chunk: TtsChunk, engine: TTSProviderSetting): Deferred<TTSResponse> =
+        scope.async(Dispatchers.IO) { synthesizer.synthesize(engine, chunk) }
 }
