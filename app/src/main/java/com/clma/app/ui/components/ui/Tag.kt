@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.clma.app.ui.theme.extendColors
@@ -27,6 +28,10 @@ enum class TagType {
     INFO
 }
 
+/**
+ * Small pill label. Colors depend on [type]; content uses labelSmall. When [onClick] is given the
+ * pill becomes clickable (without an extra ripple shape change beyond the pill clip).
+ */
 @Composable
 fun Tag(
     modifier: Modifier = Modifier,
@@ -34,37 +39,32 @@ fun Tag(
     onClick: (() -> Unit)? = null,
     children: @Composable RowScope.() -> Unit
 ) {
-    val background = when (type) {
-        TagType.SUCCESS -> MaterialTheme.extendColors.green2
-        TagType.ERROR -> MaterialTheme.extendColors.red2
-        TagType.WARNING -> MaterialTheme.extendColors.orange2
-        TagType.INFO -> MaterialTheme.extendColors.blue2
-        else -> MaterialTheme.colorScheme.tertiaryContainer
-    }
-    val textColor = when (type) {
-        TagType.SUCCESS -> MaterialTheme.extendColors.gray8
-        TagType.ERROR -> MaterialTheme.extendColors.red8
-        TagType.WARNING -> MaterialTheme.extendColors.orange8
-        TagType.INFO -> MaterialTheme.extendColors.blue8
-        else -> MaterialTheme.colorScheme.onTertiaryContainer
+    val (background, textColor) = tagColors(type)
+    val pill = RoundedCornerShape(percent = 50)
+    var pillModifier = modifier.clip(pill).background(background)
+    if (onClick != null) {
+        pillModifier = pillModifier.clickable(onClick = onClick)
     }
     ProvideTextStyle(MaterialTheme.typography.labelSmall.copy(color = textColor)) {
         Row(
-            modifier = modifier
-                .clip(RoundedCornerShape(50))
-                .background(background)
-                .let {
-                    if (onClick != null) {
-                        it.clickable { onClick() }
-                    } else {
-                        it
-                    }
-                }
-                .padding(horizontal = 6.dp, vertical = 1.dp),
+            modifier = pillModifier.padding(horizontal = 6.dp, vertical = 1.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             children()
         }
+    }
+}
+
+@Composable
+private fun tagColors(type: TagType): Pair<Color, Color> {
+    val ext = MaterialTheme.extendColors
+    return when (type) {
+        TagType.SUCCESS -> ext.green2 to ext.gray8
+        TagType.ERROR -> ext.red2 to ext.red8
+        TagType.WARNING -> ext.orange2 to ext.orange8
+        TagType.INFO -> ext.blue2 to ext.blue8
+        TagType.DEFAULT -> MaterialTheme.colorScheme.tertiaryContainer to
+            MaterialTheme.colorScheme.onTertiaryContainer
     }
 }
 
