@@ -232,3 +232,6 @@ agent-pure 里 C2CWL 新增、但 CLmA 已删除的文件（悬浮球相关、Sp
 
 ## 页面第 G 批
 - 重写（Codex gpt-6.3-astra 起草，已人工逐个核对 diff）：setting/SettingAboutPage.kt（仓库与许可证链接保留）、setting/SettingAccessibilityPage.kt、setting/SettingPreferencesUIPage.kt、setting/SettingChatLayoutPage.kt、extensions/QuickMessagesPage.kt。公开 API、界面与设置写入不变。
+
+## 页面第 H 批
+- 重写（Codex gpt-6.3-astra 起草，已人工逐个核对 diff）：translator/TranslatorVM.kt、translator/TranslatorPage.kt、setting/SettingPreferencesGeneralPage.kt、setting/SettingToolApprovalsPage.kt。公开 API、偏好键、界面与设置写入不变。
