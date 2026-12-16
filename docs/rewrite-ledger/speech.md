@@ -26,8 +26,9 @@
 | asr/providers：VolcengineASRProtocol、VolcengineASRController、OpenAIRealtimeASRController；新 RealtimeProtocol.kt（OpenAI Realtime 事件解析与拼接） | 块 S4 | RealtimeProtocolTest；保留旧 VolcengineASRProtocolTest |
 | asr/providers：DashScopeASRController、DashScopeStreamingASRController、MiMoASRController、StepASRController；新 SegmentedRecognizer.kt（MiMo/Step 共用的分段上传逻辑） | 块 S5 | SegmentedAndTaskProtocolsTest（端点、指令 JSON、事件解析、分段、Step SSE 解析） |
 
-## 待做
-- speech/build.gradle.kts。
+## 跳过
+- tts/net/SpeechHttp.kt：已由另一路在 #726（app/utils helpers 块）重写，不再重复改。
+- speech/build.gradle.kts、AndroidManifest.xml、.gitignore：只是构建配置和空清单，没有业务逻辑，保持原样。
 
 ## 行为上的细微差别（有意为之，均不影响结果）
 - 请求 JSON 里的小数改用 kotlinx 编码：0.7f 发成 0.7（原来经 org.json 转 double 发成 0.699999988079071）。
