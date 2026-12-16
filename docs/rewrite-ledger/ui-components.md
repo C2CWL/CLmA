@@ -56,3 +56,10 @@
 ## 跳过
 - C2CWL 自己写的：message/ChatMessagePartVisibility, ChatMessageStepCollapse, MessageActionsStyle, ToolCallPresentation, UsageLineStyle, WallpaperContrastPlate, richtext/HtmlEntities, ui/CleanPanel, ExpressiveMenu, FrostedPlate, FrostedPlateSpec, LoopPhase, PercentSlider, SettingSlider, ai/ToolDisplay, ai/ModelProviderChip, ai/ChatConversationSettingsPanel, ai/ChatToolPresetSheet, message/BotVoiceNote, message/ChatMessageTimeline, message/MessageActionFooter, message/ModernTurnUsageChip, message/SecretResultCard, ui/AppAlertDialog, ui/SheetListOverscroll, ui/ThinkingIndicators, update/VersionChangelog
 - 图标（规定不碰）：ui/icons/Heart.kt, ui/icons/Reasoning.kt
+
+## 第 13 个 PR（用 Codex gpt-6.3-astra 改，人工逐个核对 diff）
+| 文件 | 处理 | 说明 |
+|---|---|---|
+| ai/ModelList.kt | 重写 | 收藏排序拖拽范围、选中项定位、供应商角标跟随、长按进供应商设置不变；拆出 internal pickerSelectionIndex/favoriteMove |
+| message/tools/BuiltinToolUIs.kt | 重写 | 19 个内置工具渲染器的标题、摘要、详情不变；屏幕时间格式和搜索参数显示不变；拆出 internal speechExcerpt/usageMinutes/usageDuration/usageTimestamp/searchParameterText |
+| 新增测试 | | ModelPickerLogicTest、BuiltinToolLogicTest |
