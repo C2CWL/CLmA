@@ -13,25 +13,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalDensity
 
+/**
+ * Keeps a lazy list scrolled along with the soft keyboard: while the keyboard is visible, every
+ * change of its height scrolls the list by the same amount (down when it grows, up when it
+ * shrinks). A fully hidden keyboard (height 0) leaves the list and the remembered height alone.
+ */
 @Composable
 fun ImeLazyListAutoScroller(
     lazyListState: LazyListState,
 ) {
-    val ime = WindowInsets.ime
-    val localDensity = LocalDensity.current
-    var imeHeigh by remember { mutableIntStateOf(0) }
+    val imeInsets = WindowInsets.ime
+    val density = LocalDensity.current
+    var lastKeyboardHeight by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
-        snapshotFlow {
-            ime.getBottom(localDensity)
-        }.collect { keyboardHeight ->
-            if (keyboardHeight > 0) {
-                if (imeHeigh < keyboardHeight) {
-                    lazyListState.scrollBy((keyboardHeight - imeHeigh).toFloat())
-                } else {
-                    lazyListState.scrollBy((keyboardHeight - imeHeigh).toFloat())
-                }
-                imeHeigh = keyboardHeight
-            }
+        snapshotFlow { imeInsets.getBottom(density) }.collect { keyboardHeight ->
+            if (keyboardHeight <= 0) return@collect
+            val delta = keyboardHeight - lastKeyboardHeight
+            lazyListState.scrollBy(delta.toFloat())
+            lastKeyboardHeight = keyboardHeight
         }
     }
 }

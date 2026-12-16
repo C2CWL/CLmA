@@ -10,8 +10,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
+import com.clma.app.data.datastore.SettingsStore
+import com.clma.app.data.datastore.getSelectedASRProvider
 import com.clma.asr.ASRController
 import com.clma.asr.ASRProviderSetting
 import com.clma.asr.ASRState
@@ -21,11 +21,12 @@ import com.clma.asr.providers.MiMoASRController
 import com.clma.asr.providers.OpenAIRealtimeASRController
 import com.clma.asr.providers.StepASRController
 import com.clma.asr.providers.VolcengineASRController
-import com.clma.app.data.datastore.SettingsStore
-import com.clma.app.data.datastore.getSelectedASRProvider
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import okhttp3.OkHttpClient
 import org.koin.compose.koinInject
 
+/** Creates the speech-recognition state and swaps its controller when the selected provider changes. */
 @Composable
 fun rememberCustomAsrState(): CustomAsrState {
     val context = LocalContext.current
@@ -33,9 +34,7 @@ fun rememberCustomAsrState(): CustomAsrState {
     val httpClient = koinInject<OkHttpClient>()
     val settings by settingsStore.settingsFlow.collectAsStateWithLifecycle()
 
-    val asrState = remember {
-        CustomAsrStateImpl(context.applicationContext, httpClient)
-    }
+    val asrState = remember { CustomAsrStateImpl(context.applicationContext, httpClient) }
 
     DisposableEffect(settings.selectedASRProviderId, settings.asrProviders) {
         asrState.updateProvider(settings.getSelectedASRProvider())
@@ -43,9 +42,7 @@ fun rememberCustomAsrState(): CustomAsrState {
     }
 
     DisposableEffect(asrState) {
-        onDispose {
-            asrState.cleanup()
-        }
+        onDispose { asrState.cleanup() }
     }
 
     return asrState
@@ -60,13 +57,14 @@ interface CustomAsrState {
 
 private class CustomAsrStateImpl(
     private val context: Context,
-    private val httpClient: OkHttpClient
+    private val httpClient: OkHttpClient,
 ) : CustomAsrState {
     private var controller: ASRController? = null
-    private val idleState = MutableStateFlow(ASRState())
+    private val noProviderState = MutableStateFlow(ASRState())
 
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-    private val audioFocusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+
+    private val focusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
         .setAudioAttributes(
             AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
@@ -77,65 +75,55 @@ private class CustomAsrStateImpl(
         .build()
 
     override val state: StateFlow<ASRState>
-        get() = controller?.state ?: idleState
+        get() = controller?.state ?: noProviderState
 
     fun updateProvider(provider: ASRProviderSetting?) {
         controller?.dispose()
-        controller = provider?.let { createController(it) }
-        if (controller == null) {
-            idleState.value = ASRState()
-        }
+        controller = provider?.toControllerOrNull()
+        if (controller == null) noProviderState.value = ASRState()
     }
 
+    /** Recording only starts when exclusive transient audio focus could be obtained. */
     override fun start(onTranscriptChange: (String) -> Unit) {
-        val result = audioManager.requestAudioFocus(audioFocusRequest)
-        if (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+        val focus = audioManager.requestAudioFocus(focusRequest)
+        if (focus == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
             controller?.start(onTranscriptChange)
         }
     }
 
     override fun stop() {
         controller?.stop()
-        audioManager.abandonAudioFocusRequest(audioFocusRequest)
+        releaseFocus()
     }
 
     override fun cleanup() {
         controller?.dispose()
         controller = null
-        audioManager.abandonAudioFocusRequest(audioFocusRequest)
+        releaseFocus()
     }
 
-    private fun createController(provider: ASRProviderSetting): ASRController? {
-        return when (provider) {
-            is ASRProviderSetting.OpenAIRealtime -> {
-                if (provider.apiKey.isBlank()) return null
-                OpenAIRealtimeASRController(context, httpClient, provider)
-            }
+    private fun releaseFocus() {
+        audioManager.abandonAudioFocusRequest(focusRequest)
+    }
 
-            is ASRProviderSetting.DashScope -> {
-                if (provider.apiKey.isBlank()) return null
-                DashScopeASRController(context, httpClient, provider)
-            }
+    /** Builds the controller for [this] provider, or null when its API key is missing. */
+    private fun ASRProviderSetting.toControllerOrNull(): ASRController? = when (this) {
+        is ASRProviderSetting.OpenAIRealtime ->
+            if (apiKey.isBlank()) null else OpenAIRealtimeASRController(context, httpClient, this)
 
-            is ASRProviderSetting.Volcengine -> {
-                if (provider.apiKey.isBlank()) return null
-                VolcengineASRController(context, httpClient, provider)
-            }
+        is ASRProviderSetting.DashScope ->
+            if (apiKey.isBlank()) null else DashScopeASRController(context, httpClient, this)
 
-            is ASRProviderSetting.MiMo -> {
-                if (provider.apiKey.isBlank()) return null
-                MiMoASRController(context, httpClient, provider)
-            }
+        is ASRProviderSetting.Volcengine ->
+            if (apiKey.isBlank()) null else VolcengineASRController(context, httpClient, this)
 
-            is ASRProviderSetting.Step -> {
-                if (provider.apiKey.isBlank()) return null
-                StepASRController(context, httpClient, provider)
-            }
+        is ASRProviderSetting.MiMo ->
+            if (apiKey.isBlank()) null else MiMoASRController(context, httpClient, this)
 
-            is ASRProviderSetting.DashScopeStreaming -> {
-                if (provider.apiKey.isBlank()) return null
-                DashScopeStreamingASRController(context, httpClient, provider)
-            }
-        }
+        is ASRProviderSetting.Step ->
+            if (apiKey.isBlank()) null else StepASRController(context, httpClient, this)
+
+        is ASRProviderSetting.DashScopeStreaming ->
+            if (apiKey.isBlank()) null else DashScopeStreamingASRController(context, httpClient, this)
     }
 }
