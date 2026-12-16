@@ -22,9 +22,11 @@
 
 | tts/provider/providers/Gemini、MiniMax、Qwen、Step、MiMo、Volcengine、System；SpeechCalls.kt 增加流式通用部分 | 块 S2 | StreamingVendorCallsTest（请求形状、流式解析、错误码）；保留旧 MiMoTTSProviderTest |
 | tts/controller：TextChunker、TtsSynthesizer、TtsAudioContainer、AudioPlayer、TtsController；tts/model/PlaybackState；重试辅助函数移到 SynthesisRetry.kt（CLmA 自己写的，原样保留） | 块 S3 | TextChunkerSpecTest（分段规则、WAV 头）；保留 TtsControllerAwaitWithRetryTest |
+| asr：ASRController、ASRState、ASRVoiceTurn、AudioAmplitude、ASRProviderSetting（声明逐字段不变）；新 MicrophoneCapture（各家共用的录音循环）、MicPermission | 块 S4 | ASRProviderSettingFormatTest（钉死持久化 JSON、音量换算）；保留旧 ASRProviderSetting*Test、ASRVoiceTurnTest |
+| asr/providers：VolcengineASRProtocol、VolcengineASRController、OpenAIRealtimeASRController；新 RealtimeProtocol.kt（OpenAI Realtime 事件解析与拼接） | 块 S4 | RealtimeProtocolTest；保留旧 VolcengineASRProtocolTest |
 
 ## 待做
-- ASR：ASRProviderSetting（序列化格式不能变）、各家 Controller、VolcengineASRProtocol、AudioAmplitude、ASRState/ASRVoiceTurn。
+- ASR：DashScope、DashScopeStreaming、MiMo、Step 的 Controller。
 - speech/build.gradle.kts。
 
 ## 行为上的细微差别（有意为之，均不影响结果）
@@ -34,3 +36,5 @@
 - 块 S2：所有 SSE 流式厂商（MiniMax、MiMo、Volcengine）统一用不限长度的缓冲接收事件（原来只有 Volcengine 这样做），音频突发时不会丢包。
 - 块 S2：Qwen/Gemini 的 base64 改用 java.util.Base64（MIME 解码器，容忍换行），与原 android.util.Base64.DEFAULT 等价。
 - 块 S2：MiniMax 流里只要 data.audio 存在就播放，不再要求每条事件都带 status/ced 字段；空音频片段直接跳过。
+- 块 S4：OpenAI Realtime 同时有多段未完成的识别草稿时，按开始先后拼接（原来用 ConcurrentHashMap，顺序不固定）。
+- 块 S4：Realtime 错误事件里没有 message 时显示默认文案（原来会显示空字符串）。
