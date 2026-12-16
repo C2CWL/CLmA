@@ -223,3 +223,6 @@ agent-pure 里 C2CWL 新增、但 CLmA 已删除的文件（悬浮球相关、Sp
 
 ## 页面第 D 批
 - 重写（Codex gpt-6.3-astra 起草，已人工逐个核对 diff）：developer/DeveloperPage.kt、stats/StatsFormat.kt、stats/StatsCallsChart.kt、stats/StatsDailyChart.kt、assistant/AssistantReorder.kt、setting/SettingFontPreviews.kt。公开 API、格式化结果和界面不变。
+
+## 页面第 E 批
+- 重写（Codex gpt-6.3-astra 起草，已人工逐个核对 diff）：chat/WallpaperContrast.kt、chat/ChatAutoFollow.kt、chat/MeshGradientBackground.kt、chat/DrawerModeToggle.kt、setting/shizuku/SettingShizukuPage.kt。常量值、分支顺序、动画和界面不变。
