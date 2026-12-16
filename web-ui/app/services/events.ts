@@ -1,11 +1,11 @@
 import { sse } from "~/services/api";
 
 /**
- * Multiplexed SSE client for `/api/events`.
+ * Shared client for the multiplexed "/api/events" stream.
  *
- * A single shared connection carries several event types (settings, conversation list
- * invalidation, ...). Consumers subscribe by event name; the connection is opened on the
- * first subscriber, reused by all, reconnected on drop, and closed when nobody listens.
+ * One connection serves every subscriber. It opens when the first listener subscribes,
+ * reconnects one second after an unexpected drop while listeners remain, and closes when
+ * the last listener unsubscribes.
  *
  * @see app/src/main/java/com/clma/app/web/routes/EventsRoutes.kt
  */
@@ -14,66 +14,48 @@ export const EVENT_SETTINGS = "settings";
 export const EVENT_CONVERSATION_LIST_INVALIDATE = "conversation_list_invalidate";
 export const EVENT_FOLDERS = "folders";
 
-type EventListener = (data: unknown) => void;
+type Listener = (data: unknown) => void;
 
 const RECONNECT_DELAY_MS = 1000;
 
-const listeners = new Map<string, Set<EventListener>>();
-let abortController: AbortController | null = null;
-let running = false;
-let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+const listenersByEvent = new Map<string, Set<Listener>>();
+let connection: AbortController | null = null;
+let connected = false;
+let reconnectHandle: ReturnType<typeof setTimeout> | null = null;
 
-function hasListeners(): boolean {
-  for (const set of listeners.values()) {
-    if (set.size > 0) return true;
-  }
-  return false;
-}
+const anyListeners = () => [...listenersByEvent.values()].some((set) => set.size > 0);
 
-function dispatch(event: string, data: unknown) {
-  const set = listeners.get(event);
-  if (!set) return;
-  for (const listener of set) {
+function deliver(event: string, data: unknown) {
+  for (const listener of listenersByEvent.get(event) ?? []) {
     try {
       listener(data);
     } catch (error) {
-      console.error(`Events listener for "${event}" failed:`, error);
+      console.error('Events listener for "' + event + '" failed:', error);
     }
   }
 }
 
-function scheduleReconnect() {
-  if (reconnectTimer !== null) return;
-  reconnectTimer = setTimeout(() => {
-    reconnectTimer = null;
-    startConnection();
-  }, RECONNECT_DELAY_MS);
-}
-
-function startConnection() {
-  if (running || !hasListeners()) return;
-  running = true;
+function openConnection() {
+  if (connected || !anyListeners()) return;
+  connected = true;
 
   const controller = new AbortController();
-  abortController = controller;
+  connection = controller;
 
   void sse<unknown>(
     "events",
     {
-      onMessage: ({ event, data }) => {
-        dispatch(event, data);
-      },
-      onError: (error) => {
-        console.error("Events SSE error:", error);
-      },
+      onMessage: ({ event, data }) => deliver(event, data),
+      onError: (error) => console.error("Events SSE error:", error),
       onClose: () => {
-        running = false;
-        if (abortController === controller) {
-          abortController = null;
-        }
-        // Reconnect on unexpected drop while listeners remain; skip intentional aborts.
-        if (!controller.signal.aborted && hasListeners()) {
-          scheduleReconnect();
+        connected = false;
+        if (connection === controller) connection = null;
+        const dropped = !controller.signal.aborted;
+        if (dropped && anyListeners() && reconnectHandle === null) {
+          reconnectHandle = setTimeout(() => {
+            reconnectHandle = null;
+            openConnection();
+          }, RECONNECT_DELAY_MS);
         }
       },
     },
@@ -81,33 +63,30 @@ function startConnection() {
   );
 }
 
-function stopIfIdle() {
-  if (hasListeners()) return;
-  if (reconnectTimer !== null) {
-    clearTimeout(reconnectTimer);
-    reconnectTimer = null;
+function closeIfUnused() {
+  if (anyListeners()) return;
+  if (reconnectHandle !== null) {
+    clearTimeout(reconnectHandle);
+    reconnectHandle = null;
   }
-  abortController?.abort();
-  abortController = null;
-  running = false;
+  connection?.abort();
+  connection = null;
+  connected = false;
 }
 
-/**
- * Subscribe to a single event type on the shared `/api/events` connection.
- * Returns an unsubscribe function.
- */
+/** Subscribe to one event name on the shared stream. Returns a function that unsubscribes. */
 export function subscribeToEvent<T>(eventType: string, listener: (data: T) => void): () => void {
-  let set = listeners.get(eventType);
-  if (!set) {
-    set = new Set();
-    listeners.set(eventType, set);
-  }
-  const wrapped = listener as EventListener;
-  set.add(wrapped);
-  startConnection();
+  const set = listenersByEvent.get(eventType) ?? new Set<Listener>();
+  listenersByEvent.set(eventType, set);
+  const entry = listener as Listener;
+  set.add(entry);
+  openConnection();
 
+  let active = true;
   return () => {
-    set.delete(wrapped);
-    stopIfIdle();
+    if (!active) return;
+    active = false;
+    set.delete(entry);
+    closeIfUnused();
   };
 }

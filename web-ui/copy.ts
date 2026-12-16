@@ -1,62 +1,21 @@
-import {
-  copyFileSync,
-  mkdirSync,
-  readdirSync,
-  rmSync,
-  statSync,
-} from "node:fs";
-import { join, dirname } from "node:path";
+import { cpSync, existsSync, mkdirSync, rmSync } from "node:fs";
 
-const SOURCE_DIR = "./build/client";
-const TARGET_DIR = "../web/src/main/resources/static";
+// Copies the built single-page app into the Android web module's resources.
+const BUILD_OUTPUT = "./build/client";
+const ANDROID_STATIC_DIR = "../web/src/main/resources/static";
 
-function copyDirectory(src: string, dest: string) {
-  // 确保目标目录存在
-  mkdirSync(dest, { recursive: true });
-
-  const entries = readdirSync(src, { withFileTypes: true });
-
-  for (const entry of entries) {
-    const srcPath = join(src, entry.name);
-    const destPath = join(dest, entry.name);
-
-    if (entry.isDirectory()) {
-      copyDirectory(srcPath, destPath);
-    } else {
-      // 确保父目录存在
-      mkdirSync(dirname(destPath), { recursive: true });
-      copyFileSync(srcPath, destPath);
-    }
-  }
+if (!existsSync(BUILD_OUTPUT)) {
+  console.error("Source directory not found: " + BUILD_OUTPUT);
+  console.error("Run the web-ui build first.");
+  process.exit(1);
 }
 
 try {
-  console.log("📦 Starting build output copy...");
-  console.log(`   Source: ${SOURCE_DIR}`);
-  console.log(`   Target: ${TARGET_DIR}`);
-
-  // 检查源目录是否存在
-  try {
-    statSync(SOURCE_DIR);
-  } catch {
-    console.error(`❌ Source directory not found: ${SOURCE_DIR}`);
-    console.error("   Please run build first.");
-    process.exit(1);
-  }
-
-  // 清理目标目录（如果存在）
-  try {
-    rmSync(TARGET_DIR, { recursive: true, force: true });
-    console.log("🧹 Cleaned target directory");
-  } catch (err) {
-    // 目标目录不存在，忽略错误
-  }
-
-  // 复制文件
-  copyDirectory(SOURCE_DIR, TARGET_DIR);
-
-  console.log("✅ Build output copied successfully!");
+  rmSync(ANDROID_STATIC_DIR, { recursive: true, force: true });
+  mkdirSync(ANDROID_STATIC_DIR, { recursive: true });
+  cpSync(BUILD_OUTPUT, ANDROID_STATIC_DIR, { recursive: true });
+  console.log("Copied " + BUILD_OUTPUT + " to " + ANDROID_STATIC_DIR);
 } catch (error) {
-  console.error("❌ Copy failed:", error);
+  console.error("Copy failed:", error);
   process.exit(1);
 }

@@ -1,22 +1,17 @@
-import * as React from "react";
+import { useEffect, useState } from "react";
 
+/** Open state and error text for the input pickers; the popover cannot open while canUse is false. */
 export function usePickerPopover(canUse: boolean) {
-  const [open, setOpen] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  React.useEffect(() => {
+  useEffect(() => {
     if (!open) setError(null);
   }, [open]);
 
   const popoverProps = {
     open,
-    onOpenChange: (nextOpen: boolean) => {
-      if (!canUse) {
-        setOpen(false);
-        return;
-      }
-      setOpen(nextOpen);
-    },
+    onOpenChange: (nextOpen: boolean) => setOpen(canUse ? nextOpen : false),
   };
 
   return { open, setOpen, error, setError, popoverProps };
