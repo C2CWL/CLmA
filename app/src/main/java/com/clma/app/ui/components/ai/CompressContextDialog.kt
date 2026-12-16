@@ -30,6 +30,15 @@ import com.clma.app.ui.components.ui.DialogSecondaryButton
 import com.clma.app.R
 import com.clma.app.ui.components.ui.MiuixNumberInput
 import com.clma.app.ui.components.ui.AppLoadingIndicator
+import androidx.compose.runtime.MutableState
+
+private fun tokenThousands(input: String): Int? =
+    input.toIntOrNull()?.coerceIn(1, Int.MAX_VALUE / 1_000)
+
+internal fun compressionTokens(input: String, fallback: Int): Int {
+    val thousands = tokenThousands(input) ?: return fallback
+    return (thousands.toLong() * 1_000L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+}
 
 @Composable
 fun CompressContextDialog(
@@ -37,156 +46,118 @@ fun CompressContextDialog(
     onDismiss: () -> Unit,
     onConfirm: (additionalPrompt: String, targetTokens: Int, keepRecentMessages: Int) -> Deferred<Result<Unit>>
 ) {
-    var additionalPrompt by remember { mutableStateOf("") }
-    var targetTokensK by remember(defaultTargetTokens) { mutableStateOf("") }
-    var keepRecentMessages by remember { mutableStateOf(32) }
-    var currentDeferred by remember { mutableStateOf<Deferred<Result<Unit>>?>(null) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
-    val isLoading = currentDeferred?.isActive == true
+    var prompt by remember { mutableStateOf("") }
+    val thousands = remember(defaultTargetTokens) { mutableStateOf("") }
+    var recent by remember { mutableStateOf(32) }
+    var request by remember { mutableStateOf<Deferred<Result<Unit>>?>(null) }
+    var failure by remember { mutableStateOf<String?>(null) }
+    val busy = request?.isActive == true
 
-    // Monitor compression completion. Only dismiss on success -- a failed compression used to
-    // complete this coroutine "normally" (Result.failure, not a thrown exception), so the
-    // dialog dismissed on failure just like on success. Keep it open and show the message
-    // inline instead.
-    LaunchedEffect(currentDeferred) {
-        val deferred = currentDeferred ?: return@LaunchedEffect
-        runCatching { deferred.await() }.getOrNull()?.fold(
-            onSuccess = { onDismiss() },
-            onFailure = { errorMessage = it.message ?: "Unknown error" },
-        )
-        currentDeferred = null
+    LaunchedEffect(request) {
+        val pending = request ?: return@LaunchedEffect
+        // Only failures returned inside Result are displayed.
+        val result = runCatching { pending.await() }.getOrNull()
+        if (result != null) {
+            val cause = result.exceptionOrNull()
+            if (cause == null) onDismiss() else failure = cause.message ?: "Unknown error"
+        }
+        request = null
     }
 
     AppAlertDialog(
-        onDismissRequest = {
-            if (!isLoading) {
-                onDismiss()
-            }
-        },
-        title = {
-            Text(stringResource(R.string.chat_page_compress_context_title))
-        },
+        title = { Text(stringResource(R.string.chat_page_compress_context_title)) },
+        onDismissRequest = { if (!busy) onDismiss() },
         text = {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                if (isLoading) {
-                    // Loading state
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        AppLoadingIndicator(
-                            modifier = Modifier.size(32.dp)
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text(stringResource(R.string.chat_page_compressing))
-                    }
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                if (busy) {
+                    CompressionProgress()
                 } else {
                     Text(stringResource(R.string.chat_page_compress_context_desc))
-
-                    // Token size selector
-                    Text(
-                        text = stringResource(R.string.chat_page_compress_target_tokens),
-                        style = MaterialTheme.typography.labelMedium
-                    )
-                    MiuixTextField(
-                        value = targetTokensK,
-                        onValueChange = { value ->
-                            targetTokensK = value.filter(Char::isDigit).take(7)
-                        },
-                        singleLine = true,
-                        trailingIcon = { Text("k") },
-                        label = "${(defaultTargetTokens + 999L) / 1_000L}",
-                        useLabelAsPlaceholder = true,
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Number,
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .onFocusChanged { focusState ->
-                                if (!focusState.isFocused) {
-                                    targetTokensK = targetTokensK.toIntOrNull()
-                                        ?.coerceIn(1, Int.MAX_VALUE / 1_000)
-                                        ?.toString()
-                                        .orEmpty()
-                                }
-                            },
-                    )
-
-                    // Keep recent messages input
+                    TokenBudgetField(defaultTargetTokens, thousands)
                     MiuixNumberInput(
-                        value = keepRecentMessages,
-                        onValueChange = { keepRecentMessages = it },
+                        modifier = Modifier.fillMaxWidth(),
                         label = stringResource(R.string.chat_page_compress_keep_recent),
-                        modifier = Modifier.fillMaxWidth(),
+                        value = recent,
+                        onValueChange = { recent = it },
                     )
-
-                    // Additional context input
-                    MiuixTextField(
-                        value = additionalPrompt,
-                        onValueChange = { additionalPrompt = it },
-                        label = stringResource(R.string.chat_page_compress_additional_prompt),
-                        modifier = Modifier.fillMaxWidth(),
-                        maxLines = 4,
-                    )
-                    if (additionalPrompt.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.chat_page_compress_additional_prompt_hint),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-
-                    // Warning text
-                    Text(
-                        text = stringResource(R.string.chat_page_compress_warning),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error
-                    )
-
-                    // Failure from the previous attempt, if any
-                    errorMessage?.let { message ->
-                        Text(
-                            text = message,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
+                    CompressionPrompt(prompt) { prompt = it }
+                    CompressionWarning(stringResource(R.string.chat_page_compress_warning))
+                    failure?.let { CompressionWarning(it) }
                 }
             }
         },
         confirmButton = {
-            if (isLoading) {
-                DialogSecondaryButton(onClick = {
-                    currentDeferred?.cancel()
-                    currentDeferred = null
-                }) {
-                    Text(stringResource(R.string.cancel))
+            if (busy) {
+                CompressionCancel {
+                    request?.cancel()
+                    request = null
                 }
             } else {
                 DialogPrimaryButton(onClick = {
-                    errorMessage = null
-                    val targetTokens = targetTokensK.toIntOrNull()
-                        ?.coerceIn(1, Int.MAX_VALUE / 1_000)
-                        ?.toLong()
-                        ?.times(1_000L)
-                        ?.coerceAtMost(Int.MAX_VALUE.toLong())
-                        ?.toInt()
-                        ?: defaultTargetTokens
-                    currentDeferred = onConfirm(additionalPrompt, targetTokens, keepRecentMessages)
-                }) {
-                    Text(stringResource(R.string.confirm))
-                }
+                    failure = null
+                    val budget = compressionTokens(thousands.value, defaultTargetTokens)
+                    request = onConfirm(prompt, budget, recent)
+                }) { Text(stringResource(R.string.confirm)) }
             }
         },
-        dismissButton = if (isLoading) null else {
-            {
-                DialogSecondaryButton(onClick = onDismiss) {
-                    Text(stringResource(R.string.cancel))
-                }
-            }
-        }
+        dismissButton = if (busy) null else ({ CompressionCancel(onDismiss) }),
     )
+}
+
+@Composable
+private fun TokenBudgetField(defaultTokens: Int, input: MutableState<String>) {
+    Text(stringResource(R.string.chat_page_compress_target_tokens), style = MaterialTheme.typography.labelMedium)
+    MiuixTextField(
+        modifier = Modifier.fillMaxWidth().onFocusChanged {
+            if (!it.isFocused) input.value = tokenThousands(input.value)?.toString().orEmpty()
+        },
+        value = input.value,
+        onValueChange = { input.value = it.filter(Char::isDigit).take(7) },
+        label = ((defaultTokens + 999L) / 1_000L).toString(),
+        trailingIcon = { Text("k") },
+        useLabelAsPlaceholder = true,
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+    )
+}
+
+@Composable
+private fun CompressionPrompt(text: String, update: (String) -> Unit) {
+    MiuixTextField(
+        modifier = Modifier.fillMaxWidth(),
+        label = stringResource(R.string.chat_page_compress_additional_prompt),
+        value = text,
+        onValueChange = update,
+        maxLines = 4,
+    )
+    if (text.isEmpty()) {
+        Text(
+            stringResource(R.string.chat_page_compress_additional_prompt_hint),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+}
+
+@Composable
+private fun CompressionWarning(message: String) {
+    Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+}
+
+@Composable
+private fun CompressionCancel(cancel: () -> Unit) {
+    DialogSecondaryButton(onClick = cancel) { Text(stringResource(R.string.cancel)) }
+}
+
+@Composable
+private fun CompressionProgress() {
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        AppLoadingIndicator(modifier = Modifier.size(32.dp))
+        Spacer(Modifier.width(12.dp))
+        Text(stringResource(R.string.chat_page_compressing))
+    }
 }

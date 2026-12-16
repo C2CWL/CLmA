@@ -55,262 +55,160 @@ import org.koin.compose.koinInject
 import androidx.compose.ui.res.stringResource
 import com.clma.app.R
 
+private data class ChipMedia(val url: String, val fallback: String, val icon: ImageVector?)
+
+private fun UIMessagePart.chipMedia(): ChipMedia? = when (this) {
+    is UIMessagePart.Image -> ChipMedia(url, "image", null)
+    is UIMessagePart.Audio -> ChipMedia(url, "audio", HugeIcons.MusicNote03)
+    is UIMessagePart.Document -> ChipMedia(url, fileName, HugeIcons.Files02)
+    is UIMessagePart.Video -> ChipMedia(url, "video", HugeIcons.Video01)
+    else -> null
+}
+
+internal inline fun attachmentLabel(
+    path: String?,
+    fallback: String,
+    paths: Map<String, String>,
+    names: Map<String, String>,
+    lastSegment: () -> String?,
+): String {
+    val relative = path?.substringAfter("/files/", "")
+    if (!relative.isNullOrBlank()) paths[relative]?.let { return it }
+    val name = lastSegment()?.substringAfterLast('/')
+    return if (name.isNullOrBlank()) fallback else names[name] ?: name
+}
+
 @Composable
 internal fun MediaFileInputRow(
     state: ChatInputState,
 ) {
-    val filesManager: FilesManager = koinInject()
+    val manager = koinInject<FilesManager>()
     val context = LocalContext.current
     val toaster = LocalToaster.current
-    val managedFiles by filesManager.observe().collectAsState(initial = emptyList())
-    val displayNameByRelativePath = remember(managedFiles) {
-        managedFiles.associate { it.relativePath to it.displayName }
-    }
-    val displayNameByFileName = remember(managedFiles) {
-        managedFiles.associate { it.relativePath.substringAfterLast('/') to it.displayName }
-    }
-
-    var previewImageIndex by remember { mutableStateOf<Int?>(null) }
-    val imageUrls = remember(state.messageContent) {
-        state.messageContent.filterIsInstance<UIMessagePart.Image>().map { it.url }
+    val files by manager.observe().collectAsState(initial = emptyList())
+    val paths = remember(files) { files.associate { it.relativePath to it.displayName } }
+    val names = remember(files) { files.associate { it.relativePath.substringAfterLast('/') to it.displayName } }
+    var page by remember { mutableStateOf<Int?>(null) }
+    val images = remember(state.messageContent) {
+        state.messageContent.mapNotNull { (it as? UIMessagePart.Image)?.url }
     }
 
-    fun removePart(part: UIMessagePart, url: String) {
-        state.messageContent = state.messageContent.filterNot { it == part }
-        if (state.shouldDeleteFileOnRemove(part)) {
-            filesManager.deleteChatFiles(listOf(url.toUri()))
+    fun open(media: ChipMedia) {
+        if (media.icon == null) {
+            page = images.indexOf(media.url).coerceAtLeast(0)
+            return
         }
-    }
-
-    fun openWithSystemChooser(url: String) {
         runCatching {
-            val intent = Intent(Intent.ACTION_VIEW)
-            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            intent.data = FileProvider.getUriForFile(
-                context,
-                "${context.packageName}.fileprovider",
-                url.toUri().toFile()
-            )
-            context.startActivity(Intent.createChooser(intent, null))
+            val view = Intent(Intent.ACTION_VIEW).apply {
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                data = FileProvider.getUriForFile(
+                    context, "${context.packageName}.fileprovider", media.url.toUri().toFile()
+                )
+            }
+            context.startActivity(Intent.createChooser(view, null))
         }.onFailure {
-            toaster.show(
-                message = context.getString(R.string.attachment_open_failed),
-                type = ToastType.Error,
-            )
+            toaster.show(message = context.getString(R.string.attachment_open_failed), type = ToastType.Error)
         }
     }
 
     Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp)
+            .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 6.dp, vertical = 6.dp)
-            .horizontalScroll(rememberScrollState())
     ) {
         state.messageContent.forEachIndexed { index, part ->
             Column {
-                when (part) {
-                    is UIMessagePart.Image -> {
-                        AttachmentChip(
-                            title = attachmentNameFromUrl(
-                                url = part.url,
-                                fallback = "image",
-                                displayNameByRelativePath = displayNameByRelativePath,
-                                displayNameByFileName = displayNameByFileName
-                            ),
-                            leading = {
-                                Surface(
-                                    modifier = Modifier.size(34.dp),
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                ) {
-                                    AsyncImage(
-                                        model = part.url,
-                                        contentDescription = null,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                }
-                            },
-                            onRemove = { removePart(part, part.url) },
-                            onClick = { previewImageIndex = imageUrls.indexOf(part.url).coerceAtLeast(0) }
-                        )
-                    }
-
-                    is UIMessagePart.Video -> {
-                        AttachmentChip(
-                            title = attachmentNameFromUrl(
-                                url = part.url,
-                                fallback = "video",
-                                displayNameByRelativePath = displayNameByRelativePath,
-                                displayNameByFileName = displayNameByFileName
-                            ),
-                            leading = { AttachmentLeadingIcon(icon = HugeIcons.Video01) },
-                            onRemove = { removePart(part, part.url) },
-                            onClick = { openWithSystemChooser(part.url) }
-                        )
-                    }
-
-                    is UIMessagePart.Audio -> {
-                        AttachmentChip(
-                            title = attachmentNameFromUrl(
-                                url = part.url,
-                                fallback = "audio",
-                                displayNameByRelativePath = displayNameByRelativePath,
-                                displayNameByFileName = displayNameByFileName
-                            ),
-                            leading = { AttachmentLeadingIcon(icon = HugeIcons.MusicNote03) },
-                            onRemove = { removePart(part, part.url) },
-                            onClick = { openWithSystemChooser(part.url) }
-                        )
-                    }
-
-                    is UIMessagePart.Document -> {
-                        AttachmentChip(
-                            title = attachmentNameFromUrl(
-                                url = part.url,
-                                fallback = part.fileName,
-                                displayNameByRelativePath = displayNameByRelativePath,
-                                displayNameByFileName = displayNameByFileName
-                            ),
-                            leading = { AttachmentLeadingIcon(icon = HugeIcons.Files02) },
-                            onRemove = { removePart(part, part.url) },
-                            onClick = { openWithSystemChooser(part.url) }
-                        )
-                    }
-
-                    else -> Unit
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "${index + 1}",
-                        style = MaterialTheme.typography.labelMedium,
-                        modifier = Modifier.padding(horizontal = 8.dp),
+                part.chipMedia()?.let { media ->
+                    val uri = runCatching { media.url.toUri() }.getOrNull()
+                    MediaChip(
+                        media = media,
+                        label = attachmentLabel(uri?.path, media.fallback, paths, names) { uri?.lastPathSegment },
+                        open = { open(media) },
+                        remove = {
+                            state.messageContent = state.messageContent.filterNot { it == part }
+                            if (state.shouldDeleteFileOnRemove(part)) {
+                                manager.deleteChatFiles(listOf(media.url.toUri()))
+                            }
+                        },
                     )
-                    if (state.messageContent.size > 1) {
-                        TextButton(
-                            onClick = { state.moveAttachment(index, index - 1) },
-                            enabled = index > 0,
-                        ) { Text(stringResource(R.string.attachment_move_earlier)) }
-                        TextButton(
-                            onClick = { state.moveAttachment(index, index + 1) },
-                            enabled = index < state.messageContent.lastIndex,
-                        ) { Text(stringResource(R.string.attachment_move_later)) }
-                    }
                 }
+                AttachmentOrder(state, index)
             }
         }
     }
+    page?.let { ImagePreviewDialog(images = images, initialPage = it, onDismissRequest = { page = null }) }
+}
 
-    previewImageIndex?.let { index ->
-        ImagePreviewDialog(
-            images = imageUrls,
-            initialPage = index,
-            onDismissRequest = { previewImageIndex = null }
-        )
+@Composable
+private fun AttachmentOrder(state: ChatInputState, index: Int) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text((index + 1).toString(), Modifier.padding(horizontal = 8.dp), style = MaterialTheme.typography.labelMedium)
+        if (state.messageContent.size > 1) {
+            TextButton(enabled = index > 0, onClick = { state.moveAttachment(index, index - 1) }) {
+                Text(stringResource(R.string.attachment_move_earlier))
+            }
+            TextButton(
+                enabled = index < state.messageContent.lastIndex,
+                onClick = { state.moveAttachment(index, index + 1) },
+            ) { Text(stringResource(R.string.attachment_move_later)) }
+        }
     }
 }
 
 @Composable
-private fun AttachmentChip(
-    title: String,
-    leading: @Composable () -> Unit,
-    onRemove: () -> Unit,
-    onClick: (() -> Unit)? = null,
-) {
-    val content: @Composable () -> Unit = {
+private fun MediaChip(media: ChipMedia, label: String, open: () -> Unit, remove: () -> Unit) {
+    val palette = MaterialTheme.colorScheme
+    Surface(
+        onClick = open,
+        color = palette.surface,
+        border = BorderStroke(1.dp, palette.outlineVariant.copy(alpha = 0.35f)),
+        shape = RoundedCornerShape(18.dp),
+        shadowElevation = 0.dp,
+        tonalElevation = 1.dp,
+    ) {
         Row(
-            modifier = Modifier
-                .height(44.dp)
-                .padding(start = 8.dp, end = 6.dp),
+            Modifier.height(44.dp).padding(start = 8.dp, end = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            leading()
+            MediaThumbnail(media)
             Text(
-                text = title,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                label,
+                Modifier.widthIn(min = 40.dp, max = 180.dp),
                 style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.widthIn(min = 40.dp, max = 180.dp),
+                overflow = TextOverflow.Ellipsis,
+                maxLines = 1,
             )
-            Box(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .size(26.dp)
-                    .clickable(onClick = onRemove),
-                contentAlignment = Alignment.Center
-            ) {
+            Box(Modifier.clip(CircleShape).size(26.dp).clickable(onClick = remove), contentAlignment = Alignment.Center) {
                 Icon(
-                    imageVector = HugeIcons.Cancel01,
-                    contentDescription = stringResource(R.string.accessibility_remove_attachment),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp)
+                    HugeIcons.Cancel01,
+                    stringResource(R.string.accessibility_remove_attachment),
+                    modifier = Modifier.size(16.dp),
+                    tint = palette.onSurfaceVariant,
                 )
             }
         }
     }
-    if (onClick != null) {
-        Surface(
-            onClick = onClick,
-            shape = RoundedCornerShape(18.dp),
-            tonalElevation = 1.dp,
-            shadowElevation = 0.dp,
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-            content = content
-        )
-    } else {
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            tonalElevation = 1.dp,
-            shadowElevation = 0.dp,
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-            content = content
-        )
-    }
 }
 
 @Composable
-private fun AttachmentLeadingIcon(
-    icon: ImageVector,
-) {
+private fun MediaThumbnail(media: ChipMedia) {
     Surface(
         modifier = Modifier.size(34.dp),
-        shape = RoundedCornerShape(10.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(10.dp),
     ) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
+        if (media.icon == null) {
+            AsyncImage(
+                model = media.url,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
             )
+        } else {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Icon(media.icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
-}
-
-private fun attachmentNameFromUrl(
-    url: String,
-    fallback: String,
-    displayNameByRelativePath: Map<String, String>,
-    displayNameByFileName: Map<String, String>,
-): String {
-    val parsed = runCatching { url.toUri() }.getOrNull()
-    val relativePath = parsed?.path?.substringAfter("/files/", missingDelimiterValue = "")?.takeIf { it.isNotBlank() }
-    if (relativePath != null) {
-        displayNameByRelativePath[relativePath]?.let { return it }
-    }
-
-    val storedFileName = parsed?.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
-    if (storedFileName != null) {
-        displayNameByFileName[storedFileName]?.let { return it }
-        return storedFileName
-    }
-
-    return fallback
 }
