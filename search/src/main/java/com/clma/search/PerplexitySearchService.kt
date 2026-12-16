@@ -1,143 +1,64 @@
 package com.clma.search
 
-import android.util.Log
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.res.stringResource
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import kotlinx.serialization.SerialName
+import com.clma.ai.core.InputSchema
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import com.clma.ai.core.InputSchema
-import com.clma.search.SearchResult.SearchResultItem
-import com.clma.search.SearchService.Companion.httpClient
-import com.clma.search.SearchService.Companion.json
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 
-private const val PERPLEXITY_ENDPOINT = "https://api.perplexity.ai/search"
-private const val TAG = "PerplexitySearchService"
-
+/** Perplexity Search API. Optional token budgets are sent only when positive. */
 object PerplexitySearchService : SearchService<SearchServiceOptions.PerplexityOptions> {
     override val name: String = "Perplexity"
 
     @Composable
-    override fun Description() {
-        val uriHandler = LocalUriHandler.current
-        TextButton(
-            onClick = {
-                uriHandler.openUri("https://www.perplexity.ai/settings/api")
-            }
-        ) {
-            Text(stringResource(R.string.click_to_get_api_key))
-        }
-    }
+    override fun Description() = ApiKeyLink("https://www.perplexity.ai/settings/api")
 
-    override fun parameters(options: SearchServiceOptions.PerplexityOptions): InputSchema? =
-        InputSchema.Obj(
-            properties = buildJsonObject {
-                put("query", buildJsonObject {
-                    put("type", "string")
-                    put("description", "search keyword")
-                })
-            },
-            required = listOf("query")
-        )
+    override fun parameters(options: SearchServiceOptions.PerplexityOptions): InputSchema? = querySchema()
 
     override fun scrapingParameters(options: SearchServiceOptions.PerplexityOptions): InputSchema? = null
 
     override suspend fun search(
         params: JsonObject,
         commonOptions: SearchCommonOptions,
-        serviceOptions: SearchServiceOptions.PerplexityOptions
-    ): Result<SearchResult> = withContext(Dispatchers.IO) {
-        runCatching {
-            if (serviceOptions.apiKey.isBlank()) {
-                error("Perplexity API key is required")
-            }
-
-            val query = params["query"]?.jsonPrimitive?.content
-                ?: error("query is required")
-
-            val body = buildJsonObject {
-                put("query", JsonPrimitive(query))
-                put("max_results", JsonPrimitive(commonOptions.resultSize))
-                serviceOptions.maxTokens?.let {
-                    if (it > 0) {
-                        put("max_tokens", JsonPrimitive(it))
-                    }
-                }
-                serviceOptions.maxTokensPerPage?.let {
-                    if (it > 0) {
-                        put("max_tokens_per_page", JsonPrimitive(it))
-                    }
-                }
-            }
-
-            Log.i(TAG, "search: $body")
-
-            val request = Request.Builder()
-                .url(PERPLEXITY_ENDPOINT)
-                .post(body.toString().toRequestBody())
-                .addHeader("Authorization", "Bearer ${serviceOptions.apiKey}")
-                .addHeader("Content-Type", "application/json")
-                .build()
-
-            val response = httpClient.newCall(request).await()
-            if (response.isSuccessful) {
-                val responseBody = response.body.string().let {
-                    json.decodeFromString<PerplexityResponse>(it)
-                }
-
-                val items = responseBody.results
-                    .filter { !it.title.isNullOrBlank() && !it.url.isNullOrBlank() }
-                    .take(commonOptions.resultSize)
-                    .map {
-                        SearchResultItem(
-                            title = it.title!!,
-                            url = it.url!!,
-                            text = it.snippet ?: it.text ?: ""
-                        )
-                    }
-
-                return@withContext Result.success(
-                    SearchResult(
-                        answer = responseBody.answer,
-                        items = items
-                    )
-                )
-            } else {
-                error("response failed #${response.code}: ${response.body.string()}")
-            }
+        serviceOptions: SearchServiceOptions.PerplexityOptions,
+    ): Result<SearchResult> = providerCall {
+        check(serviceOptions.apiKey.isNotBlank()) { "Perplexity API key is required" }
+        val payload = buildJsonObject {
+            put("query", params.requiredTextArg("query"))
+            put("max_results", commonOptions.resultSize)
+            serviceOptions.maxTokens?.takeIf { it > 0 }?.let { put("max_tokens", it) }
+            serviceOptions.maxTokensPerPage?.takeIf { it > 0 }?.let { put("max_tokens_per_page", it) }
         }
+        val headers = mapOf(
+            "Authorization" to "Bearer ${serviceOptions.apiKey}",
+            "Content-Type" to "application/json",
+        )
+        val reply = send(jsonPost("https://api.perplexity.ai/search", payload, headers))
+        check(reply.ok) { "response failed #${reply.code}: ${reply.body}" }
+        val answer = reply.decoded<Answer>()
+        val items = answer.results.mapNotNull { hit ->
+            val title = hit.title?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val url = hit.url?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            SearchResult.SearchResultItem(title = title, url = url, text = hit.snippet ?: hit.text ?: "")
+        }.take(commonOptions.resultSize)
+        SearchResult(answer = answer.answer, items = items)
     }
 
     override suspend fun scrape(
         params: JsonObject,
         commonOptions: SearchCommonOptions,
-        serviceOptions: SearchServiceOptions.PerplexityOptions
-    ): Result<ScrapedResult> {
-        return Result.failure(Exception("Scraping is not supported for Perplexity"))
-    }
+        serviceOptions: SearchServiceOptions.PerplexityOptions,
+    ): Result<ScrapedResult> = scrapeUnsupported("Perplexity")
 
     @Serializable
-    private data class PerplexityResponse(
-        val answer: String? = null,
-        val results: List<ResultItem> = emptyList()
-    ) {
-        @Serializable
-        data class ResultItem(
-            val title: String? = null,
-            val url: String? = null,
-            val snippet: String? = null,
-            @SerialName("text") val text: String? = null,
-        )
-    }
+    private class Answer(val answer: String? = null, val results: List<Hit> = emptyList())
+
+    @Serializable
+    private class Hit(
+        val title: String? = null,
+        val url: String? = null,
+        val snippet: String? = null,
+        val text: String? = null,
+    )
 }

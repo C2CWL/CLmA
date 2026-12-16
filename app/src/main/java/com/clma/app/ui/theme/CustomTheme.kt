@@ -1,15 +1,23 @@
 package com.clma.app.ui.theme
 
 import androidx.compose.material3.ColorScheme
+import com.clma.material3.toColorScheme
 import dynamiccolor.ColorSpecs
 import dynamiccolor.DynamicScheme
 import dynamiccolor.Variant
 import hct.Hct
 import kotlinx.serialization.Serializable
-import com.clma.material3.toColorScheme
 import palettes.TonalPalette
 import kotlin.uuid.Uuid
 
+/**
+ * A theme created by the user from one to three colours. Stored in settings, so the serialized
+ * field names and defaults must not change.
+ *
+ * The colour scheme is generated with Material You "tonal spot" at the default spec, platform and
+ * contrast. When the user picks a secondary or tertiary colour, that colour's tonal palette
+ * replaces the generated one.
+ */
 @Serializable
 data class CustomTheme(
     val id: String = Uuid.random().toString(),
@@ -19,50 +27,33 @@ data class CustomTheme(
     val tertiaryColorArgb: Long? = null,
 ) {
     fun generateColorScheme(dark: Boolean): ColorScheme {
-        val sourceHct = Hct.fromInt(primaryColorArgb.toInt())
+        val seed = Hct.fromInt(primaryColorArgb.toInt())
+        val variant = Variant.TONAL_SPOT
         val specVersion = DynamicScheme.DEFAULT_SPEC_VERSION
         val platform = DynamicScheme.DEFAULT_PLATFORM
-        val contrastLevel = 0.0
-        val colorSpec = ColorSpecs.get(specVersion)
+        val contrast = 0.0
+        val spec = ColorSpecs.get(specVersion)
 
-        val primaryPalette = colorSpec.getPrimaryPalette(
-            Variant.TONAL_SPOT, sourceHct, dark, platform, contrastLevel,
-        )
-        val secondaryPalette = if (secondaryColorArgb != null) {
-            TonalPalette.fromInt(secondaryColorArgb.toInt())
-        } else {
-            colorSpec.getSecondaryPalette(
-                Variant.TONAL_SPOT, sourceHct, dark, platform, contrastLevel,
-            )
-        }
-        val tertiaryPalette = if (tertiaryColorArgb != null) {
-            TonalPalette.fromInt(tertiaryColorArgb.toInt())
-        } else {
-            colorSpec.getTertiaryPalette(
-                Variant.TONAL_SPOT, sourceHct, dark, platform, contrastLevel,
-            )
-        }
+        val secondary = secondaryColorArgb
+            ?.let { TonalPalette.fromInt(it.toInt()) }
+            ?: spec.getSecondaryPalette(variant, seed, dark, platform, contrast)
+        val tertiary = tertiaryColorArgb
+            ?.let { TonalPalette.fromInt(it.toInt()) }
+            ?: spec.getTertiaryPalette(variant, seed, dark, platform, contrast)
 
-        val scheme = DynamicScheme(
-            sourceHct,
-            Variant.TONAL_SPOT,
+        return DynamicScheme(
+            seed,
+            variant,
             dark,
-            contrastLevel,
+            contrast,
             platform,
             specVersion,
-            primaryPalette,
-            secondaryPalette,
-            tertiaryPalette,
-            colorSpec.getNeutralPalette(
-                Variant.TONAL_SPOT, sourceHct, dark, platform, contrastLevel,
-            ),
-            colorSpec.getNeutralVariantPalette(
-                Variant.TONAL_SPOT, sourceHct, dark, platform, contrastLevel,
-            ),
-            colorSpec.getErrorPalette(
-                Variant.TONAL_SPOT, sourceHct, dark, platform, contrastLevel,
-            ),
-        )
-        return scheme.toColorScheme()
+            spec.getPrimaryPalette(variant, seed, dark, platform, contrast),
+            secondary,
+            tertiary,
+            spec.getNeutralPalette(variant, seed, dark, platform, contrast),
+            spec.getNeutralVariantPalette(variant, seed, dark, platform, contrast),
+            spec.getErrorPalette(variant, seed, dark, platform, contrast),
+        ).toColorScheme()
     }
 }

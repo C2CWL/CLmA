@@ -7,35 +7,37 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Shapes
 import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
-import kotlinx.serialization.Serializable
 import com.clma.app.data.datastore.Settings
 import com.clma.app.ui.hooks.rememberAmoledDarkMode
 import com.clma.app.ui.hooks.rememberCurrentColorMode
 import com.clma.app.ui.hooks.rememberUserSettingsState
+import kotlinx.serialization.Serializable
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-private val ExtendLightColors = lightExtendColors()
-private val ExtendDarkColors = darkExtendColors()
-val LocalExtendColors = compositionLocalOf { ExtendLightColors }
+private val lightExtendedPalette = lightExtendColors()
+private val darkExtendedPalette = darkExtendColors()
+
+val LocalExtendColors = compositionLocalOf { lightExtendedPalette }
 
 val LocalDarkMode = compositionLocalOf { false }
 
+/** Light / dark / follow-system choice. Serialized by name, so entry names must not change. */
 @Serializable
 enum class ColorMode {
     SYSTEM,
@@ -43,30 +45,50 @@ enum class ColorMode {
     DARK
 }
 
+/**
+ * Colour scheme for the given settings and dark/light state. Priority:
+ * random accent colour, then wallpaper dynamic colour (Android 12+), then the theme chosen by id
+ * (built-in or user-made; unknown ids fall back to Sakura). AMOLED dark mode is applied last.
+ */
 @Composable
 internal fun appColorScheme(settings: Settings, darkTheme: Boolean): ColorScheme {
     val amoledDarkMode by rememberAmoledDarkMode()
 
     val randomAccent = if (settings.randomThemeColor) rememberRandomThemeAccent().value else null
-    val colorScheme = when {
+    val chosen = when {
         randomAccent != null -> remember(randomAccent, darkTheme) {
             CustomTheme(primaryColorArgb = randomAccent).generateColorScheme(dark = darkTheme)
         }
+
         settings.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
+
         else -> {
             val theme = findThemeById(settings.themeId, settings.customThemes)
                 ?: findPresetTheme(settings.themeId)
             theme.getColorScheme(dark = darkTheme)
         }
     }
-    return remember(darkTheme, amoledDarkMode, colorScheme) {
-        colorScheme.withAmoledDarkMode(enabled = darkTheme && amoledDarkMode)
+    return remember(darkTheme, amoledDarkMode, chosen) {
+        chosen.withAmoledDarkMode(enabled = darkTheme && amoledDarkMode)
     }
 }
 
+private val appShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(20.dp),
+    extraLarge = RoundedCornerShape(28.dp),
+)
+
+/**
+ * App theme. The name is kept because it is referenced throughout the app.
+ * Also sets the status and navigation bar icon colours for the duration of this theme and
+ * restores the previous ones when it leaves, so nested themes do not leave wrong icon colours.
+ */
 @Composable
 fun RikkahubTheme(
     colorMode: ColorMode = rememberCurrentColorMode(),
@@ -79,64 +101,49 @@ fun RikkahubTheme(
         ColorMode.LIGHT -> false
         ColorMode.DARK -> true
     }
-    val colorSchemeConverted = appColorScheme(settings, darkTheme)
+    val scheme = appColorScheme(settings, darkTheme)
 
-    val extendColors = if (darkTheme) ExtendDarkColors else ExtendLightColors
-
-    // 更新状态栏图标颜色
     val view = LocalView.current
     if (!view.isInEditMode) {
         DisposableEffect(view, darkTheme) {
-            val window = (view.context as Activity).window
-            val controller = WindowCompat.getInsetsController(window, view)
-            val previousLightStatusBars = controller.isAppearanceLightStatusBars
-            val previousLightNavigationBars = controller.isAppearanceLightNavigationBars
-            controller.apply {
-                isAppearanceLightStatusBars = !darkTheme
-                isAppearanceLightNavigationBars = !darkTheme
-            }
+            val controller = WindowCompat.getInsetsController((view.context as Activity).window, view)
+            val savedStatusBars = controller.isAppearanceLightStatusBars
+            val savedNavigationBars = controller.isAppearanceLightNavigationBars
+            controller.isAppearanceLightStatusBars = !darkTheme
+            controller.isAppearanceLightNavigationBars = !darkTheme
             onDispose {
-                // 嵌套主题（如终端的深色主题）退出时恢复原有系统栏图标颜色。
-                controller.isAppearanceLightStatusBars = previousLightStatusBars
-                controller.isAppearanceLightNavigationBars = previousLightNavigationBars
+                controller.isAppearanceLightStatusBars = savedStatusBars
+                controller.isAppearanceLightNavigationBars = savedNavigationBars
             }
         }
     }
 
-    // Both off by default: the typography is unchanged and the font scale multiplier is 1.0.
+    // Defaults leave typography unchanged and the font scale multiplier at 1.0.
     val typography = rememberAppTypography(settings.displaySetting)
-    val (appDensity, baseFontScale) = rememberAppDensity(settings.displaySetting)
-
-    val miuixShapes = Shapes(
-        extraSmall = RoundedCornerShape(8.dp),
-        small = RoundedCornerShape(12.dp),
-        medium = RoundedCornerShape(16.dp),
-        large = RoundedCornerShape(20.dp),
-        extraLarge = RoundedCornerShape(28.dp),
-    )
+    val (density, baseFontScale) = rememberAppDensity(settings.displaySetting)
 
     CompositionLocalProvider(
         LocalDarkMode provides darkTheme,
-        LocalExtendColors provides extendColors,
-        LocalDensity provides appDensity,
+        LocalExtendColors provides if (darkTheme) darkExtendedPalette else lightExtendedPalette,
+        LocalDensity provides density,
         LocalBaseFontScale provides baseFontScale,
     ) {
         MiuixTheme(
-            colors = colorSchemeConverted.toMiuixColors(darkTheme),
+            colors = scheme.toMiuixColors(darkTheme),
             textStyles = typography.toMiuixTextStyles(),
         ) {
             MaterialExpressiveTheme(
-                colorScheme = colorSchemeConverted,
+                colorScheme = scheme,
                 typography = typography,
-                shapes = miuixShapes,
+                shapes = appShapes,
                 content = content,
-                motionScheme = MotionScheme.expressive()
+                motionScheme = MotionScheme.expressive(),
             )
         }
     }
 }
 
-val MaterialTheme.extendColors
+val MaterialTheme.extendColors: ExtendColors
     @Composable
     @ReadOnlyComposable
     get() = LocalExtendColors.current
