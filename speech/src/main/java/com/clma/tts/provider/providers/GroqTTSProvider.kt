@@ -1,72 +1,26 @@
 package com.clma.tts.provider.providers
 
 import android.content.Context
-import android.util.Log
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
 import com.clma.tts.model.AudioChunk
 import com.clma.tts.model.AudioFormat
 import com.clma.tts.model.TTSRequest
-import com.clma.tts.net.SpeechHttp
 import com.clma.tts.provider.TTSProvider
-import com.clma.tts.provider.TTSProviderException
 import com.clma.tts.provider.TTSProviderSetting
-import okhttp3.MediaType.Companion.toMediaType
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
-import org.json.JSONObject
 
-private const val TAG = "GroqTTSProvider"
-
+/** Groq's OpenAI-compatible speech endpoint; always asks for WAV. */
 class GroqTTSProvider : TTSProvider<TTSProviderSetting.Groq> {
-    private val httpClient = SpeechHttp.client(120)
-
     override fun generateSpeech(
         context: Context,
         providerSetting: TTSProviderSetting.Groq,
-        request: TTSRequest
+        request: TTSRequest,
     ): Flow<AudioChunk> = flow {
-        val requestBody = JSONObject().apply {
-            put("model", providerSetting.model)
-            put("input", request.text)
-            put("voice", providerSetting.voice)
-            put("response_format", "wav")
-        }
-
-        Log.i(TAG, "generateSpeech: $requestBody")
-
-        val httpRequest = Request.Builder()
-            .url("${providerSetting.baseUrl}/audio/speech")
-            .addHeader("Authorization", "Bearer ${providerSetting.apiKey}")
-            .addHeader("Content-Type", "application/json")
-            .post(requestBody.toString().toRequestBody("application/json".toMediaType()))
-            .build()
-
-        val response = httpClient.newCall(httpRequest).execute()
-
-        if (!response.isSuccessful) {
-            Log.e(TAG, "generateSpeech: ${response.code} ${response.message}")
-            Log.e(TAG, "generateSpeech: ${response.body?.string()}")
-            throw TTSProviderException(
-                message = "Groq TTS request failed: ${response.code} ${response.message}",
-                statusCode = response.code
-            )
-        }
-
-        val audioData = response.body.bytes()
-
-        emit(
-            AudioChunk(
-                data = audioData,
-                format = AudioFormat.WAV,
-                isLast = true,
-                metadata = mapOf(
-                    "provider" to "groq",
-                    "model" to providerSetting.model,
-                    "voice" to providerSetting.voice,
-                    "response_format" to "wav"
-                )
-            )
-        )
+        val clip = downloadClip(groqSpeechCall(providerSetting, request.text), "Groq TTS", "GroqTTS")
+        emit(AudioChunk(data = clip, format = AudioFormat.WAV, isLast = true))
     }
 }
+
+internal fun groqSpeechCall(setting: TTSProviderSetting.Groq, text: String): Request =
+    openAICompatibleSpeechCall(setting.baseUrl, setting.apiKey, setting.model, setting.voice, text, "wav")
