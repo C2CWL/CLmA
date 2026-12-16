@@ -1,33 +1,21 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 export type ThemeMode = "dark" | "light" | "system";
 export type Theme = ThemeMode;
 export type ColorTheme = "default" | "claude" | "t3-chat" | "mono" | "bubblegum" | "custom";
 
-export const COLOR_THEMES: ColorTheme[] = [
-  "default",
-  "claude",
-  "t3-chat",
-  "mono",
-  "bubblegum",
-  "custom",
-];
-
-const COLOR_THEME_STORAGE_SUFFIX = "-color";
-const CUSTOM_THEME_LIGHT_STORAGE_SUFFIX = "-custom-light";
-const CUSTOM_THEME_DARK_STORAGE_SUFFIX = "-custom-dark";
-const CUSTOM_THEME_STYLE_ID = "rikkahub-custom-theme";
-
-type ThemeProviderProps = {
-  children: React.ReactNode;
-  defaultTheme?: ThemeMode;
-  defaultColorTheme?: ColorTheme;
-  storageKey?: string;
-};
+export const COLOR_THEMES: ColorTheme[] = ["default", "claude", "t3-chat", "mono", "bubblegum", "custom"];
 
 export type CustomThemeCss = {
   light: string;
   dark: string;
+};
+
+type ThemeProviderProps = {
+  children: ReactNode;
+  defaultTheme?: ThemeMode;
+  defaultColorTheme?: ColorTheme;
+  storageKey?: string;
 };
 
 type ThemeProviderState = {
@@ -39,175 +27,136 @@ type ThemeProviderState = {
   setCustomThemeCss: (theme: CustomThemeCss) => void;
 };
 
-const initialState: ThemeProviderState = {
+// localStorage keys are derived from storageKey; existing users' choices depend on them.
+const DEFAULT_STORAGE_KEY = "vite-ui-theme";
+const CUSTOM_STYLE_ELEMENT_ID = "rikkahub-custom-theme";
+
+const ThemeProviderContext = createContext<ThemeProviderState>({
   theme: "system",
   colorTheme: "default",
-  customThemeCss: {
-    light: "",
-    dark: "",
-  },
+  customThemeCss: { light: "", dark: "" },
   setTheme: () => null,
   setColorTheme: () => null,
   setCustomThemeCss: () => null,
-};
+});
 
-const ThemeProviderContext = createContext<ThemeProviderState>(initialState);
+const isThemeMode = (value: string | null): value is ThemeMode =>
+  value === "light" || value === "dark" || value === "system";
 
-function isThemeMode(value: string | null): value is ThemeMode {
-  return value === "light" || value === "dark" || value === "system";
-}
+const isColorTheme = (value: string | null): value is ColorTheme =>
+  value !== null && (COLOR_THEMES as string[]).includes(value);
 
-function isColorTheme(value: string | null): value is ColorTheme {
-  return !!value && COLOR_THEMES.includes(value as ColorTheme);
-}
-
-function removeBlacklistedCss(value: string): string {
-  return value
+/** Drops Tailwind's @theme inline block and top-level body rules, which would leak outside the custom theme. */
+function stripUnsupportedRules(css: string): string {
+  return css
     .replace(/@theme\s+inline\s*\{[\s\S]*?\}/g, "")
     .replace(/(^|\n)\s*body\s*\{[\s\S]*?\}/g, "")
     .trim();
 }
 
+/**
+ * Makes custom CSS apply only while the custom colour theme is active by rewriting its
+ * :root / .dark selectors. CSS without such a selector is wrapped in one.
+ */
 function scopeCustomThemeCss(value: string, mode: "light" | "dark"): string {
-  const trimmed = value.trim();
-  if (!trimmed) {
-    return "";
-  }
-
-  const filtered = removeBlacklistedCss(trimmed);
-  if (!filtered) {
-    return "";
-  }
+  const css = stripUnsupportedRules(value.trim());
+  if (css === "") return "";
 
   if (mode === "light") {
-    const scoped = filtered.replace(
+    const scoped = css.replace(
       /(^|\n)\s*:root(?!\.dark)(?!\[data-theme="custom"\])\s*\{/g,
       '$1:root[data-theme="custom"] {',
     );
-
-    if (/:root\[data-theme="custom"\]\s*\{/.test(scoped)) {
-      return scoped;
-    }
-
-    return `:root[data-theme="custom"] {\n${filtered}\n}`;
+    return /:root\[data-theme="custom"\]\s*\{/.test(scoped)
+      ? scoped
+      : ':root[data-theme="custom"] {\n' + css + "\n}";
   }
 
-  const scopedDarkRoot = filtered.replace(
-    /(^|\n)\s*:root\.dark(?!\[data-theme="custom"\])\s*\{/g,
-    '$1:root.dark[data-theme="custom"] {',
-  );
-  const scoped = scopedDarkRoot.replace(
-    /(^|\n)\s*\.dark(?![a-zA-Z0-9_-])\s*\{/g,
-    '$1:root.dark[data-theme="custom"] {',
-  );
-
-  if (/:root\.dark\[data-theme="custom"\]\s*\{/.test(scoped)) {
-    return scoped;
-  }
-
-  return `:root.dark[data-theme="custom"] {\n${filtered}\n}`;
+  const scoped = css
+    .replace(/(^|\n)\s*:root\.dark(?!\[data-theme="custom"\])\s*\{/g, '$1:root.dark[data-theme="custom"] {')
+    .replace(/(^|\n)\s*\.dark(?![a-zA-Z0-9_-])\s*\{/g, '$1:root.dark[data-theme="custom"] {');
+  return /:root\.dark\[data-theme="custom"\]\s*\{/.test(scoped)
+    ? scoped
+    : ':root.dark[data-theme="custom"] {\n' + css + "\n}";
 }
 
 export function ThemeProvider({
   children,
   defaultTheme = "system",
   defaultColorTheme = "default",
-  storageKey = "vite-ui-theme",
+  storageKey = DEFAULT_STORAGE_KEY,
   ...props
 }: ThemeProviderProps) {
-  const colorThemeStorageKey = `${storageKey}${COLOR_THEME_STORAGE_SUFFIX}`;
-  const customThemeLightStorageKey = `${storageKey}${CUSTOM_THEME_LIGHT_STORAGE_SUFFIX}`;
-  const customThemeDarkStorageKey = `${storageKey}${CUSTOM_THEME_DARK_STORAGE_SUFFIX}`;
+  const keys = {
+    mode: storageKey,
+    color: storageKey + "-color",
+    customLight: storageKey + "-custom-light",
+    customDark: storageKey + "-custom-dark",
+  };
 
-  const [theme, setTheme] = useState<ThemeMode>(() => {
-    const stored = localStorage.getItem(storageKey);
+  const [theme, setThemeState] = useState<ThemeMode>(() => {
+    const stored = localStorage.getItem(keys.mode);
     return isThemeMode(stored) ? stored : defaultTheme;
   });
-
-  const [colorTheme, setColorTheme] = useState<ColorTheme>(() => {
-    const stored = localStorage.getItem(colorThemeStorageKey);
+  const [colorTheme, setColorThemeState] = useState<ColorTheme>(() => {
+    const stored = localStorage.getItem(keys.color);
     return isColorTheme(stored) ? stored : defaultColorTheme;
   });
-
-  const [customThemeCss, setCustomThemeCss] = useState<CustomThemeCss>(() => ({
-    light: localStorage.getItem(customThemeLightStorageKey) ?? "",
-    dark: localStorage.getItem(customThemeDarkStorageKey) ?? "",
+  const [customThemeCss, setCustomThemeCssState] = useState<CustomThemeCss>(() => ({
+    light: localStorage.getItem(keys.customLight) ?? "",
+    dark: localStorage.getItem(keys.customDark) ?? "",
   }));
 
+  // Light/dark class on <html>; "system" follows and listens to the OS preference.
   useEffect(() => {
-    const root = window.document.documentElement;
-    const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
-
-    const applyMode = (mode: ThemeMode) => {
+    const root = document.documentElement;
+    const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
+    const apply = () => {
+      const resolved = theme === "system" ? (darkQuery.matches ? "dark" : "light") : theme;
       root.classList.remove("light", "dark");
-
-      if (mode === "system") {
-        root.classList.add(mediaQuery.matches ? "dark" : "light");
-        return;
-      }
-
-      root.classList.add(mode);
+      root.classList.add(resolved);
     };
-
-    applyMode(theme);
-
-    if (theme !== "system") {
-      return;
-    }
-
-    const onSystemThemeChange = () => {
-      applyMode("system");
-    };
-
-    mediaQuery.addEventListener("change", onSystemThemeChange);
-
-    return () => {
-      mediaQuery.removeEventListener("change", onSystemThemeChange);
-    };
+    apply();
+    if (theme !== "system") return;
+    darkQuery.addEventListener("change", apply);
+    return () => darkQuery.removeEventListener("change", apply);
   }, [theme]);
 
   useEffect(() => {
-    const root = window.document.documentElement;
-    root.dataset.theme = colorTheme;
+    document.documentElement.dataset.theme = colorTheme;
   }, [colorTheme]);
 
   useEffect(() => {
-    const lightCss = scopeCustomThemeCss(customThemeCss.light, "light");
-    const darkCss = scopeCustomThemeCss(customThemeCss.dark, "dark");
-    const cssBlocks = [lightCss, darkCss].filter(Boolean).join("\n\n");
-
-    const existingStyle = document.getElementById(CUSTOM_THEME_STYLE_ID);
-
-    if (!cssBlocks) {
-      existingStyle?.remove();
+    const css = [scopeCustomThemeCss(customThemeCss.light, "light"), scopeCustomThemeCss(customThemeCss.dark, "dark")]
+      .filter((part) => part !== "")
+      .join("\n\n");
+    const existing = document.getElementById(CUSTOM_STYLE_ELEMENT_ID);
+    if (css === "") {
+      existing?.remove();
       return;
     }
-
-    const styleElement = existingStyle ?? document.createElement("style");
-    styleElement.id = CUSTOM_THEME_STYLE_ID;
-    styleElement.textContent = cssBlocks;
-
-    if (!existingStyle) {
-      document.head.appendChild(styleElement);
-    }
+    const style = existing ?? document.createElement("style");
+    style.id = CUSTOM_STYLE_ELEMENT_ID;
+    style.textContent = css;
+    if (!existing) document.head.appendChild(style);
   }, [customThemeCss.dark, customThemeCss.light]);
 
-  const value = {
+  const value: ThemeProviderState = {
     theme,
     colorTheme,
     customThemeCss,
-    setTheme: (theme: ThemeMode) => {
-      localStorage.setItem(storageKey, theme);
-      setTheme(theme);
+    setTheme: (next) => {
+      localStorage.setItem(keys.mode, next);
+      setThemeState(next);
     },
-    setColorTheme: (theme: ColorTheme) => {
-      localStorage.setItem(colorThemeStorageKey, theme);
-      setColorTheme(theme);
+    setColorTheme: (next) => {
+      localStorage.setItem(keys.color, next);
+      setColorThemeState(next);
     },
-    setCustomThemeCss: (themeCss: CustomThemeCss) => {
-      localStorage.setItem(customThemeLightStorageKey, themeCss.light);
-      localStorage.setItem(customThemeDarkStorageKey, themeCss.dark);
-      setCustomThemeCss(themeCss);
+    setCustomThemeCss: (next) => {
+      localStorage.setItem(keys.customLight, next.light);
+      localStorage.setItem(keys.customDark, next.dark);
+      setCustomThemeCssState(next);
     },
   };
 
@@ -220,8 +169,6 @@ export function ThemeProvider({
 
 export const useTheme = () => {
   const context = useContext(ThemeProviderContext);
-
   if (context === undefined) throw new Error("useTheme must be used within a ThemeProvider");
-
   return context;
 };

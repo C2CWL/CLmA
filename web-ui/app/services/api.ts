@@ -1,4 +1,11 @@
-import ky, { type Options, HTTPError } from "ky";
+import ky, { HTTPError, type Options } from "ky";
+
+// Browser storage key and window event name shared with the auth gate; must stay unchanged.
+const AUTH_STORAGE_KEY = "rikkahub:web-auth";
+const AUTH_REQUIRED_EVENT = "rikkahub:web-auth-required";
+// Treat a token as expired slightly early so it does not die mid-request.
+const EXPIRY_MARGIN_MS = 10_000;
+const REQUEST_TIMEOUT_MS = 30_000;
 
 interface ErrorResponse {
   error: string;
@@ -25,169 +32,124 @@ export class ApiError extends Error {
   }
 }
 
-const WEB_AUTH_STORAGE_KEY = "rikkahub:web-auth";
-const WEB_AUTH_REQUIRED_EVENT = "rikkahub:web-auth-required";
-const WEB_AUTH_EXPIRY_SKEW_MILLIS = 10_000;
+const inBrowser = () => typeof window !== "undefined";
 
-function isBrowser(): boolean {
-  return typeof window !== "undefined";
-}
-
-function readStoredWebAuth(): WebAuthTokenResponse | null {
-  if (!isBrowser()) return null;
-  const raw = window.localStorage.getItem(WEB_AUTH_STORAGE_KEY);
+function loadStoredAuth(): WebAuthTokenResponse | null {
+  if (!inBrowser()) return null;
+  const raw = window.localStorage.getItem(AUTH_STORAGE_KEY);
   if (!raw) return null;
-
   try {
-    const parsed = JSON.parse(raw) as Partial<WebAuthTokenResponse>;
-    if (typeof parsed.token !== "string" || typeof parsed.expiresAt !== "number") {
-      return null;
-    }
-    return { token: parsed.token, expiresAt: parsed.expiresAt };
+    const value = JSON.parse(raw) as unknown;
+    if (typeof value !== "object" || value === null) return null;
+    const { token, expiresAt } = value as Partial<WebAuthTokenResponse>;
+    if (typeof token !== "string" || typeof expiresAt !== "number") return null;
+    return { token, expiresAt };
   } catch {
     return null;
   }
 }
 
-function isWebAuthExpired(expiresAt: number): boolean {
-  return Date.now() >= expiresAt - WEB_AUTH_EXPIRY_SKEW_MILLIS;
+export function setWebAuthToken(token: string, expiresAt: number): void {
+  if (!inBrowser()) return;
+  window.localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify({ token, expiresAt }));
 }
 
-function getValidWebAuthToken(): string | null {
-  const auth = readStoredWebAuth();
+export function clearWebAuthToken(): void {
+  if (!inBrowser()) return;
+  window.localStorage.removeItem(AUTH_STORAGE_KEY);
+}
+
+function currentToken(): string | null {
+  const auth = loadStoredAuth();
   if (!auth) return null;
-  if (isWebAuthExpired(auth.expiresAt)) {
-    clearWebAuthToken();
-    return null;
-  }
-  return auth.token;
+  const expired = Date.now() >= auth.expiresAt - EXPIRY_MARGIN_MS;
+  if (!expired) return auth.token;
+  clearWebAuthToken();
+  return null;
 }
 
-function dispatchWebAuthRequired(detail: WebAuthRequiredEventDetail) {
-  if (!isBrowser()) return;
-  window.dispatchEvent(new CustomEvent<WebAuthRequiredEventDetail>(WEB_AUTH_REQUIRED_EVENT, { detail }));
+function notifyAuthRequired(detail: WebAuthRequiredEventDetail) {
+  if (!inBrowser()) return;
+  window.dispatchEvent(new CustomEvent<WebAuthRequiredEventDetail>(AUTH_REQUIRED_EVENT, { detail }));
 }
 
-const kyInstance = ky.create({
+export function onWebAuthRequired(listener: (detail: WebAuthRequiredEventDetail) => void): () => void {
+  if (!inBrowser()) return () => {};
+  const handler = (event: Event) => listener((event as CustomEvent<WebAuthRequiredEventDetail>).detail);
+  window.addEventListener(AUTH_REQUIRED_EVENT, handler);
+  return () => window.removeEventListener(AUTH_REQUIRED_EVENT, handler);
+}
+
+const http = ky.create({
   prefixUrl: "/api",
-  timeout: 30000,
+  timeout: REQUEST_TIMEOUT_MS,
   hooks: {
     beforeRequest: [
       (request) => {
-        const token = getValidWebAuthToken();
-        if (!token || request.headers.has("Authorization")) return;
-        request.headers.set("Authorization", `Bearer ${token}`);
+        if (request.headers.has("Authorization")) return;
+        const token = currentToken();
+        if (token) request.headers.set("Authorization", "Bearer " + token);
       },
     ],
   },
 });
 
-async function handleError(error: unknown): Promise<never> {
-  if (error instanceof HTTPError) {
-    const { response } = error;
-    let errorData: ErrorResponse | undefined;
-    try {
-      errorData = await response.json();
-    } catch {
-      // Ignore JSON parse error
-    }
-    const code = errorData?.code ?? response.status;
-    const message = errorData?.error ?? error.message;
-    const isAuthTokenEndpoint = response.url.includes("/api/auth/token");
-    if (code === 401 && !isAuthTokenEndpoint) {
-      clearWebAuthToken();
-      dispatchWebAuthRequired({ message, code });
-    }
-    throw new ApiError(message, code);
+/** Turns ky errors into ApiError, and on 401 (except a failed login) asks the UI to show the login gate. */
+async function toApiError(error: unknown): Promise<never> {
+  if (!(error instanceof HTTPError)) throw error;
+
+  const { response } = error;
+  let body: ErrorResponse | undefined;
+  try {
+    body = (await response.json()) as ErrorResponse;
+  } catch {
+    body = undefined;
   }
-  throw error;
+  const code = body?.code ?? response.status;
+  const message = body?.error ?? error.message;
+
+  if (code === 401 && !response.url.includes("/api/auth/token")) {
+    clearWebAuthToken();
+    notifyAuthRequired({ message, code });
+  }
+  throw new ApiError(message, code);
 }
 
-export function setWebAuthToken(token: string, expiresAt: number): void {
-  if (!isBrowser()) return;
-  window.localStorage.setItem(WEB_AUTH_STORAGE_KEY, JSON.stringify({ token, expiresAt }));
+async function attempt<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    return toApiError(error);
+  }
 }
 
-export function clearWebAuthToken(): void {
-  if (!isBrowser()) return;
-  window.localStorage.removeItem(WEB_AUTH_STORAGE_KEY);
-}
-
-export function onWebAuthRequired(
-  listener: (detail: WebAuthRequiredEventDetail) => void,
-): () => void {
-  if (!isBrowser()) return () => {};
-
-  const handler = (event: Event) => {
-    const customEvent = event as CustomEvent<WebAuthRequiredEventDetail>;
-    listener(customEvent.detail);
-  };
-  window.addEventListener(WEB_AUTH_REQUIRED_EVENT, handler);
-
-  return () => {
-    window.removeEventListener(WEB_AUTH_REQUIRED_EVENT, handler);
-  };
-}
-
-/**
- * API client with unwrapped response data
- */
 const api = {
-  async getFile(path: string, signal?: AbortSignal): Promise<Blob> {
-    try {
-      return await kyInstance.get(path, { signal }).blob();
-    } catch (error) {
-      return handleError(error);
-    }
-  },
-  async get<T>(url: string, options?: Options): Promise<T> {
-    try {
-      return await kyInstance.get(url, options).json<T>();
-    } catch (error) {
-      return handleError(error);
-    }
-  },
-  async post<T>(url: string, data?: unknown, options?: Options): Promise<T> {
-    try {
-      return await kyInstance.post(url, { ...options, json: data }).json<T>();
-    } catch (error) {
-      return handleError(error);
-    }
-  },
-  async postMultipart<T>(url: string, formData: FormData, options?: Options): Promise<T> {
-    try {
-      return await kyInstance.post(url, { ...options, body: formData }).json<T>();
-    } catch (error) {
-      return handleError(error);
-    }
-  },
-  async put<T>(url: string, data?: unknown, options?: Options): Promise<T> {
-    try {
-      return await kyInstance.put(url, { ...options, json: data }).json<T>();
-    } catch (error) {
-      return handleError(error);
-    }
-  },
-  async patch<T>(url: string, data?: unknown, options?: Options): Promise<T> {
-    try {
-      return await kyInstance.patch(url, { ...options, json: data }).json<T>();
-    } catch (error) {
-      return handleError(error);
-    }
-  },
-  async delete<T>(url: string, options?: Options): Promise<T> {
-    try {
-      return await kyInstance.delete(url, options).json<T>();
-    } catch (error) {
-      return handleError(error);
-    }
-  },
+  getFile: (path: string, signal?: AbortSignal): Promise<Blob> =>
+    attempt(() => http.get(path, { signal }).blob()),
+
+  get: <T>(url: string, options?: Options): Promise<T> =>
+    attempt(() => http.get(url, options).json<T>()),
+
+  post: <T>(url: string, data?: unknown, options?: Options): Promise<T> =>
+    attempt(() => http.post(url, { ...options, json: data }).json<T>()),
+
+  postMultipart: <T>(url: string, formData: FormData, options?: Options): Promise<T> =>
+    attempt(() => http.post(url, { ...options, body: formData }).json<T>()),
+
+  put: <T>(url: string, data?: unknown, options?: Options): Promise<T> =>
+    attempt(() => http.put(url, { ...options, json: data }).json<T>()),
+
+  patch: <T>(url: string, data?: unknown, options?: Options): Promise<T> =>
+    attempt(() => http.patch(url, { ...options, json: data }).json<T>()),
+
+  delete: <T>(url: string, options?: Options): Promise<T> =>
+    attempt(() => http.delete(url, options).json<T>()),
 };
 
 export async function requestWebAuthToken(password: string): Promise<WebAuthTokenResponse> {
-  const response = await api.post<WebAuthTokenResponse>("auth/token", { password });
-  setWebAuthToken(response.token, response.expiresAt);
-  return response;
+  const result = await api.post<WebAuthTokenResponse>("auth/token", { password });
+  setWebAuthToken(result.token, result.expiresAt);
+  return result;
 }
 
 export interface SSEEvent<T> {
@@ -204,79 +166,71 @@ export interface SSECallbacks<T> {
 }
 
 /**
- * Create an SSE connection using ky (supports auth headers)
+ * Server-sent events over fetch (so the Authorization header can be sent).
+ * Resolves when the stream ends; errors are reported through callbacks.onError,
+ * intentional aborts are silent. callbacks.onClose always runs at the end.
  */
-async function sse<T>(
+export async function sse<T>(
   url: string,
   callbacks: SSECallbacks<T>,
   options?: Options & { signal?: AbortSignal },
 ): Promise<void> {
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
-
   try {
-    const response = await kyInstance.get(url, {
+    const response = await http.get(url, {
       ...options,
-      headers: {
-        ...options?.headers,
-        Accept: "text/event-stream",
-      },
+      headers: { ...options?.headers, Accept: "text/event-stream" },
       timeout: false,
     });
-
     callbacks.onOpen?.();
 
     reader = response.body?.getReader();
-    if (!reader) {
-      throw new ApiError("Response body is not readable", 0);
-    }
+    if (!reader) throw new ApiError("Response body is not readable", 0);
 
     const decoder = new TextDecoder();
-    let buffer = "";
-    let currentEvent = "message";
-    let currentData = "";
-    let currentId: string | undefined;
+    let pending = "";
+    let eventName = "message";
+    let dataLines: string[] = [];
+    let lastId: string | undefined;
 
-    while (true) {
+    const flush = () => {
+      if (dataLines.length > 0) {
+        try {
+          const data = JSON.parse(dataLines.join("\n")) as T;
+          callbacks.onMessage({ event: eventName, data, id: lastId });
+        } catch {
+          // Ignore payloads that are not JSON.
+        }
+      }
+      eventName = "message";
+      dataLines = [];
+      lastId = undefined;
+    };
+
+    for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
+      pending += decoder.decode(value, { stream: true });
 
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split("\n");
-      buffer = lines.pop() ?? "";
+      let newline = pending.indexOf("\n");
+      while (newline !== -1) {
+        const line = pending.slice(0, newline).replace(/\r$/, "");
+        pending = pending.slice(newline + 1);
+        newline = pending.indexOf("\n");
 
-      for (const line of lines) {
-        const trimmedLine = line.replace(/\r$/, "");
-        if (trimmedLine.startsWith("event:")) {
-          currentEvent = trimmedLine.slice(6).trim();
-        } else if (trimmedLine.startsWith("data:")) {
-          currentData += (currentData ? "\n" : "") + trimmedLine.slice(5).trim();
-        } else if (trimmedLine.startsWith("id:")) {
-          currentId = trimmedLine.slice(3).trim();
-        } else if (trimmedLine === "") {
-          if (currentData) {
-            try {
-              const data = JSON.parse(currentData) as T;
-              callbacks.onMessage({ event: currentEvent, data, id: currentId });
-            } catch {
-              // Ignore JSON parse error
-            }
-          }
-          currentEvent = "message";
-          currentData = "";
-          currentId = undefined;
-        }
+        if (line === "") flush();
+        else if (line.startsWith("event:")) eventName = line.slice(6).trim();
+        else if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
+        else if (line.startsWith("id:")) lastId = line.slice(3).trim();
       }
     }
   } catch (error) {
-    if (error instanceof Error && error.name === "AbortError") {
-      // Ignored: intentional abort
-    } else {
+    const aborted = error instanceof Error && error.name === "AbortError";
+    if (!aborted) {
       try {
-        await handleError(error);
-      } catch (handledError) {
-        callbacks.onError?.(
-          handledError instanceof Error ? handledError : new Error(String(handledError)),
-        );
+        await toApiError(error);
+      } catch (reported) {
+        callbacks.onError?.(reported instanceof Error ? reported : new Error(String(reported)));
       }
     }
   } finally {
@@ -285,5 +239,4 @@ async function sse<T>(
   }
 }
 
-export { sse };
 export default api;

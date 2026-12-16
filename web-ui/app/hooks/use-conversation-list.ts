@@ -1,4 +1,11 @@
-import * as React from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
 
 import api from "~/services/api";
 import { EVENT_CONVERSATION_LIST_INVALIDATE, subscribeToEvent } from "~/services/events";
@@ -16,15 +23,10 @@ export interface UseConversationListOptions {
   pageSize?: number;
   maxRefreshLimit?: number;
   /**
-   * Folder filter: `null` = unfiled (default "chats" view), a folder id = that folder.
-   * Passed to the backend as `folderId` ("none" for unfiled).
+   * Folder filter: null = unfiled (default "chats" view), a folder id = that folder.
+   * Passed to the backend as folderId ("none" for unfiled).
    */
   folderId?: string | null;
-}
-
-// Backend expects "none" for the unfiled view; a folder uuid otherwise.
-function toFolderQueryValue(folderId: string | null): string {
-  return folderId === null ? "none" : folderId;
 }
 
 interface ConversationSummaryUpdate {
@@ -39,7 +41,7 @@ interface ConversationSummaryUpdate {
 export interface UseConversationListResult {
   conversations: ConversationListDto[];
   activeId: string | null;
-  setActiveId: React.Dispatch<React.SetStateAction<string | null>>;
+  setActiveId: Dispatch<SetStateAction<string | null>>;
   loading: boolean;
   error: string | null;
   hasMore: boolean;
@@ -48,6 +50,29 @@ export interface UseConversationListResult {
   updateConversationSummary: (update: ConversationSummaryUpdate) => void;
 }
 
+const REFRESH_DEBOUNCE_MS = 250;
+const LOAD_FAILED_TEXT = "加载会话失败";
+
+const folderQuery = (folderId: string | null) => (folderId === null ? "none" : folderId);
+
+/** Pinned conversations first, then most recently updated. */
+function sortByPinAndRecency(items: ConversationListDto[]): ConversationListDto[] {
+  return [...items].sort((a, b) => {
+    if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
+    return b.updateAt - a.updateAt;
+  });
+}
+
+function fetchPage(offset: number, limit: number, folderId: string | null) {
+  return api.get<PagedResult<ConversationListDto>>("conversations/paged", {
+    searchParams: { offset, limit, folderId: folderQuery(folderId) },
+  });
+}
+
+/**
+ * Paged conversation list of the current assistant and folder, kept fresh by
+ * "conversation_list_invalidate" events (debounced) and by explicit refreshes.
+ */
 export function useConversationList({
   currentAssistantId,
   routeId = null,
@@ -56,222 +81,163 @@ export function useConversationList({
   maxRefreshLimit = 100,
   folderId = null,
 }: UseConversationListOptions): UseConversationListResult {
-  const [conversations, setConversations] = React.useState<ConversationListDto[]>([]);
-  const [activeId, setActiveId] = React.useState<string | null>(routeId ?? null);
-  const [loading, setLoading] = React.useState(true);
-  const [error, setError] = React.useState<string | null>(null);
-  const [hasMore, setHasMore] = React.useState(false);
-  const [refreshToken, setRefreshToken] = React.useState(0);
-  const nextOffsetRef = React.useRef<number | null>(0);
-  const currentAssistantIdRef = React.useRef<string | null>(currentAssistantId);
-  const folderIdRef = React.useRef<string | null>(folderId);
-  const conversationsRef = React.useRef<ConversationListDto[]>([]);
-  const previousAssistantIdRef = React.useRef<string | null>(null);
-  const previousFolderIdRef = React.useRef<string | null>(folderId);
-  const refreshTimerRef = React.useRef<number | null>(null);
-  const listRequestEpochRef = React.useRef(0);
+  const [conversations, setConversations] = useState<ConversationListDto[]>([]);
+  const [activeId, setActiveId] = useState<string | null>(routeId ?? null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [refreshToken, setRefreshToken] = useState(0);
 
-  const sortConversations = React.useCallback((items: ConversationListDto[]) => {
-    return [...items].sort((left, right) => {
-      if (left.isPinned !== right.isPinned) {
-        return left.isPinned ? -1 : 1;
-      }
-      return right.updateAt - left.updateAt;
-    });
-  }, []);
+  const nextOffset = useRef<number | null>(0);
+  const assistantRef = useRef<string | null>(currentAssistantId);
+  const folderRef = useRef<string | null>(folderId);
+  const conversationsRef = useRef<ConversationListDto[]>([]);
+  const lastAssistant = useRef<string | null>(null);
+  const lastFolder = useRef<string | null>(folderId);
+  const debounceTimer = useRef<number | null>(null);
+  const generation = useRef(0);
 
-  const mergeConversations = React.useCallback(
-    (base: ConversationListDto[], incoming: ConversationListDto[]) => {
-      const conversationById = new Map(base.map((item) => [item.id, item]));
-      for (const item of incoming) {
-        conversationById.set(item.id, item);
-      }
-      return sortConversations(Array.from(conversationById.values()));
-    },
-    [sortConversations],
-  );
-
-  const refreshConversations = React.useCallback(
-    (previous: ConversationListDto[], incoming: ConversationListDto[], replaceCount: number) => {
-      const incomingIds = new Set(incoming.map((item) => item.id));
-      const tail = previous.slice(replaceCount).filter((item) => !incomingIds.has(item.id));
-      return sortConversations([...incoming, ...tail]);
-    },
-    [sortConversations],
-  );
-
-  const refreshList = React.useCallback(() => {
-    setRefreshToken((token) => token + 1);
-  }, []);
-
-  const scheduleListRefresh = React.useCallback(() => {
-    if (refreshTimerRef.current !== null) return;
-    refreshTimerRef.current = window.setTimeout(() => {
-      refreshTimerRef.current = null;
-      refreshList();
-    }, 250);
-  }, [refreshList]);
-
-  const updateConversationSummary = React.useCallback(
-    (update: ConversationSummaryUpdate) => {
-      setConversations((prev) =>
-        sortConversations(
-          prev.map((item) =>
-            item.id === update.id
-              ? {
-                  ...item,
-                  title: update.title,
-                  isPinned: update.isPinned,
-                  createAt: update.createAt,
-                  updateAt: update.updateAt,
-                  isGenerating: update.isGenerating,
-                }
-              : item,
-          ),
-        ),
-      );
-    },
-    [sortConversations],
-  );
-
-  React.useEffect(() => {
-    currentAssistantIdRef.current = currentAssistantId;
+  useEffect(() => {
+    assistantRef.current = currentAssistantId;
   }, [currentAssistantId]);
-
-  React.useEffect(() => {
-    folderIdRef.current = folderId;
+  useEffect(() => {
+    folderRef.current = folderId;
   }, [folderId]);
-
-  React.useEffect(() => {
+  useEffect(() => {
     conversationsRef.current = conversations;
   }, [conversations]);
+  useEffect(
+    () => () => {
+      if (debounceTimer.current !== null) window.clearTimeout(debounceTimer.current);
+      debounceTimer.current = null;
+    },
+    [],
+  );
 
-  React.useEffect(() => {
-    return () => {
-      if (refreshTimerRef.current !== null) {
-        window.clearTimeout(refreshTimerRef.current);
-        refreshTimerRef.current = null;
-      }
-    };
+  const refreshList = useCallback(() => setRefreshToken((n) => n + 1), []);
+
+  const scheduleRefresh = useCallback(() => {
+    if (debounceTimer.current !== null) return;
+    debounceTimer.current = window.setTimeout(() => {
+      debounceTimer.current = null;
+      refreshList();
+    }, REFRESH_DEBOUNCE_MS);
+  }, [refreshList]);
+
+  useEffect(
+    () =>
+      subscribeToEvent<ConversationListInvalidateEventDto>(EVENT_CONVERSATION_LIST_INVALIDATE, (event) => {
+        if (event.assistantId === assistantRef.current) scheduleRefresh();
+      }),
+    [scheduleRefresh],
+  );
+
+  const updateConversationSummary = useCallback((update: ConversationSummaryUpdate) => {
+    setConversations((prev) =>
+      sortByPinAndRecency(
+        prev.map((item) =>
+          item.id === update.id
+            ? {
+                ...item,
+                title: update.title,
+                isPinned: update.isPinned,
+                createAt: update.createAt,
+                updateAt: update.updateAt,
+                isGenerating: update.isGenerating,
+              }
+            : item,
+        ),
+      ),
+    );
   }, []);
 
-  React.useEffect(() => {
-    return subscribeToEvent<ConversationListInvalidateEventDto>(
-      EVENT_CONVERSATION_LIST_INVALIDATE,
-      (data) => {
-        if (data.assistantId !== currentAssistantIdRef.current) return;
-        scheduleListRefresh();
-      },
-    );
-  }, [scheduleListRefresh]);
-
-  React.useEffect(() => {
-    let active = true;
-    const assistantChanged = previousAssistantIdRef.current !== currentAssistantId;
-    previousAssistantIdRef.current = currentAssistantId;
-    const folderChanged = previousFolderIdRef.current !== folderId;
-    previousFolderIdRef.current = folderId;
+  // First page, reloaded when the assistant, folder, route or refresh token changes.
+  useEffect(() => {
+    let alive = true;
+    const assistantChanged = lastAssistant.current !== currentAssistantId;
+    lastAssistant.current = currentAssistantId;
+    const folderChanged = lastFolder.current !== folderId;
+    lastFolder.current = folderId;
     const scopeChanged = assistantChanged || folderChanged;
 
-    const loadedCount = scopeChanged ? 0 : conversationsRef.current.length;
-    const limit = Math.min(Math.max(pageSize, loadedCount), maxRefreshLimit);
-    const requestEpoch = ++listRequestEpochRef.current;
+    const alreadyLoaded = scopeChanged ? 0 : conversationsRef.current.length;
+    // Refresh everything that is currently on screen, within bounds.
+    const limit = Math.min(Math.max(pageSize, alreadyLoaded), maxRefreshLimit);
+    const request = ++generation.current;
+    const stale = () => !alive || request !== generation.current;
+    const fresh = scopeChanged || alreadyLoaded === 0;
 
-    if (scopeChanged || loadedCount === 0) {
+    if (fresh) {
       setLoading(true);
       setConversations([]);
-      nextOffsetRef.current = 0;
+      nextOffset.current = 0;
       setHasMore(false);
     }
-
     setError(null);
 
-    api
-      .get<PagedResult<ConversationListDto>>("conversations/paged", {
-        searchParams: { offset: 0, limit, folderId: toFolderQueryValue(folderId) },
-      })
-      .then((data) => {
-        if (!active || requestEpoch !== listRequestEpochRef.current) return;
-
-        if (scopeChanged || loadedCount === 0) {
-          setConversations(sortConversations(data.items));
+    fetchPage(0, limit, folderId)
+      .then((page) => {
+        if (stale()) return;
+        if (fresh) {
+          setConversations(sortByPinAndRecency(page.items));
         } else {
-          setConversations((prev) => refreshConversations(prev, data.items, limit));
+          setConversations((prev) => {
+            const freshIds = new Set(page.items.map((item) => item.id));
+            const olderTail = prev.slice(limit).filter((item) => !freshIds.has(item.id));
+            return sortByPinAndRecency([...page.items, ...olderTail]);
+          });
         }
-        nextOffsetRef.current = data.nextOffset ?? null;
-        setHasMore(data.hasMore);
+        nextOffset.current = page.nextOffset ?? null;
+        setHasMore(page.hasMore);
 
         if (routeId) {
           setActiveId(routeId);
           return;
         }
-
         setActiveId((current) => {
-          if (current && data.items.some((item) => item.id === current)) {
-            return current;
-          }
-          return autoSelectFirst ? (data.items[0]?.id ?? null) : null;
+          if (current && page.items.some((item) => item.id === current)) return current;
+          return autoSelectFirst ? (page.items[0]?.id ?? null) : null;
         });
       })
       .catch((err: Error) => {
-        if (!active || requestEpoch !== listRequestEpochRef.current) return;
-        setError(err.message || "加载会话失败");
+        if (!stale()) setError(err.message || LOAD_FAILED_TEXT);
       })
       .finally(() => {
-        if (!active || requestEpoch !== listRequestEpochRef.current) return;
-        setLoading(false);
+        if (!stale()) setLoading(false);
       });
 
     return () => {
-      active = false;
+      alive = false;
     };
-  }, [
-    autoSelectFirst,
-    currentAssistantId,
-    folderId,
-    maxRefreshLimit,
-    pageSize,
-    refreshConversations,
-    refreshToken,
-    routeId,
-    sortConversations,
-  ]);
+  }, [autoSelectFirst, currentAssistantId, folderId, maxRefreshLimit, pageSize, refreshToken, routeId]);
 
-  const loadMore = React.useCallback(() => {
-    const offset = nextOffsetRef.current;
+  const loadMore = useCallback(() => {
+    const offset = nextOffset.current;
     if (offset === null) return;
+    const request = generation.current;
 
-    const requestEpoch = listRequestEpochRef.current;
-
-    api
-      .get<PagedResult<ConversationListDto>>("conversations/paged", {
-        searchParams: {
-          offset,
-          limit: pageSize,
-          folderId: toFolderQueryValue(folderIdRef.current),
-        },
-      })
-      .then((data) => {
-        if (requestEpoch !== listRequestEpochRef.current) return;
-
-        setConversations((prev) => mergeConversations(prev, data.items));
-        nextOffsetRef.current = data.nextOffset ?? null;
-        setHasMore(data.hasMore);
+    fetchPage(offset, pageSize, folderRef.current)
+      .then((page) => {
+        if (request !== generation.current) return;
+        setConversations((prev) => {
+          const byId = new Map(prev.map((item) => [item.id, item]));
+          for (const item of page.items) byId.set(item.id, item);
+          return sortByPinAndRecency([...byId.values()]);
+        });
+        nextOffset.current = page.nextOffset ?? null;
+        setHasMore(page.hasMore);
       })
       .catch(() => {
-        if (requestEpoch !== listRequestEpochRef.current) return;
-        setHasMore(false);
+        if (request === generation.current) setHasMore(false);
       });
-  }, [mergeConversations, pageSize]);
+  }, [pageSize]);
 
-  React.useEffect(() => {
-    if (!routeId) return;
-    setActiveId(routeId);
+  useEffect(() => {
+    if (routeId) setActiveId(routeId);
   }, [routeId]);
 
-  React.useEffect(() => {
-    if (routeId || autoSelectFirst) return;
-    setActiveId(null);
+  useEffect(() => {
+    if (!routeId && !autoSelectFirst) setActiveId(null);
   }, [autoSelectFirst, routeId]);
 
   return {
@@ -287,15 +253,7 @@ export function useConversationList({
   };
 }
 
-export function toConversationSummaryUpdate(
-  conversation: ConversationDto,
-): ConversationSummaryUpdate {
-  return {
-    id: conversation.id,
-    title: conversation.title,
-    isPinned: conversation.isPinned,
-    createAt: conversation.createAt,
-    updateAt: conversation.updateAt,
-    isGenerating: conversation.isGenerating,
-  };
+export function toConversationSummaryUpdate(conversation: ConversationDto): ConversationSummaryUpdate {
+  const { id, title, isPinned, createAt, updateAt, isGenerating } = conversation;
+  return { id, title, isPinned, createAt, updateAt, isGenerating };
 }
