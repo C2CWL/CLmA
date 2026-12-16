@@ -1,73 +1,47 @@
 package com.clma.tts.provider.providers
 
 import android.content.Context
-import android.util.Log
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
-import kotlinx.serialization.json.Json
 import com.clma.tts.model.AudioChunk
 import com.clma.tts.model.AudioFormat
 import com.clma.tts.model.TTSRequest
-import com.clma.tts.net.SpeechHttp
 import com.clma.tts.provider.TTSProvider
-import com.clma.tts.provider.TTSProviderException
 import com.clma.tts.provider.TTSProviderSetting
-import okhttp3.MediaType.Companion.toMediaType
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
-import org.json.JSONObject
 
-private const val TAG = "OpenAITTSProvider"
-
+/** OpenAI's /audio/speech endpoint; always asks for MP3. */
 class OpenAITTSProvider : TTSProvider<TTSProviderSetting.OpenAI> {
-    private val httpClient = SpeechHttp.client(120)
-
     override fun generateSpeech(
         context: Context,
         providerSetting: TTSProviderSetting.OpenAI,
-        request: TTSRequest
+        request: TTSRequest,
     ): Flow<AudioChunk> = flow {
-        val requestBody = JSONObject().apply {
-            put("model", providerSetting.model)
-            put("input", request.text)
-            put("voice", providerSetting.voice)
-            put("response_format", "mp3") // Default to MP3
-        }
-
-        Log.i(TAG, "generateSpeech: $requestBody")
-
-        val httpRequest = Request.Builder()
-            .url("${providerSetting.baseUrl}/audio/speech")
-            .addHeader("Authorization", "Bearer ${providerSetting.apiKey}")
-            .addHeader("Content-Type", "application/json")
-            .post(requestBody.toString().toRequestBody("application/json".toMediaType()))
-            .build()
-
-        val response = httpClient.newCall(httpRequest).execute()
-
-        if (!response.isSuccessful) {
-            val statusCode = response.code
-            val statusMessage = response.message
-            response.close()
-            throw TTSProviderException(
-                message = "TTS request failed: $statusCode $statusMessage",
-                statusCode = statusCode
-            )
-        }
-
-        val audioData = response.body.bytes()
-
-        emit(
-            AudioChunk(
-                data = audioData,
-                format = AudioFormat.MP3,
-                isLast = true,
-                metadata = mapOf(
-                    "provider" to "openai",
-                    "model" to providerSetting.model,
-                    "voice" to providerSetting.voice
-                )
-            )
-        )
+        val clip = downloadClip(openAISpeechCall(providerSetting, request.text), "TTS", "OpenAITTS")
+        emit(AudioChunk(data = clip, format = AudioFormat.MP3, isLast = true))
     }
 }
+
+internal fun openAISpeechCall(setting: TTSProviderSetting.OpenAI, text: String): Request =
+    openAICompatibleSpeechCall(setting.baseUrl, setting.apiKey, setting.model, setting.voice, text, "mp3")
+
+/** Body shape shared by OpenAI-compatible speech endpoints (OpenAI, Groq). */
+internal fun openAICompatibleSpeechCall(
+    baseUrl: String,
+    apiKey: String,
+    model: String,
+    voice: String,
+    text: String,
+    responseFormat: String,
+): Request = postJson(
+    url = "$baseUrl/audio/speech",
+    payload = buildJsonObject {
+        put("model", model)
+        put("input", text)
+        put("voice", voice)
+        put("response_format", responseFormat)
+    },
+    bearer(apiKey),
+)
