@@ -1,6 +1,7 @@
 package com.clma.app.ui.components.message
 
-import android.os.Build
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -18,7 +19,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,7 +39,6 @@ import kotlinx.datetime.toJavaLocalDateTime
 import com.clma.ai.core.MessageRole
 import com.clma.ai.ui.UIMessage
 import com.clma.ai.ui.isEmptyUIMessage
-import kotlinx.datetime.LocalDateTime
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Copy01
 import me.rerere.hugeicons.stroke.MoreVertical
@@ -71,252 +70,184 @@ fun ColumnScope.ChatMessageActionButtons(
     onClearTranslation: (UIMessage) -> Unit = {},
     photoShown: Boolean = false,
     hazeState: HazeState? = null,
-    // 现代布局：结束时间合进右端用量小方块；操作栏本身不再单独画时间。
     showTime: Boolean = true,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val settings = LocalSettings.current
-    var isPendingDelete by remember { mutableStateOf(false) }
-    var showTranslateDialog by remember { mutableStateOf(false) }
-    var showRegenerateConfirm by remember { mutableStateOf(false) }
-
-    LaunchedEffect(isPendingDelete) {
-        if (isPendingDelete) {
-            delay(3000) // 3秒后自动取消
-            isPendingDelete = false
-        }
+    var pendingDelete by remember { mutableStateOf(false) }
+    var choosingLanguage by remember { mutableStateOf(false) }
+    var confirmingRetry by remember { mutableStateOf(false) }
+    LaunchedEffect(pendingDelete) {
+        if (!pendingDelete) return@LaunchedEffect
+        delay(3000)
+        pendingDelete = false
     }
 
-    // Over a photo wallpaper the row sits on the usage line's plate, in onSurface ink.
-    val style = messageActionsStyle(photoShown, sdkInt = com.clma.app.powersave.rememberBlurSdkInt(), hasHazeState = hazeState != null)
-    val ink = if (style.onSurfaceInk) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-    val plateShape = RoundedCornerShape(16.dp)
-    val frost = style.frost
-    val plateAlpha = style.plateAlpha
-    val plateModifier = when {
-        frost != null && hazeState != null -> Modifier.frostedPlate(
-            hazeState = hazeState,
-            shape = plateShape,
-            spec = FrostedPlateSpec(tintAlpha = frost.tintAlpha, blurRadiusDp = frost.blurRadiusDp),
-            selection = WallpaperOnlySelection,
-        )
-
-        plateAlpha != null -> Modifier
-            .clip(plateShape)
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = plateAlpha))
-
-        else -> Modifier
-    }
-
-    val userMessage = message.role == MessageRole.USER
-    val actions: @Composable () -> Unit = {
+    val style = resolveActionsStyle(photoShown, hazeState)
+    val palette = MaterialTheme.colorScheme
+    val ink = if (style.onSurfaceInk) palette.onSurface else palette.onSurfaceVariant
+    val background = style.backing(hazeState, timestamp = false)
+    val fromUser = message.role == MessageRole.USER
+    val controls: @Composable () -> Unit = {
         FlowRow(
-            modifier = plateModifier,
+            modifier = background,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            val actionIconColor = ink.copy(alpha = style.iconAlpha)
-
-            Icon(
-                imageVector = HugeIcons.Copy01,
-                contentDescription = stringResource(R.string.copy),
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .clickable { context.copyMessageToClipboard(message) }
-                    .padding(8.dp)
-                    .size(16.dp),
-                tint = actionIconColor
-            )
-
-            Icon(
-                imageVector = HugeIcons.Refresh03,
-                contentDescription = stringResource(R.string.regenerate),
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .clickable {
-                        if (message.role == MessageRole.USER) {
-                            showRegenerateConfirm = true
-                        } else {
-                            onRegenerate()
-                        }
-                    }
-                    .padding(8.dp)
-                    .size(16.dp),
-                tint = actionIconColor
-            )
-
+            val color = ink.copy(alpha = style.iconAlpha)
+            ActionGlyph(HugeIcons.Copy01, R.string.copy, color) { context.copyMessageToClipboard(message) }
+            ActionGlyph(HugeIcons.Refresh03, R.string.regenerate, color) {
+                if (fromUser) confirmingRetry = true else onRegenerate()
+            }
             if (message.role == MessageRole.ASSISTANT) {
-                val tts = LocalTTSState.current
-                val settings = LocalSettings.current
-                val isSpeaking by tts.isSpeaking.collectAsStateWithLifecycle()
-                val isAvailable by tts.isAvailable.collectAsStateWithLifecycle()
-                Icon(
-                    imageVector = if (isSpeaking) HugeIcons.StopCircle else HugeIcons.VolumeHigh,
-                    contentDescription = stringResource(R.string.tts),
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .clickable(
-                            enabled = isAvailable,
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = LocalIndication.current,
-                            onClick = {
-                                if (!isSpeaking) {
-                                    val text = message.toText()
-                                    var textToSpeak = text
-                                    if (settings.displaySetting.ttsOnlyReadQuoted) {
-                                        textToSpeak = textToSpeak.extractQuotedContentAsText() ?: textToSpeak
-                                    }
-                                    if (settings.displaySetting.ttsOnlyReadOutsideBrackets) {
-                                        textToSpeak = textToSpeak.removeBracketedContent() ?: textToSpeak
-                                    }
-                                    tts.speak(textToSpeak)
-                                } else {
-                                    tts.stop()
-                                }
-                            }
-                        )
-                        .padding(8.dp)
-                        .size(16.dp),
-                    tint = if (isAvailable) actionIconColor else actionIconColor.copy(alpha = 0.38f)
-                )
-
-                // Translation button
+                SpeechControl(message, color)
                 if (onTranslate != null) {
-                    Icon(
-                        imageVector = HugeIcons.Translate,
-                        contentDescription = stringResource(R.string.translate),
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = LocalIndication.current,
-                                onClick = {
-                                    showTranslateDialog = true
-                                }
-                            )
-                            .padding(8.dp)
-                            .size(16.dp),
-                        tint = actionIconColor
-                    )
+                    ActionGlyph(HugeIcons.Translate, R.string.translate, color, explicitIndication = true) {
+                        choosingLanguage = true
+                    }
                 }
             }
-
-            Icon(
-                imageVector = HugeIcons.MoreVertical,
-                contentDescription = stringResource(R.string.more_options),
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = LocalIndication.current,
-                        onClick = {
-                            onOpenActionSheet()
-                        }
-                    )
-                    .padding(8.dp)
-                    .size(16.dp),
-                tint = actionIconColor
-            )
-
-            ChatMessageBranchSelector(
-                node = node,
-                color = actionIconColor,
-                onUpdate = onUpdate,
-            )
+            ActionGlyph(HugeIcons.MoreVertical, R.string.more_options, color, explicitIndication = true) {
+                onOpenActionSheet()
+            }
+            ChatMessageBranchSelector(node = node, color = color, onUpdate = onUpdate)
         }
     }
 
-    if (trailing != null && !showTime && !userMessage) {
-        MessageActionFooter(actions = actions, usage = trailing)
+    if (!fromUser && !showTime && trailing != null) {
+        MessageActionFooter(actions = controls, usage = trailing)
     } else {
-        // Legacy chat: keep the original row and timestamp placement.
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (userMessage) Spacer(Modifier.weight(1f))
-            actions()
-            if (!userMessage) Spacer(Modifier.weight(1f))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (fromUser) Spacer(Modifier.weight(1f))
+            controls()
+            if (!fromUser) Spacer(Modifier.weight(1f))
             trailing?.invoke()
-
-            // 时间戳贴在操作栏右端，与操作栏共用同一层胶囊底板
             if (showTime && settings.displaySetting.showDateTimeInMessage && !message.parts.isEmptyUIMessage()) {
-                val timePlateModifier = when {
-                    frost != null && hazeState != null -> Modifier.frostedPlate(
-                        hazeState = hazeState,
-                        shape = plateShape,
-                        spec = FrostedPlateSpec(tintAlpha = frost.tintAlpha, blurRadiusDp = frost.blurRadiusDp),
-                        selection = WallpaperOnlySelection,
-                    )
-
-                    plateAlpha != null -> Modifier
-                        .clip(plateShape)
-                        .background(MaterialTheme.colorScheme.surface.copy(alpha = plateAlpha))
-
-                    else -> Modifier
-                        .clip(plateShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                }
-                Text(
-                    text = message.displayTimestamp(preferEndTime = settings.displaySetting.showMessageEndTime)
-                        .toJavaLocalDateTime()
-                        .toMessageTimeString(),
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = style.timeAlpha),
-                    maxLines = 1,
-                    modifier = timePlateModifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                val plate = style.backing(hazeState, timestamp = true)
+                TimeLabel(
+                    message.timeLabel(settings.displaySetting.showMessageEndTime),
+                    style.timeAlpha,
+                    plate.padding(horizontal = 10.dp, vertical = 4.dp),
                 )
             }
         }
     }
 
-    // Translation dialog
-    if (showTranslateDialog && onTranslate != null) {
+    if (choosingLanguage && onTranslate != null) {
         LanguageSelectionDialog(
-            onLanguageSelected = { language ->
-                showTranslateDialog = false
-                onTranslate(message, language)
+            onLanguageSelected = {
+                choosingLanguage = false
+                onTranslate(message, it)
             },
             onClearTranslation = {
-                showTranslateDialog = false
+                choosingLanguage = false
                 onClearTranslation(message)
             },
-            onDismissRequest = {
-                showTranslateDialog = false
-            },
+            onDismissRequest = { choosingLanguage = false },
         )
     }
-
-    // Regenerate confirmation dialog
     RikkaConfirmDialog(
-        show = showRegenerateConfirm,
+        show = confirmingRetry,
         title = stringResource(R.string.regenerate),
         confirmText = stringResource(R.string.confirm),
         dismissText = stringResource(R.string.cancel),
         onConfirm = {
-            showRegenerateConfirm = false
+            confirmingRetry = false
             onRegenerate()
         },
-        onDismiss = { showRegenerateConfirm = false },
-        text = { Text(stringResource(R.string.regenerate_confirm_message)) }
+        onDismiss = { confirmingRetry = false },
+        text = { Text(stringResource(R.string.regenerate_confirm_message)) },
     )
 }
 
-/** The message's display time as text, or null when 「显示消息时间」 is off. */
 @Composable
-fun chatMessageTimeText(message: UIMessage): String? {
-    val settings = LocalSettings.current
-    if (!settings.displaySetting.showDateTimeInMessage) return null
-    return message.displayTimestamp(preferEndTime = settings.displaySetting.showMessageEndTime)
-        .toJavaLocalDateTime()
-        .toMessageTimeString()
+private fun ActionGlyph(
+    glyph: ImageVector,
+    label: Int,
+    color: Color,
+    explicitIndication: Boolean = false,
+    enabled: Boolean = true,
+    click: () -> Unit,
+) {
+    val circle = Modifier.clip(CircleShape)
+    val button = if (explicitIndication) {
+        circle.clickable(
+            enabled = enabled,
+            interactionSource = remember { MutableInteractionSource() },
+            indication = LocalIndication.current,
+            onClick = click,
+        )
+    } else {
+        circle.clickable(onClick = click)
+    }
+    Icon(
+        imageVector = glyph,
+        contentDescription = stringResource(label),
+        modifier = button.padding(8.dp).size(16.dp),
+        tint = if (enabled) color else color.copy(alpha = 0.38f),
+    )
 }
 
-/**
- * 独立的消息时间戳：画在操作栏之外，不受操作栏显隐约束。用户消息（`finishedAt` 恒为
- * null）和插话打断的前半（不出操作栏）也能显示时间。受「显示消息时间」开关控制。
- */
+@Composable
+private fun SpeechControl(message: UIMessage, color: Color) {
+    val player = LocalTTSState.current
+    val settings = LocalSettings.current
+    val speaking by player.isSpeaking.collectAsStateWithLifecycle()
+    val available by player.isAvailable.collectAsStateWithLifecycle()
+    ActionGlyph(
+        if (speaking) HugeIcons.StopCircle else HugeIcons.VolumeHigh,
+        R.string.tts,
+        color,
+        explicitIndication = true,
+        enabled = available,
+    ) {
+        if (speaking) {
+            player.stop()
+        } else {
+            val raw = message.toText()
+            val display = settings.displaySetting
+            player.speak(messageSpeechText(raw, display.ttsOnlyReadQuoted, display.ttsOnlyReadOutsideBrackets))
+        }
+    }
+}
+
+internal fun messageSpeechText(raw: String, quotesOnly: Boolean, omitBrackets: Boolean): String {
+    val selected = if (quotesOnly) raw.extractQuotedContentAsText() ?: raw else raw
+    if (!omitBrackets) return selected
+    return selected.removeBracketedContent() ?: selected
+}
+
+@Composable
+private fun resolveActionsStyle(photo: Boolean, haze: HazeState?) = messageActionsStyle(
+    photo, sdkInt = com.clma.app.powersave.rememberBlurSdkInt(), hasHazeState = haze != null,
+)
+
+@Composable
+private fun MessageActionsStyle.backing(haze: HazeState?, timestamp: Boolean): Modifier {
+    val shape = RoundedCornerShape(16.dp)
+    if (frost != null && haze != null) {
+        return Modifier.frostedPlate(
+            hazeState = haze,
+            shape = shape,
+            spec = FrostedPlateSpec(tintAlpha = frost.tintAlpha, blurRadiusDp = frost.blurRadiusDp),
+            selection = WallpaperOnlySelection,
+        )
+    }
+    val fill = when {
+        plateAlpha != null -> MaterialTheme.colorScheme.surface.copy(alpha = plateAlpha)
+        timestamp -> MaterialTheme.colorScheme.surfaceContainerHigh
+        else -> return Modifier
+    }
+    return Modifier.clip(shape).background(fill)
+}
+
+@Composable
+fun chatMessageTimeText(message: UIMessage): String? {
+    val preferences = LocalSettings.current.displaySetting
+    return if (preferences.showDateTimeInMessage) message.timeLabel(preferences.showMessageEndTime) else null
+}
+
 @Composable
 fun ChatMessageTimestamp(
     message: UIMessage,
@@ -324,30 +255,24 @@ fun ChatMessageTimestamp(
     hazeState: HazeState? = null,
     modifier: Modifier = Modifier,
 ) {
-    val settings = LocalSettings.current
-    if (!settings.displaySetting.showDateTimeInMessage) return
-    val style = messageActionsStyle(photoShown, sdkInt = com.clma.app.powersave.rememberBlurSdkInt(), hasHazeState = hazeState != null)
-    // The timestamp is standalone text: always the strong ink, never the faded secondary one.
-    val ink = MaterialTheme.colorScheme.onSurface
-    // Streaming: createdAt ≈ first-token time. After finish/stop: finishedAt when the
-    // "prefer end time" switch is on (default), else keep the old always-createdAt look.
-    val displayAt = message.displayTimestamp(
-        preferEndTime = settings.displaySetting.showMessageEndTime,
-    )
-    Text(
-        text = displayAt.toJavaLocalDateTime().toMessageTimeString(),
-        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-        color = ink.copy(alpha = style.timeAlpha),
-        maxLines = 1,
-        modifier = modifier,
-    )
+    val display = LocalSettings.current.displaySetting
+    if (!display.showDateTimeInMessage) return
+    val style = resolveActionsStyle(photoShown, hazeState)
+    TimeLabel(message.timeLabel(display.showMessageEndTime), style.timeAlpha, modifier)
 }
 
-/**
- * Compact message timestamp for the action row.
- *
- * - While streaming (`finishedAt == null`): always [UIMessage.createdAt] (first-token time).
- * - After finish/stop: [UIMessage.finishedAt] when [preferEndTime] is on, else [UIMessage.createdAt].
- */
-private fun UIMessage.displayTimestamp(preferEndTime: Boolean): LocalDateTime =
-    if (preferEndTime) finishedAt ?: createdAt else createdAt
+private fun UIMessage.timeLabel(preferEndTime: Boolean): String {
+    val time = if (preferEndTime) finishedAt ?: createdAt else createdAt
+    return time.toJavaLocalDateTime().toMessageTimeString()
+}
+
+@Composable
+private fun TimeLabel(value: String, alpha: Float, modifier: Modifier) {
+    Text(
+        value,
+        modifier,
+        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha),
+        maxLines = 1,
+    )
+}

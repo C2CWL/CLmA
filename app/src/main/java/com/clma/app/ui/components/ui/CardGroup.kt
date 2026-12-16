@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -31,6 +30,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -48,25 +48,10 @@ import top.yukonga.miuix.kmp.basic.HorizontalDivider as MiuixHorizontalDivider
 
 private val CardGroupCorner = 20.dp
 
-private data class CardGroupItem(
-    val onClick: (() -> Unit)?,
-    val modifier: Modifier,
-    val overlineContent: (@Composable () -> Unit)?,
-    val headlineContent: @Composable () -> Unit,
-    val supportingContent: (@Composable () -> Unit)?,
-    val leadingContent: (@Composable () -> Unit)?,
-    val trailingContent: (@Composable () -> Unit)?,
-    val colors: ListItemColors?,
-    /** null = 普通常驻项（不包动画，省开销）；true/false = 条件子项，带显隐动画。 */
-    val animatedVisible: Boolean?,
-) {
-    val visible: Boolean get() = animatedVisible != false
-}
-
 @DslMarker
-private annotation class CardGroupDsl
+private annotation class GroupMarker
 
-@CardGroupDsl
+@GroupMarker
 interface CardGroupScope {
     fun item(
         onClick: (() -> Unit)? = null,
@@ -76,17 +61,30 @@ interface CardGroupScope {
         leadingContent: (@Composable () -> Unit)? = null,
         trailingContent: (@Composable () -> Unit)? = null,
         colors: ListItemColors? = null,
-        /**
-         * 由开关带出的子项：传条件而不是包 `if`，这样出现 / 消失时会平滑长高、收起，
-         * 而不是突然冒出来。不传（null）就是普通常驻项。
-         */
         visible: Boolean? = null,
         headlineContent: @Composable () -> Unit,
     )
 }
 
-private class CardGroupScopeImpl : CardGroupScope {
-    val items = mutableListOf<CardGroupItem>()
+private class Entry(
+    val click: (() -> Unit)?,
+    val modifier: Modifier,
+    val overline: (@Composable () -> Unit)?,
+    val headline: @Composable () -> Unit,
+    val support: (@Composable () -> Unit)?,
+    val leading: (@Composable () -> Unit)?,
+    val trailing: (@Composable () -> Unit)?,
+    val colors: ListItemColors?,
+    val visible: Boolean?,
+)
+
+private class GroupBuilder : CardGroupScope {
+    val rows = mutableListOf<Entry>()
+
+    fun collect(content: CardGroupScope.() -> Unit) {
+        rows.clear()
+        content()
+    }
 
     override fun item(
         onClick: (() -> Unit)?,
@@ -99,103 +97,10 @@ private class CardGroupScopeImpl : CardGroupScope {
         visible: Boolean?,
         headlineContent: @Composable () -> Unit,
     ) {
-        items.add(
-            CardGroupItem(
-                onClick = onClick,
-                modifier = modifier,
-                overlineContent = overlineContent,
-                headlineContent = headlineContent,
-                supportingContent = supportingContent,
-                leadingContent = leadingContent,
-                trailingContent = trailingContent,
-                colors = colors,
-                animatedVisible = visible,
-            )
+        rows += Entry(
+            onClick, modifier, overlineContent, headlineContent, supportingContent,
+            leadingContent, trailingContent, colors, visible,
         )
-    }
-}
-
-@Composable
-private fun CardGroupListItem(item: CardGroupItem) {
-    val settingsChrome = LocalSettingsChrome.current
-    val primary = if (settingsChrome) SettingsDesign.primary() else MaterialTheme.colorScheme.onSurface
-    val secondary = if (settingsChrome) SettingsDesign.secondary() else MaterialTheme.colorScheme.onSurfaceVariant
-    if (settingsChrome) {
-        SettingsGroupRow(item, primary, secondary)
-        return
-    }
-    val trailing = item.trailingContent
-    BasicComponent(
-        modifier = item.modifier
-            .fillMaxWidth()
-            .heightIn(min = if (settingsChrome) SettingsDesign.RowHeight else 72.dp),
-        startAction = item.leadingContent,
-        endActions = if (trailing != null) { { trailing() } } else null,
-        insideMargin = PaddingValues(horizontal = 16.dp, vertical = if (settingsChrome) 10.dp else 14.dp),
-        onClick = item.onClick,
-    ) {
-        // Miuix BasicComponent provides its own LocalContentColor, which does not reach the
-        // Material3 Text lambdas passed in from settings pages. Pin Material3 content colors
-        // and text styles explicitly so dark theme rows stay readable.
-        item.overlineContent?.let { overline ->
-            CompositionLocalProvider(LocalContentColor provides secondary) {
-                ProvideTextStyle(MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp)) {
-                    overline()
-                }
-            }
-        }
-        CompositionLocalProvider(LocalContentColor provides primary) {
-            ProvideTextStyle(
-                MaterialTheme.typography.titleMedium.copy(
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Medium,
-                ),
-            ) {
-                item.headlineContent()
-            }
-        }
-        item.supportingContent?.let { supporting ->
-            CompositionLocalProvider(LocalContentColor provides secondary) {
-                ProvideTextStyle(MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp)) {
-                    supporting()
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SettingsGroupRow(item: CardGroupItem, primary: Color, secondary: Color) {
-    val clickable = item.onClick?.let { Modifier.clickable(onClick = it) } ?: Modifier
-    Row(
-        modifier = item.modifier.fillMaxWidth().heightIn(min = SettingsDesign.RowHeight)
-            .then(clickable).padding(horizontal = SettingsDesign.RowInset, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item.leadingContent?.let { leading ->
-            CompositionLocalProvider(LocalContentColor provides secondary) { leading() }
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            item.overlineContent?.let { overline ->
-                CompositionLocalProvider(LocalContentColor provides secondary) {
-                    ProvideTextStyle(MaterialTheme.typography.labelMedium) { overline() }
-                }
-            }
-            CompositionLocalProvider(LocalContentColor provides primary) {
-                ProvideTextStyle(MaterialTheme.typography.bodyLarge.copy(
-                    fontSize = 16.sp, fontWeight = FontWeight.Medium,
-                )) { item.headlineContent() }
-            }
-            item.supportingContent?.let { support ->
-                CompositionLocalProvider(LocalContentColor provides secondary) {
-                    ProvideTextStyle(MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp)) { support() }
-                }
-            }
-        }
-        item.trailingContent?.let { trailing ->
-            CompositionLocalProvider(LocalContentColor provides secondary) { trailing() }
-        }
     }
 }
 
@@ -205,70 +110,41 @@ fun CardGroup(
     title: (@Composable () -> Unit)? = null,
     content: CardGroupScope.() -> Unit,
 ) {
-    // Cache the scope across recompositions instead of allocating a fresh CardGroupScopeImpl
-    // + N CardGroupItem records every time the parent recomposes. On dense pages (the
-    // Local Tools toggle list has 30+ rows) the per-tap allocation churn raced the
-    // Switch's 150ms thumb-slide for main-thread frames and animations dropped to a
-    // visible <10 fps. Reusing the scope and clearing its items in place avoids the
-    // churn without changing the public DSL.
-    val scope = remember { CardGroupScopeImpl() }
-    scope.items.clear()
-    scope.content()
-
-    val settingsChrome = LocalSettingsChrome.current
-    Column(modifier = modifier) {
+    val builder = remember { GroupBuilder() }
+    builder.collect(content)
+    val settings = LocalSettingsChrome.current
+    Column(modifier) {
         if (title != null) {
-            val titleColor = if (settingsChrome) SettingsDesign.secondary() else MaterialTheme.colorScheme.primary
-            CompositionLocalProvider(LocalContentColor provides titleColor) {
-                ProvideTextStyle(MaterialTheme.typography.titleSmallEmphasized) {
-                    Box(modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 8.dp)) {
-                        title()
-                    }
-                }
+            val tint = if (settings) SettingsDesign.secondary() else MaterialTheme.colorScheme.primary
+            GroupText(tint, MaterialTheme.typography.titleSmallEmphasized) {
+                Box(Modifier.padding(start = 4.dp, top = 8.dp, bottom = 8.dp)) { title() }
             }
+        }
+        val dark = !settings && LocalDarkMode.current
+        val fill = when {
+            settings -> SettingsDesign.card()
+            dark -> Color(0xFF1C1C1E)
+            else -> Color(0xFFFFFFFF)
+        }
+        val ink = when {
+            settings -> SettingsDesign.primary()
+            dark -> Color(0xFFE5E5EA)
+            else -> Color(0xFF1C1C1E)
         }
         MiuixCard(
             modifier = Modifier.fillMaxWidth(),
-            cornerRadius = if (settingsChrome) SettingsDesign.CardRadius else CardGroupCorner,
-            colors = CardDefaults.defaultColors(
-                color = if (settingsChrome) SettingsDesign.card() else if (LocalDarkMode.current) Color(0xFF1C1C1E) else Color(0xFFFFFFFF),
-                contentColor = if (settingsChrome) SettingsDesign.primary() else if (LocalDarkMode.current) Color(0xFFE5E5EA) else Color(0xFF1C1C1E),
-            ),
+            cornerRadius = if (settings) SettingsDesign.CardRadius else CardGroupCorner,
+            colors = CardDefaults.defaultColors(color = fill, contentColor = ink),
         ) {
-            // 圆角 / 分隔线只按「可见」项计算；隐藏项仍留在列表里，好让它带着收起动画离场。
-            val count = scope.items.count { it.visible }
-            var visibleIndex = 0
-            scope.items.fastForEachIndexed { index, item ->
-                val itemVisibleIndex = if (item.visible) visibleIndex++ else visibleIndex
-                val row: @Composable () -> Unit = {
-                    Column {
-                        if (itemVisibleIndex > 0) {
-                            if (settingsChrome) {
-                                SettingsDivider(
-                                    modifier = Modifier.padding(
-                                        start = if (item.leadingContent == null) SettingsDesign.RowInset else 52.dp,
-                                        end = SettingsDesign.RowInset,
-                                    ),
-                                )
-                            } else {
-                                MiuixHorizontalDivider(modifier = Modifier.padding(start = 56.dp))
-                            }
-                        }
-                        CardGroupListItem(item = item)
-                    }
-                }
+            var visibleCount = 0
+            builder.rows.fastForEachIndexed { index, entry ->
+                val divider = visibleCount > 0
+                if (entry.visible != false) visibleCount++
                 key(index) {
-                    if (item.animatedVisible == null) {
-                        row()
-                    } else {
-                        AnimatedVisibility(
-                            visible = item.animatedVisible,
-                            enter = expandVertically(Motion.enter(Motion.NORMAL), expandFrom = Alignment.Top) +
-                                fadeIn(Motion.enter(Motion.NORMAL)),
-                            exit = shrinkVertically(Motion.exit(Motion.NORMAL), shrinkTowards = Alignment.Top) +
-                                fadeOut(Motion.exit(Motion.FAST)),
-                        ) {
-                            row()
+                    EntryTransition(entry.visible) {
+                        Column {
+                            if (divider) GroupDivider(settings, entry.leading != null)
+                            GroupRow(entry)
                         }
                     }
                 }
@@ -277,41 +153,104 @@ fun CardGroup(
     }
 }
 
+@Composable
+private fun EntryTransition(visible: Boolean?, body: @Composable () -> Unit) {
+    if (visible == null) {
+        body()
+        return
+    }
+    AnimatedVisibility(
+        visible = visible,
+        enter = expandVertically(Motion.enter(Motion.NORMAL), expandFrom = Alignment.Top) +
+            fadeIn(Motion.enter(Motion.NORMAL)),
+        exit = shrinkVertically(Motion.exit(Motion.NORMAL), shrinkTowards = Alignment.Top) +
+            fadeOut(Motion.exit(Motion.FAST)),
+    ) { body() }
+}
+
+@Composable
+private fun GroupDivider(settings: Boolean, leading: Boolean) {
+    if (!settings) {
+        MiuixHorizontalDivider(modifier = Modifier.padding(start = 56.dp))
+        return
+    }
+    val start = if (leading) 52.dp else SettingsDesign.RowInset
+    SettingsDivider(modifier = Modifier.padding(start = start, end = SettingsDesign.RowInset))
+}
+
+@Composable
+private fun GroupText(tint: Color, style: TextStyle, body: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalContentColor provides tint) {
+        ProvideTextStyle(style) { body() }
+    }
+}
+
+@Composable
+private fun Entry.labels(settings: Boolean, primary: Color, secondary: Color) {
+    val type = MaterialTheme.typography
+    if (overline != null) {
+        val style = if (settings) type.labelMedium else type.labelMedium.copy(fontSize = 12.sp)
+        GroupText(secondary, style, overline)
+    }
+    val title = if (settings) type.bodyLarge.copy(fontSize = 16.sp, fontWeight = FontWeight.Medium)
+    else type.titleMedium.copy(fontSize = 17.sp, fontWeight = FontWeight.Medium)
+    GroupText(primary, title, headline)
+    if (support != null) {
+        val style = if (settings) type.bodySmall.copy(lineHeight = 18.sp) else type.bodyMedium.copy(fontSize = 13.sp)
+        GroupText(secondary, style, support)
+    }
+}
+
+@Composable
+private fun GroupRow(entry: Entry) {
+    val settings = LocalSettingsChrome.current
+    val verticalMargin = if (settings) 10.dp else 14.dp
+    if (!settings) {
+        val primary = MaterialTheme.colorScheme.onSurface
+        val secondary = MaterialTheme.colorScheme.onSurfaceVariant
+        val end = entry.trailing
+        BasicComponent(
+            modifier = entry.modifier.fillMaxWidth().heightIn(min = 72.dp),
+            startAction = entry.leading,
+            endActions = if (end == null) null else { { end() } },
+            insideMargin = PaddingValues(horizontal = 16.dp, vertical = verticalMargin),
+            onClick = entry.click,
+        ) { entry.labels(false, primary, secondary) }
+        return
+    }
+    val primary = SettingsDesign.primary()
+    val secondary = SettingsDesign.secondary()
+    val action = entry.click?.let { Modifier.clickable(onClick = it) } ?: Modifier
+    Row(
+        modifier = entry.modifier.fillMaxWidth().heightIn(min = SettingsDesign.RowHeight)
+            .then(action).padding(horizontal = SettingsDesign.RowInset, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (entry.leading != null) {
+            CompositionLocalProvider(LocalContentColor provides secondary) { entry.leading() }
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            entry.labels(true, primary, secondary)
+        }
+        if (entry.trailing != null) {
+            CompositionLocalProvider(LocalContentColor provides secondary) { entry.trailing() }
+        }
+    }
+}
+
 @Preview(showBackground = true, showSystemUi = true)
 @Composable
-private fun CardGroupPreview() {
+private fun GroupPreview() {
     Scaffold(
-        topBar = {
-            LargeFlexibleTopAppBar(
-                title = {
-                    Text("Card Group")
-                },
-                colors = CustomColors.topBarColors,
-            )
-        },
+        topBar = { LargeFlexibleTopAppBar(title = { Text("Card Group") }, colors = CustomColors.topBarColors) },
         containerColor = CustomColors.topBarColors.containerColor,
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .padding(innerPadding)
-                .fillMaxSize()
-        ) {
-            CardGroup(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                title = { Text("About") },
-            ) {
-                item(
-                    headlineContent = { Text("第一项") },
-                )
-                item(
-                    headlineContent = { Text("第二项") },
-                    supportingContent = { Text("支持文本") },
-                )
-                item(
-                    onClick = {},
-                    headlineContent = { Text("第三项") },
-                    trailingContent = { Text("→") },
-                )
+    ) { insets ->
+        Column(Modifier.padding(insets).fillMaxSize()) {
+            CardGroup(Modifier.padding(horizontal = 16.dp), title = { Text("About") }) {
+                item { Text("第一项") }
+                item(supportingContent = { Text("支持文本") }) { Text("第二项") }
+                item(onClick = {}, trailingContent = { Text("→") }) { Text("第三项") }
             }
         }
     }

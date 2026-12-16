@@ -1,4 +1,4 @@
-import * as React from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "~/components/ui/button";
@@ -13,14 +13,16 @@ import {
 import { Textarea } from "~/components/ui/textarea";
 import type { CustomThemeCss } from "~/components/theme-provider";
 
-const CUSTOM_THEME_EDITOR_ROWS = 14;
+const EDITOR_ROWS = 14;
 
-function mergeThemeCss(light: string, dark: string): string {
-  if (light && dark) {
-    return `${light}\n\n${dark}`;
-  }
+const joinCss = (light: string, dark: string) => [light, dark].filter(Boolean).join("\n\n");
 
-  return light || dark || "";
+/** Splits the edited text into its :root block (light) and .dark / :root.dark block (dark). */
+function splitThemeCss(text: string): CustomThemeCss {
+  let light = text.match(/:root\s*\{[\s\S]*?\}/)?.[0]?.trim() ?? "";
+  const dark = text.match(/(?:\.dark|:root\.dark)\s*\{[\s\S]*?\}/)?.[0]?.trim() ?? "";
+  if (!light && !dark && text.trim()) light = text.trim();
+  return { light, dark };
 }
 
 type CustomThemeDialogProps = {
@@ -30,23 +32,12 @@ type CustomThemeDialogProps = {
   onSave: (css: CustomThemeCss) => void;
 };
 
-export function CustomThemeDialog({
-  open,
-  onOpenChange,
-  initialCss,
-  onSave,
-}: CustomThemeDialogProps) {
+export function CustomThemeDialog({ open, onOpenChange, initialCss, onSave }: CustomThemeDialogProps) {
   const { t } = useTranslation();
-  const [cssDraft, setCssDraft] = React.useState(() =>
-    mergeThemeCss(initialCss.light, initialCss.dark),
-  );
+  const [draft, setDraft] = useState(() => joinCss(initialCss.light, initialCss.dark));
 
-  React.useEffect(() => {
-    if (!open) {
-      return;
-    }
-
-    setCssDraft(mergeThemeCss(initialCss.light, initialCss.dark));
+  useEffect(() => {
+    if (open) setDraft(joinCss(initialCss.light, initialCss.dark));
   }, [initialCss.light, initialCss.dark, open]);
 
   return (
@@ -61,12 +52,10 @@ export function CustomThemeDialog({
           <div className="space-y-2">
             <div className="text-sm font-medium">{t("custom_theme_dialog.theme_variables")}</div>
             <Textarea
-              value={cssDraft}
-              onChange={(event) => {
-                setCssDraft(event.target.value);
-              }}
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
               placeholder={t("custom_theme_dialog.theme_placeholder")}
-              rows={CUSTOM_THEME_EDITOR_ROWS}
+              rows={EDITOR_ROWS}
               className="field-sizing-fixed h-56 max-h-56 overflow-y-auto font-mono text-xs"
             />
           </div>
@@ -85,30 +74,13 @@ export function CustomThemeDialog({
         </div>
 
         <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => {
-              onOpenChange(false);
-            }}
-          >
+          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             {t("custom_theme_dialog.cancel")}
           </Button>
           <Button
             type="button"
             onClick={() => {
-              let lightCss = cssDraft.match(/:root\s*\{[\s\S]*?\}/)?.[0]?.trim() ?? "";
-              let darkCss =
-                cssDraft.match(/(?:\.dark|:root\.dark)\s*\{[\s\S]*?\}/)?.[0]?.trim() ?? "";
-
-              if (!lightCss && !darkCss && cssDraft.trim()) {
-                lightCss = cssDraft.trim();
-              }
-
-              onSave({
-                light: lightCss,
-                dark: darkCss,
-              });
+              onSave(splitThemeCss(draft));
               onOpenChange(false);
             }}
           >

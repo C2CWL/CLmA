@@ -1,4 +1,4 @@
-import * as React from "react";
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 
 export interface WorkbenchPanel {
   type: string;
@@ -12,47 +12,26 @@ interface WorkbenchContextValue {
   closePanel: () => void;
 }
 
-const WorkbenchContext = React.createContext<WorkbenchContextValue | null>(null);
+const WorkbenchContext = createContext<WorkbenchContextValue | null>(null);
 
+/** State holder for the side preview panel; create it in the page and pass it to WorkbenchProvider. */
 export function useWorkbenchController(): WorkbenchContextValue {
-  const [panel, setPanel] = React.useState<WorkbenchPanel | null>(null);
-
-  const openPanel = React.useCallback((nextPanel: WorkbenchPanel) => {
-    setPanel(nextPanel);
-  }, []);
-
-  const closePanel = React.useCallback(() => {
-    setPanel(null);
-  }, []);
-
-  return React.useMemo(
-    () => ({
-      panel,
-      openPanel,
-      closePanel,
-    }),
-    [closePanel, openPanel, panel],
-  );
+  const [panel, setPanel] = useState<WorkbenchPanel | null>(null);
+  const openPanel = useCallback((next: WorkbenchPanel) => setPanel(next), []);
+  const closePanel = useCallback(() => setPanel(null), []);
+  return useMemo(() => ({ panel, openPanel, closePanel }), [panel, openPanel, closePanel]);
 }
 
-export function WorkbenchProvider({
-  value,
-  children,
-}: {
-  value: WorkbenchContextValue;
-  children: React.ReactNode;
-}) {
+export function WorkbenchProvider({ value, children }: { value: WorkbenchContextValue; children: ReactNode }) {
   return <WorkbenchContext.Provider value={value}>{children}</WorkbenchContext.Provider>;
 }
 
 export function useWorkbench(): WorkbenchContextValue {
-  const context = React.useContext(WorkbenchContext);
-  if (!context) {
-    throw new Error("useWorkbench must be used inside WorkbenchProvider");
-  }
-  return context;
+  const value = useContext(WorkbenchContext);
+  if (value === null) throw new Error("useWorkbench must be used inside WorkbenchProvider");
+  return value;
 }
 
 export function useOptionalWorkbench(): WorkbenchContextValue | null {
-  return React.useContext(WorkbenchContext);
+  return useContext(WorkbenchContext);
 }

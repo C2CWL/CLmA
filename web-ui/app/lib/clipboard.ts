@@ -1,63 +1,63 @@
-function copyViaExecCommand(text: string): boolean {
-  if (typeof document === "undefined" || !document.body) {
-    return false;
-  }
+const OFFSCREEN_TEXTAREA_STYLE: Partial<CSSStyleDeclaration> = {
+  position: "fixed",
+  top: "0",
+  left: "0",
+  opacity: "0",
+  pointerEvents: "none",
+};
 
-  const textarea = document.createElement("textarea");
-  textarea.value = text;
-  textarea.setAttribute("readonly", "");
-  textarea.style.position = "fixed";
-  textarea.style.top = "0";
-  textarea.style.left = "0";
-  textarea.style.opacity = "0";
-  textarea.style.pointerEvents = "none";
+/** Legacy copy path for browsers without the async clipboard API (e.g. plain http on LAN). */
+function copyWithHiddenTextarea(text: string): boolean {
+  if (typeof document === "undefined" || !document.body) return false;
 
-  document.body.append(textarea);
+  const field = document.createElement("textarea");
+  field.value = text;
+  field.readOnly = true;
+  Object.assign(field.style, OFFSCREEN_TEXTAREA_STYLE);
+  document.body.append(field);
 
   const selection = document.getSelection();
-  const originalRange = selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : null;
+  const previousRange =
+    selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : null;
 
-  textarea.focus();
-  textarea.select();
-  textarea.setSelectionRange(0, textarea.value.length);
+  field.focus();
+  field.select();
+  field.setSelectionRange(0, text.length);
 
-  let copied = false;
+  let ok = false;
   try {
-    copied = document.execCommand("copy");
+    ok = document.execCommand("copy");
   } catch {
-    copied = false;
+    ok = false;
   }
 
-  textarea.remove();
+  field.remove();
 
   if (selection) {
     selection.removeAllRanges();
-    if (originalRange) {
-      selection.addRange(originalRange);
-    }
+    if (previousRange) selection.addRange(previousRange);
   }
-
-  return copied;
+  return ok;
 }
 
+/** Copies text, preferring navigator.clipboard and falling back to execCommand. */
 export async function copyTextToClipboard(text: string): Promise<void> {
   if (typeof window === "undefined") {
     throw new Error("Clipboard is not available");
   }
 
-  let writeTextError: unknown = null;
-  if (navigator?.clipboard?.writeText) {
+  let clipboardError: unknown = null;
+  const hasClipboard = Boolean(navigator?.clipboard?.writeText);
+  if (hasClipboard) {
     try {
       await navigator.clipboard.writeText(text);
       return;
     } catch (error) {
-      writeTextError = error;
+      clipboardError = error;
     }
   }
 
-  if (copyViaExecCommand(text)) {
-    return;
-  }
+  if (copyWithHiddenTextarea(text)) return;
 
-  throw (writeTextError as Error | null) ?? new Error("Clipboard copy failed");
+  throw clipboardError ?? new Error("Clipboard copy failed");
 }
