@@ -3,66 +3,52 @@ package com.clma.app.utils
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
-/**
- * A simple thread-safe cache implementation with expiration support.
- * This is a lightweight alternative to Guava Cache to avoid concurrency issues.
- */
-class SimpleCache<K, V>(
-    private val expireAfterWriteMillis: Long
-) {
-    private data class CacheEntry<V>(
-        val value: V,
-        val timestamp: Long = System.currentTimeMillis()
-    ) {
-        fun isExpired(expireAfterWriteMillis: Long): Boolean {
-            return System.currentTimeMillis() - timestamp > expireAfterWriteMillis
-        }
+class SimpleCache<K, V>(private val expireAfterWriteMillis: Long) {
+    private class Entry<V>(val value: V) {
+        val writtenAt = System.currentTimeMillis()
     }
 
-    private val cache = ConcurrentHashMap<K, CacheEntry<V>>()
+    private val entries = ConcurrentHashMap<K, Entry<V>>()
 
     fun getIfPresent(key: K): V? {
-        val entry = cache[key] ?: return null
-        return if (entry.isExpired(expireAfterWriteMillis)) {
-            cache.remove(key)
-            null
-        } else {
-            entry.value
+        val entry = entries[key] ?: return null
+        if (System.currentTimeMillis() - entry.writtenAt <= expireAfterWriteMillis) {
+            return entry.value
         }
+        entries.remove(key)
+        return null
     }
 
     fun put(key: K, value: V) {
-        cache[key] = CacheEntry(value)
+        entries[key] = Entry(value)
     }
 
     fun invalidate(key: K) {
-        cache.remove(key)
+        entries.remove(key)
     }
 
-    fun invalidateAll() {
-        cache.clear()
-    }
+    fun invalidateAll() = entries.clear()
 
     fun cleanUp() {
-        cache.entries.removeIf { it.value.isExpired(expireAfterWriteMillis) }
+        val now = System.currentTimeMillis()
+        for ((key, entry) in entries) {
+            if (now - entry.writtenAt > expireAfterWriteMillis) entries.remove(key)
+        }
     }
 
-    fun size(): Int = cache.size
+    fun size(): Int = entries.size
 
     companion object {
-        fun <K, V> builder() = Builder<K, V>()
+        fun <K, V> builder(): Builder<K, V> = Builder()
     }
 
     class Builder<K, V> {
-        private var expireAfterWriteMillis: Long = Long.MAX_VALUE
+        private var expiryMillis = Long.MAX_VALUE
 
-        fun expireAfterWrite(duration: Long, unit: TimeUnit): Builder<K, V> {
-            expireAfterWriteMillis = unit.toMillis(duration)
-            return this
+        fun expireAfterWrite(duration: Long, unit: TimeUnit): Builder<K, V> = apply {
+            expiryMillis = unit.toMillis(duration)
         }
 
-        fun build(): SimpleCache<K, V> {
-            return SimpleCache(expireAfterWriteMillis)
-        }
+        fun build(): SimpleCache<K, V> = SimpleCache(expiryMillis)
     }
 }

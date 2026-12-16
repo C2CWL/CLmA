@@ -1,149 +1,86 @@
 package com.clma.app.utils
 
 import android.content.Context
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 object EmojiUtils {
+    private val tones = listOf("1F3FB", "1F3FC", "1F3FD", "1F3FE", "1F3FF")
+
     fun loadEmoji(context: Context): EmojiData {
-        return context.assets.open("emoji/categories.with.modifiers.min.json")
-            .bufferedReader()
-            .use { inputStream ->
-                val text = inputStream.readText()
-                val json = JsonInstant.parseToJsonElement(text).jsonObject
-
-                val version = json["@version"]?.jsonPrimitive?.content ?: "unknown"
-                val categories = json["emojis"]!!.jsonObject.map { (categoryName, categoryObject) ->
-                    val subCategories =
-                        categoryObject.jsonObject.map { (subCategoryName, subCategoryObject) ->
-                            val emojis =
-                                subCategoryObject.jsonArray.map { emojiObject ->
-                                    val name = emojiObject.jsonObject["name"]?.jsonPrimitive?.content ?: "unknown"
-                                    val emoji = emojiObject.jsonObject["emoji"]?.jsonPrimitive?.content ?: "unknown"
-                                    val code =
-                                        emojiObject.jsonObject["code"]?.jsonArray?.map { it.jsonPrimitive.content }
-                                            ?: emptyList()
-
-                                    Emoji(
-                                        name = name,
-                                        emoji = emoji,
-                                        code = code
-                                    )
-                                }
-
-                            EmojiSubCategory(
-                                name = subCategoryName,
-                                emojis = emojis
-                            )
-                        }
-
-                    EmojiCategory(
-                        name = categoryName,
-                        subCategories = subCategories
-                    )
-                }
-
-                EmojiData(version, categories)
+        val text = context.assets.open("emoji/categories.with.modifiers.min.json")
+            .bufferedReader().use { it.readText() }
+        val root = JsonInstant.parseToJsonElement(text).jsonObject
+        val categories = root["emojis"]!!.jsonObject.map { (category, children) ->
+            val sections = children.jsonObject.map { (section, items) ->
+                EmojiSubCategory(section, items.jsonArray.map(::readEmoji))
             }
-    }
-
-    /**
-     * 将Unicode code points转换为emoji字符
-     */
-    fun codeToEmoji(codes: List<String>): String {
-        return codes.joinToString("") { code ->
-            val codePoint = code.toInt(16)
-            String(Character.toChars(codePoint))
+            EmojiCategory(category, sections)
         }
+        return EmojiData(root["@version"]?.jsonPrimitive?.content ?: "unknown", categories)
     }
 
-    /**
-     * 检查两个emoji是否是同一个基础emoji的不同变体
-     * 通过比较它们的基础code点（忽略肤色修饰符）来判断
-     */
+    private fun readEmoji(element: JsonElement): Emoji {
+        val fields = element.jsonObject
+        return Emoji(
+            name = fields["name"]?.jsonPrimitive?.content ?: "unknown",
+            emoji = fields["emoji"]?.jsonPrimitive?.content ?: "unknown",
+            code = fields["code"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty(),
+        )
+    }
+
+    fun codeToEmoji(codes: List<String>): String = buildString {
+        for (code in codes) append(Character.toChars(code.toInt(16)))
+    }
+
+    private fun Emoji.baseCodes() = code.filterNot { it in tones }
+
     fun areEmojiVariants(emoji1: Emoji, emoji2: Emoji): Boolean {
-        val skinToneModifiers = setOf("1F3FB", "1F3FC", "1F3FD", "1F3FE", "1F3FF")
-
-        val baseCodes1 = emoji1.code.filter { it !in skinToneModifiers }
-        val baseCodes2 = emoji2.code.filter { it !in skinToneModifiers }
-
-        return baseCodes1 == baseCodes2 && baseCodes1.isNotEmpty()
+        val base = emoji1.baseCodes()
+        return base.isNotEmpty() && base == emoji2.baseCodes()
     }
 
-    /**
-     * 将emoji列表按变体分组
-     * 返回Map，key是基础emoji（通常是第一个变体），value是所有变体的列表
-     */
+    private fun toneRank(item: Emoji): Int {
+        val first = item.code.firstOrNull { it in tones } ?: return -1
+        return tones.indexOf(first)
+    }
+
     fun groupEmojisByVariants(emojis: List<Emoji>): Map<Emoji, List<Emoji>> {
-        val grouped = mutableMapOf<Emoji, MutableList<Emoji>>()
+        val groups = linkedMapOf<Emoji, List<Emoji>>()
         val processed = mutableSetOf<Emoji>()
-
-        for (emoji in emojis) {
-            if (emoji in processed) continue
-
-            val variants = mutableListOf(emoji)
-
-            // 查找所有变体
-            for (otherEmoji in emojis) {
-                if (otherEmoji != emoji && areEmojiVariants(emoji, otherEmoji)) {
-                    variants.add(otherEmoji)
-                    processed.add(otherEmoji)
+        // Index once while retaining the input order of matching candidates.
+        val candidates = emojis.groupBy { it.baseCodes() }
+        for (item in emojis) {
+            if (!processed.add(item)) continue
+            val group = mutableListOf(item)
+            val base = item.baseCodes()
+            if (base.isNotEmpty()) {
+                for (other in candidates.getValue(base)) {
+                    if (other != item) {
+                        group.add(other)
+                        processed.add(other)
+                    }
                 }
             }
-
-            // 按肤色顺序排序（如果有肤色修饰符）
-            variants.sortBy { variant ->
-                val skinToneOrder = listOf("1F3FB", "1F3FC", "1F3FD", "1F3FE", "1F3FF")
-                val skinTone = variant.code.find { it in skinToneOrder }
-                skinTone?.let { skinToneOrder.indexOf(it) } ?: -1
-            }
-
-            grouped[variants.first()] = variants
-            processed.add(emoji)
+            group.sortBy(::toneRank)
+            groups[group.first()] = group
         }
-
-        return grouped
+        return groups
     }
 }
 
-data class EmojiData(
-    val version: String,
-    val categories: List<EmojiCategory>,
-) {
-    /**
-     * 获取所有emoji的变体分组
-     */
-    fun getAllEmojiVariants(): Map<Emoji, List<Emoji>> {
-        val allEmojis = categories.flatMap { category ->
-            category.subCategories.flatMap { subCategory ->
-                subCategory.emojis
-            }
-        }
-        return EmojiUtils.groupEmojisByVariants(allEmojis)
-    }
+data class EmojiData(val version: String, val categories: List<EmojiCategory>) {
+    fun getAllEmojiVariants(): Map<Emoji, List<Emoji>> =
+        EmojiUtils.groupEmojisByVariants(categories.flatMap { it.subCategories }.flatMap { it.emojis })
 }
 
-data class EmojiCategory(
-    val name: String,
-    val subCategories: List<EmojiSubCategory>,
-) {
-    /**
-     * 获取该分类下所有emoji的变体分组
-     */
-    fun getEmojiVariants(): Map<Emoji, List<Emoji>> {
-        val allEmojis = subCategories.flatMap { it.emojis }
-        return EmojiUtils.groupEmojisByVariants(allEmojis)
-    }
+data class EmojiCategory(val name: String, val subCategories: List<EmojiSubCategory>) {
+    fun getEmojiVariants(): Map<Emoji, List<Emoji>> =
+        EmojiUtils.groupEmojisByVariants(subCategories.flatMap { it.emojis })
 }
 
-data class EmojiSubCategory(
-    val name: String,
-    val emojis: List<Emoji>,
-)
+data class EmojiSubCategory(val name: String, val emojis: List<Emoji>)
 
-data class Emoji(
-    val name: String,
-    val emoji: String,
-    val code: List<String>, // Unicode code points (for example, ["1F600"] for grinning face)
-)
+data class Emoji(val name: String, val emoji: String, val code: List<String>)

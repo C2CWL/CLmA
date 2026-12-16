@@ -8,22 +8,16 @@ sealed class UiState<out T> {
 }
 
 inline fun <T> UiState<T>.onSuccess(action: (T) -> Unit): UiState<T> {
-    if (this is UiState.Success) {
-        action(data)
-    }
+    if (this is UiState.Success) action(data)
     return this
 }
 
 inline fun <T> UiState<T>.onError(action: (Throwable) -> Unit): UiState<T> {
-    if (this is UiState.Error) {
-        action(error)
-    }
+    if (this is UiState.Error) action(error)
     return this
 }
 
 inline fun <T> UiState<T>.onLoading(action: () -> Unit): UiState<T> {
-    if (this is UiState.Loading) {
-        action()
-    }
+    if (this === UiState.Loading) action()
     return this
 }

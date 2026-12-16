@@ -52,6 +52,13 @@
 |---|---|---|
 | app/src/main/java/com/clma/app/utils/StringUtils.kt | 块 1 | 公开 API 不变；新测试 StringUtilsSpecTest |
 | common/src/main/java/com/clma/common/http/AcceptLang.kt | 块 1 | 公开 API 不变（去掉了无人调用的调试 main()）；新测试 AcceptLanguageBuilderTest |
+| app/src/main/java/com/clma/app/utils/DiffUtils.kt | 块 2 | 公开 API 与行为不变；新测试 DiffUtilsSpecTest（保留原 DiffUtilsTest 作等价检查） |
+| app/src/main/java/com/clma/app/utils/EmojiUtils.kt | 块 2 | 公开 API 与行为不变；新测试 EmojiUtilsSpecTest |
+| app/src/main/java/com/clma/app/utils/ComposeExt.kt | 块 2 | 公开 API 与行为不变；新测试 ComposeExtSpecTest（仅 toCssHex） |
+| app/src/main/java/com/clma/app/utils/UiState.kt | 块 2 | 公开 API 与行为不变；新测试 UiStateSpecTest |
+| app/src/main/java/com/clma/app/utils/CacheUtil.kt | 块 2 | 公开 API 与行为不变；新测试 SimpleCacheSpecTest |
+| app/src/main/java/com/clma/app/utils/SoundEffectPlayer.kt | 块 2 | 公开 API 与行为不变；新测试 无（依赖 Android SoundPool，靠编译与人工审查） |
+| app/src/main/java/com/clma/app/utils/AIIconMatcher.kt | 块 2 | 公开 API 与行为不变；新测试 AIIconMatcherSpecTest（保留原 ModelIconMatcherTest 作等价检查） |
 
 ### 仍含上游代码（按模块，数字为当前快照）
 | 模块 | 文件数 | 行数 | 上游占比 | ≥80% 上游的文件数 |
@@ -67,7 +74,7 @@
 | app/data/sync | 25 | 3873 | 61% | 8 |
 | app/service | 52 | 13757 | 15% | 1 |
 | app/data/db | 72 | 4100 | 44% | 21 |
-| app/utils | 36 | 3142 | 51%→约 47% | 16→15 |
+| app/utils | 36 | 3142 | 51%→约 47%→约 25% | 16→15→8 |
 | workspace | 13 | 2006 | 77% | 6 |
 | app/web | 19 | 1747 | 77% | 10 |
 | app/data/datastore | 35 | 3657 | 35% | 5 |
@@ -89,3 +96,8 @@
 基本是 CLmA 自己写的模块（<25%）：browser、workflow、subagent、usage、skills、llama-cpp、local-llm、highlight、gemini、grok、codex、shizuku、automation、reliability、virtualdisplay、agentdef/agentrun、memory、preferences、permissions、secrets、plugins、chatdata、locale-tui、scripts、tools 等。
 
 完成判据：ledger-files.tsv 里没有 upstream / mixed 行（第三方库除外），资源无逐字节相同文件。
+
+## 块 2 记录
+- 重写：DiffUtils、EmojiUtils、ComposeExt、UiState、CacheUtil、SoundEffectPlayer、AIIconMatcher（均为 app/utils，Codex gpt-6.3-astra 按行为规格洁净室重写）。
+- 跳过：DatabaseUtil.kt。它在启动时用反射修改 android.database.CursorWindow 的静态字段来放大数据库游标窗口，和数据库读取直接相关；而且只有约 20 行，其中一半是注释掉的旧代码，重写收益小、风险不对称。留到数据层（高风险）阶段再处理。
+- 审查修正：EmojiUtils 缺 "emojis" 字段时的异常类型改回原来的（!! 而不是 getValue）；SimpleCache 过期删除改回原来的无条件 remove(key)。
