@@ -1,177 +1,86 @@
 package com.clma.search
 
-import android.util.Log
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.res.stringResource
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import kotlinx.serialization.SerialName
+import com.clma.ai.core.InputSchema
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.add
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import com.clma.ai.core.InputSchema
-import com.clma.search.SearchResult.SearchResultItem
-import com.clma.search.SearchService.Companion.httpClient
-import com.clma.search.SearchService.Companion.json
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 
-private const val TAG = "GrokSearchService"
-
+/**
+ * Asks a Grok model (xAI Responses API) with the web and X search tools enabled. The answer is
+ * the assistant's output text; result items are its distinct URL citations.
+ */
 object GrokSearchService : SearchService<SearchServiceOptions.GrokOptions> {
     override val name: String = "Grok"
 
     @Composable
-    override fun Description() {
-        val uriHandler = LocalUriHandler.current
-        TextButton(
-            onClick = {
-                uriHandler.openUri("https://console.x.ai/")
-            }
-        ) {
-            Text(stringResource(R.string.click_to_get_api_key))
-        }
-    }
+    override fun Description() = ApiKeyLink("https://console.x.ai/")
 
     override fun parameters(options: SearchServiceOptions.GrokOptions): InputSchema? =
-        InputSchema.Obj(
-            properties = buildJsonObject {
-                put("query", buildJsonObject {
-                    put("type", "string")
-                    put("description", "The question to ask, can be a natural language question")
-                })
-            },
-            required = listOf("query")
-        )
+        querySchema("The question to ask, can be a natural language question")
 
     override fun scrapingParameters(options: SearchServiceOptions.GrokOptions): InputSchema? = null
 
     override suspend fun search(
         params: JsonObject,
         commonOptions: SearchCommonOptions,
-        serviceOptions: SearchServiceOptions.GrokOptions
-    ): Result<SearchResult> = withContext(Dispatchers.IO) {
-        runCatching {
-            if (serviceOptions.apiKey.isBlank()) {
-                error("Grok API key is required")
-            }
-
-            val query = params["query"]?.jsonPrimitive?.content
-                ?: error("query is required")
-
-            val body = buildJsonObject {
-                put("model", JsonPrimitive(serviceOptions.model))
-                put("input", buildJsonArray {
-                    add(buildJsonObject {
-                        put("role", JsonPrimitive("system"))
-                        put("content", JsonPrimitive(serviceOptions.systemPrompt))
-                    })
-                    add(buildJsonObject {
-                        put("role", JsonPrimitive("user"))
-                        put("content", JsonPrimitive(query))
-                    })
-                })
-                put("tools", buildJsonArray {
-                    add(buildJsonObject {
-                        put("type", JsonPrimitive("web_search"))
-                    })
-                    add(buildJsonObject {
-                        put("type", JsonPrimitive("x_search"))
-                    })
-                })
-                put("store", JsonPrimitive(false))
-            }
-
-            Log.i(TAG, "search: $query")
-
-            val request = Request.Builder()
-                .url(serviceOptions.customUrl)
-                .post(body.toString().toRequestBody())
-                .addHeader("Authorization", "Bearer ${serviceOptions.apiKey}")
-                .addHeader("Content-Type", "application/json")
-                .build()
-
-            val response = httpClient.newCall(request).await()
-            if (response.isSuccessful) {
-                val responseBody = response.body.string().let {
-                    json.decodeFromString<GrokResponse>(it)
-                }
-
-                val messageOutput = responseBody.output.firstOrNull {
-                    it.type == "message" && it.role == "assistant"
-                }
-                val textContent = messageOutput?.content?.firstOrNull {
-                    it.type == "output_text"
-                }
-
-                val answer = textContent?.text
-
-                val items = textContent?.annotations
-                    ?.filter { it.type == "url_citation" && !it.url.isNullOrBlank() }
-                    ?.distinctBy { it.url }
-                    ?.take(commonOptions.resultSize)
-                    ?.map { annotation ->
-                        SearchResultItem(
-                            title = annotation.url!!,
-                            url = annotation.url,
-                            text = ""
-                        )
-                    } ?: emptyList()
-
-                return@withContext Result.success(
-                    SearchResult(
-                        answer = answer,
-                        items = items
-                    )
-                )
-            } else {
-                error("response failed #${response.code}: ${response.body.string()}")
-            }
+        serviceOptions: SearchServiceOptions.GrokOptions,
+    ): Result<SearchResult> = providerCall {
+        check(serviceOptions.apiKey.isNotBlank()) { "Grok API key is required" }
+        val query = params.requiredTextArg("query")
+        val payload = buildJsonObject {
+            put("model", serviceOptions.model)
+            put("input", JsonArray(listOf(message("system", serviceOptions.systemPrompt), message("user", query))))
+            put("tools", buildJsonArray {
+                add(buildJsonObject { put("type", "web_search") })
+                add(buildJsonObject { put("type", "x_search") })
+            })
+            put("store", false)
         }
+        val headers = mapOf(
+            "Authorization" to "Bearer ${serviceOptions.apiKey}",
+            "Content-Type" to "application/json",
+        )
+        val reply = send(jsonPost(serviceOptions.customUrl, payload, headers))
+        check(reply.ok) { "response failed #${reply.code}: ${reply.body}" }
+        val text = reply.decoded<Reply>().output
+            .firstOrNull { it.type == "message" && it.role == "assistant" }
+            ?.content
+            ?.firstOrNull { it.type == "output_text" }
+        val citations = text?.annotations.orEmpty()
+            .filter { it.type == "url_citation" }
+            .mapNotNull { it.url?.takeIf(String::isNotBlank) }
+            .distinct()
+            .take(commonOptions.resultSize)
+        SearchResult(
+            answer = text?.text,
+            items = citations.map { SearchResult.SearchResultItem(title = it, url = it, text = "") },
+        )
     }
 
     override suspend fun scrape(
         params: JsonObject,
         commonOptions: SearchCommonOptions,
-        serviceOptions: SearchServiceOptions.GrokOptions
-    ): Result<ScrapedResult> {
-        return Result.failure(Exception("Scraping is not supported for Grok"))
+        serviceOptions: SearchServiceOptions.GrokOptions,
+    ): Result<ScrapedResult> = scrapeUnsupported("Grok")
+
+    private fun message(role: String, content: String) = buildJsonObject {
+        put("role", role)
+        put("content", content)
     }
 
     @Serializable
-    private data class GrokResponse(
-        val output: List<GrokOutputItem> = emptyList()
-    )
+    private class Reply(val output: List<Output> = emptyList())
 
     @Serializable
-    private data class GrokOutputItem(
-        val type: String,
-        val role: String? = null,
-        val status: String? = null,
-        val content: List<GrokContent>? = null,
-    )
+    private class Output(val type: String, val role: String? = null, val content: List<Content>? = null)
 
     @Serializable
-    private data class GrokContent(
-        val type: String,
-        val text: String? = null,
-        val annotations: List<GrokAnnotation>? = null
-    )
+    private class Content(val type: String, val text: String? = null, val annotations: List<Citation>? = null)
 
     @Serializable
-    private data class GrokAnnotation(
-        val type: String,
-        val url: String? = null,
-        val title: String? = null,
-        @SerialName("start_index") val startIndex: Int? = null,
-        @SerialName("end_index") val endIndex: Int? = null
-    )
+    private class Citation(val type: String, val url: String? = null)
 }

@@ -58,8 +58,8 @@ internal class ToolSchemaBuilder {
             put("description", description)
         })
 
-    fun stringArray(name: String, description: String) =
-        declare(name, false, buildJsonObject {
+    fun stringArray(name: String, description: String, required: Boolean = false) =
+        declare(name, required, buildJsonObject {
             put("type", "array")
             put("description", description)
             put("items", buildJsonObject { put("type", "string") })

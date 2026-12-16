@@ -1,151 +1,71 @@
 package com.clma.search
 
-import android.util.Log
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import com.clma.ai.core.InputSchema
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+import androidx.compose.material3.Text
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withLink
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import com.clma.ai.core.InputSchema
-import com.clma.search.SearchResult.SearchResultItem
-import com.clma.search.SearchService.Companion.httpClient
-import com.clma.search.SearchService.Companion.json
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 
-private const val TAG = "MetasoSearchService"
-
+/** Metaso (秘塔) web page search. Search only. */
 object MetasoSearchService : SearchService<SearchServiceOptions.MetasoOptions> {
+    private const val SITE = "https://metaso.cn/"
+
     override val name: String = "Metaso"
 
     @Composable
     override fun Description() {
-        Text(buildAnnotatedString {
+        val label = buildAnnotatedString {
             append("秘塔搜索: ")
-            withLink(LinkAnnotation.Url("https://metaso.cn/")) {
-                append("https://metaso.cn/")
-            }
-        })
+            withLink(LinkAnnotation.Url(SITE)) { append(SITE) }
+        }
+        Text(label)
     }
 
-    override fun parameters(options: SearchServiceOptions.MetasoOptions): InputSchema? =
-        InputSchema.Obj(
-            properties = buildJsonObject {
-                put("query", buildJsonObject {
-                    put("type", "string")
-                    put("description", "search keyword")
-                })
-            },
-            required = listOf("query")
-        )
+    override fun parameters(options: SearchServiceOptions.MetasoOptions): InputSchema? = querySchema()
 
     override fun scrapingParameters(options: SearchServiceOptions.MetasoOptions): InputSchema? = null
 
     override suspend fun search(
         params: JsonObject,
         commonOptions: SearchCommonOptions,
-        serviceOptions: SearchServiceOptions.MetasoOptions
-    ): Result<SearchResult> = withContext(Dispatchers.IO) {
-        runCatching {
-            val query = params["query"]?.jsonPrimitive?.content ?: error("query is required")
-
-            val requestBody = buildJsonObject {
-                put("q", JsonPrimitive(query))
-                put("scope", JsonPrimitive("webpage"))
-                put("size", JsonPrimitive(commonOptions.resultSize))
-                put("includeSummary", JsonPrimitive(false))
-            }
-
-            val request = Request.Builder()
-                .url("https://metaso.cn/api/v1/search")
-                .post(requestBody.toString().toRequestBody("application/json".toMediaType()))
-                .addHeader("Authorization", "Bearer ${serviceOptions.apiKey}")
-                .addHeader("Accept", "application/json")
-                .addHeader("Content-Type", "application/json")
-                .build()
-
-            val response = httpClient.newCall(request).await()
-            if (response.isSuccessful) {
-                val bodyRaw = response.body.string()
-                val searchResponse = runCatching {
-                    json.decodeFromString<MetasoSearchResponse>(bodyRaw)
-                }.onFailure {
-                    Log.e(TAG, "Failed to decode Metaso response: $bodyRaw", it)
-                    error("Failed to decode response: $bodyRaw")
-                }.getOrThrow()
-
-                return@withContext Result.success(
-                    SearchResult(
-                        items = searchResponse.webpages.map { webpage ->
-                            SearchResultItem(
-                                title = webpage.title,
-                                url = webpage.link,
-                                text = webpage.snippet ?: ""
-                            )
-                        }
-                    )
-                )
-            } else {
-                val errorBody = response.body.string()
-                Log.e(TAG, "Metaso search failed with code ${response.code}: $errorBody")
-                error("Search request failed with code ${response.code}: $errorBody")
-            }
+        serviceOptions: SearchServiceOptions.MetasoOptions,
+    ): Result<SearchResult> = providerCall {
+        val payload = buildJsonObject {
+            put("q", params.requiredTextArg("query"))
+            put("scope", "webpage")
+            put("size", commonOptions.resultSize)
+            put("includeSummary", false)
         }
+        val headers = mapOf(
+            "Authorization" to "Bearer ${serviceOptions.apiKey}",
+            "Accept" to "application/json",
+            "Content-Type" to "application/json",
+        )
+        val reply = send(jsonPost("${SITE}api/v1/search", payload, headers, "application/json".toMediaType()))
+        check(reply.ok) { "Search request failed with code ${reply.code}: ${reply.body}" }
+        val pages = try {
+            reply.decoded<Listing>().webpages
+        } catch (e: Exception) {
+            error("Failed to decode response: ${reply.body}")
+        }
+        SearchResult(items = pages.map { SearchResult.SearchResultItem(title = it.title, url = it.link, text = it.snippet ?: "") })
     }
 
     override suspend fun scrape(
         params: JsonObject,
         commonOptions: SearchCommonOptions,
-        serviceOptions: SearchServiceOptions.MetasoOptions
-    ): Result<ScrapedResult> {
-        return Result.failure(Exception("Scraping is not supported for Metaso"))
-    }
+        serviceOptions: SearchServiceOptions.MetasoOptions,
+    ): Result<ScrapedResult> = scrapeUnsupported("Metaso")
 
     @Serializable
-    data class MetasoSearchResponse(
-        @SerialName("credits")
-        val credits: Int,
-        @SerialName("searchParameters")
-        val searchParameters: MetasoSearchParameters,
-        @SerialName("webpages")
-        val webpages: List<MetasoWebpage>
-    )
+    private class Listing(val webpages: List<Page>)
 
     @Serializable
-    data class MetasoSearchParameters(
-        @SerialName("q")
-        val query: String,
-        @SerialName("scope")
-        val scope: String,
-        @SerialName("size")
-        val size: Int,
-    )
-
-    @Serializable
-    data class MetasoWebpage(
-        @SerialName("title")
-        val title: String,
-        @SerialName("link")
-        val link: String,
-        @SerialName("score")
-        val score: String,
-        @SerialName("snippet")
-        val snippet: String?,
-        @SerialName("summary")
-        val summary: String?,
-        @SerialName("position")
-        val position: Int,
-        @SerialName("date")
-        val date: String,
-    )
+    private class Page(val title: String, val link: String, val snippet: String? = null)
 }
