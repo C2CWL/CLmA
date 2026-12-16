@@ -1,27 +1,21 @@
-import * as React from "react";
-
+import { useMemo } from "react";
 import { ExternalLink } from "lucide-react";
 
 import { cn } from "~/lib/utils";
 import type { UIMessageAnnotation } from "~/types";
 
-function getCitationLabel(annotation: UIMessageAnnotation): string {
-  if (annotation.title.trim().length > 0) {
-    return annotation.title;
-  }
-
+/** Title if present, otherwise the host name without "www.", otherwise the raw URL. */
+function citationLabel(annotation: UIMessageAnnotation): string {
+  if (annotation.title.trim() !== "") return annotation.title;
   try {
-    const hostname = new URL(annotation.url).hostname.replace(/^www\./, "");
-    if (hostname.length > 0) {
-      return hostname;
-    }
+    const host = new URL(annotation.url).hostname.replace(/^www\./, "");
+    return host !== "" ? host : annotation.url;
   } catch {
     return annotation.url;
   }
-
-  return annotation.url;
 }
 
+/** Row of source links (URL citations) under a message. */
 export function ChatMessageAnnotationsRow({
   annotations,
   alignRight,
@@ -29,28 +23,20 @@ export function ChatMessageAnnotationsRow({
   annotations?: UIMessageAnnotation[];
   alignRight: boolean;
 }) {
-  const citations = React.useMemo(
-    () => annotations?.filter((annotation) => annotation.type === "url_citation") ?? [],
+  const citations = useMemo(
+    () => (annotations ?? []).filter((annotation) => annotation.type === "url_citation"),
     [annotations],
   );
 
-  if (citations.length === 0) {
-    return null;
-  }
+  if (citations.length === 0) return null;
 
   return (
-    <div
-      className={cn(
-        "flex w-full flex-wrap items-center gap-2",
-        alignRight ? "justify-end" : "justify-start",
-      )}
-    >
+    <div className={cn("flex w-full flex-wrap items-center gap-2", alignRight ? "justify-end" : "justify-start")}>
       {citations.map((annotation, index) => {
-        const label = getCitationLabel(annotation);
-
+        const label = citationLabel(annotation);
         return (
           <a
-            key={`${annotation.url}-${index}`}
+            key={annotation.url + "-" + index}
             href={annotation.url}
             target="_blank"
             rel="noopener noreferrer"

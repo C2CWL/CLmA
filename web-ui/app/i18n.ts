@@ -12,53 +12,41 @@ import zhCNMarkdown from "./locales/zh-CN/markdown.json";
 import zhCNMessage from "./locales/zh-CN/message.json";
 import zhCNPage from "./locales/zh-CN/page.json";
 
-const SUPPORTED_LANGUAGES = ["zh-CN", "en-US"] as const;
+type Language = "zh-CN" | "en-US";
 
-function getInitialLanguage(): (typeof SUPPORTED_LANGUAGES)[number] {
-  if (typeof window === "undefined") {
-    return "zh-CN";
-  }
+const LANGUAGES: readonly Language[] = ["zh-CN", "en-US"];
+const DEFAULT_LANGUAGE: Language = "zh-CN";
+// Browser storage key for the chosen language; must stay unchanged.
+const LANGUAGE_STORAGE_KEY = "lang";
 
-  const fromStorage = window.localStorage.getItem("lang");
-  if (fromStorage === "zh-CN" || fromStorage === "en-US") {
-    return fromStorage;
-  }
+const NAMESPACES = ["common", "input", "markdown", "message", "page"] as const;
 
-  const browserLanguage = window.navigator.language;
-  return browserLanguage.startsWith("zh") ? "zh-CN" : "en-US";
+const isLanguage = (value: string | null): value is Language =>
+  value !== null && (LANGUAGES as readonly string[]).includes(value);
+
+/** Saved choice first, otherwise Chinese for zh* browsers and English for the rest. */
+function detectLanguage(): Language {
+  if (typeof window === "undefined") return DEFAULT_LANGUAGE;
+  const saved = window.localStorage.getItem(LANGUAGE_STORAGE_KEY);
+  if (isLanguage(saved)) return saved;
+  return window.navigator.language.startsWith("zh") ? "zh-CN" : "en-US";
 }
 
 void i18n.use(initReactI18next).init({
   resources: {
-    "zh-CN": {
-      common: zhCNCommon,
-      input: zhCNInput,
-      markdown: zhCNMarkdown,
-      message: zhCNMessage,
-      page: zhCNPage,
-    },
-    "en-US": {
-      common: enUSCommon,
-      input: enUSInput,
-      markdown: enUSMarkdown,
-      message: enUSMessage,
-      page: enUSPage,
-    },
+    "zh-CN": { common: zhCNCommon, input: zhCNInput, markdown: zhCNMarkdown, message: zhCNMessage, page: zhCNPage },
+    "en-US": { common: enUSCommon, input: enUSInput, markdown: enUSMarkdown, message: enUSMessage, page: enUSPage },
   },
-  lng: getInitialLanguage(),
-  fallbackLng: "zh-CN",
-  supportedLngs: [...SUPPORTED_LANGUAGES],
+  lng: detectLanguage(),
+  fallbackLng: DEFAULT_LANGUAGE,
+  supportedLngs: [...LANGUAGES],
   defaultNS: "common",
-  ns: ["common", "input", "markdown", "message", "page"],
-  interpolation: {
-    escapeValue: false,
-  },
+  ns: [...NAMESPACES],
+  interpolation: { escapeValue: false },
 });
 
-void i18n.on("languageChanged", (language) => {
-  if (typeof window !== "undefined") {
-    window.localStorage.setItem("lang", language);
-  }
+i18n.on("languageChanged", (language) => {
+  if (typeof window !== "undefined") window.localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
 });
 
 export default i18n;
