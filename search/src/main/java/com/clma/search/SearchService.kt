@@ -2,24 +2,26 @@ package com.clma.search
 
 import android.content.Context
 import androidx.compose.runtime.Composable
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
 import com.clma.ai.core.InputSchema
 import com.clma.ai.util.KeyRoulette
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.OkHttpClient
 import okhttp3.Response
-import okhttp3.internal.closeQuietly
-import okio.IOException
+import okio.Buffer
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resumeWithException
 import kotlin.reflect.KClass
-import kotlin.uuid.Uuid
 
+/**
+ * A web search provider. [T] is its persisted settings type. [search] answers the model's search
+ * tool; [scrape] (when [scrapingParameters] is non-null) answers the page-reading tool. Both
+ * return failures as [Result.failure] rather than throwing.
+ */
 interface SearchService<T : SearchServiceOptions> {
     val name: String
 
@@ -43,48 +45,54 @@ interface SearchService<T : SearchServiceOptions> {
     ): Result<ScrapedResult>
 
     companion object {
+        /** The provider implementation for a settings entry. */
         @Suppress("UNCHECKED_CAST")
         fun <T : SearchServiceOptions> getService(options: T): SearchService<T> {
-            return when (options) {
+            val service: SearchService<*> = when (options) {
+                is SearchServiceOptions.DuckDuckGoOptions -> DuckDuckGoSearchService
+                is SearchServiceOptions.BingLocalOptions -> BingSearchService
+                is SearchServiceOptions.SearXNGOptions -> SearXNGService
+                is SearchServiceOptions.CustomJsOptions -> CustomJsSearchService
                 is SearchServiceOptions.TavilyOptions -> TavilySearchService
                 is SearchServiceOptions.ExaOptions -> ExaSearchService
+                is SearchServiceOptions.FirecrawlOptions -> FirecrawlSearchService
+                is SearchServiceOptions.JinaOptions -> JinaSearchService
+                is SearchServiceOptions.BraveOptions -> BraveSearchService
+                is SearchServiceOptions.SerperOptions -> SerperSearchService
+                is SearchServiceOptions.LinkUpOptions -> LinkUpService
+                is SearchServiceOptions.BochaOptions -> BochaSearchService
                 is SearchServiceOptions.ZhipuOptions -> ZhipuSearchService
                 is SearchServiceOptions.DoubaoOptions -> DoubaoSearchService
-                is SearchServiceOptions.BingLocalOptions -> BingSearchService
-                is SearchServiceOptions.DuckDuckGoOptions -> DuckDuckGoSearchService
-                is SearchServiceOptions.SearXNGOptions -> SearXNGService
-                is SearchServiceOptions.LinkUpOptions -> LinkUpService
-                is SearchServiceOptions.BraveOptions -> BraveSearchService
                 is SearchServiceOptions.MetasoOptions -> MetasoSearchService
                 is SearchServiceOptions.OllamaOptions -> OllamaSearchService
                 is SearchServiceOptions.PerplexityOptions -> PerplexitySearchService
-                is SearchServiceOptions.FirecrawlOptions -> FirecrawlSearchService
-                is SearchServiceOptions.JinaOptions -> JinaSearchService
-                is SearchServiceOptions.BochaOptions -> BochaSearchService
                 is SearchServiceOptions.GrokOptions -> GrokSearchService
                 is SearchServiceOptions.TinyfishOptions -> TinyfishSearchService
-                is SearchServiceOptions.SerperOptions -> SerperSearchService
-                is SearchServiceOptions.CustomJsOptions -> CustomJsSearchService
-            } as SearchService<T>
+            }
+            return service as SearchService<T>
         }
 
+        /** Shared client for every provider; replaced by the app's client in [init]. */
         @Volatile
         internal var httpClient: OkHttpClient = OkHttpClient.Builder()
-            .retryOnConnectionFailure(true)
+            .readTimeout(30, TimeUnit.SECONDS)
             .followRedirects(true)
             .followSslRedirects(true)
-            .readTimeout(30, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
             .build()
 
+        /** Picks among several comma/space separated API keys. */
         @Volatile
         internal var keyRoulette: KeyRoulette = KeyRoulette.default()
 
+        /** Installs the app's HTTP client; with a [context], key rotation remembers recent use. */
         fun init(client: OkHttpClient, context: Context? = null) {
             httpClient = client
-            keyRoulette = if (context != null) KeyRoulette.lru(context) else KeyRoulette.default()
+            keyRoulette = context?.let { KeyRoulette.lru(it) } ?: KeyRoulette.default()
         }
 
-        internal val json by lazy {
+        /** Lenient reader for provider responses. */
+        internal val json: Json by lazy {
             Json {
                 ignoreUnknownKeys = true
                 explicitNulls = false
@@ -93,325 +101,70 @@ interface SearchService<T : SearchServiceOptions> {
     }
 }
 
-/** Cap for a scraped page body: bounds memory before Jsoup parses it (which roughly doubles
- * the footprint), so a huge or unbounded response can't be dragged fully into memory first. */
+/** Labels and default factories of every provider type, in the order the picker shows them. */
+internal object ProviderCatalog {
+    private class Entry(
+        val type: KClass<out SearchServiceOptions>,
+        val label: String,
+        val blank: () -> SearchServiceOptions,
+    )
+
+    private val entries = listOf(
+        Entry(SearchServiceOptions.BingLocalOptions::class, "Bing") { SearchServiceOptions.BingLocalOptions() },
+        Entry(SearchServiceOptions.DuckDuckGoOptions::class, "Built-in") { SearchServiceOptions.DuckDuckGoOptions() },
+        Entry(SearchServiceOptions.ZhipuOptions::class, "智谱") { SearchServiceOptions.ZhipuOptions() },
+        Entry(SearchServiceOptions.DoubaoOptions::class, "豆包") { SearchServiceOptions.DoubaoOptions() },
+        Entry(SearchServiceOptions.TavilyOptions::class, "Tavily") { SearchServiceOptions.TavilyOptions() },
+        Entry(SearchServiceOptions.ExaOptions::class, "Exa") { SearchServiceOptions.ExaOptions() },
+        Entry(SearchServiceOptions.SearXNGOptions::class, "SearXNG") { SearchServiceOptions.SearXNGOptions() },
+        Entry(SearchServiceOptions.LinkUpOptions::class, "LinkUp") { SearchServiceOptions.LinkUpOptions() },
+        Entry(SearchServiceOptions.BraveOptions::class, "Brave") { SearchServiceOptions.BraveOptions() },
+        Entry(SearchServiceOptions.MetasoOptions::class, "秘塔") { SearchServiceOptions.MetasoOptions() },
+        Entry(SearchServiceOptions.OllamaOptions::class, "Ollama") { SearchServiceOptions.OllamaOptions() },
+        Entry(SearchServiceOptions.PerplexityOptions::class, "Perplexity") { SearchServiceOptions.PerplexityOptions() },
+        Entry(SearchServiceOptions.FirecrawlOptions::class, "Firecrawl") { SearchServiceOptions.FirecrawlOptions() },
+        Entry(SearchServiceOptions.JinaOptions::class, "Jina") { SearchServiceOptions.JinaOptions() },
+        Entry(SearchServiceOptions.BochaOptions::class, "博查") { SearchServiceOptions.BochaOptions() },
+        Entry(SearchServiceOptions.GrokOptions::class, "Grok") { SearchServiceOptions.GrokOptions() },
+        Entry(SearchServiceOptions.TinyfishOptions::class, "Tinyfish") { SearchServiceOptions.TinyfishOptions() },
+        Entry(SearchServiceOptions.SerperOptions::class, "Serper") { SearchServiceOptions.SerperOptions() },
+        Entry(SearchServiceOptions.CustomJsOptions::class, "Custom JS") { SearchServiceOptions.CustomJsOptions() },
+    )
+
+    val labels: Map<KClass<out SearchServiceOptions>, String> = entries.associate { it.type to it.label }
+
+    fun blank(type: KClass<out SearchServiceOptions>): SearchServiceOptions =
+        entries.firstOrNull { it.type == type }?.blank?.invoke()
+            ?: error("Unsupported search service type: ${type.qualifiedName}")
+}
+
+/** Upper bound for a scraped page body, applied before HTML parsing to bound memory. */
 internal const val SCRAPE_BODY_CAP = 256 * 1024
 
 /**
- * Read at most [capBytes] from [response]'s body and decode it using its declared charset
- * (UTF-8 fallback), mirroring the chunked-read loop WebFetchTool.readBounded uses so a
- * multi-GB response never gets buffered whole just because callTimeout only bounds time.
+ * Reads at most [capBytes] bytes of [response]'s body and decodes them with the declared charset
+ * (UTF-8 when none). Never buffers more than the cap, however large the body is.
  */
 internal fun boundedBody(response: Response, capBytes: Int): String {
     val charset = response.body.contentType()?.charset() ?: Charsets.UTF_8
-    val ins = response.body.byteStream()
-    val out = java.io.ByteArrayOutputStream(minOf(capBytes, 8 * 1024))
-    val buf = ByteArray(8192)
-    var total = 0
-    while (total < capBytes) {
-        val want = minOf(buf.size, capBytes - total)
-        val read = ins.read(buf, 0, want)
-        if (read < 0) break
-        out.write(buf, 0, read)
-        total += read
+    val source = response.body.source()
+    val sink = Buffer()
+    val limit = capBytes.toLong()
+    while (sink.size < limit) {
+        if (source.read(sink, limit - sink.size) == -1L) break
     }
-    return String(out.toByteArray(), charset)
+    return sink.readString(charset)
 }
 
-@Serializable
-sealed class SearchServiceOptions {
-    abstract val id: Uuid
-
-    open val displayName: String
-        get() = TYPES[this::class] ?: "Unknown"
-
-    companion object {
-        val DEFAULT = DuckDuckGoOptions()
-
-        val TYPES = mapOf(
-            BingLocalOptions::class to "Bing",
-            DuckDuckGoOptions::class to "Built-in",
-            ZhipuOptions::class to "智谱",
-            DoubaoOptions::class to "豆包",
-            TavilyOptions::class to "Tavily",
-            ExaOptions::class to "Exa",
-            SearXNGOptions::class to "SearXNG",
-            LinkUpOptions::class to "LinkUp",
-            BraveOptions::class to "Brave",
-            MetasoOptions::class to "秘塔",
-            OllamaOptions::class to "Ollama",
-            PerplexityOptions::class to "Perplexity",
-            FirecrawlOptions::class to "Firecrawl",
-            JinaOptions::class to "Jina",
-            BochaOptions::class to "博查",
-            GrokOptions::class to "Grok",
-            TinyfishOptions::class to "Tinyfish",
-            SerperOptions::class to "Serper",
-            CustomJsOptions::class to "Custom JS",
-        )
-
-        /**
-         * No-arg constructors for everything listed in [TYPES], so callers can build
-         * a fresh default instance without reflection.
-         *
-         * The "add search provider" dialog used to do
-         * `type.primaryConstructor!!.callBy(emptyMap())`, which asks kotlin-reflect
-         * to fill in every default argument. That needs the compiler-generated
-         * default-argument constructor — a method nothing calls directly, so R8
-         * dropped it from release builds and adding a provider always crashed with
-         * "This callable does not support a default call" (reported 2026-10-08;
-         * exposed by 2fd33c78's `allowshrinking` @Serializable keep rule, which is
-         * otherwise fine). Spelling the constructors out keeps the picker working
-         * no matter what the shrinker decides to keep.
-         *
-         * `SearchServiceOptionsFactoryTest` fails if this map and [TYPES] drift
-         * apart.
-         */
-        private val CONSTRUCTORS: Map<KClass<out SearchServiceOptions>, () -> SearchServiceOptions> = mapOf(
-            BingLocalOptions::class to { BingLocalOptions() },
-            DuckDuckGoOptions::class to { DuckDuckGoOptions() },
-            ZhipuOptions::class to { ZhipuOptions() },
-            DoubaoOptions::class to { DoubaoOptions() },
-            TavilyOptions::class to { TavilyOptions() },
-            ExaOptions::class to { ExaOptions() },
-            SearXNGOptions::class to { SearXNGOptions() },
-            LinkUpOptions::class to { LinkUpOptions() },
-            BraveOptions::class to { BraveOptions() },
-            MetasoOptions::class to { MetasoOptions() },
-            OllamaOptions::class to { OllamaOptions() },
-            PerplexityOptions::class to { PerplexityOptions() },
-            FirecrawlOptions::class to { FirecrawlOptions() },
-            JinaOptions::class to { JinaOptions() },
-            BochaOptions::class to { BochaOptions() },
-            GrokOptions::class to { GrokOptions() },
-            TinyfishOptions::class to { TinyfishOptions() },
-            SerperOptions::class to { SerperOptions() },
-            CustomJsOptions::class to { CustomJsOptions() },
-        )
-
-        /** A new instance of [type] with every option left at its default value. */
-        fun create(type: KClass<out SearchServiceOptions>): SearchServiceOptions =
-            CONSTRUCTORS[type]?.invoke()
-                ?: error("Unsupported search service type: ${type.qualifiedName}")
-    }
-
-    @Serializable
-    @SerialName("bing_local")
-    class BingLocalOptions(
-        override val id: Uuid = Uuid.random()
-    ) : SearchServiceOptions()
-
-    @Serializable
-    @SerialName("duckduckgo")
-    data class DuckDuckGoOptions(
-        override val id: Uuid = Uuid.random(),
-    ) : SearchServiceOptions()
-
-    @Serializable
-    @SerialName("zhipu")
-    data class ZhipuOptions(
-        override val id: Uuid = Uuid.random(),
-        val apiKey: String = "",
-    ) : SearchServiceOptions()
-
-    @Serializable
-    @SerialName("doubao")
-    data class DoubaoOptions(
-        override val id: Uuid = Uuid.random(),
-        val apiKey: String = "",
-        val mode: DoubaoSearchMode = DoubaoSearchMode.CUSTOM,
-    ) : SearchServiceOptions()
-
-    @Serializable
-    @SerialName("tavily")
-    data class TavilyOptions(
-        override val id: Uuid = Uuid.random(),
-        val apiKey: String = "",
-        val depth: String = "advanced",
-    ) : SearchServiceOptions()
-
-    @Serializable
-    @SerialName("exa")
-    data class ExaOptions(
-        override val id: Uuid = Uuid.random(),
-        val apiKey: String = "",
-    ) : SearchServiceOptions()
-
-    @Serializable
-    @SerialName("searxng")
-    data class SearXNGOptions(
-        override val id: Uuid = Uuid.random(),
-        val url: String = "",
-        val engines: String = "",
-        val language: String = "",
-        val username: String = "",
-        val password: String = "",
-        val authMode: SearXNGAuthMode? = null,
-        val bearerToken: String = "",
-    ) : SearchServiceOptions() {
-        // Existing profiles used Basic automatically when both fields were populated.
-        val effectiveAuthMode: SearXNGAuthMode
-            get() = authMode ?: if (username.isNotBlank() && password.isNotBlank()) SearXNGAuthMode.BASIC else SearXNGAuthMode.NONE
-
-        override fun toString(): String = "SearXNGOptions(id=$id, authMode=$effectiveAuthMode)"
-    }
-
-    @Serializable
-    @SerialName("linkup")
-    data class LinkUpOptions(
-        override val id: Uuid = Uuid.random(),
-        val apiKey: String = "",
-        val depth: String = "standard",
-    ) : SearchServiceOptions()
-
-    @Serializable
-    @SerialName("brave")
-    data class BraveOptions(
-        override val id: Uuid = Uuid.random(),
-        val apiKey: String = "",
-    ) : SearchServiceOptions()
-
-    @Serializable
-    @SerialName("metaso")
-    data class MetasoOptions(
-        override val id: Uuid = Uuid.random(),
-        val apiKey: String = "",
-    ) : SearchServiceOptions()
-
-    @Serializable
-    @SerialName("ollama")
-    data class OllamaOptions(
-        override val id: Uuid = Uuid.random(),
-        val apiKey: String = "",
-    ) : SearchServiceOptions()
-
-    @Serializable
-    @SerialName("perplexity")
-    data class PerplexityOptions(
-        override val id: Uuid = Uuid.random(),
-        val apiKey: String = "",
-        val maxTokens: Int? = null,
-        val maxTokensPerPage: Int? = null,
-    ) : SearchServiceOptions()
-
-    @Serializable
-    @SerialName("firecrawl")
-    data class FirecrawlOptions(
-        override val id: Uuid = Uuid.random(),
-        val apiKey: String = "",
-    ) : SearchServiceOptions()
-
-    @Serializable
-    @SerialName("jina")
-    data class JinaOptions(
-        override val id: Uuid = Uuid.random(),
-        val apiKey: String = "",
-        val searchUrl: String = "https://s.jina.ai/",
-        val scrapeUrl: String = "https://r.jina.ai/",
-    ) : SearchServiceOptions()
-
-    @Serializable
-    @SerialName("bocha")
-    data class BochaOptions(
-        override val id: Uuid = Uuid.random(),
-        val apiKey: String = "",
-        val summary: Boolean = true,
-    ) : SearchServiceOptions()
-
-
-    @Serializable
-    @SerialName("grok")
-    data class GrokOptions(
-        override val id: Uuid = Uuid.random(),
-        val apiKey: String = "",
-        val model: String = "grok-4-1-fast-non-reasoning",
-        val customUrl: String = "https://api.x.ai/v1/responses",
-        val systemPrompt: String = "You are a helpful search assistant. Search the web to find accurate and up-to-date information for the user's query. Provide a comprehensive answer with citations.",
-    ) : SearchServiceOptions()
-
-    @Serializable
-    @SerialName("tinyfish")
-    data class TinyfishOptions(
-        override val id: Uuid = Uuid.random(),
-        val apiKey: String = "",
-    ) : SearchServiceOptions()
-
-    @Serializable
-    @SerialName("serper")
-    data class SerperOptions(
-        override val id: Uuid = Uuid.random(),
-        val apiKey: String = "",
-    ) : SearchServiceOptions()
-
-    @Serializable
-    @SerialName("custom_js")
-    data class CustomJsOptions(
-        override val id: Uuid = Uuid.random(),
-        val name: String = "",
-        val searchScript: String = DEFAULT_SEARCH_SCRIPT,
-        val scrapeScript: String = "",
-    ) : SearchServiceOptions() {
-        override val displayName: String
-            get() = name.ifBlank { "Custom JS" }
-        companion object {
-            const val DEFAULT_SCRAPE_SCRIPT = """// Implement scrape(urls) function
-// urls is an array of URL strings
-// Use fetch(url, options?) for HTTP requests
-// fetch() returns { status, ok, text(), json() }
-// Return { urls: [{ url, content, metadata?: { title?, description?, language? } }] }
-
-function scrape(urls) {
-  return {
-    urls: urls.map(function(url) {
-      const res = fetch(url);
-      const body = res.text();
-      return { url: url, content: body };
-    })
-  };
-}"""
-
-            const val DEFAULT_SEARCH_SCRIPT = """// Implement search(query, resultSize) function
-// Use fetch(url, options?) for HTTP requests
-// fetch() returns { status, ok, text(), json() }
-// Return { items: [{ title, url, text }], answer?: string }
-
-function search(query, resultSize) {
-  const encoded = encodeURIComponent(query);
-  const res = fetch("https://example.com/search?q=" + encoded + "&limit=" + resultSize);
-  const data = res.json();
-  return {
-    items: data.results.map(function(r) {
-      return { title: r.title, url: r.url, text: r.snippet };
-    })
-  };
-}"""
+/** Suspends until [this] call answers; the response is closed if the caller was cancelled meanwhile. */
+internal suspend fun Call.await(): Response = suspendCancellableCoroutine { cont ->
+    enqueue(object : Callback {
+        override fun onResponse(call: Call, response: Response) {
+            cont.resume(response) { _, value, _ -> runCatching { value.close() } }
         }
-    }
-}
 
-@Serializable
-enum class DoubaoSearchMode {
-    @SerialName("global")
-    GLOBAL,
-
-    @SerialName("custom")
-    CUSTOM,
-}
-
-internal suspend fun Call.await(): Response {
-    return suspendCancellableCoroutine { continuation ->
-        enqueue(object : Callback {
-            override fun onFailure(call: Call, e: IOException) {
-                if (continuation.isActive) {
-                    continuation.resumeWithException(e)
-                }
-            }
-
-            override fun onResponse(call: Call, response: Response) {
-                continuation.resume(response) { cause, _, _ ->
-                    response.closeQuietly()
-                }
-            }
-        })
-    }
+        override fun onFailure(call: Call, e: IOException) {
+            if (cont.isActive) cont.resumeWithException(e)
+        }
+    })
 }
