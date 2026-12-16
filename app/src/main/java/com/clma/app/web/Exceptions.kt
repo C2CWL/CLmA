@@ -7,7 +7,7 @@ import io.ktor.http.HttpStatusCode
  * an `{"error": <message>, "code": <status>}` response with the matching HTTP status.
  */
 sealed class ApiException(
-    message: String,
+    override val message: String,
     val status: HttpStatusCode,
 ) : RuntimeException(message)
 

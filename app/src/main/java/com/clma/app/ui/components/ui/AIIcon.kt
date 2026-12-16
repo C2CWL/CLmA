@@ -23,24 +23,20 @@ import com.clma.app.ui.hooks.rememberAvatarShape
 import com.clma.app.ui.theme.LocalDarkMode
 import com.clma.app.utils.computeAIIconByName
 import com.clma.app.utils.computeModelIconPath
+import com.clma.app.utils.toCssHex
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Cpu
-import com.clma.app.utils.toCssHex
 
+/** Coil request for an SVG in assets/icons, tinted with [fixedFill] or the current content color. */
 @Composable
 private fun rememberAIIconRequest(path: String, fixedFill: Color? = null): ImageRequest {
-    val contentColor = fixedFill ?: LocalContentColor.current
+    val fill = fixedFill ?: LocalContentColor.current
     val context = LocalContext.current
-    return remember(path, contentColor, context) {
+    return remember(path, fill, context) {
+        val css = "svg {\n  fill: ${fill.toCssHex()};\n}"
         ImageRequest.Builder(context)
             .data("file:///android_asset/icons/$path")
-            .css(
-                """
-                svg {
-                  fill: ${contentColor.toCssHex()};
-                }
-            """.trimIndent()
-            )
+            .css(css)
             .build()
     }
 }
@@ -61,11 +57,12 @@ private fun AIIcon(
         AsyncImage(
             model = rememberAIIconRequest(path),
             contentDescription = name,
-            modifier = Modifier.padding(4.dp)
+            modifier = Modifier.padding(4.dp),
         )
     }
 }
 
+/** Brand icon for [name]; falls back to a text avatar when no icon matches. */
 @Composable
 fun AutoAIIcon(
     name: String,
@@ -73,17 +70,12 @@ fun AutoAIIcon(
     loading: Boolean = false,
     color: Color = MaterialTheme.colorScheme.secondaryContainer,
 ) {
-    val path = remember(name) { computeAIIconByName(name) } ?: run {
+    val path = remember(name) { computeAIIconByName(name) }
+    if (path == null) {
         TextAvatar(text = name, modifier = modifier, loading = loading, color = color)
-        return
+    } else {
+        AIIcon(path = path, name = name, modifier = modifier, loading = loading, color = color)
     }
-    AIIcon(
-        path = path,
-        name = name,
-        modifier = modifier,
-        loading = loading,
-        color = color,
-    )
 }
 
 /** Model family first, provider brand only as fallback, a neutral chip for unknown routes. */
@@ -123,7 +115,8 @@ fun AutoAIIconFill(
     iconPadding: Dp = 6.dp,
     fixedFill: Color? = null,
 ) {
-    val path = remember(name) { computeAIIconByName(name) } ?: run {
+    val path = remember(name) { computeAIIconByName(name) }
+    if (path == null) {
         TextAvatar(text = name, modifier = modifier, loading = loading, color = color)
         return
     }
@@ -150,10 +143,6 @@ private fun PreviewAutoAIIcon() {
 
 @Composable
 fun SiliconFlowPowerByIcon(modifier: Modifier = Modifier) {
-    val darkMode = LocalDarkMode.current
-    if (!darkMode) {
-        AsyncImage(model = R.drawable.siliconflow_light, contentDescription = null, modifier = modifier)
-    } else {
-        AsyncImage(model = R.drawable.siliconflow_dark, contentDescription = null, modifier = modifier)
-    }
+    val drawable = if (LocalDarkMode.current) R.drawable.siliconflow_dark else R.drawable.siliconflow_light
+    AsyncImage(model = drawable, contentDescription = null, modifier = modifier)
 }

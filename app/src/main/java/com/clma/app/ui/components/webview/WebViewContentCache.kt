@@ -2,64 +2,59 @@ package com.clma.app.ui.components.webview
 
 import java.io.File
 import java.security.MessageDigest
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
+/**
+ * Disk cache for large WebView HTML, stored under <cacheDir>/webview_content/<sha256>.
+ * The id is the lowercase hex SHA-256 of the content, so identical content shares one file.
+ * Entries not written or read for 7 days are removed on the next store.
+ */
 internal object WebViewContentCache {
-    private const val DIRECTORY_NAME = "webview_content"
-    private const val HASH_LENGTH = 64
-    private val maxAgeMillis = TimeUnit.DAYS.toMillis(7)
-    private val hexDigits = "0123456789abcdef".toCharArray()
+    private const val FOLDER = "webview_content"
+    private const val ID_LENGTH = 64
+    private val MAX_AGE_MS = TimeUnit.DAYS.toMillis(7)
 
     fun store(cacheDir: File, content: String): String {
-        val id = content.sha256()
-        val directory = File(cacheDir, DIRECTORY_NAME)
-        check(directory.isDirectory || directory.mkdirs()) {
+        val id = sha256Hex(content)
+        val folder = File(cacheDir, FOLDER)
+        check(folder.isDirectory || folder.mkdirs()) {
             "Unable to create WebView content cache directory"
         }
-
-        val file = File(directory, id)
-        if (!file.isFile) {
-            file.writeText(content)
+        val target = File(folder, id)
+        if (!target.isFile) {
+            target.writeText(content)
         }
-        file.setLastModified(System.currentTimeMillis())
-
-        removeExpiredFiles(directory)
+        target.setLastModified(System.currentTimeMillis())
+        purgeExpired(folder, System.currentTimeMillis())
         return id
     }
 
     fun load(cacheDir: File, id: String): String? {
-        if (!id.isSha256()) return null
-
-        val file = File(File(cacheDir, DIRECTORY_NAME), id)
-        if (!file.isFile) return null
-
+        if (!isValidId(id)) return null
+        val target = File(File(cacheDir, FOLDER), id)
+        if (!target.isFile) return null
         return runCatching {
-            file.readText().also {
-                file.setLastModified(System.currentTimeMillis())
-            }
+            val text = target.readText()
+            target.setLastModified(System.currentTimeMillis())
+            text
         }.getOrNull()
     }
 
-    private fun removeExpiredFiles(directory: File) {
-        val expirationTime = System.currentTimeMillis() - maxAgeMillis
-        directory.listFiles()?.forEach { file ->
-            if (file.isFile && file.lastModified() < expirationTime) {
-                file.delete()
-            }
+    internal fun isValidId(id: String): Boolean =
+        id.length == ID_LENGTH && id.all { c -> c in '0'..'9' || c in 'a'..'f' }
+
+    internal fun sha256Hex(content: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(content.toByteArray())
+        return buildString(digest.size * 2) {
+            for (b in digest) append(String.format(Locale.ROOT, "%02x", b.toInt() and 0xff))
         }
     }
 
-    private fun String.sha256(): String {
-        val bytes = MessageDigest.getInstance("SHA-256").digest(toByteArray())
-        return CharArray(bytes.size * 2).also { result ->
-            bytes.forEachIndexed { index, byte ->
-                val value = byte.toInt() and 0xff
-                result[index * 2] = hexDigits[value ushr 4]
-                result[index * 2 + 1] = hexDigits[value and 0x0f]
-            }
-        }.concatToString()
+    private fun purgeExpired(folder: File, now: Long) {
+        val cutoff = now - MAX_AGE_MS
+        folder.listFiles()?.forEach { entry ->
+            if (entry.isFile && entry.lastModified() < cutoff) entry.delete()
+        }
     }
-
-    private fun String.isSha256(): Boolean =
-        length == HASH_LENGTH && all { it in '0'..'9' || it in 'a'..'f' }
 }

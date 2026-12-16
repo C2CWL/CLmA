@@ -13,7 +13,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import com.clma.app.ui.components.ui.AppBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
@@ -25,15 +24,21 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.clma.app.R
+import com.clma.app.data.db.entity.WorkspaceEntity
+import com.clma.app.data.model.Assistant
+import com.clma.app.ui.components.ui.AppBottomSheet
+import com.clma.app.ui.pages.extensions.workspace.toShellStatusLabel
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.ArrowRight01
 import me.rerere.hugeicons.stroke.Codesandbox
 import me.rerere.hugeicons.stroke.Tick02
-import com.clma.app.R
-import com.clma.app.data.db.entity.WorkspaceEntity
-import com.clma.app.data.model.Assistant
-import com.clma.app.ui.pages.extensions.workspace.toShellStatusLabel
 
+/**
+ * Bottom sheet for binding a workspace to [assistant].
+ * First entry unbinds (reports null), then one entry per workspace (reports its id).
+ * The last row opens workspace management through [onManage].
+ */
 @Composable
 internal fun WorkspaceSelectSheet(
     assistant: Assistant,
@@ -42,13 +47,11 @@ internal fun WorkspaceSelectSheet(
     onManage: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AppBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberBottomSheetState(
-            initialValue = SheetValue.Hidden,
-            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
-        ),
-    ) {
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+    )
+    AppBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -61,53 +64,59 @@ internal fun WorkspaceSelectSheet(
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                 modifier = Modifier.padding(vertical = 8.dp),
             )
-
-            Column(
-                modifier = Modifier
-                    .heightIn(max = 360.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                // 不绑定
-                WorkspaceSelectRow(
-                    title = stringResource(R.string.workspace_no_binding),
-                    selected = assistant.workspaceId == null,
-                    onClick = { onSelect(null) },
-                )
-                workspaces.forEach { workspace ->
-                    WorkspaceSelectRow(
-                        title = workspace.name,
-                        status = workspace.shellStatus.toShellStatusLabel(),
-                        selected = workspace.id == assistant.workspaceId?.toString(),
-                        onClick = { onSelect(workspace.id) },
-                    )
-                }
-            }
-
+            WorkspaceChoices(assistant, workspaces, onSelect)
             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+            ManageWorkspacesRow(onManage)
+        }
+    }
+}
 
-            // 管理工作区
-            ListItem(
-                leadingContent = {
-                    Icon(HugeIcons.Codesandbox, contentDescription = null)
-                },
-                headlineContent = {
-                    Text(stringResource(R.string.workspace_manage))
-                },
-                trailingContent = {
-                    Icon(
-                        imageVector = HugeIcons.ArrowRight01,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                },
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                modifier = Modifier
-                    .clip(MaterialTheme.shapes.large)
-                    .clickable { onManage() },
+@Composable
+private fun WorkspaceChoices(
+    assistant: Assistant,
+    workspaces: List<WorkspaceEntity>,
+    onSelect: (String?) -> Unit,
+) {
+    val boundId = assistant.workspaceId?.toString()
+    Column(
+        modifier = Modifier
+            .heightIn(max = 360.dp)
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        WorkspaceSelectRow(
+            title = stringResource(R.string.workspace_no_binding),
+            selected = boundId == null,
+            onClick = { onSelect(null) },
+        )
+        for (workspace in workspaces) {
+            WorkspaceSelectRow(
+                title = workspace.name,
+                status = workspace.shellStatus.toShellStatusLabel(),
+                selected = workspace.id == boundId,
+                onClick = { onSelect(workspace.id) },
             )
         }
     }
+}
+
+@Composable
+private fun ManageWorkspacesRow(onManage: () -> Unit) {
+    ListItem(
+        leadingContent = { Icon(HugeIcons.Codesandbox, contentDescription = null) },
+        headlineContent = { Text(stringResource(R.string.workspace_manage)) },
+        trailingContent = {
+            Icon(
+                imageVector = HugeIcons.ArrowRight01,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier
+            .clip(MaterialTheme.shapes.large)
+            .clickable(onClick = onManage),
+    )
 }
 
 @Composable
@@ -117,46 +126,37 @@ private fun WorkspaceSelectRow(
     onClick: () -> Unit,
     status: String? = null,
 ) {
+    val scheme = MaterialTheme.colorScheme
     ListItem(
-        leadingContent = {
-            Icon(HugeIcons.Codesandbox, contentDescription = null)
-        },
+        leadingContent = { Icon(HugeIcons.Codesandbox, contentDescription = null) },
         headlineContent = {
-            Text(
-                text = title,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Text(text = title, maxLines = 1, overflow = TextOverflow.Ellipsis)
         },
-        supportingContent = status?.let {
+        supportingContent = if (status == null) null else {
             {
                 Text(
-                    text = it,
+                    text = status,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = scheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
         },
-        trailingContent = if (selected) {
+        trailingContent = if (!selected) null else {
             {
                 Icon(
                     imageVector = HugeIcons.Tick02,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = scheme.primary,
                 )
             }
-        } else null,
+        },
         colors = ListItemDefaults.colors(
-            containerColor = if (selected) {
-                MaterialTheme.colorScheme.surfaceContainerHigh
-            } else {
-                Color.Transparent
-            }
+            containerColor = if (selected) scheme.surfaceContainerHigh else Color.Transparent,
         ),
         modifier = Modifier
             .clip(MaterialTheme.shapes.large)
-            .clickable { onClick() },
+            .clickable(onClick = onClick),
     )
 }

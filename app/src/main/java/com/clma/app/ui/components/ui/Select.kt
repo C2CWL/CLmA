@@ -17,8 +17,8 @@ import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -31,20 +31,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.util.fastForEach
-import me.rerere.hugeicons.HugeIcons
-import me.rerere.hugeicons.stroke.ArrowDown01
-import me.rerere.hugeicons.stroke.ArrowUp01
 import com.clma.app.R
 import com.clma.app.ui.theme.LocalSettingsChrome
 import com.clma.app.ui.theme.SettingsDesign
+import me.rerere.hugeicons.HugeIcons
+import me.rerere.hugeicons.stroke.ArrowDown01
+import me.rerere.hugeicons.stroke.ArrowUp01
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
+/**
+ * Dropdown selector shown as a pill. Tapping the pill toggles the menu; choosing an option
+ * reports it and closes the menu.
+ *
+ * @param containerColor null keeps the tinted pill used across settings; pass the surrounding
+ * card's container colour to let the box blend in (usually together with a subtle [border]).
+ */
 @Composable
 fun <T> Select(
     options: List<T>,
@@ -55,10 +61,6 @@ fun <T> Select(
     optionLeading: @Composable ((T) -> Unit)? = null,
     leading: @Composable () -> Unit = {},
     trailing: @Composable () -> Unit = {},
-    /**
-     * Box colour. Null (default) keeps the tinted pill used across settings; pass the surrounding
-     * card's container colour to let the box blend in (usually together with a subtle [border]).
-     */
     containerColor: Color? = null,
     border: BorderStroke? = null,
 ) {
@@ -66,22 +68,23 @@ fun <T> Select(
     val settingsChrome = LocalSettingsChrome.current
     val colors = MiuixTheme.colorScheme
     val shape = if (settingsChrome) SettingsDesign.SearchShape else RoundedCornerShape(10.dp)
+    val fill = containerColor ?: if (settingsChrome) colors.surfaceVariant else colors.surfaceContainer
 
     ExposedDropdownMenuBox(
         modifier = modifier,
         expanded = expanded,
-        onExpandedChange = { expanded = it }
+        onExpandedChange = { expanded = it },
     ) {
         // menuAnchor owns toggle, focus and accessibility. No second clickable on the row.
-        val outline = if (border != null) Modifier.border(border, shape) else Modifier
         CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
             Row(
-                modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                modifier = Modifier
+                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
                     .clip(shape)
-                    .background(containerColor ?: if (settingsChrome) colors.surfaceVariant else colors.surfaceContainer)
-                    .then(outline)
+                    .background(fill)
+                    .then(if (border != null) Modifier.border(border, shape) else Modifier)
                     .padding(vertical = 8.dp, horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -99,18 +102,15 @@ fun <T> Select(
                 )
             }
         }
-        AppExposedDropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-        ) {
-            options.forEach { option ->
+        AppExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            for (option in options) {
                 AppDropdownMenuItem(
                     text = { Text(text = optionToString(option)) },
                     onClick = {
                         onOptionSelected(option)
                         expanded = false
                     },
-                    leadingIcon = optionLeading?.let { { it(option) } },
+                    leadingIcon = optionLeading?.let { slot -> { slot(option) } },
                     selected = option == selectedOption,
                 )
             }
@@ -139,7 +139,7 @@ fun <T> SelectTextField(
     optionToString: @Composable (T) -> String = { it.toString() },
 ) {
     var expanded by remember { mutableStateOf(false) }
-    var anchorWidth by remember { mutableIntStateOf(0) }
+    var anchorWidthPx by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
 
     Box(modifier = modifier) {
@@ -151,26 +151,24 @@ fun <T> SelectTextField(
             placeholder = placeholder,
             modifier = Modifier
                 .fillMaxWidth()
-                .onGloballyPositioned { anchorWidth = it.size.width },
+                .onGloballyPositioned { anchorWidthPx = it.size.width },
             trailingIcon = {
                 IconButton(onClick = { expanded = !expanded }) {
                     Icon(
                         imageVector = if (expanded) HugeIcons.ArrowUp01 else HugeIcons.ArrowDown01,
-                        contentDescription = stringResource(R.string.accessibility_expand_options)
+                        contentDescription = stringResource(R.string.accessibility_expand_options),
                     )
                 }
-            }
+            },
         )
 
         // 只读时整个输入框都可点击展开, 且不会抢焦点弹出输入法
         if (readOnly) {
+            val noRipple = remember { MutableInteractionSource() }
             Box(
                 modifier = Modifier
                     .matchParentSize()
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) { expanded = !expanded }
+                    .clickable(interactionSource = noRipple, indication = null) { expanded = !expanded },
             )
         }
 
@@ -178,18 +176,18 @@ fun <T> SelectTextField(
             expanded = expanded,
             onDismissRequest = { expanded = false },
             modifier = Modifier
-                .width(with(density) { anchorWidth.toDp() })
-                .heightIn(max = 240.dp)
+                .width(with(density) { anchorWidthPx.toDp() })
+                .heightIn(max = 240.dp),
         ) {
-            options.fastForEach { option ->
-                val label = optionToString(option)
+            for (option in options) {
+                val text = optionToString(option)
                 AppDropdownMenuItem(
-                    text = { Text(text = label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    selected = value == label,
+                    text = { Text(text = text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    selected = value == text,
                     onClick = {
                         expanded = false
                         onOptionSelected(option)
-                    }
+                    },
                 )
             }
         }

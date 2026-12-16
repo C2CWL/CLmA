@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -14,40 +13,36 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.takeOrElse
 
+/** Inline LaTeX formula in the current content color; unspecified size uses the current text style. */
 @Composable
 fun MathInline(
     latex: String,
     modifier: Modifier = Modifier,
     fontSize: TextUnit = TextUnit.Unspecified
 ) {
-    val proceededLatex = latex
     LatexText(
-        latex = proceededLatex,
+        latex = latex,
         color = LocalContentColor.current,
         fontSize = fontSize.takeOrElse { LocalTextStyle.current.fontSize },
         modifier = modifier,
     )
 }
 
+/** Display LaTeX formula, centered with 8dp padding and horizontally scrollable when too wide. */
 @Composable
 fun MathBlock(
     latex: String,
     modifier: Modifier = Modifier,
     fontSize: TextUnit = TextUnit.Unspecified
 ) {
-    val proceededLatex = latex
-    Box(
-        modifier = modifier.padding(8.dp)
-    ) {
+    Box(modifier = modifier.padding(8.dp)) {
         LatexText(
-            latex = proceededLatex,
+            latex = latex,
             color = LocalContentColor.current,
             fontSize = fontSize.takeOrElse { LocalTextStyle.current.fontSize },
             modifier = Modifier
                 .align(Alignment.Center)
-                .horizontalScroll(
-                    rememberScrollState()
-                ),
+                .horizontalScroll(rememberScrollState()),
         )
     }
 }

@@ -22,12 +22,25 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.clma.app.R
+import com.clma.app.data.datastore.Settings
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Cancel01
 import me.rerere.hugeicons.stroke.DatabaseRestore
-import com.clma.app.R
-import com.clma.app.data.datastore.Settings
 
+private const val DAY_MS = 24L * 60 * 60 * 1000
+
+/** True when reminders are enabled and more than intervalDays whole days passed since the last backup. */
+internal fun isBackupReminderDue(enabled: Boolean, lastBackupTime: Long, intervalDays: Int, now: Long): Boolean =
+    enabled && (now - lastBackupTime) > intervalDays * DAY_MS
+
+/** Whole days elapsed since [lastBackupTime]. */
+internal fun daysSinceBackup(lastBackupTime: Long, now: Long): Long = (now - lastBackupTime) / DAY_MS
+
+/**
+ * Card reminding the user to back up, shown only when the reminder is due. Tapping it calls
+ * [onClick]; the close button hides it until this composable is remembered again.
+ */
 @Composable
 fun BackupReminderCard(
     settings: Settings,
@@ -37,11 +50,9 @@ fun BackupReminderCard(
 ) {
     val config = settings.backupReminderConfig
     var dismissed by remember { mutableStateOf(false) }
+    val now = System.currentTimeMillis()
 
-    val isDue = config.enabled &&
-        (System.currentTimeMillis() - config.lastBackupTime) > config.intervalDays * 24L * 60 * 60 * 1000
-
-    if (!isDue || dismissed) return
+    if (dismissed || !isBackupReminderDue(config.enabled, config.lastBackupTime, config.intervalDays, now)) return
 
     Card(onClick = onClick, modifier = modifier, colors = colors) {
         Row(
@@ -63,16 +74,12 @@ fun BackupReminderCard(
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.primary,
                 )
-                val lastBackupText = if (config.lastBackupTime == 0L) {
+                val subtitle = if (config.lastBackupTime == 0L) {
                     stringResource(R.string.backup_page_reminder_never_backed_up)
                 } else {
-                    val days = (System.currentTimeMillis() - config.lastBackupTime) / (24L * 60 * 60 * 1000)
-                    stringResource(R.string.backup_page_reminder_last_days, days)
+                    stringResource(R.string.backup_page_reminder_last_days, daysSinceBackup(config.lastBackupTime, now))
                 }
-                Text(
-                    text = lastBackupText,
-                    style = MaterialTheme.typography.bodySmall,
-                )
+                Text(text = subtitle, style = MaterialTheme.typography.bodySmall)
             }
             IconButton(
                 onClick = { dismissed = true },
