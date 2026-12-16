@@ -1,190 +1,84 @@
 package com.clma.search
 
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.res.stringResource
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import com.clma.ai.core.InputSchema
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import com.clma.ai.core.InputSchema
-import com.clma.search.SearchResult.SearchResultItem
-import com.clma.search.SearchService.Companion.httpClient
-import com.clma.search.SearchService.Companion.json
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 
+/** Jina search (s.jina.ai) and reader (r.jina.ai); both endpoints are user-configurable. */
 object JinaSearchService : SearchService<SearchServiceOptions.JinaOptions> {
-    private const val DEFAULT_SEARCH_URL = "https://s.jina.ai/"
-    private const val DEFAULT_SCRAPE_URL = "https://r.jina.ai/"
+    private const val FALLBACK_SEARCH = "https://s.jina.ai/"
+    private const val FALLBACK_READER = "https://r.jina.ai/"
 
     override val name: String = "Jina"
 
     @Composable
-    override fun Description() {
-        val urlHandler = LocalUriHandler.current
-        TextButton(
-            onClick = {
-                urlHandler.openUri("https://jina.ai/")
-            }
-        ) {
-            Text(stringResource(R.string.click_to_get_api_key))
-        }
-    }
+    override fun Description() = ApiKeyLink("https://jina.ai/")
 
-    override fun parameters(options: SearchServiceOptions.JinaOptions): InputSchema? =
-        InputSchema.Obj(
-            properties = buildJsonObject {
-                put("query", buildJsonObject {
-                    put("type", "string")
-                    put("description", "search keyword")
-                })
-            },
-            required = listOf("query")
-        )
+    override fun parameters(options: SearchServiceOptions.JinaOptions): InputSchema? = querySchema()
 
-    override fun scrapingParameters(options: SearchServiceOptions.JinaOptions): InputSchema? =
-        InputSchema.Obj(
-            properties = buildJsonObject {
-                put("url", buildJsonObject {
-                    put("type", "string")
-                    put("description", "url to scrape")
-                })
-            },
-            required = listOf("url")
-        )
+    override fun scrapingParameters(options: SearchServiceOptions.JinaOptions): InputSchema? = urlSchema()
 
     override suspend fun search(
         params: JsonObject,
         commonOptions: SearchCommonOptions,
-        serviceOptions: SearchServiceOptions.JinaOptions
-    ): Result<SearchResult> = withContext(Dispatchers.IO) {
-        runCatching {
-            val query = params["query"]?.jsonPrimitive?.content ?: error("query is required")
-
-            val body = buildJsonObject {
-                put("q", query)
-            }
-
-            val searchUrl = serviceOptions.searchUrl.ifBlank { DEFAULT_SEARCH_URL }
-
-            val request = Request.Builder()
-                .url(searchUrl)
-                .post(body.toString().toRequestBody())
-                .addHeader("Authorization", "Bearer ${serviceOptions.apiKey}")
-                .addHeader("Accept", "application/json")
-                .addHeader("Content-Type", "application/json")
-                .build()
-
-            val response = httpClient.newCall(request).await()
-            if (response.isSuccessful) {
-                val responseData = response.body.string().let {
-                    json.decodeFromString<JinaSearchResponse>(it)
-                }
-
-                return@withContext Result.success(
-                    SearchResult(
-                        items = responseData.data.take(commonOptions.resultSize).map {
-                            SearchResultItem(
-                                title = it.title,
-                                url = it.url,
-                                text = it.description
-                            )
-                        }
-                    )
-                )
-            } else {
-                error("response failed #${response.code}")
-            }
-        }
+        serviceOptions: SearchServiceOptions.JinaOptions,
+    ): Result<SearchResult> = providerCall {
+        val payload = buildJsonObject { put("q", params.requiredTextArg("query")) }
+        val endpoint = serviceOptions.searchUrl.ifBlank { FALLBACK_SEARCH }
+        val reply = send(jsonPost(endpoint, payload, headers(serviceOptions)))
+        check(reply.ok) { "response failed #${reply.code}" }
+        SearchResult(
+            items = reply.decoded<Listing>().data.take(commonOptions.resultSize).map {
+                SearchResult.SearchResultItem(title = it.title, url = it.url, text = it.description)
+            },
+        )
     }
 
     override suspend fun scrape(
         params: JsonObject,
         commonOptions: SearchCommonOptions,
-        serviceOptions: SearchServiceOptions.JinaOptions
-    ): Result<ScrapedResult> = withContext(Dispatchers.IO) {
-        runCatching {
-            val url = params["url"]?.jsonPrimitive?.content ?: error("urls is required")
-
-            val body = buildJsonObject {
-                put("url", url)
-            }
-
-            val scrapeUrl = serviceOptions.scrapeUrl.ifBlank { DEFAULT_SCRAPE_URL }
-
-            val request = Request.Builder()
-                .url(scrapeUrl)
-                .post(body.toString().toRequestBody())
-                .addHeader("Authorization", "Bearer ${serviceOptions.apiKey}")
-                .addHeader("Accept", "application/json")
-                .addHeader("Content-Type", "application/json")
-                .addHeader("X-Return-Format", "markdown")
-                .build()
-
-            val response = httpClient.newCall(request).await()
-            if (!response.isSuccessful) {
-                error("response failed for url $url #${response.code}")
-            }
-            val responseData = response.body.string().let {
-                json.decodeFromString<JinaScrapeResponse>(it)
-            }
-
-            ScrapedResult(
-                urls = listOf(
-                    ScrapedResultUrl(
-                        url = responseData.data.url,
-                        content = responseData.data.content,
-                        metadata = ScrapedResultMetadata(
-                            title = responseData.data.title,
-                            description = responseData.data.description
-                        )
-                    )
+        serviceOptions: SearchServiceOptions.JinaOptions,
+    ): Result<ScrapedResult> = providerCall {
+        val url = params.requiredTextArg("url")
+        val endpoint = serviceOptions.scrapeUrl.ifBlank { FALLBACK_READER }
+        val reply = send(
+            jsonPost(
+                endpoint,
+                buildJsonObject { put("url", url) },
+                headers(serviceOptions) + ("X-Return-Format" to "markdown"),
+            )
+        )
+        check(reply.ok) { "response failed for url $url #${reply.code}" }
+        val page = reply.decoded<Reading>().data
+        ScrapedResult(
+            urls = listOf(
+                ScrapedResultUrl(
+                    url = page.url,
+                    content = page.content,
+                    metadata = ScrapedResultMetadata(title = page.title, description = page.description),
                 )
             )
-        }
+        )
     }
 
-    @Serializable
-    data class JinaSearchResponse(
-        val code: Int,
-        val status: Int,
-        val data: List<JinaSearchResultItem>
+    private fun headers(options: SearchServiceOptions.JinaOptions) = mapOf(
+        "Authorization" to "Bearer ${options.apiKey}",
+        "Accept" to "application/json",
+        "Content-Type" to "application/json",
     )
 
     @Serializable
-    data class JinaSearchResultItem(
-        val title: String,
-        val url: String,
-        val description: String,
-        val content: String = "",
-        val usage: JinaUsage? = null
-    )
+    private class Listing(val data: List<Entry>)
 
     @Serializable
-    data class JinaUsage(
-        val tokens: Int
-    )
+    private class Entry(val title: String, val url: String, val description: String)
 
     @Serializable
-    data class JinaScrapeResponse(
-        val code: Int,
-        val status: Int,
-        val data: JinaScrapeData
-    )
+    private class Reading(val data: Article)
 
     @Serializable
-    data class JinaScrapeData(
-        val title: String,
-        val description: String = "",
-        val url: String,
-        val content: String,
-        val publishedTime: String? = null,
-        val usage: JinaUsage? = null
-    )
+    private class Article(val title: String, val url: String, val content: String, val description: String = "")
 }

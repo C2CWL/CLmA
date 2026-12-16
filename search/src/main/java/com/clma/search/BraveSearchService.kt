@@ -1,120 +1,58 @@
 package com.clma.search
 
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.res.stringResource
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import com.clma.ai.core.InputSchema
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.put
-import com.clma.ai.core.InputSchema
-import com.clma.search.SearchResult.SearchResultItem
-import com.clma.search.SearchService.Companion.httpClient
-import com.clma.search.SearchService.Companion.json
 import okhttp3.Request
+import java.net.URLEncoder
 
-private const val TAG = "BraveSearchService"
-
+/** Brave Search web results. Search only; uses the key as entered (no rotation). */
 object BraveSearchService : SearchService<SearchServiceOptions.BraveOptions> {
     override val name: String = "Brave"
 
     @Composable
-    override fun Description() {
-        val urlHandler = LocalUriHandler.current
-        TextButton(
-            onClick = {
-                urlHandler.openUri("https://api.search.brave.com/")
-            }
-        ) {
-            Text(stringResource(R.string.click_to_get_api_key))
-        }
-    }
+    override fun Description() = ApiKeyLink("https://api.search.brave.com/")
 
-    override fun parameters(options: SearchServiceOptions.BraveOptions): InputSchema? =
-        InputSchema.Obj(
-            properties = buildJsonObject {
-                put("query", buildJsonObject {
-                    put("type", "string")
-                    put("description", "search keyword")
-                })
-            },
-            required = listOf("query")
-        )
+    override fun parameters(options: SearchServiceOptions.BraveOptions): InputSchema? = querySchema()
 
     override fun scrapingParameters(options: SearchServiceOptions.BraveOptions): InputSchema? = null
 
     override suspend fun search(
         params: JsonObject,
         commonOptions: SearchCommonOptions,
-        serviceOptions: SearchServiceOptions.BraveOptions
-    ): Result<SearchResult> = withContext(Dispatchers.IO) {
-        runCatching {
-            val query = params["query"]?.jsonPrimitive?.content ?: error("query is required")
-            val url = "https://api.search.brave.com/res/v1/web/search" +
-                    "?q=${java.net.URLEncoder.encode(query, "UTF-8")}" +
-                    "&count=${commonOptions.resultSize}"
-
-            val request = Request.Builder()
-                .url(url)
+        serviceOptions: SearchServiceOptions.BraveOptions,
+    ): Result<SearchResult> = providerCall {
+        val query = params.requiredTextArg("query")
+        val endpoint = "https://api.search.brave.com/res/v1/web/search?q=" +
+            URLEncoder.encode(query, "UTF-8") + "&count=" + commonOptions.resultSize
+        val reply = send(
+            Request.Builder()
+                .url(endpoint)
                 .addHeader("Accept", "application/json")
                 .addHeader("X-Subscription-Token", serviceOptions.apiKey)
                 .build()
-
-            val response = httpClient.newCall(request).await()
-            if (response.isSuccessful) {
-                val responseBody = response.body.string()
-                val searchResponse = json.decodeFromString<BraveSearchResponse>(responseBody)
-
-                val items = searchResponse.web?.results?.map { result ->
-                    SearchResultItem(
-                        title = result.title,
-                        url = result.url,
-                        text = result.description ?: ""
-                    )
-                } ?: emptyList()
-
-                return@withContext Result.success(
-                    SearchResult(
-                        answer = null,
-                        items = items
-                    )
-                )
-            } else {
-                error("Brave search failed with code ${response.code}: ${response.message}")
-            }
-        }
+        )
+        check(reply.ok) { "Brave search failed with code ${reply.code}: ${reply.message}" }
+        val hits = reply.decoded<Envelope>().web?.results.orEmpty()
+        SearchResult(
+            answer = null,
+            items = hits.map { SearchResult.SearchResultItem(title = it.title, url = it.url, text = it.description ?: "") },
+        )
     }
 
     override suspend fun scrape(
         params: JsonObject,
         commonOptions: SearchCommonOptions,
-        serviceOptions: SearchServiceOptions.BraveOptions
-    ): Result<ScrapedResult> {
-        return Result.failure(Exception("Scraping is not supported for Brave"))
-    }
+        serviceOptions: SearchServiceOptions.BraveOptions,
+    ): Result<ScrapedResult> = scrapeUnsupported("Brave")
 
     @Serializable
-    data class BraveSearchResponse(
-        val type: String? = null,
-        val web: WebResults? = null,
-    )
+    private class Envelope(val web: Section? = null)
 
     @Serializable
-    data class WebResults(
-        val type: String? = null,
-        val results: List<WebResult>? = null,
-    )
+    private class Section(val results: List<Hit>? = null)
 
     @Serializable
-    data class WebResult(
-        val type: String,
-        val title: String,
-        val url: String,
-        val description: String? = null,
-    )
+    private class Hit(val title: String, val url: String, val description: String? = null)
 }

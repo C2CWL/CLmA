@@ -1,292 +1,156 @@
 package com.clma.search
 
-import android.util.Log
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.res.stringResource
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import kotlinx.serialization.SerialName
+import com.clma.ai.core.InputSchema
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import com.clma.ai.core.InputSchema
-import com.clma.search.SearchResult.SearchResultItem
-import com.clma.search.SearchService.Companion.httpClient
-import com.clma.search.SearchService.Companion.json
-import com.clma.search.SearchService.Companion.keyRoulette
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 
-private const val TAG = "ExaSearchService"
-
+/**
+ * Exa neural search and contents API.
+ *
+ * Plain queries ask for page text (bounded by the snippet cap when one is set). Any evidence
+ * filter (publication-date window, include/exclude domains, content freshness) switches to
+ * bounded text plus highlights, see [exaContentsSpec].
+ */
 object ExaSearchService : SearchService<SearchServiceOptions.ExaOptions> {
-    private const val MIN_MAX_AGE_HOURS = -1
-    private const val MAX_MAX_AGE_HOURS = 720
+    private const val API = "https://api.exa.ai"
+    private val freshnessRange = -1..720
+    private val jsonType = "application/json".toMediaType()
+
     override val name: String = "Exa"
 
     @Composable
-    override fun Description() {
-        val urlHandler = LocalUriHandler.current
-        TextButton(
-            onClick = {
-                urlHandler.openUri("https://dashboard.exa.ai/api-keys")
-            }
-        ) {
-            Text(stringResource(R.string.click_to_get_api_key))
-        }
+    override fun Description() = ApiKeyLink("https://dashboard.exa.ai/api-keys")
+
+    override fun parameters(options: SearchServiceOptions.ExaOptions): InputSchema? = toolSchema {
+        string("query", QUERY_HINT, required = true)
+        string(
+            "type",
+            "Search type: fast (quick results), auto (default, balanced), deep (synthesized answer with citations)",
+            oneOf = listOf("fast", "auto", "deep"),
+        )
+        string(
+            "startPublishedDate",
+            "Optional ISO-8601 publication date lower bound; results are published after this date",
+        )
+        string(
+            "endPublishedDate",
+            "Optional ISO-8601 publication date upper bound; results are published before this date",
+        )
+        stringArray("includeDomains", "Optional domains to include")
+        stringArray("excludeDomains", "Optional domains to exclude")
+        integer(
+            "maxAgeHours",
+            "Optional maximum age in hours for fetched page content; use only when content freshness matters",
+            minimum = freshnessRange.first,
+            maximum = freshnessRange.last,
+        )
     }
 
-    override fun parameters(options: SearchServiceOptions.ExaOptions): InputSchema? =
-        InputSchema.Obj(
-            properties = buildJsonObject {
-                put("query", buildJsonObject {
-                    put("type", "string")
-                    put("description", "search keyword")
-                })
-                put("type", buildJsonObject {
-                    put("type", "string")
-                    put("description", "Search type: fast (quick results), auto (default, balanced), deep (synthesized answer with citations)")
-                    put("enum", buildJsonArray {
-                        add("fast")
-                        add("auto")
-                        add("deep")
-                    })
-                })
-                put("startPublishedDate", buildJsonObject {
-                    put("type", "string")
-                    put("description", "Optional ISO-8601 publication date lower bound; results are published after this date")
-                })
-                put("endPublishedDate", buildJsonObject {
-                    put("type", "string")
-                    put("description", "Optional ISO-8601 publication date upper bound; results are published before this date")
-                })
-                put("includeDomains", domainArraySchema("Optional domains to include"))
-                put("excludeDomains", domainArraySchema("Optional domains to exclude"))
-                put("maxAgeHours", buildJsonObject {
-                    put("type", "integer")
-                    put("description", "Optional maximum age in hours for fetched page content; use only when content freshness matters")
-                    put("minimum", MIN_MAX_AGE_HOURS)
-                    put("maximum", MAX_MAX_AGE_HOURS)
-                })
-            },
-            required = listOf("query")
+    override fun scrapingParameters(options: SearchServiceOptions.ExaOptions): InputSchema? = toolSchema {
+        string("url", URL_HINT, required = true)
+        integer(
+            "maxAgeHours",
+            "Optional maximum age in hours for fetched page content",
+            minimum = freshnessRange.first,
+            maximum = freshnessRange.last,
         )
-
-    override fun scrapingParameters(options: SearchServiceOptions.ExaOptions): InputSchema? =
-        InputSchema.Obj(
-            properties = buildJsonObject {
-                put("url", buildJsonObject {
-                    put("type", "string")
-                    put("description", "url to scrape")
-                })
-                put("maxAgeHours", buildJsonObject {
-                    put("type", "integer")
-                    put("description", "Optional maximum age in hours for fetched page content")
-                    put("minimum", MIN_MAX_AGE_HOURS)
-                    put("maximum", MAX_MAX_AGE_HOURS)
-                })
-            },
-            required = listOf("url")
-        )
+    }
 
     override suspend fun search(
         params: JsonObject,
         commonOptions: SearchCommonOptions,
-        serviceOptions: SearchServiceOptions.ExaOptions
-    ): Result<SearchResult> = withContext(Dispatchers.IO) {
-        runCatching {
-            val body = buildSearchRequestBody(
-                params,
-                commonOptions.resultSize,
-                commonOptions.snippetMaxChars,
-            )
-            val apiKey = keyRoulette.next(serviceOptions.apiKey, serviceOptions.id.toString())
-
-            val request = Request.Builder()
-                .url("https://api.exa.ai/search")
-                .post(json.encodeToString(body).toRequestBody("application/json".toMediaType()))
-                .addHeader("Authorization", "Bearer $apiKey")
-                .build()
-
-            val response = httpClient.newCall(request).execute()
-            if (response.isSuccessful) {
-                val bodyRaw = response.body.string()
-                val response = runCatching {
-                    json.decodeFromString<ExaData>(bodyRaw)
-                }.onFailure {
-                    Log.e(TAG, "Failed to decode Exa search response: $bodyRaw", it)
-                    error("Failed to decode response: $bodyRaw")
-                }.getOrThrow()
-
-                return@withContext Result.success(mapSearchResult(response))
-            } else {
-                Log.e(TAG, "Exa search failed with code ${response.code}: ${response.body.string()}")
-                error("response failed #${response.code}")
-            }
-        }
+        serviceOptions: SearchServiceOptions.ExaOptions,
+    ): Result<SearchResult> = providerCall {
+        val payload = buildSearchRequestBody(params, commonOptions.resultSize, commonOptions.snippetMaxChars)
+        mapSearchResult(call("$API/search", payload, serviceOptions))
     }
 
     override suspend fun scrape(
         params: JsonObject,
         commonOptions: SearchCommonOptions,
-        serviceOptions: SearchServiceOptions.ExaOptions
-    ): Result<ScrapedResult> = withContext(Dispatchers.IO) {
-        runCatching {
-            val body = buildScrapeRequestBody(params, commonOptions.scrapeMaxChars)
-            val apiKey = keyRoulette.next(serviceOptions.apiKey, serviceOptions.id.toString())
+        serviceOptions: SearchServiceOptions.ExaOptions,
+    ): Result<ScrapedResult> = providerCall {
+        val payload = buildScrapeRequestBody(params, commonOptions.scrapeMaxChars)
+        val data = call("$API/contents", payload, serviceOptions)
+        ScrapedResult(
+            urls = data.results.map {
+                ScrapedResultUrl(
+                    url = it.url,
+                    content = it.text ?: "",
+                    metadata = ScrapedResultMetadata(title = it.title, publishedDate = it.publishedDate),
+                )
+            },
+        )
+    }
 
-            val request = Request.Builder()
-                .url("https://api.exa.ai/contents")
-                .post(json.encodeToString(body).toRequestBody("application/json".toMediaType()))
-                .addHeader("Authorization", "Bearer $apiKey")
-                .build()
-
-            val response = httpClient.newCall(request).execute()
-            if (response.isSuccessful) {
-                val bodyRaw = response.body.string()
-                val data = runCatching {
-                    json.decodeFromString<ExaData>(bodyRaw)
-                }.onFailure {
-                    Log.e(TAG, "Failed to decode Exa scrape response: $bodyRaw", it)
-                    error("Failed to decode response: $bodyRaw")
-                }.getOrThrow()
-
-                return@withContext Result.success(mapScrapedResult(data))
-            } else {
-                Log.e(TAG, "Exa scrape failed with code ${response.code}: ${response.body.string()}")
-                error("response failed #${response.code}")
-            }
+    private suspend fun call(url: String, payload: JsonObject, options: SearchServiceOptions.ExaOptions): ExaData {
+        val headers = mapOf("Authorization" to "Bearer " + rotatedKey(options.apiKey, options.id))
+        val reply = send(jsonPost(url, payload, headers, jsonType))
+        check(reply.ok) { "response failed #${reply.code}" }
+        return try {
+            reply.decoded<ExaData>()
+        } catch (e: Exception) {
+            error("Failed to decode response: ${reply.body}")
         }
     }
 
-    @Serializable
-    data class ExaData(
-        @SerialName("requestId")
-        val requestId: String? = null,
-        @SerialName("autopromptString")
-        val autopromptString: String? = null,
-        @SerialName("resolvedSearchType")
-        val resolvedSearchType: String? = null,
-        @SerialName("results")
-        val results: List<ExaResult>,
-        @SerialName("output")
-        val output: ExaOutput? = null,
-    )
-
-    @Serializable
-    data class ExaOutput(
-        @SerialName("content")
-        val content: String? = null,
-        @SerialName("grounding")
-        val grounding: List<ExaGrounding> = emptyList(),
-    )
-
-    @Serializable
-    data class ExaGrounding(
-        @SerialName("field")
-        val field: String? = null,
-        @SerialName("citations")
-        val citations: List<ExaCitation> = emptyList(),
-        @SerialName("confidence")
-        val confidence: String? = null,
-    )
-
-    @Serializable
-    data class ExaCitation(
-        @SerialName("url")
-        val url: String,
-        @SerialName("title")
-        val title: String,
-    )
-
-    @Serializable
-    data class ExaResult(
-        @SerialName("id")
-        val id: String,
-        @SerialName("title")
-        val title: String,
-        @SerialName("url")
-        val url: String,
-        @SerialName("publishedDate")
-        val publishedDate: String? = null,
-        @SerialName("author")
-        val author: String? = null,
-        @SerialName("text")
-        val text: String? = null,
-        @SerialName("image")
-        val image: String? = null,
-        @SerialName("highlights")
-        val highlights: List<String>? = null,
-    )
-
+    /** Request body for /search. [snippetMaxChars] 0 means "no cap". */
     internal fun buildSearchRequestBody(
         params: JsonObject,
         resultSize: Int,
         snippetMaxChars: Int = 0,
-    ) = buildJsonObject {
-        val query = params["query"]?.jsonPrimitive?.content ?: error("query is required")
-        val maxAgeHours = optionalMaxAgeHours(params)
-        val hasEvidenceOptions = hasOptionalString(params, "startPublishedDate") ||
-            hasOptionalString(params, "endPublishedDate") ||
-            hasOptionalStringArray(params, "includeDomains") ||
-            hasOptionalStringArray(params, "excludeDomains") ||
-            maxAgeHours != null
+    ): JsonObject {
+        val query = params.requiredTextArg("query")
+        val freshness = freshness(params)
+        val filters = listOf("startPublishedDate", "endPublishedDate")
+            .associateWith { key -> params.textArg(key)?.takeIf(String::isNotBlank) }
+        val domains = listOf("includeDomains", "excludeDomains")
+            .associateWith { key -> (params[key] as? JsonArray)?.let { params.textListArg(key) }?.takeIf { it.isNotEmpty() } }
+        val evidence = freshness != null || filters.values.any { it != null } || domains.values.any { it != null }
+        val spec = exaContentsSpec(snippetMaxChars, evidence)
 
-        put("query", JsonPrimitive(query))
-        put("numResults", JsonPrimitive(resultSize))
-        put("type", JsonPrimitive(params["type"]?.jsonPrimitive?.content ?: "auto"))
-        putOptionalString(this, params, "startPublishedDate")
-        putOptionalString(this, params, "endPublishedDate")
-        putOptionalStringArray(this, params, "includeDomains")
-        putOptionalStringArray(this, params, "excludeDomains")
-        val contents = exaContentsSpec(snippetMaxChars, hasEvidenceOptions)
-        put("contents", buildJsonObject {
-            if (contents.unboundedText) {
-                put("text", JsonPrimitive(true))
-            } else {
-                put("text", buildJsonObject {
-                    put("maxCharacters", JsonPrimitive(contents.textMaxCharacters))
-                })
-                if (contents.highlightMaxCharacters > 0) {
-                    put("highlights", buildJsonObject {
-                        put("maxCharacters", JsonPrimitive(contents.highlightMaxCharacters))
-                    })
-                }
+        return buildJsonObject {
+            put("query", query)
+            put("numResults", resultSize)
+            put("type", params.textArg("type") ?: "auto")
+            filters.forEach { (key, value) -> if (value != null) put(key, value) }
+            domains.forEach { (key, value) ->
+                if (value != null) put(key, buildJsonArray { value.forEach { add(JsonPrimitive(it)) } })
             }
-            maxAgeHours?.let { put("maxAgeHours", it) }
-        })
+            put("contents", buildJsonObject {
+                if (spec.unboundedText) {
+                    put("text", true)
+                } else {
+                    put("text", charLimit(spec.textMaxCharacters))
+                    if (spec.highlightMaxCharacters > 0) put("highlights", charLimit(spec.highlightMaxCharacters))
+                }
+                if (freshness != null) put("maxAgeHours", freshness)
+            })
+        }
     }
 
-    internal fun buildScrapeRequestBody(
-        params: JsonObject,
-        scrapeMaxChars: Int = 0,
-    ) = buildJsonObject {
-        val url = params["url"]?.jsonPrimitive?.content ?: error("url is required")
-        put("urls", buildJsonArray {
-            add(JsonPrimitive(url))
-        })
-        put("text", buildJsonObject {
-            put("maxCharacters", JsonPrimitive(exaScrapeMaxCharacters(scrapeMaxChars)))
-        })
-        optionalMaxAgeHours(params)?.let { put("maxAgeHours", it) }
+    /** Request body for /contents. [scrapeMaxChars] 0 keeps the historical 8000-character ask. */
+    internal fun buildScrapeRequestBody(params: JsonObject, scrapeMaxChars: Int = 0): JsonObject {
+        val url = params.requiredTextArg("url")
+        return buildJsonObject {
+            put("urls", buildJsonArray { add(JsonPrimitive(url)) })
+            put("text", charLimit(exaScrapeMaxCharacters(scrapeMaxChars)))
+            freshness(params)?.let { put("maxAgeHours", it) }
+        }
     }
 
     internal fun mapSearchResult(data: ExaData): SearchResult = SearchResult(
         answer = data.output?.content,
         items = data.results.map {
-            SearchResultItem(
+            SearchResult.SearchResultItem(
                 title = it.title,
                 url = it.url,
                 text = it.text ?: "",
@@ -294,66 +158,32 @@ object ExaSearchService : SearchService<SearchServiceOptions.ExaOptions> {
                 highlights = it.highlights.orEmpty(),
             )
         },
-        images = data.results.mapNotNull { it.image?.takeIf { url -> url.isNotBlank() } },
+        images = data.results.mapNotNull { r -> r.image?.takeIf { it.isNotBlank() } },
     )
 
-    internal fun mapScrapedResult(data: ExaData): ScrapedResult = ScrapedResult(
-        urls = data.results.map {
-            ScrapedResultUrl(
-                url = it.url,
-                content = it.text ?: "",
-                metadata = ScrapedResultMetadata(
-                    title = it.title,
-                    publishedDate = it.publishedDate,
-                )
-            )
-        },
+    private fun charLimit(limit: Int) = buildJsonObject { put("maxCharacters", limit) }
+
+    /** maxAgeHours when it is an integer inside the documented range, else null. */
+    private fun freshness(params: JsonObject): Int? =
+        (params["maxAgeHours"] as? JsonPrimitive)?.intOrNull?.takeIf { it in freshnessRange }
+
+    @Serializable
+    internal data class ExaData(
+        val results: List<ExaResult>,
+        val output: ExaOutput? = null,
     )
 
-    private fun domainArraySchema(description: String) = buildJsonObject {
-        put("type", "array")
-        put("description", description)
-        put("items", buildJsonObject {
-            put("type", "string")
-        })
-    }
+    @Serializable
+    internal data class ExaOutput(val content: String? = null)
 
-    private fun putOptionalString(
-        builder: kotlinx.serialization.json.JsonObjectBuilder,
-        params: JsonObject,
-        name: String,
-    ) {
-        params[name]?.jsonPrimitive?.contentOrNull
-            ?.takeIf { it.isNotBlank() }
-            ?.let { builder.put(name, it) }
-    }
-
-    private fun putOptionalStringArray(
-        builder: kotlinx.serialization.json.JsonObjectBuilder,
-        params: JsonObject,
-        name: String,
-    ) {
-        val values = params[name]?.jsonArray
-            ?.mapNotNull { it.jsonPrimitive.contentOrNull?.takeIf(String::isNotBlank) }
-            ?.takeIf { it.isNotEmpty() }
-            ?: return
-        builder.put(name, buildJsonArray { values.forEach { add(it) } })
-    }
-
-    private fun hasOptionalString(params: JsonObject, name: String): Boolean =
-        runCatching {
-            params[name]?.jsonPrimitive?.contentOrNull?.isNotBlank() == true
-        }.getOrDefault(false)
-
-    private fun hasOptionalStringArray(params: JsonObject, name: String): Boolean =
-        runCatching {
-            params[name]?.jsonArray?.any {
-                it.jsonPrimitive.contentOrNull?.isNotBlank() == true
-            } == true
-        }.getOrDefault(false)
-
-    private fun optionalMaxAgeHours(params: JsonObject): Int? =
-        runCatching { params["maxAgeHours"]?.jsonPrimitive?.intOrNull }
-            .getOrNull()
-            ?.takeIf { it in MIN_MAX_AGE_HOURS..MAX_MAX_AGE_HOURS }
+    @Serializable
+    internal data class ExaResult(
+        val id: String,
+        val title: String,
+        val url: String,
+        val publishedDate: String? = null,
+        val text: String? = null,
+        val highlights: List<String>? = null,
+        val image: String? = null,
+    )
 }

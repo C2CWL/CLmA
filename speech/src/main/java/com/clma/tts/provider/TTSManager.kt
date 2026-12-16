@@ -1,7 +1,6 @@
 package com.clma.tts.provider
 
 import android.content.Context
-import kotlinx.coroutines.flow.Flow
 import com.clma.tts.model.AudioChunk
 import com.clma.tts.model.TTSRequest
 import com.clma.tts.provider.providers.ElevenLabsTTSProvider
@@ -16,59 +15,38 @@ import com.clma.tts.provider.providers.StepTTSProvider
 import com.clma.tts.provider.providers.SystemTTSProvider
 import com.clma.tts.provider.providers.VolcengineTTSProvider
 import com.clma.tts.provider.providers.XAITTSProvider
+import kotlinx.coroutines.flow.Flow
 
+/** Routes a speech request to the vendor implementation matching the setting's type. */
 class TTSManager(private val context: Context) {
-    private val openAIProvider = OpenAITTSProvider()
-    private val geminiProvider = GeminiTTSProvider()
-    private val systemProvider = SystemTTSProvider()
-    private val miniMaxProvider = MiniMaxTTSProvider()
-    private val qwenProvider = QwenTTSProvider()
-    private val groqProvider = GroqTTSProvider()
-    private val xaiProvider = XAITTSProvider()
-    private val miMoProvider = MiMoTTSProvider()
-    private val stepProvider = StepTTSProvider()
-    private val elevenLabsProvider = ElevenLabsTTSProvider()
-    private val fishAudioProvider = FishAudioTTSProvider()
-    private val volcengineProvider = VolcengineTTSProvider()
+    private val system by lazy { SystemTTSProvider() }
+    private val gemini by lazy { GeminiTTSProvider() }
+    private val miniMax by lazy { MiniMaxTTSProvider() }
+    private val qwen by lazy { QwenTTSProvider() }
+    private val miMo by lazy { MiMoTTSProvider() }
+    private val step by lazy { StepTTSProvider() }
+    private val volcengine by lazy { VolcengineTTSProvider() }
+    private val openAI = OpenAITTSProvider()
+    private val groq = GroqTTSProvider()
+    private val xai = XAITTSProvider()
+    private val elevenLabs = ElevenLabsTTSProvider()
+    private val fishAudio = FishAudioTTSProvider()
 
     fun generateSpeech(
         providerSetting: TTSProviderSetting,
-        request: TTSRequest
-    ): Flow<AudioChunk> {
-        return when (providerSetting) {
-            is TTSProviderSetting.OpenAI -> openAIProvider.generateSpeech(context, providerSetting, request)
-            is TTSProviderSetting.Gemini -> geminiProvider.generateSpeech(context, providerSetting, request)
-            is TTSProviderSetting.SystemTTS -> systemProvider.generateSpeech(context, providerSetting, request)
-            is TTSProviderSetting.MiniMax -> miniMaxProvider.generateSpeech(context, providerSetting, request)
-            is TTSProviderSetting.Qwen -> qwenProvider.generateSpeech(context, providerSetting, request)
-            is TTSProviderSetting.Groq -> groqProvider.generateSpeech(context, providerSetting, request)
-            is TTSProviderSetting.XAI -> xaiProvider.generateSpeech(context, providerSetting, request)
-            is TTSProviderSetting.MiMo -> miMoProvider.generateSpeech(context, providerSetting, request)
-            is TTSProviderSetting.ElevenLabs -> elevenLabsProvider.generateSpeech(context, providerSetting, request)
-            is TTSProviderSetting.FishAudio -> fishAudioProvider.generateSpeech(context, providerSetting, request)
-            is TTSProviderSetting.Step -> stepProvider.generateSpeech(context, providerSetting, request)
-            is TTSProviderSetting.Volcengine -> volcengineProvider.generateSpeech(context, providerSetting, request)
-        }
-    }
-
-    /**
-     * 返回该 provider 硬编码的语气标记引导提示词（默认空）。
-     * 供 text_to_speech 工具注入 system prompt 使用。
-     */
-    fun getPromptGuidance(providerSetting: TTSProviderSetting): String {
-        return when (providerSetting) {
-            is TTSProviderSetting.OpenAI -> openAIProvider.promptGuidance
-            is TTSProviderSetting.Gemini -> geminiProvider.promptGuidance
-            is TTSProviderSetting.SystemTTS -> systemProvider.promptGuidance
-            is TTSProviderSetting.MiniMax -> miniMaxProvider.promptGuidance
-            is TTSProviderSetting.Qwen -> qwenProvider.promptGuidance
-            is TTSProviderSetting.Groq -> groqProvider.promptGuidance
-            is TTSProviderSetting.XAI -> xaiProvider.promptGuidance
-            is TTSProviderSetting.MiMo -> miMoProvider.promptGuidance
-            is TTSProviderSetting.ElevenLabs -> elevenLabsProvider.promptGuidance
-            is TTSProviderSetting.FishAudio -> fishAudioProvider.promptGuidance
-            is TTSProviderSetting.Step -> stepProvider.promptGuidance
-            is TTSProviderSetting.Volcengine -> volcengineProvider.promptGuidance
-        }
+        request: TTSRequest,
+    ): Flow<AudioChunk> = when (val s = providerSetting) {
+        is TTSProviderSetting.SystemTTS -> system.generateSpeech(context, s, request)
+        is TTSProviderSetting.OpenAI -> openAI.generateSpeech(context, s, request)
+        is TTSProviderSetting.Groq -> groq.generateSpeech(context, s, request)
+        is TTSProviderSetting.XAI -> xai.generateSpeech(context, s, request)
+        is TTSProviderSetting.ElevenLabs -> elevenLabs.generateSpeech(context, s, request)
+        is TTSProviderSetting.FishAudio -> fishAudio.generateSpeech(context, s, request)
+        is TTSProviderSetting.Gemini -> gemini.generateSpeech(context, s, request)
+        is TTSProviderSetting.MiniMax -> miniMax.generateSpeech(context, s, request)
+        is TTSProviderSetting.Qwen -> qwen.generateSpeech(context, s, request)
+        is TTSProviderSetting.MiMo -> miMo.generateSpeech(context, s, request)
+        is TTSProviderSetting.Step -> step.generateSpeech(context, s, request)
+        is TTSProviderSetting.Volcengine -> volcengine.generateSpeech(context, s, request)
     }
 }

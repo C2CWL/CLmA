@@ -1,197 +1,86 @@
 package com.clma.search
 
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.res.stringResource
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import kotlinx.serialization.SerialName
+import com.clma.ai.core.InputSchema
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.add
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import com.clma.ai.core.InputSchema
-import com.clma.search.SearchResult.SearchResultItem
-import com.clma.search.SearchService.Companion.httpClient
-import com.clma.search.SearchService.Companion.json
-import com.clma.search.SearchService.Companion.keyRoulette
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 
-private const val TAG = "TavilySearchService"
-
+/** Tavily: search with a synthesized answer and images; extraction of a single page. */
 object TavilySearchService : SearchService<SearchServiceOptions.TavilyOptions> {
+    private const val API = "https://api.tavily.com"
+    private val topics = listOf("general", "news", "finance")
+
     override val name: String = "Tavily"
 
     @Composable
-    override fun Description() {
-        val urlHandler = LocalUriHandler.current
-        TextButton(
-            onClick = {
-                urlHandler.openUri("https://app.tavily.com/home")
-            }
-        ) {
-            Text(stringResource(R.string.click_to_get_api_key))
-        }
+    override fun Description() = ApiKeyLink("https://app.tavily.com/home")
+
+    override fun parameters(options: SearchServiceOptions.TavilyOptions): InputSchema? = toolSchema {
+        string("query", QUERY_HINT, required = true)
+        string("topic", "search topic (one of `general`, `news`, `finance`)", oneOf = topics)
     }
 
-    override fun parameters(options: SearchServiceOptions.TavilyOptions): InputSchema? =
-        InputSchema.Obj(
-            properties = buildJsonObject {
-                put("query", buildJsonObject {
-                    put("type", "string")
-                    put("description", "search keyword")
-                })
-                put("topic", buildJsonObject {
-                    put("type", "string")
-                    put("description", "search topic (one of `general`, `news`, `finance`)")
-                    put("enum", buildJsonArray {
-                        add("general")
-                        add("news")
-                        add("finance")
-                    })
-                })
-            },
-            required = listOf("query")
-        )
-
-    override fun scrapingParameters(options: SearchServiceOptions.TavilyOptions): InputSchema? =
-        InputSchema.Obj(
-            properties = buildJsonObject {
-                put("url", buildJsonObject {
-                    put("type", "string")
-                    put("description", "url to scrape")
-                })
-            },
-            required = listOf("url")
-        )
+    override fun scrapingParameters(options: SearchServiceOptions.TavilyOptions): InputSchema? = urlSchema()
 
     override suspend fun search(
         params: JsonObject,
         commonOptions: SearchCommonOptions,
-        serviceOptions: SearchServiceOptions.TavilyOptions
-    ): Result<SearchResult> = withContext(Dispatchers.IO) {
-        runCatching {
-            val query = params["query"]?.jsonPrimitive?.content ?: error("query is required")
-            val topic = params["topic"]?.jsonPrimitive?.contentOrNull ?: "general"
-
-            // Validate topic
-            if (topic !in listOf("general", "news", "finance")) {
-                error("topic must be one of `general`, `news`, `finance`")
-            }
-
-            val body = buildJsonObject {
-                put("query", query)
-                put("max_results", commonOptions.resultSize)
-                put("search_depth", serviceOptions.depth.ifEmpty { "advanced" })
-                put("topic", topic)
-                put("include_answer", "advanced")
-                put("include_images", true)
-            }
-            val apiKey = keyRoulette.next(serviceOptions.apiKey, serviceOptions.id.toString())
-
-            val request = Request.Builder()
-                .url("https://api.tavily.com/search")
-                .post(body.toString().toRequestBody())
-                .addHeader("Authorization", "Bearer $apiKey")
-                .build()
-            val response = httpClient.newCall(request).await()
-            if (response.isSuccessful) {
-                val response = response.body.string().let {
-                    json.decodeFromString<SearchResponse>(it)
-                }
-
-                return@withContext Result.success(
-                    SearchResult(
-                        answer = response.answer,
-                        items = response.results.map {
-                            SearchResultItem(
-                                title = it.title,
-                                url = it.url,
-                                text = it.content
-                            )
-                        },
-                        images = response.images,
-                    ))
-            } else {
-                error("response failed #${response.code}")
-            }
+        serviceOptions: SearchServiceOptions.TavilyOptions,
+    ): Result<SearchResult> = providerCall {
+        val query = params.requiredTextArg("query")
+        val topic = params.textArg("topic") ?: "general"
+        require(topic in topics) { "topic must be one of `general`, `news`, `finance`" }
+        val payload = buildJsonObject {
+            put("query", query)
+            put("max_results", commonOptions.resultSize)
+            put("search_depth", serviceOptions.depth.ifEmpty { "advanced" })
+            put("topic", topic)
+            put("include_answer", "advanced")
+            put("include_images", true)
         }
+        val reply = send(jsonPost("$API/search", payload, auth(serviceOptions)))
+        check(reply.ok) { "response failed #${reply.code}" }
+        val parsed = reply.decoded<Found>()
+        SearchResult(
+            answer = parsed.answer,
+            items = parsed.results.map { SearchResult.SearchResultItem(title = it.title, url = it.url, text = it.content) },
+            images = parsed.images,
+        )
     }
 
     override suspend fun scrape(
         params: JsonObject,
         commonOptions: SearchCommonOptions,
-        serviceOptions: SearchServiceOptions.TavilyOptions
-    ): Result<ScrapedResult> = withContext(Dispatchers.IO) {
-        runCatching {
-            val url = params["url"]?.jsonPrimitive?.content ?: error("url is required")
-            val body = buildJsonObject {
-                put("urls", buildJsonArray {
-                    add(url)
-                })
-            }
-            val apiKey = keyRoulette.next(serviceOptions.apiKey, serviceOptions.id.toString())
-            val request = Request.Builder()
-                .url("https://api.tavily.com/extract")
-                .post(body.toString().toRequestBody())
-                .addHeader("Authorization", "Bearer $apiKey")
-                .build()
-            val response = httpClient.newCall(request).await()
-            if (response.isSuccessful) {
-                val response = response.body.string().let {
-                    json.decodeFromString<ScrapeResponse>(it)
-                }
-                return@withContext Result.success(
-                    ScrapedResult(
-                        urls = response.results.map {
-                            ScrapedResultUrl(
-                                url = it.url,
-                                content = it.rawContent,
-                            )
-                        }
-                    )
-                )
-            } else {
-                error("response failed #${response.code}")
-            }
-        }
+        serviceOptions: SearchServiceOptions.TavilyOptions,
+    ): Result<ScrapedResult> = providerCall {
+        val url = params.requiredTextArg("url")
+        val payload = buildJsonObject { put("urls", buildJsonArray { add(JsonPrimitive(url)) }) }
+        val reply = send(jsonPost("$API/extract", payload, auth(serviceOptions)))
+        check(reply.ok) { "response failed #${reply.code}" }
+        ScrapedResult(urls = reply.decoded<Extracted>().results.map { ScrapedResultUrl(url = it.url, content = it.raw) })
     }
 
+    private fun auth(options: SearchServiceOptions.TavilyOptions) =
+        mapOf("Authorization" to "Bearer " + rotatedKey(options.apiKey, options.id))
+
     @Serializable
-    data class SearchResponse(
-        val query: String,
-        val followUpQuestions: String? = null,
+    private class Found(
         val answer: String? = null,
         val images: List<String> = emptyList(),
-        val results: List<TavilySearchService.SearchResultItem>,
+        val results: List<Hit>,
     )
 
     @Serializable
-    data class SearchResultItem(
-        val title: String,
-        val url: String,
-        val content: String,
-        val score: Double,
-        val rawContent: String? = null
-    )
+    private class Hit(val title: String, val url: String, val content: String)
 
     @Serializable
-    data class ScrapeResponse(
-        val results: List<ScrapedResultItem>,
-    )
+    private class Extracted(val results: List<Page>)
 
     @Serializable
-    data class ScrapedResultItem(
-        val url: String,
-        @SerialName("raw_content")
-        val rawContent: String,
-    )
+    private class Page(val url: String, @SerialName("raw_content") val raw: String)
 }
