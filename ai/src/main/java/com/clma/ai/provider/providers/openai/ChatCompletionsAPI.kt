@@ -686,10 +686,17 @@ class ChatCompletionsAPI(
         for (group in groups) {
             when (group) {
                 is PartGroup.Content -> {
-                    // 从当前 group 中提取 reasoning（保持顺序）
                     if (includeReasoning) {
-                        group.parts.filterIsInstance<UIMessagePart.Reasoning>().firstOrNull()?.let {
-                            reasoningPart = it
+                        // Visible text can split reasoning within one response. OpenRouter
+                        // details are cumulative snapshots, so keep the latest one.
+                        val segments = group.parts.filterIsInstance<UIMessagePart.Reasoning>()
+                        reasoningPart = if (segments.size > 1) {
+                            val snapshot = segments.lastOrNull {
+                                it.metadataAs<OpenRouterReasoningMetadata>()?.reasoningDetails?.isNotEmpty() == true
+                            } ?: segments.last()
+                            snapshot.copy(reasoning = segments.joinToString("") { it.reasoning })
+                        } else {
+                            segments.singleOrNull()
                         }
                     }
                     group.parts
