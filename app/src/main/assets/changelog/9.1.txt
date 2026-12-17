@@ -1,0 +1,31 @@
+## CLmA 9.1
+
+- 新增开屏动画实时预览，可按所选动画和速度播放并支持重播
+- 新增柔光绽放、玻璃涟漪、流光掠影、星尘散逸四款开屏动画
+- 新增字体与排版页的字体预览，界面字体大小与聊天字体大小分开生效
+- 优化重写字符串与语言匹配、通用工具、缓存与网络工具等基础模块
+- 优化重写语音合成核心与播放、语音识别控制及多家语音厂商
+- 优化重写搜索服务与多家搜索提供方
+- 优化重写主题、界面组件、设置页与网页界面等多处界面代码
+- 优化重写 OAuth、人工智能工具、文档解析等模块，删除未再使用的代码
+- 修复本地备份密码可保存，加密导出失败和未加密仍要求密码的问题
+- 调整聊天模式按助手分别记住，新开对话沿用该助手上次的模式
+- 修复开屏图标跟随应用内所选图标的问题
+- 修复打开键盘或输入框时消息列表被顶上去的问题
+- 修复同一轮工具调用中的多段思考未全部回传给模型的问题
+
+## Changes
+
+- Add a live launch animation preview that plays the selected animation and speed with replay
+- Add four launch animations: Soft Bloom, Glass Ripple, Light Sheen, and Stardust
+- Add font previews and make interface font size and chat font size apply separately
+- Rewrite string and language matching, general utilities, cache and network helpers
+- Rewrite speech synthesis, playback, recognition controls, and voice providers
+- Rewrite the search service and multiple search providers
+- Rewrite themes, UI components, settings pages, and the web interface
+- Rewrite OAuth, AI tools, document parsing, and remove unused code
+- Fix saving the local backup password and encrypted export failing
+- Remember chat mode per assistant so new chats use that assistant's last mode
+- Fix the launch icon following the icon selected inside the app
+- Fix the message list being pushed up when the keyboard opens
+- Fix multiple thinking segments in one tool round not all being sent back
