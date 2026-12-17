@@ -110,7 +110,6 @@ import com.clma.app.ui.components.ui.ListSelectableItem
 import com.clma.app.ui.components.ui.ChatLoadingIndicator
 import com.clma.app.ui.components.ui.generationPhaseOf
 import com.clma.app.ui.components.ui.Tooltip
-import com.clma.app.ui.hooks.ImeLazyListAutoScroller
 import com.clma.app.ui.theme.ChatFontProvider
 import com.clma.app.ui.theme.LocalDarkMode
 import com.clma.app.utils.plus
@@ -275,9 +274,6 @@ private fun ChatListNormal(
     val selectedItems = remember { mutableStateListOf<Uuid>() }
     var selecting by remember { mutableStateOf(false) }
     var showExportSheet by remember { mutableStateOf(false) }
-
-    // 自动跟随键盘滚动
-    ImeLazyListAutoScroller(lazyListState = state)
 
     // 对话大小警告对话框
     val sizeInfo = rememberConversationSizeInfo(conversation)
