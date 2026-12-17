@@ -83,12 +83,13 @@ class ChatCompletionsRequestMessageTest {
     @Test
     fun `multi-round reasoning and tool calls should be correctly ordered`() {
         // Scenario: Assistant message with multiple rounds of reasoning and tool calls
-        // [Reasoning1, Text1, Tool1(executed), Reasoning2, Text2, Tool2(executed), Text3]
+        // [Reasoning1, Text1, Reasoning1b, Tool1(executed), Reasoning2, Text2, Tool2(executed), Text3]
         val assistantMessage = UIMessage(
             role = MessageRole.ASSISTANT,
             parts = listOf(
                 UIMessagePart.Reasoning(reasoning = "Let me think about this..."),
                 UIMessagePart.Text("I'll search for information"),
+                UIMessagePart.Reasoning(reasoning = " Check the source."),
                 createExecutedTool("call_1", "search", """{"query": "test"}""", "Search result 1"),
                 UIMessagePart.Reasoning(reasoning = "Now I need to calculate..."),
                 UIMessagePart.Text("Let me calculate that"),
@@ -121,6 +122,8 @@ class ChatCompletionsRequestMessageTest {
         // Verify first assistant message (with first tool call)
         val assistant1 = result[1].jsonObject
         assertEquals("assistant", assistant1["role"]?.jsonPrimitive?.content)
+        assertEquals("I'll search for information", assistant1["content"]?.jsonPrimitive?.content)
+        assertEquals("Let me think about this... Check the source.", assistant1["reasoning_content"]?.jsonPrimitive?.content)
         assertTrue("First assistant message should have tool_calls", assistant1.containsKey("tool_calls"))
         val toolCalls1 = assistant1["tool_calls"]?.jsonArray
         assertEquals(1, toolCalls1?.size)
@@ -134,6 +137,8 @@ class ChatCompletionsRequestMessageTest {
         // Verify second assistant message (with second tool call)
         val assistant2 = result[3].jsonObject
         assertEquals("assistant", assistant2["role"]?.jsonPrimitive?.content)
+        assertEquals("Let me calculate that", assistant2["content"]?.jsonPrimitive?.content)
+        assertEquals("Now I need to calculate...", assistant2["reasoning_content"]?.jsonPrimitive?.content)
         assertTrue("Second assistant message should have tool_calls", assistant2.containsKey("tool_calls"))
         val toolCalls2 = assistant2["tool_calls"]?.jsonArray
         assertEquals(1, toolCalls2?.size)
