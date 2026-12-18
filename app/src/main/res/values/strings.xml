@@ -534,6 +534,8 @@
   <string name="extensions_page_quick_messages_desc">Manage shared quick message templates</string>
   <string name="favorite_page_no_favorites">No favorites yet</string>
   <string name="favorite_page_removed">Favorite removed</string>
+  <string name="favorite_page_missing">Original conversation or message no longer exists</string>
+  <string name="favorite_page_confirm_delete">Remove selected favorites (%1$d)? Original messages will be kept.</string>
   <string name="favorite_page_title">Favorites</string>
   <string name="favorite_page_untitled_conversation">Untitled Conversation</string>
   <string name="history_page_cancel">Cancel</string>

@@ -23,6 +23,11 @@ class FavoriteRepository(
 
     suspend fun deleteById(id: String): Int = dao.deleteById(id)
 
+    suspend fun deleteByIds(ids: Set<String>): Int = dao.deleteByIds(ids)
+
+    suspend fun nodeExists(conversationId: Uuid, nodeId: Uuid): Boolean =
+        dao.nodeExists(conversationId.toString(), nodeId.toString())
+
     suspend fun upsert(entity: FavoriteEntity) = dao.upsert(entity)
 
     suspend fun addNodeFavorite(target: NodeFavoriteTarget): FavoriteEntity {

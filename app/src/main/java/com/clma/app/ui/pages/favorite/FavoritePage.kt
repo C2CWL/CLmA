@@ -16,7 +16,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -61,14 +69,63 @@ fun FavoritePage(vm: FavoriteVM = koinViewModel()) {
     val favoriteRemovedText = stringResource(R.string.favorite_page_removed)
     val undoText = stringResource(R.string.history_page_undo)
 
+    val missingText = stringResource(R.string.favorite_page_missing)
+    val visibleIds = remember(favorites) { favorites.mapTo(mutableSetOf()) { it.id } }
+    var selection by remember(visibleIds) { mutableStateOf<Set<String>?>(null) }
+    var confirming by remember(visibleIds) { mutableStateOf(false) }
+    val selected = selection
+    BackHandler(enabled = selected != null) { selection = null }
+
+    if (confirming && !selected.isNullOrEmpty()) {
+        AlertDialog(
+            onDismissRequest = { confirming = false },
+            text = { Text(stringResource(R.string.favorite_page_confirm_delete, selected.size)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.removeFavorites(selected)
+                    confirming = false
+                    selection = null
+                }) {
+                    Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirming = false }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
+
     Scaffold(
         topBar = {
             SettingsTopBar(
                 navigationIcon = {
-                    BackButton()
+                    if (selected == null) {
+                        BackButton()
+                    } else {
+                        TextButton(onClick = { selection = null }) { Text(stringResource(R.string.cancel)) }
+                    }
                 },
                 title = {
-                    Text(stringResource(R.string.favorite_page_title))
+                    if (selected == null) {
+                        Text(stringResource(R.string.favorite_page_title))
+                    } else {
+                        Text("${selected.size}/${favorites.size}")
+                    }
+                },
+                actions = {
+                    if (selected != null) {
+                        val all = selected.size == favorites.size
+                        TextButton(onClick = { selection = if (all) emptySet() else visibleIds }) {
+                            Text(stringResource(if (all) R.string.setting_provider_page_unselect_all else R.string.chat_page_select_all))
+                        }
+                        IconButton(enabled = selected.isNotEmpty(), onClick = { confirming = true }) {
+                            Icon(HugeIcons.Delete01, stringResource(R.string.delete))
+                        }
+                    } else if (favorites.isNotEmpty()) {
+                        TextButton(onClick = { selection = emptySet() }) {
+                            Text(stringResource(R.string.chat_page_multi_select))
+                        }
+                    }
                 },
             )
         },
@@ -106,13 +163,33 @@ fun FavoritePage(vm: FavoriteVM = koinViewModel()) {
             modifier = Modifier.fillMaxSize(),
         ) {
             items(favorites, key = { it.id }) { item ->
+                if (selected != null) {
+                    FavoriteCard(
+                        item = item,
+                        checked = item.id in selected,
+                        onClick = {
+                            selection = if (item.id in selected) selected - item.id else selected + item.id
+                        },
+                    )
+                    return@items
+                }
                 SwipeableFavoriteCard(
                     item = item,
-                    onClick = { navigateToChatPage(navController, item.conversationId, nodeId = item.nodeId) },
+                    onClick = {
+                        scope.launch {
+                            if (vm.sourceExists(item)) {
+                                navigateToChatPage(navController, item.conversationId, nodeId = item.nodeId)
+                            } else {
+                                snackbarHostState.currentSnackbarData?.dismiss()
+                                snackbarHostState.showSnackbar(missingText)
+                            }
+                        }
+                    },
                     onDelete = {
                         scope.launch {
                             val entity = vm.getEntityByRefKey(item.refKey) ?: return@launch
-                            vm.removeFavorite(item.refKey)
+                            vm.removeFavorites(setOf(item.id))
+                            snackbarHostState.currentSnackbarData?.dismiss()
                             val result = snackbarHostState.showSnackbar(
                                 message = favoriteRemovedText,
                                 actionLabel = undoText,
@@ -179,6 +256,7 @@ private fun SwipeableFavoriteCard(
         FavoriteCard(
             item = item,
             onClick = onClick,
+            onDelete = onDelete,
         )
     }
 }
@@ -188,6 +266,8 @@ private fun FavoriteCard(
     item: NodeFavoriteListItem,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    checked: Boolean? = null,
+    onDelete: (() -> Unit)? = null,
 ) {
     Card(
         onClick = onClick,
@@ -205,7 +285,11 @@ private fun FavoriteCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    FavoriteBadge(32)
+                    if (checked != null) {
+                        Checkbox(checked = checked, onCheckedChange = null)
+                    } else {
+                        FavoriteBadge(32)
+                    }
                     Text(
                         text = item.conversationTitle.ifBlank { stringResource(R.string.favorite_page_untitled_conversation) },
                         modifier = Modifier.weight(1f),
@@ -213,7 +297,12 @@ private fun FavoriteCard(
                         overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.titleMedium,
                     )
-                    Icon(HugeIcons.ArrowRight01, null, Modifier.size(16.dp), tint = SettingsDesign.secondary())
+                    if (onDelete != null) {
+                        IconButton(onClick = onDelete) {
+                            Icon(HugeIcons.Delete01, stringResource(R.string.delete), tint = SettingsDesign.secondary())
+                        }
+                        Icon(HugeIcons.ArrowRight01, null, Modifier.size(16.dp), tint = SettingsDesign.secondary())
+                    }
                 }
                 val dateText = Instant.ofEpochMilli(item.createdAt).toLocalDateTime()
                 Text(
