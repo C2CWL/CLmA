@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 import com.clma.app.data.db.entity.FavoriteEntity
 
@@ -35,4 +36,16 @@ interface FavoriteDAO {
 
     @Query("DELETE FROM favorites WHERE id = :id")
     suspend fun deleteById(id: String): Int
+
+    @Query("SELECT EXISTS(SELECT 1 FROM message_node WHERE conversation_id = :conversationId AND id = :nodeId)")
+    suspend fun nodeExists(conversationId: String, nodeId: String): Boolean
+
+    @Query("DELETE FROM favorites WHERE id IN (:ids)")
+    suspend fun deleteChunk(ids: List<String>): Int
+
+    @Transaction
+    suspend fun deleteByIds(ids: Set<String>): Int {
+        // Stay below SQLite's 999 bind parameter limit even when selecting all.
+        return ids.chunked(900).sumOf { deleteChunk(it) }
+    }
 }

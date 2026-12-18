@@ -65,9 +65,12 @@ class FavoriteVM(
         }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    fun removeFavorite(refKey: String) {
+    suspend fun sourceExists(item: NodeFavoriteListItem): Boolean =
+        favoriteRepository.nodeExists(item.conversationId, item.nodeId)
+
+    fun removeFavorites(ids: Set<String>) {
         viewModelScope.launch {
-            favoriteRepository.deleteByRefKey(refKey)
+            favoriteRepository.deleteByIds(ids)
         }
     }
 

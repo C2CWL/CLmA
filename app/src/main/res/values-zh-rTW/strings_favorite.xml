@@ -1,0 +1,4 @@
+<resources>
+  <string name="favorite_page_missing">原對話或訊息已不存在</string>
+  <string name="favorite_page_confirm_delete">刪除選取的 %1$d 筆收藏？原訊息會保留。</string>
+</resources>
