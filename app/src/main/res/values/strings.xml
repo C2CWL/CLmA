@@ -3707,4 +3707,5 @@ HARDLINE protections still apply: rm -rf /, mkfs, shutdown / reboot, dd to block
   <string name="translator_offline_wifi">Wi-Fi only</string>
   <string name="translator_offline_any_network">Allow mobile data</string>
   <string name="translator_engine_unavailable">This offline engine is not available yet. No text was sent online.</string>
+  <string name="favorite_page_operation_failed">Favorite operation failed. Please try again.</string>
 </resources>

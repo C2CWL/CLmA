@@ -48,6 +48,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import com.clma.app.R
 import com.clma.app.ui.components.nav.BackButton
@@ -73,6 +74,19 @@ fun FavoritePage(vm: FavoriteVM = koinViewModel()) {
     val visibleIds = remember(favorites) { favorites.mapTo(mutableSetOf()) { it.id } }
     var selection by remember(visibleIds) { mutableStateOf<Set<String>?>(null) }
     var confirming by remember(visibleIds) { mutableStateOf(false) }
+    val failedText = stringResource(R.string.favorite_page_operation_failed)
+    fun perform(action: suspend () -> Unit) {
+        scope.launch {
+            try {
+                action()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                snackbarHostState.showSnackbar(failedText)
+            }
+        }
+    }
     val selected = selection
     BackHandler(enabled = selected != null) { selection = null }
 
@@ -82,9 +96,10 @@ fun FavoritePage(vm: FavoriteVM = koinViewModel()) {
             text = { Text(stringResource(R.string.favorite_page_confirm_delete, selected.size)) },
             confirmButton = {
                 TextButton(onClick = {
-                    vm.removeFavorites(selected)
                     confirming = false
-                    selection = null
+                    perform {
+                        if (vm.removeFavorites(selected) > 0 && selection == selected) selection = null
+                    }
                 }) {
                     Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error)
                 }
@@ -176,7 +191,7 @@ fun FavoritePage(vm: FavoriteVM = koinViewModel()) {
                 SwipeableFavoriteCard(
                     item = item,
                     onClick = {
-                        scope.launch {
+                        perform {
                             if (vm.sourceExists(item)) {
                                 navigateToChatPage(navController, item.conversationId, nodeId = item.nodeId)
                             } else {
@@ -186,9 +201,8 @@ fun FavoritePage(vm: FavoriteVM = koinViewModel()) {
                         }
                     },
                     onDelete = {
-                        scope.launch {
-                            val entity = vm.getEntityByRefKey(item.refKey) ?: return@launch
-                            vm.removeFavorites(setOf(item.id))
+                        perform {
+                            val entity = vm.removeFavorite(item) ?: return@perform
                             snackbarHostState.currentSnackbarData?.dismiss()
                             val result = snackbarHostState.showSnackbar(
                                 message = favoriteRemovedText,
@@ -196,7 +210,7 @@ fun FavoritePage(vm: FavoriteVM = koinViewModel()) {
                                 withDismissAction = true,
                             )
                             if (result == SnackbarResult.ActionPerformed) {
-                                vm.restoreFavorite(entity)
+                                if (!vm.restoreFavorite(entity)) snackbarHostState.showSnackbar(failedText)
                             }
                         }
                     },
@@ -224,6 +238,7 @@ private fun SwipeableFavoriteCard(
         when (dismissState.currentValue) {
             SwipeToDismissBoxValue.EndToStart -> {
                 onDelete()
+                dismissState.reset()
             }
 
             else -> {}

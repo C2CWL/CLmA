@@ -11,6 +11,14 @@ import kotlin.uuid.Uuid
 class FavoriteRepository(
     private val dao: FavoriteDAO,
 ) {
+    suspend fun owners(ids: Set<Uuid>): Map<String, Uuid?> = ids.chunked(900)
+        .flatMap { chunk -> dao.owners(chunk.map { it.toString() }) }
+        .associate { row -> row.id to runCatching { Uuid.parse(row.assistantId) }.getOrNull() }
+
+    suspend fun take(id: String, refKey: String) = dao.take(id, refKey)
+
+    suspend fun restore(entity: FavoriteEntity) = dao.restore(entity) != -1L
+
     fun listAll(): Flow<List<FavoriteEntity>> = dao.listAll()
 
     fun listByType(type: FavoriteType): Flow<List<FavoriteEntity>> = dao.listByType(type.value)

@@ -8,8 +8,22 @@ import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 import com.clma.app.data.db.entity.FavoriteEntity
 
+data class FavoriteOwner(val id: String, val assistantId: String)
+
 @Dao
 interface FavoriteDAO {
+    @Query("SELECT id, assistant_id AS assistantId FROM conversationentity WHERE id IN (:ids)")
+    suspend fun owners(ids: List<String>): List<FavoriteOwner>
+
+    @Transaction
+    suspend fun take(id: String, refKey: String): FavoriteEntity? {
+        val entity = getByRefKey(refKey) ?: return null
+        return entity.takeIf { it.id == id && deleteById(id) == 1 }
+    }
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun restore(entity: FavoriteEntity): Long
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(favorite: FavoriteEntity)
 

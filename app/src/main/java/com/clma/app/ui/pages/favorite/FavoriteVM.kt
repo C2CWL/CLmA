@@ -7,12 +7,10 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 import com.clma.app.data.assistant.activeLibraryIsBot
 import com.clma.app.data.assistant.isBotAssistantId
 import com.clma.app.data.datastore.SettingsStore
 import com.clma.app.data.db.entity.FavoriteEntity
-import com.clma.app.data.repository.ConversationRepository
 import com.clma.app.data.favorite.NodeFavoriteAdapter
 import com.clma.app.data.model.FavoriteType
 import com.clma.app.data.repository.FavoriteRepository
@@ -31,7 +29,6 @@ data class NodeFavoriteListItem(
 @OptIn(ExperimentalCoroutinesApi::class)
 class FavoriteVM(
     private val favoriteRepository: FavoriteRepository,
-    private val conversationRepository: ConversationRepository,
     private val settingsStore: SettingsStore,
 ) : ViewModel() {
     // Favorites are global records; the list only shows the active library's (classic vs Bot).
@@ -42,12 +39,12 @@ class FavoriteVM(
     ) { favorites, settings -> favorites to settings }
         .mapLatest { (favorites, settings) ->
             val bot = settings.activeLibraryIsBot()
-            val assistantOf = mutableMapOf<Uuid, Uuid?>()
-            favorites.mapNotNull { entity ->
-                val ref = NodeFavoriteAdapter.decodeRef(entity) ?: return@mapNotNull null
-                val owner = assistantOf.getOrPut(ref.conversationId) {
-                    conversationRepository.getAssistantIdOfConversation(ref.conversationId)
-                }
+            val entries = favorites.mapNotNull { entity ->
+                NodeFavoriteAdapter.decodeRef(entity)?.let { entity to it }
+            }
+            val owners = favoriteRepository.owners(entries.mapTo(mutableSetOf()) { it.second.conversationId })
+            entries.mapNotNull { (entity, ref) ->
+                val owner = owners[ref.conversationId.toString()]
                 val isBot = owner != null && settings.isBotAssistantId(owner)
                 if (isBot != bot) return@mapNotNull null
                 val meta = NodeFavoriteAdapter.decodeMeta(entity)
@@ -68,19 +65,9 @@ class FavoriteVM(
     suspend fun sourceExists(item: NodeFavoriteListItem): Boolean =
         favoriteRepository.nodeExists(item.conversationId, item.nodeId)
 
-    fun removeFavorites(ids: Set<String>) {
-        viewModelScope.launch {
-            favoriteRepository.deleteByIds(ids)
-        }
-    }
+    suspend fun removeFavorites(ids: Set<String>) = favoriteRepository.deleteByIds(ids)
 
-    suspend fun getEntityByRefKey(refKey: String): FavoriteEntity? {
-        return favoriteRepository.getByRefKey(refKey)
-    }
+    suspend fun removeFavorite(item: NodeFavoriteListItem) = favoriteRepository.take(item.id, item.refKey)
 
-    fun restoreFavorite(entity: FavoriteEntity) {
-        viewModelScope.launch {
-            favoriteRepository.upsert(entity)
-        }
-    }
+    suspend fun restoreFavorite(entity: FavoriteEntity) = favoriteRepository.restore(entity)
 }
