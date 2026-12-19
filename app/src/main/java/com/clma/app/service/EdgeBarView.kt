@@ -5,6 +5,7 @@ import android.animation.ValueAnimator
 import android.graphics.drawable.Animatable
 import android.graphics.drawable.Drawable
 import android.graphics.BitmapShader
+import androidx.core.graphics.ColorUtils
 import android.graphics.Matrix
 import android.graphics.Canvas
 import android.graphics.Color
@@ -30,6 +31,7 @@ internal class EdgeBarView(context: Context) : View(context) {
         style = Paint.Style.STROKE
         strokeWidth = dp(EdgeBarLook.OUTLINE_DP)
     }
+    private val edgePaint = Paint(outlinePaint).apply { strokeWidth = maxOf(1f, dp(0.65f)) }
     private val checkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
@@ -43,7 +45,7 @@ internal class EdgeBarView(context: Context) : View(context) {
 
     private data class GradientKey(
         val x0: Float, val y0: Float, val x1: Float, val y1: Float,
-        val lip: Int, val face: Int,
+        val colors: EdgeBarColors, val glass: Boolean,
     )
 
     private val photoPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -274,9 +276,10 @@ internal class EdgeBarView(context: Context) : View(context) {
                 canvas.drawRoundRect(pill, radius, radius, photoPaint)
             }
             if (!sticker) {
+                outlinePaint.strokeWidth = maxOf(1f, dp(0.8f))
                 val inset = outlinePaint.strokeWidth / 2f
                 pill.inset(inset, inset)
-                outlinePaint.color = barColor.colors(darkMode).face
+                outlinePaint.color = ColorUtils.setAlphaComponent(barColor.colors(darkMode).face, 190)
                 canvas.drawRoundRect(pill, radius - inset, radius - inset, outlinePaint)
             }
             if (signal == Signal.IDLE) return
@@ -296,22 +299,8 @@ internal class EdgeBarView(context: Context) : View(context) {
                 EdgeBarColors(0xFFF3AD4C.toInt(), 0xFFFCCB78.toInt(), 0xCCD49D5C.toInt())
         }
         val glass = barStyle == EdgeBarStyle.GLASS && signal == Signal.IDLE
-        val face = if (glass) (colors.face and 0x00FFFFFF) or 0x9C000000.toInt() else colors.face
-        val lip = if (glass) (colors.lip and 0x00FFFFFF) or 0xCF000000.toInt() else colors.lip
-        // Orientation mirrors the highlight toward the usable screen. Reuse the shader until
-        // size, orientation, theme, preset or signal actually change; no frame loop.
-        val x0 = if (horizontal || onRight) pill.left else pill.right
-        val x1 = if (horizontal) x0 else if (onRight) pill.right else pill.left
-        val y0 = if (horizontal) pill.bottom else pill.top
-        val y1 = pill.top
-        val key = gradientKey
-        if (
-            key == null || key.x0 != x0 || key.y0 != y0 || key.x1 != x1 || key.y1 != y1 ||
-                key.lip != lip || key.face != face
-        ) {
-            fillPaint.shader = LinearGradient(x0, y0, x1, y1, lip, face, Shader.TileMode.CLAMP)
-            gradientKey = GradientKey(x0, y0, x1, y1, lip, face)
-        }
+        val face = colors.face
+        prepareFinish(colors, glass)
         // Disconnected silhouettes become a solid badge while a status glyph is shown.
         if (signal == Signal.IDLE && (barStyle == EdgeBarStyle.BEADS || barStyle == EdgeBarStyle.WAVE)) {
             val cx = pill.centerX()
@@ -323,11 +312,11 @@ internal class EdgeBarView(context: Context) : View(context) {
                 val along = dp(if (wave) 4f else 5f)
                 if (horizontal) pill.set(cx + offset - along, cy - cross, cx + offset + along, cy + cross)
                 else pill.set(cx - cross, cy + offset - along, cx + cross, cy + offset + along)
-                drawBody(canvas, along, colors.rim)
+                drawBody(canvas, along)
             }
             return
         }
-        drawBody(canvas, radius, colors.rim)
+        drawBody(canvas, radius)
         if (signal == Signal.IDLE && barStyle == EdgeBarStyle.GRIP) {
             checkPaint.color = if (EdgeBarLook.isLightFill(face)) 0x99232A39.toInt() else 0xCCFFFFFF.toInt()
             for (i in -1..1) {
@@ -363,13 +352,50 @@ internal class EdgeBarView(context: Context) : View(context) {
         }
     }
 
-    private fun drawBody(canvas: Canvas, radius: Float, rim: Int) {
+    // Light comes from the exposed edge. Keep the shader independent of the
+    // long axis so island expansion doesn't recreate it every animation frame.
+    private fun prepareFinish(colors: EdgeBarColors, glass: Boolean) {
+        val x0 = if (horizontal) 0f else if (onRight) pill.left else pill.right
+        val x1 = if (horizontal) 0f else if (onRight) pill.right else pill.left
+        val y0 = if (horizontal) pill.bottom else 0f
+        val y1 = if (horizontal) pill.top else 0f
+        val key = gradientKey
+        if (key != null && key.x0 == x0 && key.y0 == y0 && key.x1 == x1 && key.y1 == y1 &&
+            key.colors == colors && key.glass == glass
+        ) return
+
+        val face = colors.face
+        val soft = ColorUtils.blendARGB(face, colors.lip, 0.42f)
+        val shade = ColorUtils.blendARGB(face, Color.BLACK, 0.055f)
+        val stops = if (glass) {
+            intArrayOf(
+                ColorUtils.setAlphaComponent(ColorUtils.blendARGB(soft, Color.WHITE, 0.48f), 214),
+                ColorUtils.setAlphaComponent(soft, 156),
+                ColorUtils.setAlphaComponent(face, 112),
+                ColorUtils.setAlphaComponent(shade, 158),
+                ColorUtils.setAlphaComponent(colors.lip, 185),
+            )
+        } else {
+            intArrayOf(soft, ColorUtils.blendARGB(soft, face, 0.65f), face, face, shade)
+        }
+        fillPaint.shader = LinearGradient(
+            x0, y0, x1, y1, stops, floatArrayOf(0f, 0.16f, 0.56f, 0.88f, 1f), Shader.TileMode.CLAMP,
+        )
+        val light = EdgeBarLook.isLightFill(face)
+        val highlight = if (glass) 0xCCFFFFFF.toInt() else if (light) 0x70FFFFFF else 0x42FFFFFF
+        edgePaint.shader = LinearGradient(
+            x0, y0, x1, y1, highlight, ColorUtils.setAlphaComponent(colors.rim, if (glass) 150 else 96),
+            Shader.TileMode.CLAMP,
+        )
+        gradientKey = GradientKey(x0, y0, x1, y1, colors, glass)
+    }
+
+    private fun drawBody(canvas: Canvas, radius: Float) {
         canvas.drawRoundRect(pill, radius, radius, fillPaint)
-        outlinePaint.color = rim
-        val inset = outlinePaint.strokeWidth / 2f
+        val inset = edgePaint.strokeWidth / 2f
         if (pill.width() > inset * 2 && pill.height() > inset * 2) {
             pill.inset(inset, inset)
-            canvas.drawRoundRect(pill, (radius - inset).coerceAtLeast(0f), (radius - inset).coerceAtLeast(0f), outlinePaint)
+            canvas.drawRoundRect(pill, (radius - inset).coerceAtLeast(0f), (radius - inset).coerceAtLeast(0f), edgePaint)
             pill.inset(-inset, -inset)
         }
     }
