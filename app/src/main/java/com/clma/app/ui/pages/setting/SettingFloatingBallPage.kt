@@ -33,6 +33,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import com.clma.app.ui.theme.SettingsTopBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import com.clma.app.data.datastore.DisplaySetting
 import com.clma.app.ui.theme.SettingsSwitch as Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -241,6 +243,9 @@ fun SettingFloatingBallPage(vm: SettingVM = koinViewModel()) {
                                 }
                                 EdgeBarGallery(settings.floatingBallBarColor, style, select)
                                 EdgePhotoPicker(style, select)
+                                EdgeBehavior(settings.displaySetting) { change ->
+                                    vm.updateSettings { it.copy(displaySetting = change(it.displaySetting)) }
+                                }
                             }
                         },
                     )
@@ -265,7 +270,7 @@ fun SettingFloatingBallPage(vm: SettingVM = koinViewModel()) {
                         supportingContent = {
                             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Text(stringResource(R.string.setting_floating_ball_preview_desc))
-                                EdgeBarPreview(color = settings.floatingBallBarColor, style = settings.displaySetting.edgeBarStyle)
+                                EdgeBarPreview(settings.floatingBallBarColor, settings.displaySetting.edgeBarStyle, settings.displaySetting.edgePhotoSize)
                             }
                         },
                     )
@@ -285,6 +290,29 @@ fun SettingFloatingBallPage(vm: SettingVM = koinViewModel()) {
 }
 
 @Composable
+private fun EdgeBehavior(look: DisplaySetting, update: ((DisplaySetting) -> DisplaySetting) -> Unit) {
+    if (look.edgeBarStyle.usesPhoto) {
+        var size by remember(look.edgePhotoSize) { mutableStateOf(look.edgePhotoSize.coerceIn(24, 64).toFloat()) }
+        Text(stringResource(R.string.edge_photo_size, size.toInt()))
+        Slider(
+            value = size,
+            onValueChange = { size = it },
+            valueRange = 24f..64f,
+            steps = 39,
+            onValueChangeFinished = { update { it.copy(edgePhotoSize = size.toInt()) } },
+        )
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.edge_hide), Modifier.weight(1f))
+        Switch(checked = look.edgeHalfHide, onCheckedChange = { enabled -> update { it.copy(edgeHalfHide = enabled) } })
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.edge_fade), Modifier.weight(1f))
+        Switch(checked = look.edgeIdleFade, onCheckedChange = { enabled -> update { it.copy(edgeIdleFade = enabled) } })
+    }
+}
+
+@Composable
 private fun EdgePhotoPicker(style: EdgeBarStyle, select: (EdgeBarStyle) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -296,8 +324,8 @@ private fun EdgePhotoPicker(style: EdgeBarStyle, select: (EdgeBarStyle) -> Unit)
         scope.launch {
             try {
                 EdgeBarPhoto.replace(context, uri)
-                if (uri != null && style != EdgeBarStyle.TILE) select(EdgeBarStyle.AVATAR)
-                if (uri == null && (style == EdgeBarStyle.TILE || style == EdgeBarStyle.AVATAR)) {
+                if (uri != null && !style.usesPhoto) select(EdgeBarStyle.AVATAR)
+                if (uri == null && style.usesPhoto) {
                     select(EdgeBarStyle.CAPSULE)
                 }
             } catch (e: CancellationException) {
@@ -428,7 +456,7 @@ private fun EdgeBarToneSwatch(color: EdgeBarColor) {
 
 /** Use the actual overlay renderer so orientation, thickness, highlights and rim cannot drift. */
 @Composable
-private fun EdgeBarPreview(color: EdgeBarColor, style: EdgeBarStyle) {
+private fun EdgeBarPreview(color: EdgeBarColor, style: EdgeBarStyle, size: Int) {
     val photo by EdgeBarPhoto.photo.collectAsStateWithLifecycle()
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         listOf(false, true).forEach { dark ->
@@ -439,6 +467,7 @@ private fun EdgeBarPreview(color: EdgeBarColor, style: EdgeBarStyle) {
                     modifier = Modifier.fillMaxWidth().height((EdgeBarLook.TOUCH_HEIGHT_DP + 12f).dp)
                         .clip(RoundedCornerShape(12.dp)).background(backdrop),
                     update = { view ->
+                        view.imageSize = size
                         view.photo = photo
                         view.barColor = color
                         view.barStyle = style
@@ -463,6 +492,8 @@ private fun EdgeBarStyle.labelRes(): Int = when (this) {
     EdgeBarStyle.DOT -> R.string.floating_bar_style_dot
     EdgeBarStyle.GRIP -> R.string.floating_bar_style_grip
     EdgeBarStyle.BEADS -> R.string.floating_bar_style_beads
+    EdgeBarStyle.STICKER -> R.string.floating_bar_style_sticker
+    EdgeBarStyle.ISLAND -> R.string.floating_bar_style_island
     EdgeBarStyle.AVATAR -> R.string.floating_bar_style_avatar
     EdgeBarStyle.TILE -> R.string.floating_bar_style_tile
     EdgeBarStyle.WAVE -> R.string.floating_bar_style_wave

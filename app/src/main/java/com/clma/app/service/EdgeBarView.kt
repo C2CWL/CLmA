@@ -1,7 +1,9 @@
 package com.clma.app.service
 
 import android.content.Context
-import android.graphics.Bitmap
+import android.animation.ValueAnimator
+import android.graphics.drawable.Animatable
+import android.graphics.drawable.Drawable
 import android.graphics.BitmapShader
 import android.graphics.Matrix
 import android.graphics.Canvas
@@ -17,7 +19,7 @@ import com.clma.app.data.datastore.EdgeBarColors
 import com.clma.app.data.datastore.EdgeBarStyle
 import com.clma.app.service.EdgeBarLook.Signal
 
-/** The floating bar and its settings preview share this static renderer. */
+/** The floating bar and its settings preview share this renderer. */
 internal class EdgeBarView(context: Context) : View(context) {
 
     private val density = context.resources.displayMetrics.density
@@ -46,11 +48,43 @@ internal class EdgeBarView(context: Context) : View(context) {
 
     private val photoPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val photoMatrix = Matrix()
-    var photo: Bitmap? = null
+    private val mask = Path()
+    var playMotion = false
+    private fun syncMotion() {
+        val drawable = photo?.animation ?: return
+        if (!playMotion) return
+        val motion = drawable as Animatable
+        if (isAttachedToWindow && barStyle.usesPhoto && windowVisibility == VISIBLE) {
+            drawable.callback = this
+            if (!motion.isRunning) motion.start()
+        } else if (drawable.callback === this) {
+            motion.stop()
+            drawable.callback = null
+            unscheduleDrawable(drawable)
+        }
+    }
+
+    override fun verifyDrawable(who: Drawable): Boolean =
+        (playMotion && who === photo?.animation) || super.verifyDrawable(who)
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        syncMotion()
+    }
+
+    var photo: EdgeBarPhoto.Asset? = null
         set(value) {
             if (field === value) return
+            photo?.animation?.let {
+                if (it.callback === this) {
+                    (it as Animatable).stop()
+                    it.callback = null
+                    unscheduleDrawable(it)
+                }
+            }
             field = value
-            photoPaint.shader = value?.let { BitmapShader(it, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP) }
+            syncMotion()
+            photoPaint.shader = value?.preview?.let { BitmapShader(it, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP) }
             invalidate()
         }
 
@@ -58,8 +92,78 @@ internal class EdgeBarView(context: Context) : View(context) {
         set(value) {
             if (field == value) return
             field = value
+            syncMotion()
+            wakeHandle()
+        }
+
+    var imageSize = 32
+        set(value) {
+            field = value.coerceIn(24, 64)
             invalidate()
         }
+    private var hideIdle = false
+    private var fadeIdle = false
+    private var touching = false
+    private var retreat = 0f
+    private var expansion = 0f
+    private var islandAnimator: ValueAnimator? = null
+    private val idleAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+        duration = 240
+        addUpdateListener {
+            retreat = it.animatedValue as Float
+            alpha = if (fadeIdle) 1f - retreat * 0.62f else 1f
+            invalidate()
+        }
+    }
+    private val rest = Runnable {
+        if (!touching && signal == Signal.IDLE && isAttachedToWindow) idleAnimator.start()
+    }
+
+    fun idleOptions(hide: Boolean, fade: Boolean) {
+        if (hideIdle == hide && fadeIdle == fade) return
+        hideIdle = hide
+        fadeIdle = fade
+        wakeHandle()
+    }
+
+    private fun wakeHandle() {
+        removeCallbacks(rest)
+        idleAnimator.cancel()
+        retreat = 0f
+        alpha = 1f
+        invalidate()
+        if (isAttachedToWindow && !touching && signal == Signal.IDLE && (hideIdle || fadeIdle)) {
+            postDelayed(rest, 3500L)
+        }
+    }
+
+    override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+        when (event.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> { touching = true; wakeHandle() }
+            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> { touching = false; wakeHandle() }
+        }
+        return super.dispatchTouchEvent(event)
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        syncMotion()
+        wakeHandle()
+    }
+
+    override fun onDetachedFromWindow() {
+        removeCallbacks(rest)
+        idleAnimator.cancel()
+        islandAnimator?.cancel()
+        super.onDetachedFromWindow()
+        photo?.animation?.let {
+            if (it.callback === this) {
+                (it as Animatable).stop()
+                it.callback = null
+                unscheduleDrawable(it)
+            }
+        }
+    }
 
     var barColor: EdgeBarColor = EdgeBarColor.DEFAULT
         set(value) {
@@ -80,7 +184,16 @@ internal class EdgeBarView(context: Context) : View(context) {
         set(value) {
             if (field == value) return
             field = value
-            invalidate()
+            wakeHandle()
+            val target = if (value == Signal.WORKING) 1f else 0f
+            islandAnimator?.cancel()
+            if (barStyle == EdgeBarStyle.ISLAND && isAttachedToWindow) {
+                islandAnimator = ValueAnimator.ofFloat(expansion, target).apply {
+                    duration = 260
+                    addUpdateListener { expansion = it.animatedValue as Float; invalidate() }
+                    start()
+                }
+            } else expansion = target
         }
 
     /** Screen edge the pill hugs. */
@@ -112,11 +225,20 @@ internal class EdgeBarView(context: Context) : View(context) {
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
         val needsMarkWidth = signal == Signal.DONE || signal == Signal.INPUT || signal == Signal.APPROVAL
-        val thin = dp(if (needsMarkWidth) maxOf(13f, barStyle.width) else barStyle.width)
-        val long = dp(barStyle.length)
+        val thickness = barStyle.thickness(imageSize)
+        val thin = dp(if (needsMarkWidth) maxOf(13f, thickness) else thickness)
+        val long = when {
+            barStyle.usesPhoto -> thin
+            barStyle == EdgeBarStyle.ISLAND -> dp(30f + expansion * 42f)
+            else -> dp(barStyle.length)
+        }
+        if (hideIdle && retreat > 0f) {
+            val shift = retreat * thin / 2f
+            if (horizontal) canvas.translate(0f, -shift) else canvas.translate(if (onRight) shift else -shift, 0f)
+        }
         val barW = (if (horizontal) long else thin).coerceAtMost(w)
         val barH = (if (horizontal) thin else long).coerceAtMost(h)
-        var radius = dp(barStyle.corner).coerceAtMost(minOf(barW, barH) / 2f)
+        var radius = dp(if (barStyle.usesPhoto) barStyle.corner * imageSize / 32f else barStyle.corner).coerceAtMost(minOf(barW, barH) / 2f)
         val left = when {
             horizontal -> (w - barW) / 2f
             onRight -> w - barW
@@ -125,17 +247,38 @@ internal class EdgeBarView(context: Context) : View(context) {
         val top = if (horizontal) 0f else (h - barH) / 2f
         pill.set(left, top, left + barW, top + barH)
 
-        val image = photo
-        if (image != null && (barStyle == EdgeBarStyle.AVATAR || barStyle == EdgeBarStyle.TILE)) {
-            val rim = barColor.colors(darkMode).face
-            photoMatrix.setScale(barW / image.width, barH / image.height)
-            photoMatrix.postTranslate(left, top)
-            photoPaint.shader?.setLocalMatrix(photoMatrix)
-            canvas.drawRoundRect(pill, radius, radius, photoPaint)
-            val inset = outlinePaint.strokeWidth / 2f
-            pill.inset(inset, inset)
-            outlinePaint.color = rim
-            canvas.drawRoundRect(pill, radius - inset, radius - inset, outlinePaint)
+        val asset = photo
+        if (asset != null && barStyle.usesPhoto) {
+            val image = asset.preview
+            val sticker = barStyle == EdgeBarStyle.STICKER
+            val scale = if (sticker) minOf(barW / image.width, barH / image.height)
+                else maxOf(barW / image.width, barH / image.height)
+            val dx = pill.centerX() - image.width * scale / 2f
+            val dy = pill.centerY() - image.height * scale / 2f
+            val motion = asset.animation.takeIf { playMotion }
+            if (motion != null || sticker) {
+                val save = canvas.save()
+                if (!sticker) {
+                    mask.rewind()
+                    mask.addRoundRect(pill, radius, radius, Path.Direction.CW)
+                    canvas.clipPath(mask)
+                }
+                canvas.translate(dx, dy)
+                canvas.scale(scale, scale)
+                if (motion != null) motion.draw(canvas) else canvas.drawBitmap(image, 0f, 0f, null)
+                canvas.restoreToCount(save)
+            } else {
+                photoMatrix.setScale(scale, scale)
+                photoMatrix.postTranslate(dx, dy)
+                photoPaint.shader?.setLocalMatrix(photoMatrix)
+                canvas.drawRoundRect(pill, radius, radius, photoPaint)
+            }
+            if (!sticker) {
+                val inset = outlinePaint.strokeWidth / 2f
+                pill.inset(inset, inset)
+                outlinePaint.color = barColor.colors(darkMode).face
+                canvas.drawRoundRect(pill, radius - inset, radius - inset, outlinePaint)
+            }
             if (signal == Signal.IDLE) return
             // Keep the status glyph upright, on the inward corner of the avatar.
             val size = dp(16f)
@@ -220,7 +363,6 @@ internal class EdgeBarView(context: Context) : View(context) {
         }
     }
 
-    /** A small white check mark in the middle of the pill. */
     private fun drawBody(canvas: Canvas, radius: Float, rim: Int) {
         canvas.drawRoundRect(pill, radius, radius, fillPaint)
         outlinePaint.color = rim

@@ -46,4 +46,9 @@ enum class EdgeBarStyle(internal val width: Float, internal val length: Float, i
     @SerialName("wave") WAVE(18f, 40f, 9f),
     @SerialName("avatar") AVATAR(32f, 32f, 16f),
     @SerialName("tile") TILE(32f, 32f, 9f),
+    @SerialName("sticker") STICKER(32f, 32f, 0f),
+    @SerialName("island") ISLAND(22f, 52f, 11f);
+
+    val usesPhoto: Boolean get() = this == AVATAR || this == TILE || this == STICKER
+    fun thickness(size: Int): Float = if (usesPhoto) size.coerceIn(24, 64).toFloat() else width
 }

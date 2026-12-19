@@ -20,5 +20,10 @@
   <string name="edge_photo_change">photo|Replace</string>
   <string name="edge_photo_remove">photo|Remove|Could</string>
   <string name="edge_photo_error">not</string>
-  <string name="edge_photo_hint">update</string>
+  <string name="floating_bar_style_sticker">Sticker</string>
+  <string name="floating_bar_style_island">Island</string>
+  <string name="edge_photo_size">Photo size: %1$d dp</string>
+  <string name="edge_hide">Half-hide after 3.5 s</string>
+  <string name="edge_fade">Dim after 3.5 s</string>
+  <string name="edge_photo_hint">Up to 8 MB. Static images use a thumbnail. Animations retain the original on this device. Animated WebP requires Android 9 or later.</string>
 </resources>

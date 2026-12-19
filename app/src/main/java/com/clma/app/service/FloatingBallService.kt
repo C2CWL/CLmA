@@ -265,7 +265,18 @@ class FloatingBallService : Service(), KoinComponent {
             var library = settingsStore.settingsFlow.value.activeLibraryScope()
             settingsStore.settingsFlow.collect { settings ->
                 barView?.barColor = settings.floatingBallBarColor
-                barView?.barStyle = settings.displaySetting.edgeBarStyle
+                barView?.let { view ->
+                    val look = settings.displaySetting
+                    view.barStyle = look.edgeBarStyle
+                    view.imageSize = look.edgePhotoSize
+                    view.idleOptions(look.edgeHalfHide, look.edgeIdleFade)
+                    val params = barParams
+                    if (params != null && !dragArmed && minOf(params.width, params.height) != handleThickness()) {
+                        applyEdge(view, params, edge, centerX = params.x + params.width / 2, sideTop = params.y)
+                        updateLayout(view, params)
+                        updateGestureExclusion(view)
+                    }
+                }
                 val nextLibrary = settings.activeLibraryScope()
                 if (library != nextLibrary) {
                     library = nextLibrary
@@ -471,7 +482,11 @@ class FloatingBallService : Service(), KoinComponent {
         }
 
         val view = EdgeBarView(this).apply {
+            playMotion = true
             photo = EdgeBarPhoto.photo.value
+            val look = settingsStore.settingsFlow.value.displaySetting
+            imageSize = look.edgePhotoSize
+            idleOptions(look.edgeHalfHide, look.edgeIdleFade)
             barColor = settingsStore.settingsFlow.value.floatingBallBarColor
             barStyle = settingsStore.settingsFlow.value.displaySetting.edgeBarStyle
             darkMode = isDarkMode(resources.configuration)
@@ -659,7 +674,7 @@ class FloatingBallService : Service(), KoinComponent {
         centerX: Int,
         sideTop: Int,
     ) {
-        val thin = dpPx(EdgeBarLook.TOUCH_WIDTH_DP)
+        val thin = handleThickness()
         val long = dpPx(EdgeBarLook.TOUCH_HEIGHT_DP)
         val screen = screenSize()
         view.horizontal = edge == Edge.TOP
@@ -810,6 +825,11 @@ class FloatingBallService : Service(), KoinComponent {
         val statusId = resources.getIdentifier("status_bar_height", "dimen", "android")
         val status = if (statusId > 0) resources.getDimensionPixelSize(statusId) else dpPx(24f)
         return ScreenSize(dm.widthPixels, dm.heightPixels, status, 0)
+    }
+
+    private fun handleThickness(): Int {
+        val look = settingsStore.settingsFlow.value.displaySetting
+        return dpPx(maxOf(EdgeBarLook.TOUCH_WIDTH_DP, look.edgeBarStyle.thickness(look.edgePhotoSize)))
     }
 
     private fun clampTop(top: Int): Int {

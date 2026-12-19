@@ -20,5 +20,10 @@
   <string name="edge_photo_change">更換圖片</string>
   <string name="edge_photo_remove">移除</string>
   <string name="edge_photo_error">圖片更新失敗</string>
-  <string name="edge_photo_hint">圖片置中裁切，僅在本機儲存縮圖。配色用於圖片外框。</string>
+  <string name="floating_bar_style_sticker">透明貼圖</string>
+  <string name="floating_bar_style_island">動態島</string>
+  <string name="edge_photo_size">圖片大小：%1$d dp</string>
+  <string name="edge_hide">閒置 3.5 秒後半隱藏</string>
+  <string name="edge_fade">閒置 3.5 秒後淡化</string>
+  <string name="edge_photo_hint">限 8 MB。靜圖僅儲存縮圖，動圖在本機保留原始檔。動態 WebP 需 Android 9 或更新版本。</string>
 </resources>
