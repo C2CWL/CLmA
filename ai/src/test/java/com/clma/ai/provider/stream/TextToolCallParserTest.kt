@@ -232,6 +232,19 @@ class TextToolCallParserTest {
     }
 
     @Test
+    fun `long fragmented calls reset the closing cursor on consume and flush`() {
+        val parser = TextToolCallParser(listOf(echo))
+        val large = tagged.replace("\"x\"", "\"${"a".repeat(65536)}\"")
+        val tail = deepSeek('|', grouped = true) + "<|python_tag|>$call<|eot_id|>" + tagged
+        val out = parts(parser, *large.chunked(37).toTypedArray(), *tail.chunked(1).toTypedArray())
+        assertEquals(5, toolCalls(out).size)
+        assertTrue(toolCalls(out).first().input.length >= 65536)
+        val truncated = large.dropLast(1)
+        assertEquals(truncated, text(parts(parser, truncated)))
+        assertEquals(1, toolCalls(parts(parser, tagged)).size)
+    }
+
+    @Test
     fun `all call formats survive every stream split without leaking markup`() {
         val cases = listOf(
             tagged to 1,

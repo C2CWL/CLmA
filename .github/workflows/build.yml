@@ -250,12 +250,13 @@ jobs:
 
       - name: Verify packaged retrieval libraries
         run: |
-          for apk in app/build/outputs/apk/clma/*.apk; do
-            unzip -Z1 "$apk" > "$RUNNER_TEMP/apk-entries"
-            for abi in arm64-v8a x86_64; do
-              if grep -qx "lib/$abi/libclma_chat_tokenizer.so" "$RUNNER_TEMP/apk-entries"; then
-                grep -qx "lib/$abi/libclma_retrieval.so" "$RUNNER_TEMP/apk-entries"
-              fi
+          cd app/build/outputs/apk/clma
+          for abi in arm64-v8a x86_64; do
+            lib="lib/$abi/libclma_retrieval.so"
+            for variant in "$abi" universal; do
+              apk="app-$variant-clma-unsigned.apk"
+              unzip -tq "$apk" "$lib"
+              unzip -l "$apk" "$lib"
             done
           done
 

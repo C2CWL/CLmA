@@ -16,6 +16,9 @@ import com.clma.ai.ui.UIMessagePart
 internal class TextToolCallParser(tools: List<Tool> = emptyList()) {
     private val toolsByName = tools.associateBy { it.name }
     private val buffer = StringBuilder()
+    // The pending block stays at offset zero until consumed. Only a partial delimiter
+    // can begin before the next delta; never rescan the whole accumulated JSON body.
+    private var scanned = 0
     private val original = StringBuilder()
     private var line = ""
     private var previousLine = ""
@@ -30,6 +33,7 @@ internal class TextToolCallParser(tools: List<Tool> = emptyList()) {
     }
 
     fun flushPending(): List<UIMessagePart> = drain(endOfStream = true).also {
+        scanned = 0
         line = ""
         previousLine = ""
     }
@@ -90,6 +94,7 @@ internal class TextToolCallParser(tools: List<Tool> = emptyList()) {
             line = ""
             previousLine = ""
         }
+        scanned = 0
         buffer.delete(0, length)
         return original.substring(0, rawLength).also { original.delete(0, rawLength) }
     }
@@ -143,10 +148,13 @@ internal class TextToolCallParser(tools: List<Tool> = emptyList()) {
         return Block(close.range.last + 1, calls)
     }
 
+    private fun closingOffset(openerLength: Int, delimiterLength: Int): Int =
+        maxOf(openerLength, scanned - delimiterLength + 1).also { scanned = buffer.length }
+
     private fun readTagged(start: String): Block? {
         val tag = start.drop(1).trimEnd('>', '=', ' ')
         val close = "</$tag>"
-        val end = buffer.indexOf(close, start.length)
+        val end = buffer.indexOf(close, closingOffset(start.length, close.length))
         if (end < 0) return null
         val length = end + close.length
         val body = buffer.substring(start.length, end).trim()
@@ -162,7 +170,7 @@ internal class TextToolCallParser(tools: List<Tool> = emptyList()) {
     }
 
     private fun readLlama(endOfStream: Boolean): Block? {
-        val end = LLAMA_END.find(buffer, LLAMA.length)
+        val end = LLAMA_END.find(buffer, closingOffset(LLAMA.length, "<|eom_id|>".length))
         if (end == null && !endOfStream) return null
         val body = buffer.substring(LLAMA.length, end?.range?.first ?: buffer.length)
         val call = (parseJson(body) as? JsonObject)?.let(::readCall)
@@ -177,7 +185,7 @@ internal class TextToolCallParser(tools: List<Tool> = emptyList()) {
         val separator = "<${bar}tool▁sep$bar>"
         val grouped = start != callBegin
         val closing = if (grouped) groupEnd else callEnd
-        val end = buffer.indexOf(closing, start.length)
+        val end = buffer.indexOf(closing, closingOffset(start.length, closing.length))
         if (end < 0) return null
         val length = end + closing.length
         val payload = Regex(
