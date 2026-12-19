@@ -278,7 +278,12 @@ class RouteActivity : FragmentActivity() {
             if (themeId != SplashStyle.CLAUDE.styleRes) setTheme(themeId)
         }
         val splash = installSplashScreen()
-        val startup = if (startupSplashSession.shouldAnimate(savedInstanceState != null)) {
+        val animate = startupSplashSession.shouldAnimate(
+            restoringActivity = savedInstanceState != null,
+            fromHistory = (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0,
+            returningFromOverlay = com.clma.app.service.FloatingBallService.isShowing,
+        )
+        val startup = if (animate) {
             StartupSplashGate(SystemClock.uptimeMillis())
         } else null
         enableEdgeToEdge()
@@ -290,6 +295,7 @@ class RouteActivity : FragmentActivity() {
             splash.setOnExitAnimationListener { it.remove() }
         }
         FunctionalDiagnostics.event("activity.create", System.identityHashCode(this), if (savedInstanceState == null) 0 else 1)
+        FunctionalDiagnostics.event("activity.startupMotion", System.identityHashCode(this), if (animate) 1L else 0L)
         if (CrashHandler.hasCrashed(this)) {
             startActivity(Intent(this, SafeModeActivity::class.java))
             finish()
@@ -340,6 +346,7 @@ class RouteActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
+        FunctionalDiagnostics.event("activity.resume", System.identityHashCode(this))
         applyRefreshRatePolicy(this, PowerSaving.isOn)
         com.clma.app.service.VirtualDisplayNotifications.refresh(this)
     }

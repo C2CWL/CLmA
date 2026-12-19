@@ -4,10 +4,14 @@ package com.clma.app.ui.theme
 internal class StartupSplashSession {
     private var hasCreatedRoute = false
 
-    fun shouldAnimate(restoringActivity: Boolean): Boolean {
+    fun shouldAnimate(
+        restoringActivity: Boolean,
+        fromHistory: Boolean = false,
+        returningFromOverlay: Boolean = false,
+    ): Boolean {
         // An Activity can be created without a Bundle while its process and floating window
         // are still alive. Conversely, a restored task should not replay the full launch.
-        val firstFreshRoute = !hasCreatedRoute && !restoringActivity
+        val firstFreshRoute = !hasCreatedRoute && !restoringActivity && !fromHistory && !returningFromOverlay
         hasCreatedRoute = true
         return firstFreshRoute
     }
