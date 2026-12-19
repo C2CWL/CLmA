@@ -469,7 +469,7 @@ fun sshExecTool(
         passphrase_secret (vault names from request_secret); plaintext credentials are rejected.
         Ordinary stdin remains supported; use stdin_secret for secrets. Use stdout_secret to
         capture sensitive results without exposing them to the model, including errors.
-        When using stdout_secret, supply a non-sensitive stdout_secret_purpose.
+        Omit unused vault fields. Supply stdout_secret_purpose only with stdout_secret.
         For repeated hosts, prefer save_ssh_host + ssh_exec_saved.
         For destructive or system-level commands you should explicitly confirm with the user
         before invoking.
@@ -503,7 +503,7 @@ fun sshExecTool(
                 })
                 put("stdout_secret", buildJsonObject {
                     put("type", "string")
-                    put("description", "Capture complete successful stdout directly into a NEW vault entry; no stdout/stderr is returned, even on failure. No background or overwrite. Output only the secret, no labels. Bytes including trailing newlines are preserved. Use secret_show for the local result card.")
+                    put("description", "Optional new name (1-64 letters A-Z, a-z, digits or underscore). Omit for ordinary output. Capture complete successful stdout directly into a NEW vault entry; no stdout/stderr is returned, even on failure. No background or overwrite. Output only the secret, no labels. Bytes including trailing newlines are preserved. Use secret_show for the local result card.")
                 })
                 putSecretPurpose("stdout_secret_purpose")
                 put("background", buildJsonObject {
@@ -516,10 +516,14 @@ fun sshExecTool(
                 })
             },
             required = listOf("host", "user", "command"),
+            preserveOptionalFields = true,
         )
     },
     execute = {
-        val p = it.jsonObject
+        val p = it.jsonObject.normalizeSshArguments()
+        p.sshArgumentProblem()?.let { code ->
+            return@Tool listOf(UIMessagePart.Text(buildJsonObject { put("error", code) }.toString()))
+        }
         val host = p["host"]?.jsonPrimitive?.contentOrNull ?: error("host is required")
         val user = p["user"]?.jsonPrimitive?.contentOrNull ?: error("user is required")
         val command = p["command"]?.jsonPrimitive?.contentOrNull ?: error("command is required")

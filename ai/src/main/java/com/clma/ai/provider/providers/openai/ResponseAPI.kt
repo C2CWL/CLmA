@@ -4,6 +4,7 @@ import android.util.Log
 import com.clma.ai.core.MessageRole
 import com.clma.ai.core.ReasoningLevel
 import com.clma.ai.core.TokenUsage
+import com.clma.ai.core.InputSchema
 import com.clma.ai.provider.BuiltInTools
 import com.clma.ai.provider.Modality
 import com.clma.ai.provider.Model
@@ -604,12 +605,11 @@ class ResponseAPI(
                                 put("type", "function")
                                 put("name", tool.name)
                                 put("description", tool.description)
-                                put(
-                                    "parameters",
-                                    json.encodeToJsonElement(
-                                        tool.parameters()
-                                    )
-                                )
+                                val schema = tool.parameters()
+                                if (schema is InputSchema.Obj && schema.preserveOptionalFields) {
+                                    put("strict", false)
+                                }
+                                put("parameters", json.encodeToJsonElement(schema))
                             })
                         }
                     }

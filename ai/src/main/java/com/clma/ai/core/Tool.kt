@@ -32,5 +32,7 @@ sealed class InputSchema {
     data class Obj(
         val properties: JsonObject,
         val required: List<String>? = null,
+        // Responses may otherwise promote optional fields to required during strict normalization.
+        @kotlinx.serialization.Transient val preserveOptionalFields: Boolean = false,
     ) : InputSchema()
 }

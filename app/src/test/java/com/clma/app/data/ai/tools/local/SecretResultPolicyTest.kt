@@ -13,6 +13,41 @@ import org.junit.Test
 class SecretResultPolicyTest {
 
     @Test
+    fun `ssh padding is removed without touching credentials or stdin data`() {
+        val expected = buildJsonObject {
+            put("private_key_secret", "key")
+            put("stdin", " \n")
+            put("password", "")
+        }
+        val clean = buildJsonObject {
+            put("private_key_secret", "key")
+            put("stdin", " \n")
+            put("password", "")
+            put("passphrase_secret", " ")
+            put("password_secret", "")
+            put("stdout_secret", "\t")
+            put("stdout_secret_purpose", " ")
+        }.normalizeSshArguments()
+        assertEquals(expected, clean)
+        assertNull(clean.sshArgumentProblem())
+        assertEquals(clean, clean.normalizeSshArguments())
+        val malformed = buildJsonObject { put("stdout_secret", false) }.normalizeSshArguments()
+        assertEquals("invalid_output_secret_name", malformed.sshArgumentProblem())
+    }
+
+    @Test
+    fun `capture validates the original name and forbids background and overwrite`() {
+        fun error(name: String?, background: Boolean = false) =
+            validateSecretCapture(name, background, { it == "target" || it == "taken" }, { it == "taken" })
+                ?.get("error")?.jsonPrimitive?.contentOrNull
+        assertNull(error(null))
+        assertNull(error("target"))
+        assertEquals("invalid_output_secret_name", error(" target "))
+        assertEquals("secret_capture_requires_foreground_command", error("target", true))
+        assertEquals("secret_already_exists_choose_new_name", error("taken"))
+    }
+
+    @Test
     fun `plaintext credentials are rejected for password and key`() {
         val res = resolveSecretInput(refName = null, plain = "hunter2", field = "password") { Result.success(null) }
         assertTrue(res.isFailure)
