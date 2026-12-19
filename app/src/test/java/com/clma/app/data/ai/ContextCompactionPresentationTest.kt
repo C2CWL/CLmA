@@ -24,9 +24,13 @@ class ContextCompactionPresentationTest {
         )
         val compaction = sampleCompaction(conversation)
         for (count in listOf(null, 0, 1, 4)) {
-            val card = ContextCompactionPresentation.createTool(compaction, onlineRounds = count)
+            val threshold = count?.let { 20_000 }
+            val card = ContextCompactionPresentation.createTool(
+                compaction, onlineRounds = count, triggerTokens = threshold,
+            )
             val args = kotlinx.serialization.json.Json.parseToJsonElement(card.input).jsonObject
             assertEquals(count, args["onlineRounds"]?.jsonPrimitive?.intOrNull)
+            assertEquals(threshold, args["triggerTokens"]?.jsonPrimitive?.intOrNull)
         }
     }
 

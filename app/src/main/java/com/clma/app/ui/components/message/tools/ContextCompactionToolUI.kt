@@ -115,6 +115,9 @@ private fun ContextCompactionDiagnosticText(args: JsonObject?, fallback: String)
         val style = MaterialTheme.typography.labelSmall
         val meta = listOfNotNull(engineText, triggerText).joinToString(" · ")
         if (meta.isNotEmpty()) Text(text = meta, style = style)
+        (args?.get("triggerTokens") as? JsonPrimitive)?.intOrNull?.let { tokens ->
+            Text(text = stringResource(R.string.compaction_card_threshold, tokens), style = style)
+        }
         if (status == "success" && onlineRounds != null) {
             Text(text = stringResource(R.string.context_compaction_online_rounds, onlineRounds), style = style)
         }

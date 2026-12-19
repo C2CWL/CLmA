@@ -2882,6 +2882,7 @@ class ChatService(
                                 model = model,
                                 processingStatus = session.processingStatus,
                                 force = true,
+                                triggerTokens = if (overBytes) null else trigger,
                                 forcedCompactionReason = when {
                                     overBytes -> CompactionReason.BYTE_LIMIT
                                     entry == CompactionEntry.AFTER_TOOL -> CompactionReason.AFTER_TOOL_THRESHOLD
@@ -3615,6 +3616,7 @@ class ChatService(
         force: Boolean = false,
         recoverFromOverflow: Boolean = false,
         forcedCompactionReason: CompactionReason = CompactionReason.CONTEXT_LIMIT,
+        triggerTokens: Int? = null,
         projectedMessages: List<UIMessage>? = null,
         idleView: CompactedMessageView? = null,
     ): CompactedMessageView {
@@ -3692,6 +3694,7 @@ class ChatService(
                         keepRecentToolCalls = if (recoverFromOverflow) 0 else settings.autoCompactionKeepRecentToolCalls,
                         maxTailTokens = maxTailTokens,
                         triggerReason = forcedCompactionReason,
+                        triggerTokens = triggerTokens,
                         projectedMessages = projectedMessages,
                     )
                 } catch (e: Exception) {
@@ -3805,6 +3808,7 @@ class ChatService(
         maxTailTokens: Int? = null,
         triggerReason: CompactionReason,
         projectedMessages: List<UIMessage>? = null,
+        triggerTokens: Int? = null,
     ): GeneratedCompaction? {
         val toolTailStartIndex = ContextCompactionPlanner.automaticTailStartIndex(
             messages = conversation.currentMessages,
@@ -3864,6 +3868,7 @@ class ChatService(
             targetTokens = targetTokens.coerceAtLeast(1),
             isAuto = true,
             triggerReason = triggerReason,
+            triggerTokens = triggerTokens,
             projectedMessages = projectedMessages,
         )
     }
@@ -4233,6 +4238,7 @@ class ChatService(
         isAuto: Boolean,
         triggerReason: CompactionReason,
         projectedMessages: List<UIMessage>? = null,
+        triggerTokens: Int? = null,
     ): GeneratedCompaction = withContext(
         Logging.correlationContext(Logging.currentCorrelation(conversation.id)),
     ) {
@@ -4304,6 +4310,7 @@ class ChatService(
         val tool = ContextCompactionPresentation.createTool(
             result, before, after, triggerReason, settings.compactionEngine, usedEngine, fallbackReason,
             onlineRounds = onlineRounds.get(),
+            triggerTokens = triggerTokens,
         )
         attachCompactionStatus(session, tool)
         GeneratedCompaction(result, tool)

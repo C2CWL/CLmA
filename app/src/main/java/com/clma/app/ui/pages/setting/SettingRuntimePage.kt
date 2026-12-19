@@ -62,6 +62,9 @@ import com.clma.app.ui.components.ui.DialogSecondaryButton
 import com.clma.app.R
 import com.clma.app.Screen
 import com.clma.app.data.datastore.CompactionEngine
+import com.clma.app.data.ai.automaticCompactionPolicy
+import com.clma.app.data.datastore.getCurrentAssistant
+import com.clma.app.data.datastore.getCurrentChatModel
 import com.clma.app.data.datastore.AutoCompactionThresholdMode
 import com.clma.app.data.datastore.Settings
 import com.clma.app.ui.pages.setting.components.ProviderFilledTextField
@@ -414,6 +417,17 @@ private fun AutoCompactionSettingItem(
                 supportingContent = {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(stringResource(R.string.setting_model_page_auto_compaction_threshold_desc))
+                        settings.getCurrentChatModel()?.let { model ->
+                            val policy = settings.automaticCompactionPolicy(model, settings.getCurrentAssistant().maxTokens)
+                            policy.triggerTokens?.let { tokens ->
+                                val label = if (policy.modelThreshold) R.string.compaction_model_threshold
+                                    else R.string.compaction_current_threshold
+                                Text(stringResource(label, model.displayName.ifBlank { model.modelId }, tokens))
+                            }
+                            if (policy.fixedTokenFallback) {
+                                Text(stringResource(R.string.compaction_unknown_window_fallback))
+                            }
+                        }
                         SettingsSegmentedRow(modifier = Modifier.fillMaxWidth()) {
                             val modes = listOf(
                                 AutoCompactionThresholdMode.PERCENT to

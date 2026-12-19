@@ -33,6 +33,7 @@ internal object ContextCompactionPresentation {
         usedEngine: CompactionEngine? = null,
         outcomeReason: CompactionOutcomeReason? = null,
         onlineRounds: Int? = null,
+        triggerTokens: Int? = null,
     ): UIMessagePart.Tool = UIMessagePart.Tool(
         toolCallId = "context_compaction_${compaction.createdAt.toEpochMilli()}_${compaction.sourceEndNodeId}",
         toolName = TOOL_NAME,
@@ -44,6 +45,7 @@ internal object ContextCompactionPresentation {
             usedEngine?.let { put("usedEngine", JsonPrimitive(it.name)) }
             outcomeReason?.let { put("outcomeReason", JsonPrimitive(it.name)) }
             onlineRounds?.let { put("onlineRounds", JsonPrimitive(it)) }
+            triggerTokens?.let { put("triggerTokens", JsonPrimitive(it)) }
             tokensBefore?.let { put("tokensBefore", JsonPrimitive(it)) }
             tokensAfter?.let { put("tokensAfter", JsonPrimitive(it)) }
             put("source_token_estimate", JsonPrimitive(compaction.sourceTokenEstimate))
