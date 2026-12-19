@@ -14,4 +14,11 @@
   <string name="setting_floating_ball_color_rose">玫瑰粉</string>
   <string name="setting_floating_ball_color_apricot">杏橙</string>
   <string name="setting_floating_ball_color_sage">鼠尾草</string>
+  <string name="floating_bar_style_avatar">图片球</string>
+  <string name="floating_bar_style_tile">圆角图片</string>
+  <string name="edge_photo_pick">选择图片</string>
+  <string name="edge_photo_change">更换图片</string>
+  <string name="edge_photo_remove">移除</string>
+  <string name="edge_photo_error">图片更新失败</string>
+  <string name="edge_photo_hint">图片居中裁剪，仅在本机保存缩略图。配色用于图片描边。</string>
 </resources>

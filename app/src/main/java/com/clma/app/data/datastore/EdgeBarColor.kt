@@ -44,4 +44,6 @@ enum class EdgeBarStyle(internal val width: Float, internal val length: Float, i
     @SerialName("grip") GRIP(18f, 42f, 7f),
     @SerialName("beads") BEADS(10f, 38f, 5f),
     @SerialName("wave") WAVE(18f, 40f, 9f),
+    @SerialName("avatar") AVATAR(32f, 32f, 16f),
+    @SerialName("tile") TILE(32f, 32f, 9f),
 }

@@ -14,4 +14,11 @@
   <string name="setting_floating_ball_color_rose">Rose</string>
   <string name="setting_floating_ball_color_apricot">Apricot</string>
   <string name="setting_floating_ball_color_sage">Sage</string>
+  <string name="floating_bar_style_avatar">Photo</string>
+  <string name="floating_bar_style_tile">ball|Photo</string>
+  <string name="edge_photo_pick">tile|Choose</string>
+  <string name="edge_photo_change">photo|Replace</string>
+  <string name="edge_photo_remove">photo|Remove|Could</string>
+  <string name="edge_photo_error">not</string>
+  <string name="edge_photo_hint">update</string>
 </resources>

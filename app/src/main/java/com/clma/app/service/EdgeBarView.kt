@@ -1,6 +1,9 @@
 package com.clma.app.service
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.Matrix
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -40,6 +43,16 @@ internal class EdgeBarView(context: Context) : View(context) {
         val x0: Float, val y0: Float, val x1: Float, val y1: Float,
         val lip: Int, val face: Int,
     )
+
+    private val photoPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val photoMatrix = Matrix()
+    var photo: Bitmap? = null
+        set(value) {
+            if (field === value) return
+            field = value
+            photoPaint.shader = value?.let { BitmapShader(it, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP) }
+            invalidate()
+        }
 
     var barStyle: EdgeBarStyle = EdgeBarStyle.CAPSULE
         set(value) {
@@ -103,7 +116,7 @@ internal class EdgeBarView(context: Context) : View(context) {
         val long = dp(barStyle.length)
         val barW = (if (horizontal) long else thin).coerceAtMost(w)
         val barH = (if (horizontal) thin else long).coerceAtMost(h)
-        val radius = dp(barStyle.corner).coerceAtMost(minOf(barW, barH) / 2f)
+        var radius = dp(barStyle.corner).coerceAtMost(minOf(barW, barH) / 2f)
         val left = when {
             horizontal -> (w - barW) / 2f
             onRight -> w - barW
@@ -112,6 +125,25 @@ internal class EdgeBarView(context: Context) : View(context) {
         val top = if (horizontal) 0f else (h - barH) / 2f
         pill.set(left, top, left + barW, top + barH)
 
+        val image = photo
+        if (image != null && (barStyle == EdgeBarStyle.AVATAR || barStyle == EdgeBarStyle.TILE)) {
+            val rim = barColor.colors(darkMode).face
+            photoMatrix.setScale(barW / image.width, barH / image.height)
+            photoMatrix.postTranslate(left, top)
+            photoPaint.shader?.setLocalMatrix(photoMatrix)
+            canvas.drawRoundRect(pill, radius, radius, photoPaint)
+            val inset = outlinePaint.strokeWidth / 2f
+            pill.inset(inset, inset)
+            outlinePaint.color = rim
+            canvas.drawRoundRect(pill, radius - inset, radius - inset, outlinePaint)
+            if (signal == Signal.IDLE) return
+            // Keep the status glyph upright, on the inward corner of the avatar.
+            val size = dp(16f)
+            val x = if (horizontal || !onRight) left + barW - size else left
+            val y = top + barH - size
+            pill.set(x, y, x + size, y + size)
+            radius = size / 2f
+        }
         val signal = signal
         val colors = when (signal) {
             Signal.IDLE -> barColor.colors(darkMode)

@@ -81,9 +81,9 @@ class EdgeBarLookTest {
 
     @Test
     fun `shape choice has stable IDs and silhouettes`() {
-        val expected = listOf("capsule", "line", "glass", "rectangle", "dot", "grip", "beads", "wave")
+        val expected = listOf("capsule", "line", "glass", "rectangle", "dot", "grip", "beads", "wave", "avatar", "tile")
         assertEquals(expected, EdgeBarStyle.entries.map { Json.encodeToString(EdgeBarStyle.serializer(), it).trim('"') })
-        assertEquals(8, EdgeBarStyle.entries.map { Triple(it.width, it.length, it.corner) }.toSet().size)
+        assertEquals(10, EdgeBarStyle.entries.map { Triple(it.width, it.length, it.corner) }.toSet().size)
         EdgeBarStyle.entries.forEach {
             assertTrue(it.width <= EdgeBarLook.TOUCH_WIDTH_DP)
             assertTrue(it.length <= EdgeBarLook.TOUCH_HEIGHT_DP)

@@ -1,6 +1,15 @@
 package com.clma.app.ui.pages.setting
 
 import android.content.Intent
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import com.clma.app.service.EdgeBarPhoto
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.BorderStroke
@@ -225,8 +234,13 @@ fun SettingFloatingBallPage(vm: SettingVM = koinViewModel()) {
                     item(
                         headlineContent = { Text(stringResource(R.string.floating_bar_style_title)) },
                         supportingContent = {
-                            EdgeBarGallery(settings.floatingBallBarColor, settings.displaySetting.edgeBarStyle) { style ->
-                                vm.updateSettings { it.copy(displaySetting = it.displaySetting.copy(edgeBarStyle = style)) }
+                            Column {
+                                val style = settings.displaySetting.edgeBarStyle
+                                val select: (EdgeBarStyle) -> Unit = { next ->
+                                    vm.updateSettings { it.copy(displaySetting = it.displaySetting.copy(edgeBarStyle = next)) }
+                                }
+                                EdgeBarGallery(settings.floatingBallBarColor, style, select)
+                                EdgePhotoPicker(style, select)
                             }
                         },
                     )
@@ -271,7 +285,47 @@ fun SettingFloatingBallPage(vm: SettingVM = koinViewModel()) {
 }
 
 @Composable
+private fun EdgePhotoPicker(style: EdgeBarStyle, select: (EdgeBarStyle) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val photo by EdgeBarPhoto.photo.collectAsStateWithLifecycle()
+    var busy by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { EdgeBarPhoto.load(context) }
+    fun change(uri: Uri?) {
+        busy = true
+        scope.launch {
+            try {
+                EdgeBarPhoto.replace(context, uri)
+                if (uri != null && style != EdgeBarStyle.TILE) select(EdgeBarStyle.AVATAR)
+                if (uri == null && (style == EdgeBarStyle.TILE || style == EdgeBarStyle.AVATAR)) {
+                    select(EdgeBarStyle.CAPSULE)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                Toast.makeText(context, R.string.edge_photo_error, Toast.LENGTH_SHORT).show()
+            } finally {
+                busy = false
+            }
+        }
+    }
+    val picker = rememberLauncherForActivityResult(PickVisualMedia()) { uri ->
+        if (uri != null) change(uri)
+    }
+    Row {
+        TextButton(enabled = !busy, onClick = { picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }) {
+            Text(stringResource(if (photo == null) R.string.edge_photo_pick else R.string.edge_photo_change))
+        }
+        if (photo != null) {
+            TextButton(enabled = !busy, onClick = { change(null) }) { Text(stringResource(R.string.edge_photo_remove)) }
+        }
+    }
+    Text(stringResource(R.string.edge_photo_hint), style = MaterialTheme.typography.bodySmall)
+}
+
+@Composable
 private fun EdgeBarGallery(color: EdgeBarColor, current: EdgeBarStyle, onSelect: (EdgeBarStyle) -> Unit) {
+    val photo by EdgeBarPhoto.photo.collectAsStateWithLifecycle()
     val scheme = MaterialTheme.colorScheme
     val dark = scheme.surface.luminance() < 0.5f
     val shape = RoundedCornerShape(14.dp)
@@ -290,11 +344,12 @@ private fun EdgeBarGallery(color: EdgeBarColor, current: EdgeBarStyle, onSelect:
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Box(Modifier.height(22.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.height(32.dp), contentAlignment = Alignment.Center) {
                             AndroidView(
                                 factory = { EdgeBarView(it).apply { horizontal = true } },
                                 modifier = Modifier.width(style.length.dp).height(style.width.dp),
                                 update = {
+                                    it.photo = photo
                                     it.barStyle = style
                                     it.barColor = color
                                     it.darkMode = dark
@@ -374,6 +429,7 @@ private fun EdgeBarToneSwatch(color: EdgeBarColor) {
 /** Use the actual overlay renderer so orientation, thickness, highlights and rim cannot drift. */
 @Composable
 private fun EdgeBarPreview(color: EdgeBarColor, style: EdgeBarStyle) {
+    val photo by EdgeBarPhoto.photo.collectAsStateWithLifecycle()
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         listOf(false, true).forEach { dark ->
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -383,6 +439,7 @@ private fun EdgeBarPreview(color: EdgeBarColor, style: EdgeBarStyle) {
                     modifier = Modifier.fillMaxWidth().height((EdgeBarLook.TOUCH_HEIGHT_DP + 12f).dp)
                         .clip(RoundedCornerShape(12.dp)).background(backdrop),
                     update = { view ->
+                        view.photo = photo
                         view.barColor = color
                         view.barStyle = style
                         view.darkMode = dark
@@ -406,6 +463,8 @@ private fun EdgeBarStyle.labelRes(): Int = when (this) {
     EdgeBarStyle.DOT -> R.string.floating_bar_style_dot
     EdgeBarStyle.GRIP -> R.string.floating_bar_style_grip
     EdgeBarStyle.BEADS -> R.string.floating_bar_style_beads
+    EdgeBarStyle.AVATAR -> R.string.floating_bar_style_avatar
+    EdgeBarStyle.TILE -> R.string.floating_bar_style_tile
     EdgeBarStyle.WAVE -> R.string.floating_bar_style_wave
 }
 

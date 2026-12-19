@@ -256,6 +256,10 @@ class FloatingBallService : Service(), KoinComponent {
     override fun onCreate() {
         super.onCreate()
         FunctionalDiagnostics.event("edgebar.service.create")
+        scope.launch {
+            EdgeBarPhoto.load(applicationContext)
+            EdgeBarPhoto.photo.collect { barView?.photo = it }
+        }
         // Colour changes from the settings page repaint the running bar live.
         scope.launch {
             var library = settingsStore.settingsFlow.value.activeLibraryScope()
@@ -467,6 +471,7 @@ class FloatingBallService : Service(), KoinComponent {
         }
 
         val view = EdgeBarView(this).apply {
+            photo = EdgeBarPhoto.photo.value
             barColor = settingsStore.settingsFlow.value.floatingBallBarColor
             barStyle = settingsStore.settingsFlow.value.displaySetting.edgeBarStyle
             darkMode = isDarkMode(resources.configuration)
