@@ -111,4 +111,25 @@ class GenerationLoopResumeToolSelectionTest {
         val resumed = resumableToolsIncludingUnexecutedAuto(tools)
         assertEquals(emptyList<String>(), resumed.map { it.toolCallId })
     }
+
+    @Test
+    fun failurePreservesResultsAndRecordsOneDetail() {
+        val done = tool("done", ToolApprovalState.Auto, executed = true)
+        val denied = tool("no", ToolApprovalState.Denied("no"))
+        val parts = listOf(done, denied, tool("auto", ToolApprovalState.Auto), tool("ask", ToolApprovalState.Pending))
+            .finishFailedTools("model_cooldown").filterIsInstance<UIMessagePart.Tool>()
+        assertEquals(listOf(done, denied), parts.take(2))
+        assertEquals(listOf("model_cooldown", ""), parts.mapNotNull { it.generationFailure })
+        assertEquals(listOf(false, false, true, true), parts.map { it.interruptedByGeneration })
+    }
+
+    @Test
+    fun legacyResultsAndUnknownOutcomesAreDistinct() {
+        val legacy = ToolApprovalState.Denied("generation_failed: error")
+        assertEquals(false, tool("done", legacy, executed = true).interruptedByGeneration)
+        val started = tool("ssh", ToolApprovalState.Auto, executionStartedAt = 1L)
+        val failed = listOf(started).finishFailedTools("error").single() as UIMessagePart.Tool
+        assertEquals(true, failed.interruptionResult().contains("unknown"))
+        assertEquals(false, failed.approvalState is ToolApprovalState.Auto)
+    }
 }

@@ -3708,4 +3708,11 @@ HARDLINE protections still apply: rm -rf /, mkfs, shutdown / reboot, dd to block
   <string name="translator_offline_any_network">Allow mobile data</string>
   <string name="translator_engine_unavailable">This offline engine is not available yet. No text was sent online.</string>
   <string name="favorite_page_operation_failed">Favorite operation failed. Please try again.</string>
+  <string name="generation_tool_skipped">Not run: generation interrupted</string>
+  <string name="generation_tool_unknown">Outcome unknown. Verify before retrying.</string>
+  <string name="generation_quota_hit">Model usage limit reached. Switch models or retry later.</string>
+  <string name="generation_cooldown">Model temporarily unavailable. Switch models or retry later.</string>
+  <string name="generation_interrupted_notice">Reply interrupted.</string>
+  <string name="generation_show_error">Show details</string>
+  <string name="generation_hide_error">Hide details</string>
 </resources>

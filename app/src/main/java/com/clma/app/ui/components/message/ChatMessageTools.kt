@@ -80,6 +80,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import com.clma.app.data.ai.interruptedByGeneration
 import com.clma.ai.ui.ToolApprovalState
 import com.clma.ai.ui.UIMessagePart
 import com.clma.common.http.jsonObjectOrNull
@@ -131,6 +132,10 @@ fun InteractiveToolCard(
     onToolApproval: ((toolCallId: String, approved: Boolean, reason: String, scope: com.clma.app.service.ChatService.ApprovalScope, toolName: String) -> Unit)? = null,
     onToolAnswer: ((toolCallId: String, answer: String) -> Unit)? = null,
 ) {
+    if (tool.interruptedByGeneration) {
+        Text(tool.toolName + ": " + stringResource(tool.interruptionLabel()))
+        return
+    }
     if (RetiredChatToolIds.requiresHistoricalConfirmation(tool.toolName)) {
         val conversationId = LocalHistoricalToolConversation.current ?: return
         HistoricalToolCard(tool = tool, conversationId = conversationId)
@@ -430,8 +435,12 @@ fun ChainOfThoughtScope.ChatMessageToolStep(
                     if (isDenied) {
                         val reason = (tool.approvalState as ToolApprovalState.Denied).reason
                         Text(
-                            text = stringResource(R.string.chat_message_tool_denied) +
-                                if (reason.isNotBlank()) ": $reason" else "",
+                            text = if (tool.interruptedByGeneration) {
+                                stringResource(tool.interruptionLabel())
+                            } else {
+                                stringResource(R.string.chat_message_tool_denied) +
+                                    if (reason.isNotBlank()) ": $reason" else ""
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.error,
                         )
@@ -1726,3 +1735,6 @@ private fun PendingInteractionReminder(
         }
     }
 }
+
+private fun UIMessagePart.Tool.interruptionLabel(): Int =
+    if (executionStartedAt == null) R.string.generation_tool_skipped else R.string.generation_tool_unknown
