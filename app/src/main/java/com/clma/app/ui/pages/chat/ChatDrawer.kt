@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.AnimatedContent
 import com.clma.app.diagnostics.FunctionalDiagnostics
+import android.os.SystemClock
 import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -71,6 +72,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.paging.LoadState
 import androidx.paging.compose.collectAsLazyPagingItems
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collectLatest
@@ -147,9 +149,25 @@ fun ChatDrawerContent(
     val activity = context as ComponentActivity
     val drawerVm: ChatDrawerVM = koinViewModel(viewModelStoreOwner = activity)
 
+    val startedAt = remember { SystemClock.elapsedRealtime() }
     val conversations = drawerVm.conversations.collectAsLazyPagingItems()
     val subAgentConversations by drawerVm.subAgentConversations.collectAsStateWithLifecycle()
     val folders by drawerVm.folders.collectAsStateWithLifecycle()
+    if (FunctionalDiagnostics.functionsEnabled) {
+        val latestSettings = androidx.compose.runtime.rememberUpdatedState(settings)
+        LaunchedEffect(Unit) {
+            snapshotFlow { !latestSettings.value.init }.first { it }
+            FunctionalDiagnostics.event("drawer.settingsMs", diagnosticInstance, SystemClock.elapsedRealtime() - startedAt)
+        }
+        LaunchedEffect(Unit) {
+            snapshotFlow { folders != null }.first { it }
+            FunctionalDiagnostics.event("drawer.foldersMs", diagnosticInstance, SystemClock.elapsedRealtime() - startedAt)
+        }
+        LaunchedEffect(conversations) {
+            snapshotFlow { conversations.loadState.refresh }.first { it !is LoadState.Loading }
+            FunctionalDiagnostics.event("drawer.refreshMs", diagnosticInstance, SystemClock.elapsedRealtime() - startedAt)
+        }
+    }
     val selectedFolderId by drawerVm.selectedFolderId.collectAsStateWithLifecycle()
     val archiveFolderId by drawerVm.archiveFolderId.collectAsStateWithLifecycle()
     val protectedFolderId by drawerVm.protectedFolderId.collectAsStateWithLifecycle()
@@ -879,7 +897,7 @@ fun ChatDrawerContent(
                     LazyColumn(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        items(folders, key = { it.id.toString() }) { folder ->
+                        items(folders.orEmpty(), key = { it.id.toString() }) { folder ->
                             val isCurrent = folder.id == conversationToMoveFolder?.folderId
                             Surface(
                                 onClick = { doMove(folder.id) },
@@ -1391,7 +1409,7 @@ private fun SelectionActionButton(
  */
 @Composable
 private fun FolderBar(
-    folders: List<Folder>,
+    folders: List<Folder>?,
     protectedFolderId: Uuid?,
     selectedFolderId: Uuid?,
     onSelect: (Uuid?) -> Unit,
@@ -1421,7 +1439,14 @@ private fun FolderBar(
                     onLongClick = {},
                 )
             }
-            items(folders) { folder ->
+            if (folders == null) {
+                item {
+                    Spacer(Modifier.width(64.dp).height(18.dp).background(
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f), FolderSegmentShape,
+                    ))
+                }
+            }
+            items(folders.orEmpty()) { folder ->
                 var menuExpanded by remember { mutableStateOf(false) }
                 Box {
                     FolderChip(

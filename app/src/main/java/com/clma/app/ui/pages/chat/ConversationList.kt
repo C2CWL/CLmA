@@ -29,6 +29,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -52,6 +54,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.itemKey
 import com.clma.app.R
@@ -76,6 +79,15 @@ sealed class ConversationListItem {
     data class Item(
         val conversation: Conversation
     ) : ConversationListItem()
+}
+
+internal enum class DrawerListState { CONTENT, LOADING, ERROR, EMPTY }
+
+internal fun drawerListState(count: Int, refresh: LoadState): DrawerListState = when {
+    count > 0 -> DrawerListState.CONTENT
+    refresh is LoadState.Error -> DrawerListState.ERROR
+    refresh is LoadState.NotLoading -> DrawerListState.EMPTY
+    else -> DrawerListState.LOADING
 }
 
 @Composable
@@ -125,8 +137,17 @@ fun ConversationList(
         contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        if (conversations.itemCount == 0) {
-            item {
+        when (drawerListState(conversations.itemCount, conversations.loadState.refresh)) {
+            DrawerListState.CONTENT -> Unit
+            DrawerListState.LOADING -> item {
+                LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp))
+            }
+            DrawerListState.ERROR -> item {
+                TextButton(onClick = conversations::retry, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.chat_page_retry_conversations))
+                }
+            }
+            DrawerListState.EMPTY -> item {
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()

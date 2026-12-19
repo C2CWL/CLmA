@@ -69,10 +69,10 @@ class ChatDrawerVM(
     private val _conversationToRename = MutableStateFlow<Conversation?>(null)
     val conversationToRename: StateFlow<Conversation?> = _conversationToRename.asStateFlow()
 
-    // 当前助手的文件夹列表（Room Flow，增删改自动刷新）
-    val folders: StateFlow<List<Folder>> = assistantIdFlow
+    // null 表示 Room 尚未返回首批文件夹，空列表才是确实没有文件夹。
+    val folders: StateFlow<List<Folder>?> = assistantIdFlow
         .flatMapLatest { folderRepo.getFoldersOfAssistant(it) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     val subAgentConversations = assistantIdFlow.flatMapLatest { conversationRepo.observeSubAgentConversations(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())

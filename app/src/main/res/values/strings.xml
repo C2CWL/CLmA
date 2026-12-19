@@ -409,6 +409,7 @@
   <string name="chat_page_temporary_chat_desc">Doesn\'t save to history, disappears when closed</string>
   <string name="chat_page_new_message">New message</string>
   <string name="chat_page_nickname_placeholder">Please enter nickname</string>
+  <string name="chat_page_retry_conversations">Could not load chats. Tap to retry</string>
   <string name="chat_page_no_conversations">No conversations</string>
   <string name="chat_page_regenerate_title">Regenerate title</string>
   <string name="chat_page_rename_chat">Rename</string>
