@@ -3363,7 +3363,7 @@ HARDLINE protections still apply: rm -rf /, mkfs, shutdown / reboot, dd to block
   <string name="setting_floating_ball_overlay_grant">Grant</string>
   <string name="setting_floating_ball_notes">The floating bar runs as a foreground service and keeps a low-priority notification while it is on. Turn the switch off here to stop both.</string>
   <string name="setting_floating_ball_color_title">Bar colour</string>
-  <string name="setting_floating_ball_color_follow_theme">Theme neutral (cream / warm graphite)</string>
+  <string name="setting_floating_ball_color_follow_theme">Theme neutral (pearl / graphite)</string>
   <string name="setting_floating_ball_color_light_gray">Light grey</string>
   <string name="setting_floating_ball_color_black">Black</string>
   <string name="setting_floating_ball_color_white">White with outline</string>

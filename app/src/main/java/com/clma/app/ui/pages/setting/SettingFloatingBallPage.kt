@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.clma.app.ui.theme.SettingsTopBar
 import androidx.compose.material3.MaterialTheme
@@ -38,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.platform.LocalContext
@@ -224,18 +224,10 @@ fun SettingFloatingBallPage(vm: SettingVM = koinViewModel()) {
                 CardGroup(modifier = Modifier.padding(horizontal = 8.dp)) {
                     item(
                         headlineContent = { Text(stringResource(R.string.floating_bar_style_title)) },
-                        trailingContent = {
-                            Select(
-                                options = EdgeBarStyle.entries,
-                                selectedOption = settings.displaySetting.edgeBarStyle,
-                                onOptionSelected = { style ->
-                                    vm.updateSettings { it.copy(displaySetting = it.displaySetting.copy(edgeBarStyle = style)) }
-                                },
-                                optionToString = { style -> stringResource(style.labelRes()) },
-                                containerColor = CustomColors.listItemColors.containerColor,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                modifier = Modifier.width(118.dp),
-                            )
+                        supportingContent = {
+                            EdgeBarGallery(settings.floatingBallBarColor, settings.displaySetting.edgeBarStyle) { style ->
+                                vm.updateSettings { it.copy(displaySetting = it.displaySetting.copy(edgeBarStyle = style)) }
+                            }
                         },
                     )
                     item(
@@ -278,6 +270,49 @@ fun SettingFloatingBallPage(vm: SettingVM = koinViewModel()) {
     }
 }
 
+@Composable
+private fun EdgeBarGallery(color: EdgeBarColor, current: EdgeBarStyle, onSelect: (EdgeBarStyle) -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val dark = scheme.surface.luminance() < 0.5f
+    val shape = RoundedCornerShape(14.dp)
+    Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        EdgeBarStyle.entries.chunked(2).forEach { pair ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                pair.forEach { style ->
+                    val active = style == current
+                    Column(
+                        modifier = Modifier.weight(1f).clip(shape)
+                            .background(if (active) scheme.secondaryContainer else scheme.surfaceContainerHigh)
+                            .border(1.dp, if (active) scheme.primary else Color.Transparent, shape)
+                            .clickable(role = Role.RadioButton) { onSelect(style) }
+                            .semantics { selected = active }
+                            .padding(vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(Modifier.height(22.dp), contentAlignment = Alignment.Center) {
+                            AndroidView(
+                                factory = { EdgeBarView(it).apply { horizontal = true } },
+                                modifier = Modifier.width(style.length.dp).height(style.width.dp),
+                                update = {
+                                    it.barStyle = style
+                                    it.barColor = color
+                                    it.darkMode = dark
+                                },
+                            )
+                        }
+                        Text(
+                            text = stringResource(style.labelRes()),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (active) scheme.onSecondaryContainer else scheme.onSurface,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 /** Every swatch shows the two theme variants side by side. */
 @Composable
 private fun EdgeBarSwatches(
@@ -286,32 +321,37 @@ private fun EdgeBarSwatches(
     modifier: Modifier = Modifier,
 ) {
     val ring = MaterialTheme.colorScheme.primary
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        EdgeBarColor.entries.forEach { color ->
-            val isSelected = color == selected
-            val label = stringResource(color.labelRes())
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .border(
-                        width = if (isSelected) 2.dp else 0.dp,
-                        color = if (isSelected) ring else Color.Transparent,
-                        shape = CircleShape,
-                    )
-                    .clickable(role = Role.RadioButton) { onSelect(color) }
-                    .semantics {
-                        contentDescription = label
-                        this.selected = isSelected
-                    },
-                contentAlignment = Alignment.Center,
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        EdgeBarColor.entries.chunked(5).forEach { tones ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                EdgeBarToneSwatch(color)
+                tones.forEach { color ->
+                    val isSelected = color == selected
+                    val label = stringResource(color.labelRes())
+                    Box(
+                        modifier = Modifier
+                            .weight(1f).height(48.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .border(
+                                width = if (isSelected) 2.dp else 0.dp,
+                                color = if (isSelected) ring else Color.Transparent,
+                                shape = RoundedCornerShape(16.dp),
+                            )
+                            .clickable(role = Role.RadioButton) { onSelect(color) }
+                            .semantics {
+                                contentDescription = label
+                                this.selected = isSelected
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        EdgeBarToneSwatch(color)
+                    }
+                }
             }
         }
+        Text(stringResource(selected.labelRes()), style = MaterialTheme.typography.labelMedium)
     }
 }
 
@@ -363,6 +403,10 @@ private fun EdgeBarStyle.labelRes(): Int = when (this) {
     EdgeBarStyle.LINE -> R.string.floating_bar_style_line
     EdgeBarStyle.GLASS -> R.string.floating_bar_style_glass
     EdgeBarStyle.RECTANGLE -> R.string.floating_bar_style_rectangle
+    EdgeBarStyle.DOT -> R.string.floating_bar_style_dot
+    EdgeBarStyle.GRIP -> R.string.floating_bar_style_grip
+    EdgeBarStyle.BEADS -> R.string.floating_bar_style_beads
+    EdgeBarStyle.WAVE -> R.string.floating_bar_style_wave
 }
 
 private fun EdgeBarColor.labelRes(): Int = when (this) {
@@ -372,4 +416,8 @@ private fun EdgeBarColor.labelRes(): Int = when (this) {
     EdgeBarColor.WHITE -> R.string.setting_floating_ball_color_white
     EdgeBarColor.BLUE -> R.string.setting_floating_ball_color_blue
     EdgeBarColor.TEAL -> R.string.setting_floating_ball_color_teal
+    EdgeBarColor.IRIS -> R.string.setting_floating_ball_color_iris
+    EdgeBarColor.ROSE -> R.string.setting_floating_ball_color_rose
+    EdgeBarColor.APRICOT -> R.string.setting_floating_ball_color_apricot
+    EdgeBarColor.SAGE -> R.string.setting_floating_ball_color_sage
 }

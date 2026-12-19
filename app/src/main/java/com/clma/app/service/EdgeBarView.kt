@@ -79,7 +79,7 @@ internal class EdgeBarView(context: Context) : View(context) {
         }
 
     /**
-     * Lying along the top edge: the pill turns horizontal (64x16dp), flush with the top of the
+     * Lying along the top edge: the handle turns horizontal, flush with the top of the
      * window and centred horizontally in it.
      */
     var horizontal: Boolean = false
@@ -100,7 +100,7 @@ internal class EdgeBarView(context: Context) : View(context) {
         if (w <= 0f || h <= 0f) return
         val needsMarkWidth = signal == Signal.DONE || signal == Signal.INPUT || signal == Signal.APPROVAL
         val thin = dp(if (needsMarkWidth) maxOf(13f, barStyle.width) else barStyle.width)
-        val long = dp(EdgeBarLook.BAR_HEIGHT_DP)
+        val long = dp(barStyle.length)
         val barW = (if (horizontal) long else thin).coerceAtMost(w)
         val barH = (if (horizontal) thin else long).coerceAtMost(h)
         val radius = dp(barStyle.corner).coerceAtMost(minOf(barW, barH) / 2f)
@@ -137,13 +137,31 @@ internal class EdgeBarView(context: Context) : View(context) {
             fillPaint.shader = LinearGradient(x0, y0, x1, y1, lip, face, Shader.TileMode.CLAMP)
             gradientKey = GradientKey(x0, y0, x1, y1, lip, face)
         }
-        canvas.drawRoundRect(pill, radius, radius, fillPaint)
-        outlinePaint.color = colors.rim
-        val inset = outlinePaint.strokeWidth / 2f
-        if (barW > inset * 2 && barH > inset * 2) {
-            pill.inset(inset, inset)
-            canvas.drawRoundRect(pill, (radius - inset).coerceAtLeast(0f), (radius - inset).coerceAtLeast(0f), outlinePaint)
-            pill.inset(-inset, -inset)
+        // Disconnected silhouettes become a solid badge while a status glyph is shown.
+        if (signal == Signal.IDLE && (barStyle == EdgeBarStyle.BEADS || barStyle == EdgeBarStyle.WAVE)) {
+            val cx = pill.centerX()
+            val cy = pill.centerY()
+            val wave = barStyle == EdgeBarStyle.WAVE
+            for (i in -1..1) {
+                val offset = i * dp(14f)
+                val cross = dp(if (wave && i == 0) 9f else 5f)
+                val along = dp(if (wave) 4f else 5f)
+                if (horizontal) pill.set(cx + offset - along, cy - cross, cx + offset + along, cy + cross)
+                else pill.set(cx - cross, cy + offset - along, cx + cross, cy + offset + along)
+                drawBody(canvas, along, colors.rim)
+            }
+            return
+        }
+        drawBody(canvas, radius, colors.rim)
+        if (signal == Signal.IDLE && barStyle == EdgeBarStyle.GRIP) {
+            checkPaint.color = if (EdgeBarLook.isLightFill(face)) 0x99232A39.toInt() else 0xCCFFFFFF.toInt()
+            for (i in -1..1) {
+                val offset = i * dp(6f)
+                val x = pill.centerX() + if (horizontal) offset else 0f
+                val y = pill.centerY() + if (horizontal) 0f else offset
+                canvas.drawPoint(x, y, checkPaint)
+            }
+            return
         }
         checkPaint.color = if (signal == Signal.APPROVAL || signal == Signal.INPUT) Color.rgb(61, 34, 8) else Color.WHITE
 
@@ -171,6 +189,17 @@ internal class EdgeBarView(context: Context) : View(context) {
     }
 
     /** A small white check mark in the middle of the pill. */
+    private fun drawBody(canvas: Canvas, radius: Float, rim: Int) {
+        canvas.drawRoundRect(pill, radius, radius, fillPaint)
+        outlinePaint.color = rim
+        val inset = outlinePaint.strokeWidth / 2f
+        if (pill.width() > inset * 2 && pill.height() > inset * 2) {
+            pill.inset(inset, inset)
+            canvas.drawRoundRect(pill, (radius - inset).coerceAtLeast(0f), (radius - inset).coerceAtLeast(0f), outlinePaint)
+            pill.inset(-inset, -inset)
+        }
+    }
+
     private fun drawCheck(canvas: Canvas) {
         val cx = pill.centerX()
         val cy = pill.centerY()

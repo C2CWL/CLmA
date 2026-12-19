@@ -6,4 +6,12 @@
   <string name="floating_bar_style_glass">玻璃</string>
   <string name="floating_bar_style_rectangle">长方形</string>
   <string name="floating_bar_legacy_alias">边缘细条 悬浮球</string>
+  <string name="floating_bar_style_dot">圆点</string>
+  <string name="floating_bar_style_grip">握柄</string>
+  <string name="floating_bar_style_beads">星珠</string>
+  <string name="floating_bar_style_wave">声波</string>
+  <string name="setting_floating_ball_color_iris">鸢尾紫</string>
+  <string name="setting_floating_ball_color_rose">玫瑰粉</string>
+  <string name="setting_floating_ball_color_apricot">杏橙</string>
+  <string name="setting_floating_ball_color_sage">鼠尾草</string>
 </resources>
