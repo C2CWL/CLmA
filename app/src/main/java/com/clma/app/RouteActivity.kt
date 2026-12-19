@@ -209,7 +209,7 @@ import com.clma.app.ui.theme.readStartupCustomMs
 import com.clma.app.ui.theme.readStartupMotion
 import com.clma.app.ui.theme.readStartupPace
 import com.clma.app.ui.theme.syncSplashTheme
-import com.clma.app.utils.currentAppIcon
+import com.clma.app.ui.theme.launchSplashTheme
 import com.clma.app.utils.CrashHandler
 import com.clma.app.utils.openUsageAccessSettings
 import com.clma.app.utils.resolveInitialChatLaunch
@@ -273,8 +273,8 @@ class RouteActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         // Keep the system splash over the initial layout, never over an unbounded load.
         // installSplashScreen must still run before super.onCreate on every creation.
+        val themeId = launchSplashTheme()
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-            val themeId = SplashStyle.CLAUDE.themeFor(currentAppIcon(this))
             if (themeId != SplashStyle.CLAUDE.styleRes) setTheme(themeId)
         }
         val splash = installSplashScreen()
@@ -294,9 +294,6 @@ class RouteActivity : FragmentActivity() {
             startActivity(Intent(this, SafeModeActivity::class.java))
             finish()
             return
-        }
-        if (startup != null) {
-            splash.installStartupMotion(readStartupMotion(), readStartupPace(), readStartupCustomMs(), startup)
         }
         if (savedInstanceState == null) handleIntent(intent)
         // 前台时按「省电模式」决定刷新率：普通请求最高刷新率，省电请求最低标准刷新率；开关变化立刻生效。
@@ -327,6 +324,11 @@ class RouteActivity : FragmentActivity() {
                 }
                 AppRoutes(startup)
             }
+        }
+        if (startup != null) {
+            splash.installStartupMotion(
+                this, themeId, readStartupMotion(), readStartupPace(), readStartupCustomMs(), startup,
+            )
         }
     }
 

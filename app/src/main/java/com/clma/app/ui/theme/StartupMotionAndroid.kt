@@ -3,6 +3,7 @@ package com.clma.app.ui.theme
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
+import android.app.Activity
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -11,15 +12,22 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.RectF
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
+import android.os.SystemClock
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.ImageView
+import androidx.annotation.StyleRes
+import androidx.core.splashscreen.SplashScreen
+import androidx.core.view.doOnPreDraw
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
-import android.graphics.drawable.ColorDrawable
-import android.graphics.drawable.Drawable
-import android.os.SystemClock
-import android.view.View
-import androidx.core.splashscreen.SplashScreen
-import androidx.core.splashscreen.SplashScreenViewProvider
 
 // Separate from theme synchronization: we need the choice before DataStore/Compose are ready.
 private const val PREFS = "splash_motion"
@@ -51,6 +59,8 @@ internal fun Context.saveStartupCustomMs(ms: Int) {
 }
 
 internal fun SplashScreen.installStartupMotion(
+    activity: Activity,
+    @StyleRes themeId: Int,
     motion: StartupMotion,
     pace: StartupPace,
     customMs: Int,
@@ -60,60 +70,70 @@ internal fun SplashScreen.installStartupMotion(
     if (duration == 0L) {
         // No custom animator to cover the destination; keep Android's original bounded hold.
         setKeepOnScreenCondition { startup.keepOnScreen(SystemClock.uptimeMillis()) }
+        if (!pace.usePlatformExit(motion)) setOnExitAnimationListener { it.remove() }
+        return
     }
-    if (pace.usePlatformExit(motion)) return
+
+    // Install above Compose before its first draw. Some starting windows have no
+    // icon view or never transfer a splash to the activity at all.
+    val art = SplashArtwork(activity, themeId)
+    val splash = FrameLayout(activity).apply { setBackgroundColor(art.background) }
+    val icon = ImageView(activity).apply {
+        setImageDrawable(art.glyph)
+        background = InsetDrawable(GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(art.circle)
+        }, 1f / 6f)
+        // Only the circle is inset. The vector already includes its safe margins.
+        setPadding(0, 0, 0, 0)
+    }
+    val size = (240 * activity.resources.displayMetrics.density).toInt()
+    splash.addView(icon, FrameLayout.LayoutParams(size, size, Gravity.CENTER))
+    activity.addContentView(splash, ViewGroup.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
+    ))
+
+    var started = false
+    fun start() {
+        if (started || !splash.isAttachedToWindow) return
+        started = true
+        animateStartupExit(splash, icon, motion.exitVisual(), duration, startup)
+    }
+    splash.doOnPreDraw {
+        // Allow the platform handoff first, but never depend on that callback.
+        if (!started) splash.postDelayed({ start() }, 100L)
+    }
     setOnExitAnimationListener { provider ->
-        if (duration == 0L) {
-            provider.remove()
-            return@setOnExitAnimationListener
+        val side = runCatching { provider.iconView.width }.getOrDefault(0)
+        provider.remove()
+        if (!started && side > 0 && side != size) {
+            icon.layoutParams = FrameLayout.LayoutParams(side, side, Gravity.CENTER)
         }
-        // Begin on the first app draw, not after its wallpaper/settings are ready. The exit
-        // draws over that work and keeps its backdrop opaque during the same bounded startup gate.
-        val visual = motion.exitVisual()
-        val icon = provider.iconView
-        if (icon.width > 0 && icon.height > 0) {
-            animateStartupExit(provider, visual, duration, startup)
-        } else {
-            provider.view.postOnAnimation { animateStartupExit(provider, visual, duration, startup) }
-        }
+        splash.doOnPreDraw { start() }
+        splash.invalidate()
     }
 }
 
 private fun animateStartupExit(
-    provider: SplashScreenViewProvider,
+    splash: FrameLayout,
+    icon: View,
     motion: StartupMotion,
     durationMs: Long,
     startup: StartupSplashGate,
 ) {
-    val splash = provider.view
-    val icon = provider.iconView
-    if (!splash.isAttachedToWindow) {
-        provider.remove()
-        return
-    }
-    val originalY = icon.translationY
-    val originalRotation = icon.rotation
-    val backdrop = (splash.background as? ColorDrawable)?.mutate() as? ColorDrawable
-    val originalBackgroundAlpha = backdrop?.alpha ?: 255
-    val originalScaleX = icon.scaleX
-    val originalScaleY = icon.scaleY
+    val backdrop = splash.background as ColorDrawable
     val density = splash.resources.displayMetrics.density
-    val decoration = if (icon.width <= 0 || icon.height <= 0) null else {
-        val splashPosition = IntArray(2).also { splash.getLocationInWindow(it) }
-        val iconPosition = IntArray(2).also { icon.getLocationInWindow(it) }
-        StartupTrace(
-            motion = motion,
-            centerX = (iconPosition[0] - splashPosition[0]) + icon.width / 2f,
-            centerY = (iconPosition[1] - splashPosition[1]) + icon.height / 2f,
-            radius = minOf(icon.width, icon.height) * .38f,
-            density = density,
-            dark = Color.luminance(backdrop?.color ?: Color.BLACK) < .42f,
-        ).also {
-            it.setBounds(0, 0, splash.width, splash.height)
-            splash.overlay.add(it)
-        }
-    }
-    val startedAt = SystemClock.uptimeMillis()
+    val decoration = StartupTrace(
+        motion = motion,
+        centerX = splash.width / 2f,
+        centerY = splash.height / 2f,
+        radius = icon.width * .38f,
+        density = density,
+        dark = Color.luminance(backdrop.color) < .42f,
+    )
+    decoration.setBounds(0, 0, splash.width, splash.height)
+    splash.overlay.add(decoration)
+    var startedAt = -1L
     var readyAt: Long? = null
     // ValueAnimator supplies frame callbacks; wall time is shared with the readiness gate.
     // A non-zero Android duration scale must not make the view detach before that gate opens.
@@ -127,35 +147,35 @@ private fun animateStartupExit(
     splash.addOnAttachStateChangeListener(detach)
     animator.addUpdateListener { tick ->
         val now = SystemClock.uptimeMillis()
+        // First actual frame, even if main-thread startup work delayed the animator.
+        if (startedAt < 0) startedAt = now
         val elapsed = now - startedAt
         if (readyAt == null && !startup.keepOnScreen(now)) readyAt = elapsed
-        val frame = startupExitFrame(elapsed, readyAt, separateBackdrop = backdrop != null, durationMs = durationMs)
-        backdrop?.alpha = (originalBackgroundAlpha * frame.backdropAlpha).toInt()
-        splash.alpha = frame.foregroundAlpha
+        val frame = startupExitFrame(elapsed, readyAt, separateBackdrop = true, durationMs = durationMs)
+        backdrop.alpha = (255 * frame.backdropAlpha * frame.foregroundAlpha).toInt()
+        icon.alpha = frame.foregroundAlpha
         val movement = frame.movement
         val pose = motion.iconPose(movement)
-        icon.translationY = originalY - pose.liftDp * density
-        if (pose.rotationDeg != 0f) icon.rotation = originalRotation + pose.rotationDeg
-        icon.scaleX = originalScaleX * pose.scale
-        icon.scaleY = originalScaleY * pose.scale
-        decoration?.let { trace ->
-            trace.progress = movement
-            trace.visibility = frame.traceAlpha
-            trace.invalidateSelf()
-        }
+        icon.translationY = -pose.liftDp * density
+        icon.rotation = pose.rotationDeg
+        icon.scaleX = pose.scale
+        icon.scaleY = pose.scale
+        decoration.progress = movement
+        decoration.visibility = frame.traceAlpha
+        decoration.invalidateSelf()
         if (frame.finished) tick.cancel()
     }
     animator.addListener(object : AnimatorListenerAdapter() {
         override fun onAnimationEnd(animation: Animator) {
             splash.removeOnAttachStateChangeListener(detach)
-            decoration?.let { splash.overlay.remove(it) }
-            provider.remove()
+            splash.overlay.remove(decoration)
+            if (splash.isAttachedToWindow) (splash.parent as? ViewGroup)?.removeView(splash)
         }
     })
     animator.start()
 }
 
-/** A single small, allocation-free motif on the existing Android splash, never a second screen. */
+/** Shared by the app exit and settings preview. */
 internal class StartupTrace(
     private val motion: StartupMotion,
     private val centerX: Float,

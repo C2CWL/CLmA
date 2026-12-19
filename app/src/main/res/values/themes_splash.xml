@@ -14,6 +14,7 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
 
     <style name="Theme.CLmA.Splash.Base" parent="Theme.SplashScreen.IconBackground">
+        <item name="android:windowSplashScreenBehavior" tools:targetApi="33">icon_preferred</item>
         <item name="postSplashScreenTheme">@style/Theme.Rikkahub</item>
         <item name="windowSplashScreenAnimationDuration">300</item>
         <item name="android:windowSplashScreenAnimationDuration" tools:targetApi="31">300</item>
@@ -22,11 +23,11 @@
     <!-- Never rename: the system persists this name (setSplashScreenTheme). -->
     <style name="Theme.CLmA.Splash.ClaudeLight" parent="Theme.CLmA.Splash.Base">
         <item name="windowSplashScreenBackground">@color/splash_claude_light_bg</item>
-        <item name="windowSplashScreenIconBackgroundColor">@color/splash_claude_light_circle</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon_claude_light</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/splash_clma_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_launcher_clma</item>
         <item name="android:windowSplashScreenBackground" tools:targetApi="31">@color/splash_claude_light_bg</item>
-        <item name="android:windowSplashScreenIconBackgroundColor" tools:targetApi="31">@color/splash_claude_light_circle</item>
-        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@drawable/splash_icon_claude_light</item>
+        <item name="android:windowSplashScreenIconBackgroundColor" tools:targetApi="31">@color/splash_clma_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@drawable/splash_launcher_clma</item>
         <item name="android:windowSplashScreenBrandingImage" tools:targetApi="31">@drawable/splash_brand_claude_light</item>
         <item name="android:windowLightStatusBar">true</item>
     </style>
@@ -34,11 +35,11 @@
     <!-- Never rename: the system persists this name (setSplashScreenTheme). -->
     <style name="Theme.CLmA.Splash.ClaudeDark" parent="Theme.CLmA.Splash.Base">
         <item name="windowSplashScreenBackground">@color/splash_claude_dark_bg</item>
-        <item name="windowSplashScreenIconBackgroundColor">@color/splash_claude_dark_circle</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon_claude_dark</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/splash_clma_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_launcher_clma</item>
         <item name="android:windowSplashScreenBackground" tools:targetApi="31">@color/splash_claude_dark_bg</item>
-        <item name="android:windowSplashScreenIconBackgroundColor" tools:targetApi="31">@color/splash_claude_dark_circle</item>
-        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@drawable/splash_icon_claude_dark</item>
+        <item name="android:windowSplashScreenIconBackgroundColor" tools:targetApi="31">@color/splash_clma_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@drawable/splash_launcher_clma</item>
         <item name="android:windowSplashScreenBrandingImage" tools:targetApi="31">@drawable/splash_brand_claude_dark</item>
         <item name="android:windowLightStatusBar">false</item>
     </style>
@@ -46,11 +47,11 @@
     <!-- Never rename: the system persists this name (setSplashScreenTheme). -->
     <style name="Theme.CLmA.Splash.GeminiLight" parent="Theme.CLmA.Splash.Base">
         <item name="windowSplashScreenBackground">@color/splash_gemini_light_bg</item>
-        <item name="windowSplashScreenIconBackgroundColor">@color/splash_gemini_light_circle</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon_gemini_light</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/splash_clma_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_launcher_clma</item>
         <item name="android:windowSplashScreenBackground" tools:targetApi="31">@color/splash_gemini_light_bg</item>
-        <item name="android:windowSplashScreenIconBackgroundColor" tools:targetApi="31">@color/splash_gemini_light_circle</item>
-        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@drawable/splash_icon_gemini_light</item>
+        <item name="android:windowSplashScreenIconBackgroundColor" tools:targetApi="31">@color/splash_clma_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@drawable/splash_launcher_clma</item>
         <item name="android:windowSplashScreenBrandingImage" tools:targetApi="31">@drawable/splash_brand_gemini_light</item>
         <item name="android:windowLightStatusBar">true</item>
     </style>
@@ -58,11 +59,11 @@
     <!-- Never rename: the system persists this name (setSplashScreenTheme). -->
     <style name="Theme.CLmA.Splash.GeminiDark" parent="Theme.CLmA.Splash.Base">
         <item name="windowSplashScreenBackground">@color/splash_gemini_dark_bg</item>
-        <item name="windowSplashScreenIconBackgroundColor">@color/splash_gemini_dark_circle</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon_gemini_dark</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/splash_clma_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_launcher_clma</item>
         <item name="android:windowSplashScreenBackground" tools:targetApi="31">@color/splash_gemini_dark_bg</item>
-        <item name="android:windowSplashScreenIconBackgroundColor" tools:targetApi="31">@color/splash_gemini_dark_circle</item>
-        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@drawable/splash_icon_gemini_dark</item>
+        <item name="android:windowSplashScreenIconBackgroundColor" tools:targetApi="31">@color/splash_clma_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@drawable/splash_launcher_clma</item>
         <item name="android:windowSplashScreenBrandingImage" tools:targetApi="31">@drawable/splash_brand_gemini_dark</item>
         <item name="android:windowLightStatusBar">false</item>
     </style>
@@ -73,118 +74,118 @@
     <!-- Never rename. -->
     <style name="Theme.CLmA.Splash.Gemini" parent="Theme.CLmA.Splash.GeminiLight" />
 
-    <!-- Adaptive icons supply their own background. Day/night parents resolve at launch. -->
+    <!-- Use the launcher foreground and a separate circle to avoid double masking. Day/night parents resolve at launch. -->
     <style name="Theme.CLmA.Splash.Claude.Obsidian" parent="Theme.CLmA.Splash.Claude">
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_obsidian</item>
-        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@mipmap/ic_launcher_obsidian</item>
-        <item name="windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
-        <item name="android:windowSplashScreenIconBackgroundColor" tools:targetApi="31">@android:color/transparent</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_launcher_obsidian</item>
+        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@drawable/splash_launcher_obsidian</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/ic_launcher_obsidian_background</item>
+        <item name="android:windowSplashScreenIconBackgroundColor" tools:targetApi="31">@color/ic_launcher_obsidian_background</item>
     </style>
     <style name="Theme.CLmA.Splash.Claude.Aurora" parent="Theme.CLmA.Splash.Claude">
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_aurora</item>
-        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@mipmap/ic_launcher_aurora</item>
-        <item name="windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
-        <item name="android:windowSplashScreenIconBackgroundColor" tools:targetApi="31">@android:color/transparent</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_launcher_aurora</item>
+        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@drawable/splash_launcher_aurora</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/ic_launcher_aurora_background</item>
+        <item name="android:windowSplashScreenIconBackgroundColor" tools:targetApi="31">@color/ic_launcher_aurora_background</item>
     </style>
     <style name="Theme.CLmA.Splash.Claude.Prism" parent="Theme.CLmA.Splash.Claude">
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_prism</item>
-        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@mipmap/ic_launcher_prism</item>
-        <item name="windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
-        <item name="android:windowSplashScreenIconBackgroundColor" tools:targetApi="31">@android:color/transparent</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_launcher_prism</item>
+        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@drawable/splash_launcher_prism</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/ic_launcher_prism_background</item>
+        <item name="android:windowSplashScreenIconBackgroundColor" tools:targetApi="31">@color/ic_launcher_prism_background</item>
     </style>
 
     <style name="Theme.CLmA.Splash.ClaudeLight.Obsidian" parent="Theme.CLmA.Splash.ClaudeLight">
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_obsidian</item>
-        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@mipmap/ic_launcher_obsidian</item>
-        <item name="windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
-        <item name="android:windowSplashScreenIconBackgroundColor" tools:targetApi="31">@android:color/transparent</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_launcher_obsidian</item>
+        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@drawable/splash_launcher_obsidian</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/ic_launcher_obsidian_background</item>
+        <item name="android:windowSplashScreenIconBackgroundColor" tools:targetApi="31">@color/ic_launcher_obsidian_background</item>
     </style>
     <style name="Theme.CLmA.Splash.ClaudeLight.Aurora" parent="Theme.CLmA.Splash.ClaudeLight">
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_aurora</item>
-        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@mipmap/ic_launcher_aurora</item>
-        <item name="windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
-        <item name="android:windowSplashScreenIconBackgroundColor" tools:targetApi="31">@android:color/transparent</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_launcher_aurora</item>
+        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@drawable/splash_launcher_aurora</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/ic_launcher_aurora_background</item>
+        <item name="android:windowSplashScreenIconBackgroundColor" tools:targetApi="31">@color/ic_launcher_aurora_background</item>
     </style>
     <style name="Theme.CLmA.Splash.ClaudeLight.Prism" parent="Theme.CLmA.Splash.ClaudeLight">
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_prism</item>
-        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@mipmap/ic_launcher_prism</item>
-        <item name="windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
-        <item name="android:windowSplashScreenIconBackgroundColor" tools:targetApi="31">@android:color/transparent</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_launcher_prism</item>
+        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@drawable/splash_launcher_prism</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/ic_launcher_prism_background</item>
+        <item name="android:windowSplashScreenIconBackgroundColor" tools:targetApi="31">@color/ic_launcher_prism_background</item>
     </style>
 
     <style name="Theme.CLmA.Splash.ClaudeDark.Obsidian" parent="Theme.CLmA.Splash.ClaudeDark">
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_obsidian</item>
-        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@mipmap/ic_launcher_obsidian</item>
-        <item name="windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
-        <item name="android:windowSplashScreenIconBackgroundColor" tools:targetApi="31">@android:color/transparent</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_launcher_obsidian</item>
+        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@drawable/splash_launcher_obsidian</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/ic_launcher_obsidian_background</item>
+        <item name="android:windowSplashScreenIconBackgroundColor" tools:targetApi="31">@color/ic_launcher_obsidian_background</item>
     </style>
     <style name="Theme.CLmA.Splash.ClaudeDark.Aurora" parent="Theme.CLmA.Splash.ClaudeDark">
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_aurora</item>
-        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@mipmap/ic_launcher_aurora</item>
-        <item name="windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
-        <item name="android:windowSplashScreenIconBackgroundColor" tools:targetApi="31">@android:color/transparent</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_launcher_aurora</item>
+        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@drawable/splash_launcher_aurora</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/ic_launcher_aurora_background</item>
+        <item name="android:windowSplashScreenIconBackgroundColor" tools:targetApi="31">@color/ic_launcher_aurora_background</item>
     </style>
     <style name="Theme.CLmA.Splash.ClaudeDark.Prism" parent="Theme.CLmA.Splash.ClaudeDark">
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_prism</item>
-        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@mipmap/ic_launcher_prism</item>
-        <item name="windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
-        <item name="android:windowSplashScreenIconBackgroundColor" tools:targetApi="31">@android:color/transparent</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_launcher_prism</item>
+        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@drawable/splash_launcher_prism</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/ic_launcher_prism_background</item>
+        <item name="android:windowSplashScreenIconBackgroundColor" tools:targetApi="31">@color/ic_launcher_prism_background</item>
     </style>
 
     <style name="Theme.CLmA.Splash.Gemini.Obsidian" parent="Theme.CLmA.Splash.Gemini">
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_obsidian</item>
-        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@mipmap/ic_launcher_obsidian</item>
-        <item name="windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
-        <item name="android:windowSplashScreenIconBackgroundColor" tools:targetApi="31">@android:color/transparent</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_launcher_obsidian</item>
+        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@drawable/splash_launcher_obsidian</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/ic_launcher_obsidian_background</item>
+        <item name="android:windowSplashScreenIconBackgroundColor" tools:targetApi="31">@color/ic_launcher_obsidian_background</item>
     </style>
     <style name="Theme.CLmA.Splash.Gemini.Aurora" parent="Theme.CLmA.Splash.Gemini">
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_aurora</item>
-        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@mipmap/ic_launcher_aurora</item>
-        <item name="windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
-        <item name="android:windowSplashScreenIconBackgroundColor" tools:targetApi="31">@android:color/transparent</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_launcher_aurora</item>
+        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@drawable/splash_launcher_aurora</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/ic_launcher_aurora_background</item>
+        <item name="android:windowSplashScreenIconBackgroundColor" tools:targetApi="31">@color/ic_launcher_aurora_background</item>
     </style>
     <style name="Theme.CLmA.Splash.Gemini.Prism" parent="Theme.CLmA.Splash.Gemini">
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_prism</item>
-        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@mipmap/ic_launcher_prism</item>
-        <item name="windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
-        <item name="android:windowSplashScreenIconBackgroundColor" tools:targetApi="31">@android:color/transparent</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_launcher_prism</item>
+        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@drawable/splash_launcher_prism</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/ic_launcher_prism_background</item>
+        <item name="android:windowSplashScreenIconBackgroundColor" tools:targetApi="31">@color/ic_launcher_prism_background</item>
     </style>
 
     <style name="Theme.CLmA.Splash.GeminiLight.Obsidian" parent="Theme.CLmA.Splash.GeminiLight">
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_obsidian</item>
-        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@mipmap/ic_launcher_obsidian</item>
-        <item name="windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
-        <item name="android:windowSplashScreenIconBackgroundColor" tools:targetApi="31">@android:color/transparent</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_launcher_obsidian</item>
+        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@drawable/splash_launcher_obsidian</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/ic_launcher_obsidian_background</item>
+        <item name="android:windowSplashScreenIconBackgroundColor" tools:targetApi="31">@color/ic_launcher_obsidian_background</item>
     </style>
     <style name="Theme.CLmA.Splash.GeminiLight.Aurora" parent="Theme.CLmA.Splash.GeminiLight">
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_aurora</item>
-        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@mipmap/ic_launcher_aurora</item>
-        <item name="windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
-        <item name="android:windowSplashScreenIconBackgroundColor" tools:targetApi="31">@android:color/transparent</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_launcher_aurora</item>
+        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@drawable/splash_launcher_aurora</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/ic_launcher_aurora_background</item>
+        <item name="android:windowSplashScreenIconBackgroundColor" tools:targetApi="31">@color/ic_launcher_aurora_background</item>
     </style>
     <style name="Theme.CLmA.Splash.GeminiLight.Prism" parent="Theme.CLmA.Splash.GeminiLight">
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_prism</item>
-        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@mipmap/ic_launcher_prism</item>
-        <item name="windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
-        <item name="android:windowSplashScreenIconBackgroundColor" tools:targetApi="31">@android:color/transparent</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_launcher_prism</item>
+        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@drawable/splash_launcher_prism</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/ic_launcher_prism_background</item>
+        <item name="android:windowSplashScreenIconBackgroundColor" tools:targetApi="31">@color/ic_launcher_prism_background</item>
     </style>
 
     <style name="Theme.CLmA.Splash.GeminiDark.Obsidian" parent="Theme.CLmA.Splash.GeminiDark">
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_obsidian</item>
-        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@mipmap/ic_launcher_obsidian</item>
-        <item name="windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
-        <item name="android:windowSplashScreenIconBackgroundColor" tools:targetApi="31">@android:color/transparent</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_launcher_obsidian</item>
+        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@drawable/splash_launcher_obsidian</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/ic_launcher_obsidian_background</item>
+        <item name="android:windowSplashScreenIconBackgroundColor" tools:targetApi="31">@color/ic_launcher_obsidian_background</item>
     </style>
     <style name="Theme.CLmA.Splash.GeminiDark.Aurora" parent="Theme.CLmA.Splash.GeminiDark">
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_aurora</item>
-        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@mipmap/ic_launcher_aurora</item>
-        <item name="windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
-        <item name="android:windowSplashScreenIconBackgroundColor" tools:targetApi="31">@android:color/transparent</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_launcher_aurora</item>
+        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@drawable/splash_launcher_aurora</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/ic_launcher_aurora_background</item>
+        <item name="android:windowSplashScreenIconBackgroundColor" tools:targetApi="31">@color/ic_launcher_aurora_background</item>
     </style>
     <style name="Theme.CLmA.Splash.GeminiDark.Prism" parent="Theme.CLmA.Splash.GeminiDark">
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_prism</item>
-        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@mipmap/ic_launcher_prism</item>
-        <item name="windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
-        <item name="android:windowSplashScreenIconBackgroundColor" tools:targetApi="31">@android:color/transparent</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_launcher_prism</item>
+        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@drawable/splash_launcher_prism</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/ic_launcher_prism_background</item>
+        <item name="android:windowSplashScreenIconBackgroundColor" tools:targetApi="31">@color/ic_launcher_prism_background</item>
     </style>
 </resources>
