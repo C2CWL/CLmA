@@ -1,5 +1,6 @@
 package com.clma.app.data.memory
 
+import com.clma.app.data.retrieval.Retrieval
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -152,35 +153,53 @@ object ColdMemoryLexicalSearch {
         query: String,
         limit: Int = DEFAULT_SEARCH_LIMIT,
     ): ColdMemorySearchOutcome {
-        val marks = documents.filter { it.text.isNotBlank() }
-        if (marks.isEmpty()) {
-            return ColdMemorySearchOutcome(available = true, indexedDocuments = documents.size)
-        }
+        return Session().search(documents, query, limit)
+    }
 
-        val queryTerms = tokenize(query).distinct()
-        if (queryTerms.isEmpty()) {
-            return ColdMemorySearchOutcome(available = true, indexedDocuments = marks.size)
-        }
+    /** Scoped to one tool set, never shared across assistants. Compare actual text, not mtime:
+     * an external editor can replace a file with the same size in the same tick. */
+    internal class Session(private val useNative: Boolean = true) {
+        private var previous = emptyMap<Document, List<Chunk>>()
 
-        val passages = ArrayList<Passage>()
-        for (doc in marks) {
-            split(doc.text).forEachIndexed { index, body ->
-                val bodyTokens = tokenize(body)
-                passages += Passage(
-                    file = doc.name,
-                    chunkIndex = index,
-                    text = body,
-                    // BM25 length normalisation measures the passage body only: the weighted file
-                    // name below is a scoring boost, not part of how long the passage is.
-                    length = maxOf(1, bodyTokens.size),
-                    terms = termFrequencies(bodyTokens, doc.name),
+        @Synchronized
+        fun search(documents: List<Document>, query: String, limit: Int): ColdMemorySearchOutcome {
+            val marks = documents.filter { it.text.isNotBlank() }
+            val queryTerms = tokenize(query).distinct()
+            val chars = marks.sumOf { it.text.length.toLong() }
+            val native = useNative && marks.size <= 4096 && Retrieval.eligible(chars)
+            if (!native) previous = emptyMap()
+            if (marks.isEmpty() || queryTerms.isEmpty()) {
+                return ColdMemorySearchOutcome(
+                    available = true,
+                    indexedDocuments = if (marks.isEmpty()) documents.size else marks.size,
                 )
             }
+            val next = mutableMapOf<Document, List<Chunk>>()
+            val chunks = marks.flatMap { doc ->
+                val parts = previous[doc] ?: split(doc.text).mapIndexed { index, text ->
+                    Chunk(doc.name, index, text, if (native) text.lowercase() else text)
+                }
+                if (native) next[doc] = parts
+                parts
+            }
+            previous = next
+            val scores = if (native) {
+                Retrieval.scores(
+                    Array(chunks.size) { chunks[it].lower }, queryTerms,
+                    names = Array(chunks.size) { normalizedName(chunks[it].file).lowercase() },
+                )
+            } else null
+            return select(chunks, scores ?: kotlinScores(chunks, queryTerms), limit, marks.size)
         }
-        if (passages.isEmpty()) {
-            return ColdMemorySearchOutcome(available = true, indexedDocuments = marks.size)
-        }
+    }
 
+    private class Chunk(val file: String, val index: Int, val text: String, val lower: String)
+
+    private fun kotlinScores(chunks: List<Chunk>, queryTerms: List<String>): DoubleArray {
+        val passages = chunks.map { chunk ->
+            val tokens = tokenize(chunk.text)
+            Passage(maxOf(1, tokens.size), termFrequencies(tokens, chunk.file))
+        }
         val total = passages.size
         val averageLength = passages.sumOf { it.length }.toDouble() / total
 
@@ -191,8 +210,8 @@ object ColdMemoryLexicalSearch {
             documentFrequency[term] = df
         }
 
-        val scored = ArrayList<ColdMemorySearchHit>()
-        for (passage in passages) {
+        return DoubleArray(total) { index ->
+            val passage = passages[index]
             var score = 0.0f
             for (term in queryTerms) {
                 val tf = passage.terms[term] ?: continue
@@ -202,20 +221,20 @@ object ColdMemoryLexicalSearch {
                 val denominator = tf + K1 * (1f - B + B * (passage.length / averageLength).toFloat())
                 score += idf * (tf * (K1 + 1f)) / denominator
             }
-            if (score > 0f) {
-                scored += ColdMemorySearchHit(
-                    file = passage.file,
-                    chunkIndex = passage.chunkIndex,
-                    score = score,
-                    text = passage.text.trim(),
-                )
-            }
+            score.toDouble()
         }
+    }
 
+    private fun select(chunks: List<Chunk>, scores: DoubleArray, limit: Int, count: Int): ColdMemorySearchOutcome {
+        val scored = chunks.mapIndexedNotNull { i, chunk ->
+            val score = scores[i].toFloat()
+            if (score <= 0f) null else ColdMemorySearchHit(chunk.file, chunk.index, score, chunk.text.trim())
+        }
         val perFile = HashMap<String, Int>()
         val hits = scored
             .sortedWith(compareByDescending<ColdMemorySearchHit> { it.score }.thenBy { it.file }
                 .thenBy { it.chunkIndex })
+            .asSequence()
             .filter { hit ->
                 val seen = perFile[hit.file] ?: 0
                 if (seen >= MAX_HITS_PER_FILE) {
@@ -225,12 +244,12 @@ object ColdMemoryLexicalSearch {
                     true
                 }
             }
-            .take(limit.coerceIn(1, MAX_SEARCH_LIMIT))
+            .take(limit.coerceIn(1, MAX_SEARCH_LIMIT)).toList()
 
         return ColdMemorySearchOutcome(
             available = true,
             hits = hits,
-            indexedDocuments = marks.size,
+            indexedDocuments = count,
         )
     }
 
@@ -308,7 +327,7 @@ object ColdMemoryLexicalSearch {
         }
         // The file name is the strongest statement a note makes about its own topic, so it is
         // indexed with every passage even when the body never repeats it.
-        val nameTokens = tokenize(fileName.removeSuffix(".md").replace('-', ' ').replace('_', ' '))
+        val nameTokens = tokenize(normalizedName(fileName))
         for (token in nameTokens) {
             terms[token] = (terms[token] ?: 0f) + FILE_NAME_WEIGHT
         }
@@ -329,10 +348,9 @@ object ColdMemoryLexicalSearch {
     private fun isAsciiWordChar(ch: Char): Boolean =
         ch in 'a'..'z' || ch in 'A'..'Z' || ch in '0'..'9' || ch == '_'
 
+    private fun normalizedName(name: String) = name.removeSuffix(".md").replace('-', ' ').replace('_', ' ')
+
     private class Passage(
-        val file: String,
-        val chunkIndex: Int,
-        val text: String,
         val length: Int,
         val terms: HashMap<String, Float>,
     )

@@ -128,8 +128,7 @@ or bullets, aim for 500–1200 characters, and keep identifiers intact.
                     .takeLast(2).joinToString("\n", transform = Record::text).takeLast(1200) + "\n" +
                     recent.lastOrNull { it.role == MessageRole.ASSISTANT }?.text.orEmpty().takeLast(600),
             )
-            val index = TomcBm25(older.map { TomcTokenizer.tokens(it.text) })
-            val ranked = index.rankScored(query).sortedWith(compareByDescending<Pair<Int, Double>> { it.second }
+            val ranked = TomcBm25.rankTexts(older.map { it.text }, query).sortedWith(compareByDescending<Pair<Int, Double>> { it.second }
                 .thenByDescending { it.first }).take(6).map { older[it.first].text }
             // No arbitrary old logs if nothing matches. A short opening objective is useful
             // without a saved summary; the model must treat it as possibly superseded.

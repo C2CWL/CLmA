@@ -1,5 +1,6 @@
 package com.clma.app.data.ai.compaction.tomc
 
+import com.clma.app.data.retrieval.Retrieval
 import kotlin.math.ln
 
 /**
@@ -22,6 +23,9 @@ internal object TomcTokenizer {
         "on", "at", "by", "it", "this", "that", "with", "as", "be", "from", "not", "no", "do",
         "的", "了", "是", "在", "和", "与", "也", "就", "都", "而", "及", "或", "我", "你",
     )
+
+    fun nativeScores(texts: List<String>, query: List<String>): DoubleArray? =
+        Retrieval.scores(texts.toTypedArray(), query, stopwords = STOPWORDS.toTypedArray())
 
     fun tokens(text: String): List<String> {
         val out = ArrayList<String>(text.length / 3 + 8)
@@ -109,13 +113,15 @@ internal class TomcBm25(documents: List<List<String>>) {
         return ln(1.0 + (n - df + 0.5) / (df + 0.5))
     }
 
-    fun score(query: List<String>, index: Int): Double {
+    fun score(query: List<String>, index: Int): Double = score(query.toSet(), index)
+
+    private fun score(query: Set<String>, index: Int): Double {
         if (index !in frequencies.indices || totalLength == 0L) return 0.0
         val averageLength = totalLength.toDouble() / size
         val counts = frequencies[index]
         val norm = K1 * (1.0 - B + B * lengths[index] / averageLength)
         var total = 0.0
-        for (term in query.toSet()) {
+        for (term in query) {
             val tf = (counts[term] ?: continue).toDouble()
             total += idf(term) * tf * (K1 + 1.0) / (tf + norm)
         }
@@ -128,11 +134,10 @@ internal class TomcBm25(documents: List<List<String>>) {
      * provider's prompt cache for no benefit.
      */
     /** Indices that actually matched, best first, with their scores. Empty when nothing did. */
-    fun rankScored(query: List<String>): List<Pair<Int, Double>> =
-        frequencies.indices
-            .map { it to score(query, it) }
-            .filter { it.second > 0.0 }
-            .sortedWith(compareByDescending<Pair<Int, Double>> { it.second }.thenBy { it.first })
+    fun rankScored(query: List<String>): List<Pair<Int, Double>> {
+        val unique = query.toSet()
+        return ranked(DoubleArray(size) { score(unique, it) })
+    }
 
     fun rank(query: List<String>, limit: Int = size): List<Int> {
         if (frequencies.isEmpty() || limit <= 0) return emptyList()
@@ -142,6 +147,19 @@ internal class TomcBm25(documents: List<List<String>>) {
     }
 
     companion object {
+        /** One-shot retrieval only. The agent compiler retains its incremental JVM index. */
+        fun rankTexts(texts: List<String>, query: List<String>): List<Pair<Int, Double>> {
+            if (query.isEmpty()) return emptyList()
+            if (Retrieval.eligible(texts.sumOf { it.length.toLong() })) {
+                TomcTokenizer.nativeScores(texts, query)?.let { return ranked(it) }
+            }
+            return TomcBm25(texts.map(TomcTokenizer::tokens)).rankScored(query)
+        }
+
+        private fun ranked(scores: DoubleArray): List<Pair<Int, Double>> =
+            scores.indices.filter { scores[it] > 0.0 }.map { it to scores[it] }
+                .sortedWith(compareByDescending<Pair<Int, Double>> { it.second }.thenBy { it.first })
+
         /** Standard Okapi constants; tuned for short, chat-sized segments. */
         const val K1 = 1.2
         const val B = 0.75

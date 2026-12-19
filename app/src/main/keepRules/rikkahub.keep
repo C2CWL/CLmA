@@ -145,3 +145,6 @@
     public static void main(java.lang.String[]);
 }
 -keep class com.clma.app.virtualdisplay.VirtualDisplayPrivilegedService { *; }
+
+# Rust batch scoring uses a name-bound JNI entry point.
+-keep class com.clma.app.data.retrieval.Retrieval { native <methods>; }
