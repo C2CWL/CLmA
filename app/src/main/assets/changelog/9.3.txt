@@ -1,0 +1,16 @@
+## CLmA 9.3
+
+- 修复收藏删除与撤销时序，批量查询会话归属 (#780)
+- 强制压缩响应取消，减少生成、工具和流式错误日志中的原文 (#781)
+- 修复时钟回拨导致后台任务记录提前淘汰，缩短注册锁持有时间 (#782)
+- 显示自动压缩实际触发阈值和未知窗口回退提示 (#783)
+- 修复生成中断导致工具误报拒绝和重复刷屏 (#784)
+- 悬浮条新增 12 种形态、10 套配色、自定义图片、动图头像、灵动岛与闲置半隐藏/淡化 (#785)
+
+## Changes
+- Fix favorite delete/undo ordering and batch conversation ownership lookup
+- Force compact response cancellation; trim raw text from generation, tool and stream logs
+- Fix premature background task eviction on clock rollback; shorten registration lock
+- Show the actual auto-compact threshold and fallback hint for unknown windows
+- Fix tools falsely reporting rejection and repeated flooding after interrupted generation
+- Add 12 floating bar forms, 10 palettes, custom avatars, Dynamic Island and idle auto-hide
