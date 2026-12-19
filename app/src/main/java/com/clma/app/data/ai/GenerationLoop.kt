@@ -1407,15 +1407,9 @@ class GenerationLoop(
                         // envelope so the shape is deterministic on replay.
                         val lastMsg = messages.lastOrNull()
                         if (lastMsg != null) {
-                            val newParts = lastMsg.parts.map { part ->
-                                if (part is UIMessagePart.Tool &&
-                                    (part.approvalState is ToolApprovalState.Auto ||
-                                        part.approvalState is ToolApprovalState.Pending)) {
-                                    part.copy(approvalState = ToolApprovalState.Denied(
-                                        "generation_failed: ${t.javaClass.simpleName}: ${t.message.orEmpty()}"
-                                    ))
-                                } else part
-                            }
+                            val newParts = lastMsg.parts.finishFailedTools(
+                                "${t.javaClass.simpleName}: ${t.message.orEmpty()}"
+                            )
                             messages = messages.dropLast(1) + lastMsg.copy(parts = newParts)
                         }
                         // A failed reply is over: stamp finishedAt so it is not mistaken for
@@ -1725,7 +1719,10 @@ class GenerationLoop(
                                         buildJsonObject {
                                             put(
                                                 "error",
-                                                JsonPrimitive("Tool execution denied. Reason: ${reason.ifBlank { "No reason provided" }}")
+                                                JsonPrimitive(
+                                                    if (tool.generationFailure != null) tool.interruptionResult()
+                                                    else "Tool execution denied. Reason: ${reason.ifBlank { "No reason provided" }}"
+                                                )
                                             )
                                         }
                                     )

@@ -23,7 +23,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.foundation.clickable
 import androidx.compose.material3.MaterialTheme
+import com.clma.app.data.ai.generationFailure
+import com.clma.app.data.ai.interruptedByGeneration
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -257,13 +260,21 @@ fun ChatMessage(
         ProvideTextStyle(textStyle) {
             // 让消息里引用工作区路径的图片 (AI 在工作区生成的图) 能映射到真实文件
             ProvideWorkspaceImageResolver(workspaceId = assistant?.workspaceId?.toString()) {
+                // Presentation only: undo false denials on completed legacy calls.
+                val displayParts = remember(message.parts) {
+                    message.parts.map { part ->
+                        if (part is UIMessagePart.Tool && part.generationFailure != null && !part.interruptedByGeneration) {
+                            part.copy(approvalState = ToolApprovalState.Auto)
+                        } else part
+                    }
+                }
                 MessagePartsBlock(
                     photoShown = photoShown,
                     hazeState = hazeState,
                     assistant = assistant,
                     role = message.role,
                     contactAliases = contactAliases,
-                    parts = message.parts,
+                    parts = displayParts,
                     annotations = message.annotations,
                     loading = loading,
                     generationActive = generationActive,
@@ -300,6 +311,10 @@ fun ChatMessage(
                             emptyList()
                         },
                 )
+                val failures = remember(message.parts) {
+                    message.getTools().mapNotNull { it.generationFailure }.filter { it.isNotBlank() }.distinct()
+                }
+                failures.forEach { detail -> GenerationFailureNotice(detail) }
             }
 
             if (assistant?.isBot == true && message.role == MessageRole.ASSISTANT) {
@@ -1042,4 +1057,22 @@ internal fun InterjectionCard(
         }
     }
     return true
+}
+
+@Composable
+private fun GenerationFailureNotice(detail: String) {
+    val expanded = remember(detail) { androidx.compose.runtime.mutableStateOf(false) }
+    val summary = when {
+        detail.contains("usage_limit_reached", ignoreCase = true) -> R.string.generation_quota_hit
+        detail.contains("model_cooldown", ignoreCase = true) -> R.string.generation_cooldown
+        else -> R.string.generation_interrupted_notice
+    }
+    Text(
+        text = stringResource(summary) + "  " + stringResource(
+            if (expanded.value) R.string.generation_hide_error else R.string.generation_show_error
+        ),
+        modifier = Modifier.clickable { expanded.value = !expanded.value },
+        color = MaterialTheme.colorScheme.error,
+    )
+    if (expanded.value) Text(detail, style = MaterialTheme.typography.bodySmall)
 }
