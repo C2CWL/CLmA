@@ -33,6 +33,15 @@ class FavoriteDAOTest {
             for (i in 0..1000) {
                 dao.upsert(FavoriteEntity("id$i", "node", "node:chat:$i", "{}", "", null, 0, 0))
             }
+            assertEquals("assistant", dao.owners(listOf("chat", "missing")).single().assistantId)
+            val key = "node:chat:0"
+            assertTrue(dao.take("stale", key) == null)
+            val removed = checkNotNull(dao.take("id0", key))
+            assertTrue(dao.take("id0", key) == null)
+            assertTrue(dao.restore(removed.copy(id = "new")) != -1L)
+            assertEquals(-1L, dao.restore(removed))
+            assertEquals("new", dao.getByRefKey(key)?.id)
+            dao.upsert(removed)
             db.conversationDao().deleteById("chat")
             assertFalse(dao.nodeExists("chat", "0"))
             assertTrue(dao.existsByRefKey("node:chat:0"))

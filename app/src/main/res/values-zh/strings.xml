@@ -3694,4 +3694,5 @@ HARDLINE 保护仍然生效：rm -rf /、mkfs、shutdown / reboot、向块设备
   <string name="translator_offline_wifi">仅 Wi-Fi</string>
   <string name="translator_offline_any_network">允许移动数据</string>
   <string name="translator_engine_unavailable">此离线引擎暂不可用，没有把原文发送到网上。</string>
+  <string name="favorite_page_operation_failed">收藏操作失败，请重试。</string>
 </resources>
