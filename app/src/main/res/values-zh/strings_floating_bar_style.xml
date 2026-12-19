@@ -6,4 +6,24 @@
   <string name="floating_bar_style_glass">玻璃</string>
   <string name="floating_bar_style_rectangle">长方形</string>
   <string name="floating_bar_legacy_alias">边缘细条 悬浮球</string>
+  <string name="floating_bar_style_dot">圆点</string>
+  <string name="floating_bar_style_grip">握柄</string>
+  <string name="floating_bar_style_beads">星珠</string>
+  <string name="floating_bar_style_wave">声波</string>
+  <string name="setting_floating_ball_color_iris">鸢尾紫</string>
+  <string name="setting_floating_ball_color_rose">玫瑰粉</string>
+  <string name="setting_floating_ball_color_apricot">杏橙</string>
+  <string name="setting_floating_ball_color_sage">鼠尾草</string>
+  <string name="floating_bar_style_avatar">图片球</string>
+  <string name="floating_bar_style_tile">圆角图片</string>
+  <string name="edge_photo_pick">选择图片</string>
+  <string name="edge_photo_change">更换图片</string>
+  <string name="edge_photo_remove">移除</string>
+  <string name="edge_photo_error">图片更新失败</string>
+  <string name="floating_bar_style_sticker">透明贴纸</string>
+  <string name="floating_bar_style_island">灵动岛</string>
+  <string name="edge_photo_size">图片大小：%1$d dp</string>
+  <string name="edge_hide">闲置 3.5 秒后半隐藏</string>
+  <string name="edge_fade">闲置 3.5 秒后淡化</string>
+  <string name="edge_photo_hint">限 8 MB。静图仅保存缩略图，动图在本机保留原文件。动态 WebP 需 Android 9 或更高版本。</string>
 </resources>

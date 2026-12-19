@@ -60,7 +60,7 @@ class EdgeBarLookTest {
         assertEquals(EdgeBarColor.FOLLOW_THEME, EdgeBarColor.fromId(0))
         assertEquals(EdgeBarColor.FOLLOW_THEME, EdgeBarColor.fromId(99))
         EdgeBarColor.entries.forEach { assertEquals(it, EdgeBarColor.fromId(it.id)) }
-        assertEquals((1..6).toList(), EdgeBarColor.entries.map { it.id })
+        assertEquals((1..10).toList(), EdgeBarColor.entries.map { it.id })
 
     }
 
@@ -68,8 +68,8 @@ class EdgeBarLookTest {
     fun `each swatch has paired distinct faces and a visible rim`() {
         val light = EdgeBarColor.entries.map { it.colors(dark = false) }
         val dark = EdgeBarColor.entries.map { it.colors(dark = true) }
-        assertEquals(6, light.map { it.face }.toSet().size)
-        assertEquals(6, dark.map { it.face }.toSet().size)
+        assertEquals(10, light.map { it.face }.toSet().size)
+        assertEquals(10, dark.map { it.face }.toSet().size)
         for ((day, night) in light.zip(dark)) {
             assertNotEquals(day.face, night.face)
             for (variant in listOf(day, night)) {
@@ -81,9 +81,16 @@ class EdgeBarLookTest {
 
     @Test
     fun `shape choice has stable IDs and silhouettes`() {
-        val expected = listOf("capsule", "line", "glass", "rectangle")
+        val expected = listOf("capsule", "line", "glass", "rectangle", "dot", "grip", "beads", "wave", "avatar", "tile", "sticker", "island")
         assertEquals(expected, EdgeBarStyle.entries.map { Json.encodeToString(EdgeBarStyle.serializer(), it).trim('"') })
-        assertEquals(4, EdgeBarStyle.entries.map { it.width to it.corner }.toSet().size)
+        assertEquals(24f, EdgeBarStyle.STICKER.thickness(-1))
+        assertEquals(64f, EdgeBarStyle.AVATAR.thickness(999))
+        assertEquals(16f, EdgeBarStyle.CAPSULE.thickness(60))
+        assertEquals(12, EdgeBarStyle.entries.map { Triple(it.width, it.length, it.corner) }.toSet().size)
+        EdgeBarStyle.entries.forEach {
+            assertTrue(it.width <= EdgeBarLook.TOUCH_WIDTH_DP)
+            assertTrue(it.length <= EdgeBarLook.TOUCH_HEIGHT_DP)
+        }
         assertEquals("\"DARK_GRAY\"", Json.encodeToString(EdgeBarColor.serializer(), EdgeBarColor.FOLLOW_THEME))
     }
 

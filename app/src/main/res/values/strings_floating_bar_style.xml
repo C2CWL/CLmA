@@ -6,4 +6,24 @@
   <string name="floating_bar_style_glass">Glass</string>
   <string name="floating_bar_style_rectangle">Rectangle</string>
   <string name="floating_bar_legacy_alias">Edge bar floating ball</string>
+  <string name="floating_bar_style_dot">Dot</string>
+  <string name="floating_bar_style_grip">Grip</string>
+  <string name="floating_bar_style_beads">Beads</string>
+  <string name="floating_bar_style_wave">Wave</string>
+  <string name="setting_floating_ball_color_iris">Iris</string>
+  <string name="setting_floating_ball_color_rose">Rose</string>
+  <string name="setting_floating_ball_color_apricot">Apricot</string>
+  <string name="setting_floating_ball_color_sage">Sage</string>
+  <string name="floating_bar_style_avatar">Photo</string>
+  <string name="floating_bar_style_tile">ball|Photo</string>
+  <string name="edge_photo_pick">tile|Choose</string>
+  <string name="edge_photo_change">photo|Replace</string>
+  <string name="edge_photo_remove">photo|Remove|Could</string>
+  <string name="edge_photo_error">not</string>
+  <string name="floating_bar_style_sticker">Sticker</string>
+  <string name="floating_bar_style_island">Island</string>
+  <string name="edge_photo_size">Photo size: %1$d dp</string>
+  <string name="edge_hide">Half-hide after 3.5 s</string>
+  <string name="edge_fade">Dim after 3.5 s</string>
+  <string name="edge_photo_hint">Up to 8 MB. Static images use a thumbnail. Animations retain the original on this device. Animated WebP requires Android 9 or later.</string>
 </resources>
