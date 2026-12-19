@@ -76,7 +76,7 @@ class WorkspaceBackgroundProcesses(
      * before the exception is thrown.
      */
     fun start(root: String, process: Process, command: String, cwd: String): BackgroundStatus {
-        synchronized(entries) {
+        val registered = synchronized(entries) {
             val runningForRoot = entries.values.count { it.root == root && it.process.isAlive }
             if (runningForRoot >= MAX_BG_PROCESSES) {
                 process.destroyForcibly()
@@ -85,8 +85,10 @@ class WorkspaceBackgroundProcesses(
                         "Kill one with workspace_background_kill first."
                 )
             }
-            val id = "bg_${idCounter.incrementAndGet()}"
+            val sequence = idCounter.incrementAndGet()
+            val id = "bg_$sequence"
             val entry = Entry(
+                sequence = sequence,
                 id = id,
                 root = root,
                 process = process,
@@ -96,8 +98,10 @@ class WorkspaceBackgroundProcesses(
             )
             entries[id] = entry
             evictOldestExited(root)
-            return entry.toStatus()
+            entry
         }
+        // Joining output drainers must not block registration or kill in other workspaces.
+        return registered.toStatus()
     }
 
     /** Returns the status for [id], or null if it does not exist or belongs to a different [root]. */
@@ -138,7 +142,7 @@ class WorkspaceBackgroundProcesses(
         if (overflow <= 0) return
         forRoot
             .filter { !it.process.isAlive }
-            .sortedBy { it.startedAtMillis }
+            .sortedBy { it.sequence }
             .take(overflow)
             .forEach { entries.remove(it.id) }
     }
@@ -169,6 +173,7 @@ class WorkspaceBackgroundProcesses(
     }
 
     private class Entry(
+        val sequence: Int,
         val id: String,
         val root: String,
         val process: Process,

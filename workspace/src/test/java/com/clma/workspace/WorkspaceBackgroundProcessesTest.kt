@@ -140,6 +140,20 @@ class WorkspaceBackgroundProcessesTest {
         assertEquals(3, updated.exitCode)
     }
 
+    @Test
+    fun `clock rollback cannot evict the newly registered exited task`() {
+        var clock = 1000L
+        val registry = WorkspaceBackgroundProcesses { clock-- }
+        val running = registry.start("a", FakeProcess(), "running", "")
+        val exited = List(16) {
+            registry.start("a", FakeProcess().apply { finish(0) }, "done", "")
+        }
+        assertEquals(16, registry.list("a").size)
+        assertNotNull(registry.status("a", running.id))
+        assertNull(registry.status("a", exited.first().id))
+        assertNotNull(registry.status("a", exited.last().id))
+    }
+
     // ---- Manager + HostShellRunner: best-effort, real process spawn.
     // Kept because they proved reliable locally (fast-exiting / immediately-alive
     // checks only, bounded polling, no fixed sleeps); drop to device-only acceptance
