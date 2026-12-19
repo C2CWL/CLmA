@@ -1,0 +1,14 @@
+## CLmA 9.2
+
+- 新增收藏页直接删除，支持多选和全选删除 (#774)
+- 修复四款开屏图标与桌面图标不一致及启动特效丢失 (#775)
+- 修复冷启动侧边栏先显示「没有对话记录」再出现列表 (#776)
+- 修复已存主机执行把空的可选密钥参数当成错误拒绝 (#777)
+- 优化悬浮条优先复用已有主任务，恢复时跳过开屏动效 (#778)
+
+## Changes
+- Add delete controls to the favorites page with multi-select and select-all support
+- Align all four splash icons with home-screen icons and restore launch animations
+- Fix the drawer briefly showing an empty state before the list loads on cold start
+- Stop rejecting blank optional secret arguments for saved SSH host commands
+- Reuse the existing main task from the floating bar and skip the splash on restore
