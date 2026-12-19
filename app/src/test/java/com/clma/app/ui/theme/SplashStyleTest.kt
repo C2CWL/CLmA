@@ -39,8 +39,9 @@ class SplashStyleTest {
                 val tag = """<style name="$name" parent="${style.styleName}">"""
                 assertTrue("missing style $name", styles.contains(tag))
                 val body = styles.substringAfter(tag).substringBefore("</style>")
-                val mipmap = "@mipmap/ic_launcher_${icon.lowercase()}"
-                assertEquals(2, body.split(mipmap).size - 1)
+                assertEquals(style, savedSplashStyle(name))
+                assertEquals(2, body.split("@drawable/splash_launcher_${icon.lowercase()}").size - 1)
+                assertEquals(2, body.split("@color/ic_launcher_${icon.lowercase()}_background").size - 1)
             }
         }
         val night = File("src/main/res/values-night/themes_splash.xml").readText()
@@ -48,5 +49,28 @@ class SplashStyleTest {
         assertTrue(night.contains("<style name=\"${SplashStyle.GEMINI.styleName}\""))
         val manifest = File("src/main/AndroidManifest.xml").readText()
         assertTrue(manifest.contains("android:theme=\"@style/${SplashStyle.CLAUDE.styleName}\""))
+    }
+
+    @Test
+    fun `saved base styles survive icon changes and missing preferences`() {
+        assertEquals(SplashStyle.CLAUDE, savedSplashStyle(null))
+        assertEquals(SplashStyle.CLAUDE, savedSplashStyle("unknown"))
+        SplashStyle.entries.forEach { assertEquals(it, savedSplashStyle(it.styleName)) }
+    }
+
+    @Test
+    fun `all splash icons use the launcher foreground and animate on S`() {
+        val res = File("src/main/res")
+        val aliases = res.resolve("values/splash_icons.xml").readText()
+        val styles = res.resolve("values/themes_splash.xml").readText()
+        assertEquals(8, styles.split("@drawable/splash_launcher_clma").size - 1)
+        for (icon in listOf("clma", "obsidian", "aurora", "prism")) {
+            val foreground = "@drawable/ic_launcher_${icon}_foreground"
+            assertTrue(aliases.contains("""name="splash_launcher_$icon">$foreground</item>"""))
+            val avd = res.resolve("drawable-v31/splash_launcher_$icon.xml").readText()
+            assertTrue(avd.contains(foreground))
+            assertTrue(avd.contains("@animator/splash_fade_in"))
+            assertTrue(avd.contains("@animator/splash_scale_in"))
+        }
     }
 }

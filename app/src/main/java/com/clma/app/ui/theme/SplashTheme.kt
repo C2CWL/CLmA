@@ -7,6 +7,7 @@ import android.os.Build
 import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.annotation.StyleRes
+import androidx.core.splashscreen.R as SplashR
 import com.clma.app.R
 import com.clma.app.utils.AppIconStyle
 import com.clma.app.utils.currentAppIcon
@@ -103,22 +104,46 @@ private const val SPLASH_PREFS = "splash_theme"
 private const val KEY_APPLIED = "applied_style"
 private const val TAG = "SplashTheme"
 
-/**
- * Tells the system which splash to show on the next cold start (API 31+, no-op below). Only
- * calls into the system when the wanted style differs from the last one applied, so it is cheap
- * to call on every start and on every theme change.
- */
+// #770 stored the full resource entry, including an optional launcher suffix.
+internal fun savedSplashStyle(name: String?): SplashStyle =
+    SplashStyle.entries.firstOrNull {
+        name == it.styleName || name?.startsWith(it.styleName + ".") == true
+    } ?: SplashStyle.CLAUDE
+
+internal fun Context.launchSplashTheme(): Int {
+    val name = getSharedPreferences(SPLASH_PREFS, Context.MODE_PRIVATE).getString(KEY_APPLIED, null)
+    return savedSplashStyle(name).themeFor(currentAppIcon(this))
+}
+
+// Read the same day/night resources as the starting window. An unstarted AVD shows
+// the full-size, opaque launcher foreground, ready for the exit or preview.
+internal class SplashArtwork(context: Context, @StyleRes themeId: Int) {
+    val background: Int
+    val circle: Int
+    val glyph: android.graphics.drawable.Drawable
+
+    init {
+        val theme = context.resources.newTheme().apply { applyStyle(themeId, true) }
+        fun resource(attr: Int): Int {
+            val value = android.util.TypedValue()
+            check(theme.resolveAttribute(attr, value, true))
+            return value.resourceId
+        }
+        background = context.getColor(resource(SplashR.attr.windowSplashScreenBackground))
+        circle = context.getColor(resource(SplashR.attr.windowSplashScreenIconBackgroundColor))
+        glyph = requireNotNull(context.getDrawable(resource(SplashR.attr.windowSplashScreenAnimatedIcon)))
+    }
+}
+
 fun Activity.syncSplashTheme(style: SplashStyle) {
+    // Keep a local copy even on pre-S and when the system ignores the request.
+    getSharedPreferences(SPLASH_PREFS, Context.MODE_PRIVATE).edit()
+        .putString(KEY_APPLIED, style.styleName).apply()
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
     try {
-        val themeId = style.themeFor(currentAppIcon(this))
-        val name = resources.getResourceEntryName(themeId)
-        val prefs = getSharedPreferences(SPLASH_PREFS, Context.MODE_PRIVATE)
-        if (prefs.getString(KEY_APPLIED, null) == name) return
-        applySplashTheme(themeId)
-        prefs.edit().putString(KEY_APPLIED, name).apply()
+        // A local preference cannot confirm that PackageManager retained the override.
+        applySplashTheme(style.themeFor(currentAppIcon(this)))
     } catch (e: Exception) {
-        // OEM builds may reject the call; the manifest default still shows, nothing else breaks.
         Log.w(TAG, "setSplashScreenTheme failed", e)
     }
 }

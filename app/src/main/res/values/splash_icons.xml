@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item type="drawable" name="splash_launcher_clma">@drawable/ic_launcher_clma_foreground</item>
+    <item type="drawable" name="splash_launcher_obsidian">@drawable/ic_launcher_obsidian_foreground</item>
+    <item type="drawable" name="splash_launcher_aurora">@drawable/ic_launcher_aurora_foreground</item>
+    <item type="drawable" name="splash_launcher_prism">@drawable/ic_launcher_prism_foreground</item>
+</resources>

@@ -93,6 +93,7 @@ fun SettingPreferencesThemePage(
     var displaySetting by remember(settings) { mutableStateOf(settings.displaySetting) }
     val navController = LocalNavController.current
     val context = LocalContext.current
+    val splashStyle = SplashStyle.resolve(settings.themeId, settings.dynamicColor, rememberCurrentColorMode())
     var appIcon by remember(context) { mutableStateOf(currentAppIcon(context)) }
     var startupMotion by remember(context) { mutableStateOf(context.readStartupMotion()) }
     var startupPace by remember(context) { mutableStateOf(context.readStartupPace()) }
@@ -343,7 +344,7 @@ fun SettingPreferencesThemePage(
                     headlineContent = { Text(stringResource(R.string.setting_startup_preview_title)) },
                     supportingContent = {
                         StartupMotionPreview(
-                            appIcon = appIcon,
+                            themeId = splashStyle.themeFor(appIcon),
                             motion = startupMotion,
                             pace = startupPace,
                             customMs = startupCustomMs,
@@ -361,15 +362,12 @@ fun SettingPreferencesThemePage(
                         Column {
                             Text(stringResource(R.string.setting_display_page_app_icon_desc))
                             val activity = LocalActivity.current
-                            val colorMode = rememberCurrentColorMode()
                             AppIconPreviewRow(
                                 selected = appIcon,
                                 onSelect = { style ->
                                     if (applyAppIcon(context, style)) {
                                         appIcon = style
-                                        activity?.syncSplashTheme(
-                                            SplashStyle.resolve(settings.themeId, settings.dynamicColor, colorMode),
-                                        )
+                                        activity?.syncSplashTheme(splashStyle)
                                         Toast.makeText(
                                             context,
                                             context.getString(R.string.setting_display_page_app_icon_applied),
