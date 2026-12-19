@@ -755,7 +755,7 @@ class FloatingBallService : Service(), KoinComponent {
         val resumed = runCatching {
             if (android.os.Build.VERSION.SDK_INT < 29) return@runCatching false
             val task = getSystemService(ActivityManager::class.java)?.appTasks?.firstOrNull {
-                it.taskInfo.topActivity?.className == RouteActivity::class.java.name
+                it.taskInfo?.topActivity?.className == RouteActivity::class.java.name
             } ?: return@runCatching false
             task.moveToFront()
             true
