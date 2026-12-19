@@ -364,7 +364,7 @@ class ResponseAPI(
             chunks.forEach { chunk ->
                 if (chunk is StreamChunk.Usage) cacheUsage?.set(chunk.usage)
                 trySend(chunk).onFailure { e ->
-                    Log.w(TAG, "onEvent: chunk dropped (${e?.message})")
+                    Log.w(TAG, "onEvent: chunk dropped (${e?.javaClass?.simpleName})")
                 }
             }
         }

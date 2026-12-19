@@ -235,7 +235,7 @@ class ChatCompletionsAPI(
                     chunk.usage.takeIf { it.cachedTokensReported || it.cacheMissTokens != null } ?: prior ?: chunk.usage
                 }
                 trySend(chunk).onFailure { e ->
-                    Log.w(TAG, "onEvent: chunk dropped (${e?.message})")
+                    Log.w(TAG, "onEvent: chunk dropped (${e?.javaClass?.simpleName})")
                 }
             }
         }

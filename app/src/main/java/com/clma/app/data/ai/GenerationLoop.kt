@@ -2178,14 +2178,8 @@ class GenerationLoop(
                             // wrongly continue to the next sibling tool. Same pattern as the
                             // catch above this runCatching block.
                             if (it is CancellationException) throw it
-                            // Stack trace stays in logcat for debugging; the JSON envelope
-                            // sent BACK to the LLM gets just the exception's message and a
-                            // short class hint. Stuffing the full multi-frame R8-obfuscated
-                            // trace into `error` (the prior behaviour) burned hundreds of
-                            // tokens per failure, confused the model, and surfaced
-                            // user-visible "java.lang.IllegalStateException at ..." walls
-                            // for what was usually a one-line "name is required" problem.
-                            Log.w(TAG, "tool ${tool.toolName} threw", it)
+                            // Keep the model-facing envelope separate from diagnostic logs.
+                            Log.w(TAG, "tool ${tool.toolName} threw: ${it.javaClass.simpleName}")
                             executedTools += tool.copy(
                                 output = listOf(
                                     UIMessagePart.Text(
