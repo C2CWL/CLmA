@@ -374,6 +374,7 @@
   <string name="chat_page_temporary_chat_desc">不保存历史，退出即清除</string>
   <string name="chat_page_new_message">新消息</string>
   <string name="chat_page_nickname_placeholder">请输入昵称</string>
+  <string name="chat_page_retry_conversations">对话加载失败，点击重试</string>
   <string name="chat_page_no_conversations">没有对话记录</string>
   <string name="chat_page_regenerate_title">重新生成标题</string>
   <string name="chat_page_rename_chat">重命名</string>
