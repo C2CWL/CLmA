@@ -327,7 +327,7 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
         fun sendChunks(chunks: Iterable<StreamChunk>) {
             chunks.forEach { chunk ->
                 trySend(chunk).onFailure { e ->
-                    Log.w(TAG, "onEvent: chunk dropped (${e?.message})")
+                    Log.w(TAG, "onEvent: chunk dropped (${e?.javaClass?.simpleName})")
                 }
             }
         }
@@ -368,7 +368,7 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
                 var exception = t
                 var bodyStr: String? = null
 
-                Log.w(TAG, "onFailure: ${t?.message}", t)
+                Log.w(TAG, "onFailure: type=${t?.javaClass?.simpleName} status=${response?.code}")
 
                 try {
                     if (response != null && (t == null || response.code == 429)) {
@@ -387,7 +387,7 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
                         }
                     }
                 } catch (e: Throwable) {
-                    Log.w(TAG, "onFailure: failed to parse error body", e)
+                    Log.w(TAG, "onFailure: malformed error body, chars=${bodyStr.orEmpty().length}")
                     exception = e
                 } finally {
                     val quota = response?.quotaException(exception?.message.orEmpty(), bodyStr)

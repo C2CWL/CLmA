@@ -1505,11 +1505,10 @@ class ChatService(
                 diagnosticFailed = true
                 FunctionalDiagnostics.event(if (e is CancellationException) "message.cancelled" else "message.failed", diagnosticInstance)
                 queued.reply?.completeExceptionally(e)
-                e.printStackTrace()
                 if (e is CancellationException) throw e
+                Log.w(TAG, "Message submission failed: ${e.javaClass.simpleName}")
                 session.messageQueue.pause()
                 addError(e, conversationId, title = context.getString(R.string.error_title_send_message))
-            } finally {
             }
         }
         job.invokeOnCompletion { cause ->
@@ -3108,7 +3107,9 @@ class ChatService(
                     recoverFromOverflow = true,
                 )
             }.onFailure {
-                Log.w(TAG, "Context-limit retry compaction failed", it)
+                currentCoroutineContext().ensureActive()
+                if (it is CancellationException && it !is TimeoutCancellationException) throw it
+                Log.w(TAG, "Context-limit retry compaction failed: ${it.javaClass.simpleName}")
             }.getOrNull()
             val retryCompaction = forcedView?.newlyCreatedAutoCompaction
             if (retryCompaction != null) {
@@ -3225,13 +3226,11 @@ class ChatService(
                 )
                 saveConversation(conversationId, final)
             }.onFailure { saveErr ->
-                Log.w(TAG, "handleMessageComplete: failure-path save failed", saveErr)
+                Log.w(TAG, "handleMessageComplete: failure-path save failed: ${saveErr.javaClass.simpleName}")
             }
 
-            it.printStackTrace()
             addError(it, conversationId, title = context.getString(R.string.error_title_generation))
-            Logging.log(TAG, "handleMessageComplete: $it")
-            Logging.log(TAG, it.stackTraceToString())
+            Logging.log(TAG, "handleMessageComplete failed: ${it.javaClass.simpleName}")
         }.onSuccess {
             val finalConversation = getConversationFlow(conversationId).value
 
@@ -3718,7 +3717,7 @@ class ChatService(
             if ((e is CancellationException && e !is TimeoutCancellationException) ||
                 recoverFromOverflow || e is LocalCompactionException
             ) throw e
-            Log.w(TAG, "Automatic compaction failed for ${conversation.id}; keeping current history", e)
+            Log.w(TAG, "Automatic compaction failed for ${conversation.id}; keeping current history: ${e.javaClass.simpleName}")
             return loadCompactedMessageView(getConversationFlow(conversation.id).value, settings, model)
         } finally {
             processingStatus.value = null
@@ -4117,7 +4116,7 @@ class ChatService(
         )
         result.exceptionOrNull()?.let { error ->
             if (error is kotlinx.coroutines.CancellationException) throw error
-            Log.w(TAG, "compact_context: failed for $conversationId: ${error.message}")
+            Log.w(TAG, "compact_context: failed for $conversationId: ${error.javaClass.simpleName}")
             return CompactionToolResult(
                 compacted = false,
                 tokensBefore = tokensBefore,
