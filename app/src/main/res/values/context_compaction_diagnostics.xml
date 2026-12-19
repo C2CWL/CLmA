@@ -25,4 +25,8 @@
     <string name="context_compaction_method_fast">Fast summary (one model call)</string>
     <string name="context_compaction_method_native">OpenAI native Compact</string>
     <string name="context_compaction_online_rounds">This compaction completed %1$d online model calls</string>
+    <string name="compaction_current_threshold">%1$s: effective threshold %2$d tokens</string>
+    <string name="compaction_model_threshold">%1$s: effective threshold %2$d tokens (model override)</string>
+    <string name="compaction_unknown_window_fallback">Unknown context window. Using the fixed token threshold instead of a percentage. Set the context window in model settings.</string>
+    <string name="compaction_card_threshold">Trigger threshold: %1$d tokens</string>
 </resources>

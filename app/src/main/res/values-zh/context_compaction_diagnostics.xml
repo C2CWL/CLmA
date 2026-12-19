@@ -25,4 +25,8 @@
     <string name="context_compaction_method_fast">快速摘要（单次模型调用）</string>
     <string name="context_compaction_method_native">OpenAI 原生 Compact</string>
     <string name="context_compaction_online_rounds">本次分 %1$d 次完成在线压缩</string>
+    <string name="compaction_current_threshold">%1$s：实际触发阈值 %2$d Token</string>
+    <string name="compaction_model_threshold">%1$s：实际触发阈值 %2$d Token（模型独立设置）</string>
+    <string name="compaction_unknown_window_fallback">模型上下文窗口未知，百分比已回退为固定 Token 阈值。可在模型设置中填写上下文窗口大小。</string>
+    <string name="compaction_card_threshold">触发阈值：%1$d Token</string>
 </resources>
