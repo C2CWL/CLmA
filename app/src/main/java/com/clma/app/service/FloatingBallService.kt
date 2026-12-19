@@ -1,6 +1,7 @@
 package com.clma.app.service
 
 import android.annotation.SuppressLint
+import android.app.ActivityManager
 import android.app.Notification
 import android.app.PendingIntent
 import android.app.Service
@@ -743,17 +744,23 @@ class FloatingBallService : Service(), KoinComponent {
     }
 
     /**
-     * Brings the main app to the front, the way its launcher icon does: the package's launch intent
-     * (whichever launcher alias is currently enabled) with FLAG_ACTIVITY_NEW_TASK, so an existing
-     * task is resumed instead of a second one being created; REORDER_TO_FRONT + SINGLE_TOP so a
-     * running main activity is brought up rather than duplicated. Also counts as "seen" for a
-     * finished reply, so the green done state clears.
+     * Prefer the live main task to a new launcher request. Keep the launcher fallback
+     * for removed tasks, other screens and devices that reject task reordering.
      */
     private fun openMainApp() {
         if (unseenDone) {
             unseenDone = false
             syncBar()
         }
+        val resumed = runCatching {
+            if (android.os.Build.VERSION.SDK_INT < 29) return@runCatching false
+            val task = getSystemService(ActivityManager::class.java)?.appTasks?.firstOrNull {
+                it.taskInfo?.topActivity?.className == RouteActivity::class.java.name
+            } ?: return@runCatching false
+            task.moveToFront()
+            true
+        }.getOrDefault(false)
+        if (resumed) return
         try {
             val intent = (packageManager.getLaunchIntentForPackage(packageName)
                 ?: Intent(this, RouteActivity::class.java).apply {

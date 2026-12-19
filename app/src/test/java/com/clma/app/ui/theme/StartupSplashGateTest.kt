@@ -22,6 +22,16 @@ class StartupSplashGateTest {
     }
 
     @Test
+    fun returnWithoutBundleSkipsMotionEvenBeforeFirstRoute() {
+        val history = StartupSplashSession()
+        assertFalse(history.shouldAnimate(restoringActivity = false, fromHistory = true))
+        assertFalse(history.shouldAnimate(restoringActivity = false))
+        val overlay = StartupSplashSession()
+        assertFalse(overlay.shouldAnimate(restoringActivity = false, returningFromOverlay = true))
+        assertFalse(overlay.shouldAnimate(restoringActivity = false))
+    }
+
+    @Test
     fun coldStartupLoadsOnlyTheResolvedAssistantWallpaper() {
         assertFalse(shouldPrepareStartupWallpaper(coldStartup = true, settingsReady = false, conversationReady = false))
         assertFalse(shouldPrepareStartupWallpaper(coldStartup = true, settingsReady = true, conversationReady = false))
