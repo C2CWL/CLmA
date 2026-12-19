@@ -1,13 +1,43 @@
 package com.clma.app.data.ai.tools.local
 
 import com.clma.app.data.secrets.AgentSecretsStore
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+
+// Whitespace in stdin is data. Never trim a nonblank vault name into a valid one.
+internal fun JsonObject.normalizeSshArguments(): JsonObject = JsonObject(filterNot { (key, value) ->
+    when (key) {
+        "stdin" -> value == JsonNull || value == JsonPrimitive("")
+        // An explicitly blank reference alongside data must never fall back to plaintext.
+        "stdin_secret" -> value == JsonNull || (value is JsonPrimitive && value.content.isBlank() &&
+            (this["stdin"] as? JsonPrimitive)?.contentOrNull.isNullOrEmpty())
+        "stdout_secret", "stdout_secret_purpose",
+        "password_secret", "private_key_secret", "passphrase_secret" ->
+            value is JsonPrimitive && value.contentOrNull.isNullOrBlank()
+        else -> false
+    }
+})
+
+internal fun JsonObject.sshArgumentProblem(): String? {
+    val input = containsKey("stdin_secret")
+    val data = containsKey("stdin")
+    val output = containsKey("stdout_secret")
+    return when {
+        input && data -> "conflicting_secret_and_plain_input"
+        !output && containsKey("stdout_secret_purpose") -> "invalid_output_secret_name"
+        output && (get("stdout_secret") as? JsonPrimitive)?.isString != true -> "invalid_output_secret_name"
+        (get("background") as? JsonPrimitive)?.booleanOrNull == true && (input || data || output) ->
+            "ssh_background_io_conflict"
+        else -> null
+    }
+}
 
 internal fun resolveSecretOrPlain(
     secrets: AgentSecretsStore,

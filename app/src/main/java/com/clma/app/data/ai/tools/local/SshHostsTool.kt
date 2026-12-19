@@ -58,10 +58,11 @@ fun saveSshHostTool(
                 })
             },
             required = listOf("name", "host", "user"),
+            preserveOptionalFields = true,
         )
     },
     execute = { input ->
-        val p = input.jsonObject
+        val p = input.jsonObject.normalizeSshArguments()
         val name = p["name"]?.jsonPrimitive?.contentOrNull ?: error("name is required")
         val host = p["host"]?.jsonPrimitive?.contentOrNull ?: error("host is required")
         val user = p["user"]?.jsonPrimitive?.contentOrNull ?: error("user is required")
@@ -233,7 +234,7 @@ fun sshExecSavedTool(
         stdin_secret with a vault name from request_secret — never put the password in stdin.
         Use stdout_secret to capture sensitive stdout into a NEW vault entry without exposing
         stdout/stderr to the model, including on failure. Ordinary output is unchanged.
-        When using stdout_secret, supply a non-sensitive stdout_secret_purpose.
+        Omit unused vault fields. Supply stdout_secret_purpose only with stdout_secret.
         For destructive or system-level commands you should explicitly confirm with the user
         before invoking.
     """.trimIndent().replace("\n", " "),
@@ -252,7 +253,7 @@ fun sshExecSavedTool(
                 })
                 put("stdout_secret", buildJsonObject {
                     put("type", "string")
-                    put("description", "Capture complete successful stdout directly into a NEW vault entry; no stdout/stderr is returned, even on failure. No background or overwrite. Output only the secret, no labels. Bytes including trailing newlines are preserved. Use secret_show for the local result card.")
+                    put("description", "Optional new name (1-64 letters A-Z, a-z, digits or underscore). Omit for ordinary output. Capture complete successful stdout directly into a NEW vault entry; no stdout/stderr is returned, even on failure. No background or overwrite. Output only the secret, no labels. Bytes including trailing newlines are preserved. Use secret_show for the local result card.")
                 })
                 putSecretPurpose("stdout_secret_purpose")
                 put("background", buildJsonObject {
@@ -265,10 +266,14 @@ fun sshExecSavedTool(
                 })
             },
             required = listOf("name", "command"),
+            preserveOptionalFields = true,
         )
     },
     execute = { input ->
-        val p = input.jsonObject
+        val p = input.jsonObject.normalizeSshArguments()
+        p.sshArgumentProblem()?.let { code ->
+            return@Tool listOf(UIMessagePart.Text(buildJsonObject { put("error", code) }.toString()))
+        }
         val name = p["name"]?.jsonPrimitive?.contentOrNull ?: error("name is required")
         val command = p["command"]?.jsonPrimitive?.contentOrNull ?: error("command is required")
         if (allowedNames != null && name !in allowedNames) {

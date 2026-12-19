@@ -56,6 +56,31 @@ class ResponseApiRequestMessageTest {
         api = ResponseAPI(OkHttpClient())
     }
 
+    @Test
+    fun `optional fields opt out of Responses strict normalization per tool`() {
+        val schema = InputSchema.Obj(
+            properties = buildJsonObject {
+                put("command", buildJsonObject { put("type", "string") })
+                put("stdout_secret", buildJsonObject { put("type", "string") })
+            },
+            required = listOf("command"),
+        )
+        val tool = Tool("example", "test", parameters = { schema }) { emptyList() }
+        val ssh = tool.copy(name = "ssh_exec_saved", parameters = { schema.copy(preserveOptionalFields = true) })
+        val params = TextGenerationParams(
+            model = Model(modelId = "gpt-6.3-astra", abilities = listOf(ModelAbility.TOOL)),
+            tools = listOf(ssh, tool),
+        )
+        val body = api.buildRequestBody(ProviderSetting.OpenAI(useResponseApi = true), listOf(UIMessage.user("date")), params, stream = true)
+        val tools = body.getValue("tools").jsonArray
+        val saved = tools[0].jsonObject
+        assertEquals(kotlinx.serialization.json.JsonPrimitive(false), saved["strict"])
+        assertFalse("strict" in tools[1].jsonObject)
+        val parameters = saved.getValue("parameters").jsonObject
+        assertFalse("preserveOptionalFields" in parameters)
+        assertEquals("command", parameters.getValue("required").jsonArray.single().jsonPrimitive.content)
+    }
+
     // Helper to invoke buildMessages method
     private fun invokeBuildMessages(
         messages: List<UIMessage>,
