@@ -88,7 +88,7 @@ internal class TomcBm25(documents: List<List<String>>) {
     // One node per (term, document), newest first. The head carries document frequency.
     // Appending a segment never invalidates counts; IDF and average length are query-time values.
     private class Posting(val slot: Int, val count: Int, val older: Posting?) {
-        val frequency = (older?.frequency ?: 0) + 1
+        val frequency: Int = (older?.frequency ?: 0) + 1
     }
 
     private val postings = HashMap<String, Posting>()
