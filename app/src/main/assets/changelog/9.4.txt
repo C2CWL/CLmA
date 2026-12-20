@@ -1,0 +1,8 @@
+## CLmA 9.4
+
+- 优化悬浮条材质：柔和哑光、透光玻璃与轻量头像描边 (#787)
+- 优化冷记忆、TOMC 与对话交接的批量检索，共用 Rust 核心 (#788)
+
+## Changes
+- Refine floating bar materials with matte, glass and avatar outline (#787)
+- Speed up cold memory, TOMC and handoff search with a shared Rust core (#788)
