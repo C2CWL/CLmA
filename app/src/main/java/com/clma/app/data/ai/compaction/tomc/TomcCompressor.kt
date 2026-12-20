@@ -131,11 +131,11 @@ internal object TomcCompressor {
         if (turns.isEmpty() || budgetChars <= 0) return emptyList()
         val anchor = turns.last().text.take(RECENT_QUERY_CHARS)
         val queryTokens = TomcTokenizer.tokens(query) + TomcTokenizer.tokens(anchor)
-        val index = TomcBm25(turns.map { TomcTokenizer.tokens(it.text) })
 
         val order = LinkedHashSet<Int>()
         order += turns.lastIndex
-        val scored = index.rankScored(queryTokens)
+        val scored = TomcBm25.rankTexts(turns.map { it.text }, queryTokens)
+        val matched = scored.mapTo(HashSet()) { it.first }
         val best = scored.firstOrNull()?.second ?: 0.0
         for ((position, weight) in scored) {
             if (best <= 0.0 || weight < best * MATCH_RATIO) break
@@ -146,12 +146,11 @@ internal object TomcCompressor {
         for (position in turns.indices.reversed()) {
             if (filled >= RECENT_FILL_LIMIT) break
             if (position in order) continue
-            if (index.score(queryTokens, position) > 0.0) continue
+            if (position in matched) continue
             order += position
             filled += 1
         }
 
-        val tokenSets = turns.map { TomcTokenizer.tokens(it.text).toSet() }
         val picked = ArrayList<Pair<TomcTurn, String>>()
         val pickedTokens = ArrayList<Set<String>>()
         var used = 0
@@ -159,7 +158,7 @@ internal object TomcCompressor {
             val turn = turns.getOrNull(position) ?: continue
             // Near-duplicate suppression: a thread of "第 1 轮… / 第 2 轮…" turns is one piece of
             // information repeated forty times, and quoting three of them says nothing new.
-            val tokens = tokenSets[position]
+            val tokens = TomcTokenizer.tokens(turn.text).toSet()
             val redundant = tokens.isNotEmpty() && pickedTokens.any { previous ->
                 tokens.count { it in previous } * 5 >= tokens.size * 4
             }

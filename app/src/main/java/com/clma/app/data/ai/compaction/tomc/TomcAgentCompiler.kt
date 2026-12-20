@@ -71,17 +71,19 @@ internal object TomcAgentCompiler {
                 "Source IDs identify original messages and lines. Omitted content remains in conversation storage.\n"
             if (estimate(header) > budgetTokens) return Result("", 0, units.size)
             val unique = latest.filterNot(state::isSuperseded).sortedDescending()
-            val scores = index.rankScored(TomcTokenizer.tokens(query))
-                .associate { (slot, score) -> latest[slot] to score }
+            val scores = DoubleArray(units.size)
+            index.scores(TomcTokenizer.tokens(query)).forEachIndexed { slot, score ->
+                scores[latest[slot]] = score
+            }
             val stateBudget = (budgetTokens - estimate(header)) / 3
             val stateRows = state.render(query, stateBudget)
             val stateText = stateRows.joinToString("") { it.text + "\n" }
             val prefix = header + stateText
             val canonical = IntArray(units.size) { latest[slotByUnit[it]] }
-            val relevant = unique.filter { (scores[it] ?: 0.0) > 0.0 }
-                .sortedWith(compareByDescending<Int> { scores[it] ?: 0.0 }.thenByDescending { it })
+            val relevant = unique.filter { scores[it] > 0.0 }
+                .sortedWith(compareByDescending<Int> { scores[it] }.thenByDescending { it })
             fun ranked(candidates: List<Int>) = candidates.sortedWith(
-                compareByDescending<Int> { scores[it] ?: 0.0 }.thenByDescending { it }
+                compareByDescending<Int> { scores[it] }.thenByDescending { it }
             )
             val chosen = linkedSetOf<Int>()
             val chosenCanonical = hashSetOf<Int>()

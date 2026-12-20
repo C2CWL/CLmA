@@ -207,6 +207,14 @@ jobs:
         run: |
           pnpm exec tsx --test tests/*.test.ts
 
+      - name: Test retrieval core and build both Android ABIs
+        working-directory: rust-core
+        run: |
+          rustup target add aarch64-linux-android x86_64-linux-android
+          cargo test --locked
+          cargo build --locked --release
+          bash build-android.sh
+
       # Single Gradle invocation: one daemon, one configuration phase. Build only
       # the shipping variant ("clma", formerly "pure": R8 + optimized resource shrinking, keep rules
       # in src/main/keepRules) and run the JVM unit tests against that same variant.
@@ -237,7 +245,20 @@ jobs:
             :material3:testDebugUnitTest :oauth:testDebugUnitTest :search:testDebugUnitTest \
             :speech:testDebugUnitTest :web:testDebugUnitTest :workspace:testDebugUnitTest"
           # --continue: one failing module must not hide the results of the others.
-          ./gradlew :app:assembleClma :app:testClmaUnitTest $LIB_TESTS --continue $FLAGS --stacktrace
+          ./gradlew -PrustRetrieval :app:assembleClma :app:testClmaUnitTest $LIB_TESTS --continue $FLAGS --stacktrace
+          grep -h "Retrieval host median" app/build/test-results/testClmaUnitTest/*RetrievalTest.xml || echo "::warning::Host timing not captured"
+
+      - name: Verify packaged retrieval libraries
+        run: |
+          cd app/build/outputs/apk/clma
+          for abi in arm64-v8a x86_64; do
+            lib="lib/$abi/libclma_retrieval.so"
+            for variant in "$abi" universal; do
+              apk="app-$variant-clma-unsigned.apk"
+              unzip -tq "$apk" "$lib"
+              unzip -l "$apk" "$lib"
+            done
+          done
 
       - name: Verify TranslateKit JNI after R8
         run: |

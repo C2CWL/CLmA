@@ -20,6 +20,7 @@ plugins {
 // master pushes and pull requests keep it as the release gate. `./gradlew lint`
 // runs the full report locally.
 val skipLintVital = providers.gradleProperty("skipLintVital").isPresent
+val rustRetrieval = providers.gradleProperty("rustRetrieval").isPresent
 val providerCompatKey = providers.environmentVariable("CLMA_PROVIDER_COMPAT_PUBLIC_KEY").orElse("").get()
 require(providerCompatKey.length <= 256 && providerCompatKey.matches(Regex("[A-Za-z0-9+/=]*"))) {
     "CLMA_PROVIDER_COMPAT_PUBLIC_KEY must be a Base64 SPKI public key"
@@ -149,6 +150,7 @@ android {
         aidl = true
     }
     sourceSets {
+        if (rustRetrieval) getByName("main").jniLibs.directories.add("$rootDir/rust-core/target/android")
         getByName("androidTest").assets.directories.add("$projectDir/schemas")
     }
     androidResources {
@@ -431,4 +433,13 @@ dependencies {
     androidTestImplementation(libs.androidx.room.testing)
     debugImplementation(libs.androidx.ui.tooling)
     debugImplementation(libs.androidx.ui.test.manifest)
+}
+// With the Rust toolchain enabled, run the real bridge against JVM reference results.
+if (rustRetrieval) {
+    val retrievalLibs = rootProject.file("rust-core/target/release")
+    tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+        inputs.file(retrievalLibs.resolve("libclma_retrieval.so"))
+        systemProperty("java.library.path", retrievalLibs.absolutePath)
+        systemProperty("clma.testRustRetrieval", "true")
+    }
 }

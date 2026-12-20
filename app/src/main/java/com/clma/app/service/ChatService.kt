@@ -3354,10 +3354,11 @@ class ChatService(
             },
         ).toMutableList()
 
-        // Keyword search joins the exact-name tools. There is no index and no model: the call
+        // Reuse unchanged chunks within this tool set, but always read a fresh snapshot. The call
         // lists the directory, reads the Markdown files and scores them with BM25 on the spot, so
         // a note is searchable the instant it is written. An unreadable directory is reported by
         // the envelope rather than thrown, so the model still knows to fall back to memory_index.
+        val retrieval = ColdMemoryLexicalSearch.Session()
         tools += buildMemorySearchTool(
             dirLabel = "assistant-memory/${assistant.id}",
             search = { query, limit ->
@@ -3368,7 +3369,7 @@ class ChatService(
                                 ColdMemoryLexicalSearch.Document(name = file.name, text = text)
                             }
                         }
-                    ColdMemoryLexicalSearch.search(documents, query, limit)
+                    retrieval.search(documents, query, limit)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
