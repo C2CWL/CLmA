@@ -1,0 +1,10 @@
+## CLmA 9.5
+
+- 修复选择模型时收藏排序拖动失效
+- 修复侧栏历史聊天滚动时与搜索栏和底部头像重叠
+- 修复重试或切换模型后用量明细将新首发归入其他调用
+
+## Changes
+- Fix favorite reordering drag in model picker
+- Fix sidebar chat list overlapping search bar and bottom avatar while scrolling
+- Fix usage details misattributing new first calls after retry or model switch
