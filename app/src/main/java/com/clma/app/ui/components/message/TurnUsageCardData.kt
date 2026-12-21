@@ -48,18 +48,31 @@ internal fun usageCardLastContext(calls: List<UsageCallView>, modelKey: String):
         ?: (call.inputTokens.toLong() + call.outputTokens)).takeIf { it > 0 }
 }
 
-/** Select the opening model call by purpose, not by an earlier background call's timestamp. */
+internal data class ChatCallGroup(val calls: List<UsageCallView>) {
+    val opening = calls.firstOrNull { it.purpose == UsagePurpose.MAIN.name }
+    val toolContinuations = calls.filter { it.purpose == UsagePurpose.TOOL_LOOP.name }
+    val tokens = calls.sumOf { it.inputTokens.toLong() + it.outputTokens }
+}
+
 internal data class TurnCallDetails(
-    val opening: UsageCallView?,
-    val toolContinuations: List<UsageCallView>,
+    val groups: List<ChatCallGroup>,
     val other: List<UsageCallView>,
 )
 
+/** A retry can reuse the user message (and even the model). Only MAIN starts a new group. */
 internal fun usageCardCallDetails(calls: List<UsageCallView>): TurnCallDetails {
-    val first = calls.indexOfFirst { it.purpose == UsagePurpose.MAIN.name }
-    return TurnCallDetails(
-        opening = calls.getOrNull(first),
-        toolContinuations = calls.filter { it.purpose == UsagePurpose.TOOL_LOOP.name },
-        other = calls.filterIndexed { index, call -> index != first && call.purpose != UsagePurpose.TOOL_LOOP.name },
-    )
+    val groups = mutableListOf<MutableList<UsageCallView>>()
+    val other = mutableListOf<UsageCallView>()
+    for (call in calls) {
+        when (call.purpose) {
+            UsagePurpose.MAIN.name -> groups.add(mutableListOf(call))
+            UsagePurpose.TOOL_LOOP.name -> {
+                // A missing usage report for the opening call must not hide follow-ups.
+                if (groups.isEmpty()) groups.add(mutableListOf())
+                groups.last().add(call)
+            }
+            else -> other.add(call)
+        }
+    }
+    return TurnCallDetails(groups.map(::ChatCallGroup), other)
 }

@@ -251,7 +251,7 @@ private fun TurnUsagePopoverContent(
     val colors = MaterialTheme.colorScheme
     val parts = remember(usage.calls) { usageCardInput(usage.calls) }
     val details = remember(usage.calls) { usageCardCallDetails(usage.calls) }
-    var toolsExpanded by remember { mutableStateOf(false) }
+    var expandedGroups by remember(footer.startedAtMs) { mutableStateOf(emptySet<Int>()) }
     var otherExpanded by remember { mutableStateOf(false) }
     val reasoning = remember(usage.calls) {
         usage.calls.sumOf { (it.reasoningTokens ?: 0).coerceIn(0, it.outputTokens.coerceAtLeast(0)).toLong() }
@@ -364,28 +364,40 @@ private fun TurnUsagePopoverContent(
                 compactionTools.forEach { ContextCompactionUsageDetail(it) }
             }
         }
-        if (details.opening != null || details.toolContinuations.isNotEmpty() || details.other.isNotEmpty()) {
-            item { UsageDivider() }
-            details.opening?.let { call ->
-                item(key = "opening") {
-                    UsageCallSummaryRow(call, titleOverride = stringResource(R.string.chat_usage_call_opening))
+        if (details.groups.isNotEmpty() || details.other.isNotEmpty()) {
+            details.groups.forEachIndexed { index, group ->
+                item { UsageDivider() }
+                if (details.groups.size > 1) {
+                    item(key = "group-$index") {
+                        UsageMetric(
+                            stringResource(R.string.chat_usage_chat_group, index + 1),
+                            stringResource(R.string.chat_message_turn_value_tokens, number.format(group.tokens)),
+                            prominent = true,
+                        )
+                    }
                 }
-            }
-            if (details.toolContinuations.isNotEmpty()) {
-                item(key = "tools-toggle") {
-                    UsageCallGroupHeader(
-                        title = pluralStringResource(
-                            R.plurals.chat_usage_tool_continuations,
-                            details.toolContinuations.size,
-                            details.toolContinuations.size,
-                        ),
-                        expanded = toolsExpanded,
-                        onToggle = { toolsExpanded = !toolsExpanded },
-                    )
+                group.opening?.let { call ->
+                    item(key = "opening-$index") {
+                        UsageCallSummaryRow(call, titleOverride = stringResource(R.string.chat_usage_call_opening))
+                    }
                 }
-                if (toolsExpanded) items(details.toolContinuations) { call -> UsageCallSummaryRow(call) }
+                val tools = group.toolContinuations
+                if (tools.isNotEmpty()) {
+                    val expanded = index in expandedGroups
+                    item(key = "tools-toggle-$index") {
+                        UsageCallGroupHeader(
+                            title = pluralStringResource(R.plurals.chat_usage_tool_continuations, tools.size, tools.size),
+                            expanded = expanded,
+                            onToggle = {
+                                expandedGroups = if (expanded) expandedGroups - index else expandedGroups + index
+                            },
+                        )
+                    }
+                    if (expanded) items(tools) { call -> UsageCallSummaryRow(call) }
+                }
             }
             if (details.other.isNotEmpty()) {
+                item { UsageDivider() }
                 item(key = "other-toggle") {
                     UsageCallGroupHeader(
                         title = pluralStringResource(R.plurals.chat_usage_other_calls, details.other.size, details.other.size),
@@ -468,6 +480,9 @@ private fun UsageCallSummaryRow(call: UsageCallView, titleOverride: String? = nu
     ) {
         Column(Modifier.weight(1f)) {
             Text(titleOverride ?: stringResource(usagePurposeLabelRes(call.purpose)), style = MaterialTheme.typography.bodySmall, color = colors.onSurface)
+            call.modelKey?.takeIf { it.isNotBlank() }?.let { model ->
+                Text(model, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+            }
             val cacheText = if (!call.cachedTokensReported) {
                 stringResource(R.string.chat_message_turn_cache_unknown)
             } else if (call.inputTokens > 0) {
