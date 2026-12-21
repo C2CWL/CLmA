@@ -44,4 +44,14 @@ class ModelPickerLogicTest {
         assertNull(favoriteMove(2, 3, 2, false))
         assertNull(favoriteMove(0, 0, 0, false))
     }
+
+    @Test
+    fun draggingAcrossFilteredFavoritesPreservesHiddenSlots() {
+        val (hidden, a, b, c) = List(4) { Model().id }
+        val stored = listOf(a, hidden, b, c)
+        val moved = reorderFavorites(stored, listOf(a, b, c), 0, 2)
+        assertEquals(listOf(b, hidden, c, a), moved)
+        assertEquals(stored, reorderFavorites(moved, listOf(b, c, a), 2, 0))
+        assertEquals(moved, reorderFavorites(moved, listOf(a, b, c), 0, 2))
+    }
 }

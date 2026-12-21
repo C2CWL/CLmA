@@ -292,6 +292,16 @@ internal fun favoriteMove(from: Int, to: Int, count: Int, noProviders: Boolean):
     return if (from in rows && to in rows) (from - start) to (to - start) else null
 }
 
+// Permute only visible slots; other model types keep their positions.
+internal fun reorderFavorites(stored: List<Uuid>, visible: List<Uuid>, from: Int, to: Int): List<Uuid> {
+    val included = visible.toSet()
+    if (stored.filter { it in included } != visible) return stored
+    val moved = visible.toMutableList()
+    moved.add(to, moved.removeAt(from))
+    val replacements = moved.iterator()
+    return stored.map { if (it in included) replacements.next() else it }
+}
+
 private fun List<ProviderSetting>.pickerGroups(type: ModelType, query: String? = null) =
     associate { source ->
         source.id to source.models.fastFilter { candidate ->
@@ -335,10 +345,10 @@ private fun ColumnScope.PickerBody(
     val list = rememberLazyListState(initialFirstVisibleItemIndex = initial)
     val drag = rememberReorderableLazyListState(list) { origin, destination ->
         favoriteMove(origin.index, destination.index, favorites.size, sources.isEmpty())?.let { (from, to) ->
-            // The stored order includes favorites hidden by the type filter.
-            val ids = settings.favoriteModels.toMutableList()
-            ids.add(to, ids.removeAt(from))
-            scope.launch { store.update { it.copy(favoriteModels = ids) } }
+            val visible = favorites.map { it.first.id }
+            store.update { current ->
+                current.copy(favoriteModels = reorderFavorites(current.favoriteModels, visible, from, to))
+            }
         }
     }
     val feedback = LocalHapticFeedback.current
@@ -375,19 +385,27 @@ private fun ColumnScope.PickerBody(
             }
             items(favorites, key = { "favorite:${it.first.id}" }) { (entry, source) ->
                 ReorderableItem(state = drag, key = "favorite:${entry.id}") { moving ->
-                    PickerRow(
-                        entry, source, type, selectedId == entry.id, choose, dismiss,
-                        Modifier.scale(if (moving) 0.95f else 1f).animateItem(),
+                    val editing = sortable && sorting
+                    val start: (Offset) -> Unit = {
+                        feedback.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                    }
+                    val stop = { feedback.performHapticFeedback(HapticFeedbackType.GestureEnd) }
+                    Row(
+                        Modifier.fillMaxWidth().scale(if (moving) 0.95f else 1f),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        FavoriteButton(true) { changeFavorite(entry.id, true) }
-                        if (sortable && sorting) {
+                        PickerRow(
+                            entry, source, type, selectedId == entry.id, choose, dismiss,
+                            Modifier.weight(1f).longPressDraggableHandle(
+                                enabled = editing, onDragStarted = start, onDragStopped = stop,
+                            ),
+                            sorting = editing,
+                        ) {
+                            FavoriteButton(true) { changeFavorite(entry.id, true) }
+                        }
+                        if (editing) {
                             DragGrip(
-                                Modifier.size(width = 32.dp, height = 44.dp).longPressDraggableHandle(
-                                    onDragStarted = {
-                                        feedback.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
-                                    },
-                                    onDragStopped = { feedback.performHapticFeedback(HapticFeedbackType.GestureEnd) },
-                                )
+                                Modifier.size(48.dp).draggableHandle(onDragStarted = start, onDragStopped = stop)
                             )
                         }
                     }
@@ -571,22 +589,24 @@ private fun PickerRow(
     choose: (Model) -> Unit,
     dismiss: () -> Unit,
     modifier: Modifier,
+    sorting: Boolean = false,
     actions: @Composable RowScope.() -> Unit,
 ) {
     val navigator = LocalNavController.current
     val interactions = remember { MutableInteractionSource() }
+    val selection = if (sorting) Modifier else Modifier.combinedClickable(
+        interactionSource = interactions,
+        indication = LocalIndication.current,
+        onClick = { choose(entry) },
+        onLongClickLabel = stringResource(R.string.model_picker_open_provider_settings),
+        onLongClick = {
+            dismiss()
+            navigator.navigate(Screen.SettingProviderDetail(source.id.toString()))
+        },
+    )
     Row(
         modifier.selectionFrame(chosen).semantics { selected = chosen }
-            .combinedClickable(
-                interactionSource = interactions,
-                indication = LocalIndication.current,
-                onClick = { choose(entry) },
-                onLongClickLabel = stringResource(R.string.model_picker_open_provider_settings),
-                onLongClick = {
-                    dismiss()
-                    navigator.navigate(Screen.SettingProviderDetail(source.id.toString()))
-                },
-            ).padding(start = 10.dp, top = 6.dp, end = 4.dp, bottom = 0.dp),
+            .then(selection).padding(start = 10.dp, top = 6.dp, end = 4.dp, bottom = 0.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.Top,
     ) {
