@@ -69,6 +69,7 @@ internal fun TurnUsageLine(
         if (totals != null) {
             AnimatedVisibility(visible = open) {
                 Column(Modifier.padding(top = 2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    TurnInterjectionDetails(footer.interjectionTimesMs)
                     UsageCoverageHint(footer.running)
                     for (call in totals.calls) CallBreakdown(call)
                     CollapseLink { open = false }

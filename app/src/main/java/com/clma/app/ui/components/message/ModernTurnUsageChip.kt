@@ -276,18 +276,28 @@ private fun TurnUsagePopoverContent(
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         item {
-            Text(
-                stringResource(R.string.chat_message_turn_usage_title),
-                style = MaterialTheme.typography.labelMedium,
-                color = colors.onSurfaceVariant,
-            )
+            Surface(shape = RoundedCornerShape(12.dp), color = colors.primaryContainer) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)) {
+                    Text(
+                        stringResource(R.string.chat_message_turn_usage_title),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                    Text(
+                        stringResource(R.string.chat_message_turn_summary_total),
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                    Text(
+                        stringResource(R.string.chat_message_turn_value_tokens, number.format(usage.inputTokens + usage.outputTokens)),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+        }
+        if (footer.interjectionTimesMs.isNotEmpty()) {
+            item { TurnInterjectionDetails(footer.interjectionTimesMs) }
         }
         item {
-            UsageMetric(
-                stringResource(R.string.chat_message_turn_summary_total),
-                stringResource(R.string.chat_message_turn_value_tokens, number.format(usage.inputTokens + usage.outputTokens)),
-                prominent = true,
-            )
             if (window != null && contextTokens != null) {
                 val percent = (contextTokens * 100.0 / window).roundToInt()
                 Text(

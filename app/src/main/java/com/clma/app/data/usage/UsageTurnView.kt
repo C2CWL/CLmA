@@ -126,6 +126,7 @@ data class TurnFooter(
     val startedAtMs: Long,
     val finishedAtMs: Long?,
     val running: Boolean,
+    val interjectionTimesMs: List<Long> = emptyList(),
 ) {
     /** End-to-end time to the earliest measured reply text or reasoning, excluding auxiliary calls. */
     val firstOutputMs: Long?
@@ -297,6 +298,7 @@ object UsageTurnViewFactory {
                 startedAtMs = startMs,
                 finishedAtMs = if (running) null else assistant.finishedAtMs,
                 running = running,
+                interjectionTimesMs = turn.interjectionTimesMs.toList(),
             )
         }
         return result
@@ -306,6 +308,7 @@ object UsageTurnViewFactory {
     private data class TurnSpan(
         val startMs: Long,
         var lastAssistant: TurnNode? = null,
+        val interjectionTimesMs: MutableList<Long> = mutableListOf(),
     )
 
     /**
@@ -319,7 +322,10 @@ object UsageTurnViewFactory {
             if (node.role == MessageRole.USER) {
                 val interjection =
                     hasUnfinishedAssistantBefore(nodes, index) && hasAssistantContinuationAfter(nodes, index)
-                if (interjection) return@forEachIndexed
+                if (interjection) {
+                    current?.interjectionTimesMs?.add(node.createdAtMs)
+                    return@forEachIndexed
+                }
                 current?.let { turns += it }
                 current = TurnSpan(startMs = node.createdAtMs)
                 return@forEachIndexed
