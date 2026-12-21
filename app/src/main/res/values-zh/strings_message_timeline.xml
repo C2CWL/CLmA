@@ -3,4 +3,5 @@
     <string name="chat_message_time_sent">发送 %1$s</string>
     <string name="chat_message_time_started">开始 %1$s</string>
     <string name="chat_message_time_finished">结束 %1$s</string>
+    <string name="chat_turn_interjections">插话 %1$d 次</string>
 </resources>

@@ -48,7 +48,10 @@ private fun interjectionParts(message: UIMessage): List<UIMessagePart> =
         if (part is UIMessagePart.Text) {
             part.copy(
                 metadata = JsonObject(
-                    part.metadata.orEmpty() + ("rikkahub.interjection" to JsonPrimitive(true)),
+                    part.metadata.orEmpty() + mapOf(
+                        "rikkahub.interjection" to JsonPrimitive(true),
+                        "clma.interjectionAt" to JsonPrimitive(message.createdAt.toString()),
+                    ),
                 ),
             )
         } else {

@@ -383,6 +383,7 @@ fun ChatMessage(
         }
 
         ChatMessageTimeline(
+            interjectionCount = turnFooter?.interjectionTimesMs?.size ?: 0,
             message = message,
             loading = loading,
             modifier = Modifier.padding(horizontal = 8.dp),
@@ -1045,7 +1046,7 @@ internal fun InterjectionCard(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
         ) {
             Text(
-                text = stringResource(R.string.chat_interjection_label),
+                text = interjectionLabel(part),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.primary,
             )

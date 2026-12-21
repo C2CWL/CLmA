@@ -3,4 +3,5 @@
     <string name="chat_message_time_sent">傳送 %1$s</string>
     <string name="chat_message_time_started">開始 %1$s</string>
     <string name="chat_message_time_finished">結束 %1$s</string>
+    <string name="chat_turn_interjections">插話 %1$d 次</string>
 </resources>

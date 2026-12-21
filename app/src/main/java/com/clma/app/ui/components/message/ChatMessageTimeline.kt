@@ -2,6 +2,7 @@ package com.clma.app.ui.components.message
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -18,6 +19,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.clma.ai.core.MessageRole
 import com.clma.ai.ui.UIMessage
+import com.clma.ai.ui.UIMessagePart
+import kotlinx.serialization.json.JsonPrimitive
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
 import com.clma.ai.ui.isEmptyUIMessage
 import com.clma.app.R
 import com.clma.app.ui.context.LocalSettings
@@ -56,24 +62,78 @@ internal fun ChatMessageTimeline(
     loading: Boolean,
     modifier: Modifier = Modifier,
     photoShown: Boolean = false,
+    interjectionCount: Int = 0,
 ) {
     val settings = LocalSettings.current.displaySetting
     val entries = messageTimeline(message, settings.showDateTimeInMessage, settings.showMessageEndTime, loading)
-    if (entries.isEmpty()) return
+    val showCount = settings.showDateTimeInMessage && interjectionCount > 0
+    if (entries.isEmpty() && !showCount) return
 
-    FlowRow(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        entries.forEach { entry ->
-            val label = when (entry.kind) {
-                MessageTimeKind.SENT -> R.string.chat_message_time_sent
-                MessageTimeKind.STARTED -> R.string.chat_message_time_started
-                MessageTimeKind.FINISHED -> R.string.chat_message_time_finished
+    FlowRow(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+        itemVerticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+    ) {
+        entries.firstOrNull()?.takeUnless { it.kind == MessageTimeKind.FINISHED }?.let {
+            TimelineEntry(it, photoShown)
+        }
+        if (showCount) {
+            Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.tertiaryContainer) {
+                Text(
+                    stringResource(R.string.chat_turn_interjections, interjectionCount),
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                )
             }
-            MessageTimeLabel(
-                text = stringResource(label, entry.time.toJavaLocalDateTime().toMessageTimeString()),
-                photoShown = photoShown,
-            )
+        }
+        entries.lastOrNull()?.takeIf { it.kind == MessageTimeKind.FINISHED }?.let {
+            TimelineEntry(it, photoShown)
         }
     }
+}
+
+@Composable
+private fun TimelineEntry(entry: MessageTimeEntry, photoShown: Boolean) {
+    val label = when (entry.kind) {
+        MessageTimeKind.SENT -> R.string.chat_message_time_sent
+        MessageTimeKind.STARTED -> R.string.chat_message_time_started
+        MessageTimeKind.FINISHED -> R.string.chat_message_time_finished
+    }
+    MessageTimeLabel(stringResource(label, entry.time.toJavaLocalDateTime().toMessageTimeString()), photoShown)
+}
+
+@Composable
+internal fun TurnInterjectionDetails(times: List<Long>) {
+    if (times.isEmpty()) return
+    val colors = MaterialTheme.colorScheme
+    Surface(shape = RoundedCornerShape(12.dp), color = colors.tertiaryContainer) {
+        androidx.compose.foundation.layout.Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(stringResource(R.string.chat_turn_interjections, times.size), style = MaterialTheme.typography.labelMedium)
+            if (LocalSettings.current.displaySetting.showDateTimeInMessage) {
+                val zone = java.time.ZoneId.systemDefault()
+                val clock = java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss").withZone(zone)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    times.forEachIndexed { index, ms ->
+                        val time = clock.format(java.time.Instant.ofEpochMilli(ms))
+                        Text("#${index + 1}  $time", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun interjectionLabel(part: UIMessagePart.Text): String {
+    val label = stringResource(R.string.chat_interjection_label)
+    if (!LocalSettings.current.displaySetting.showDateTimeInMessage) return label
+    val raw = (part.metadata?.get("clma.interjectionAt") as? JsonPrimitive)?.content ?: return label
+    val time = runCatching { LocalDateTime.parse(raw) }.getOrNull() ?: return label
+    return "$label  ·  ${time.toJavaLocalDateTime().toMessageTimeString()}"
 }
 
 @OptIn(ExperimentalTextApi::class)

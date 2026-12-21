@@ -526,6 +526,7 @@ class UsageTurnViewTest {
         val footers = UsageTurnViewFactory.footersFor(nodes, records)
 
         assertEquals(1, footers.size)
+        assertEquals(listOf(3_000L, 4_000L), footers.getValue("a2").interjectionTimesMs)
         assertEquals(30L, footers.getValue("a2").usage!!.inputTokens)
     }
 }
