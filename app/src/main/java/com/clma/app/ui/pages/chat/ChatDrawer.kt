@@ -66,7 +66,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -106,13 +105,8 @@ import com.clma.app.ui.components.ui.AssistantAvatar
 import com.clma.app.ui.components.ui.frostedPlate
 import com.clma.app.ui.components.message.WallpaperOnlySelection
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.unit.Dp
 import com.clma.app.ui.context.LocalToaster
 import com.clma.app.ui.context.Navigator
 import com.dokar.sonner.ToastType
@@ -125,7 +119,6 @@ import com.clma.app.ui.hooks.EditStateContent
 import com.clma.app.ui.hooks.readBooleanPreference
 import com.clma.app.ui.hooks.useEditState
 import com.clma.app.utils.navigateToChatPage
-import com.clma.app.utils.toDp
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 import com.composables.icons.lucide.FolderPlus
@@ -285,12 +278,6 @@ fun ChatDrawerContent(
     // 与顶部标题点击共享，见 ChatDrawerVM.conversationToRename
     val conversationToRename by drawerVm.conversationToRename.collectAsStateWithLifecycle()
 
-    var bottomBarHeightPx by remember { mutableStateOf(0) }
-    val bottomBarHeight = with(LocalDensity.current) { bottomBarHeightPx.toDp() }
-    // 上方功能区固定悬浮在顶部，对话列表从其下方滚过；用实测高度给列表留出顶部空间。
-    var topAreaHeightPx by remember { mutableStateOf(0) }
-    val topAreaHeight = with(LocalDensity.current) { topAreaHeightPx.toDp() }
-
     // 整块抽屉做成磨砂：面板半透明，背后的聊天页被均匀虚化；上下的通透玻璃卡片与它拉开层次。
     val drawerShape = RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp)
     val drawerBlurStyle = HazeBlurStyle.Material3 {
@@ -449,7 +436,7 @@ fun ChatDrawerContent(
         }
     }
 
-    // 上方功能区：固定悬浮在抽屉顶部；对话列表从其下方滚过。
+    // 上方功能区：固定在列表上方。
     val drawerTopArea: @Composable () -> Unit = {
         if (drawerCapsules) {
             Column(
@@ -467,7 +454,7 @@ fun ChatDrawerContent(
                 drawerBanners()
 
                 // 上方功能区：一块 M3 填充卡片（阴影视作悬浮）。这里刻意不用 hazeGlass——两张固定
-                // 卡片下方没有可折射的内容（对话列表为它们留了上下 padding），空背板会让玻璃把
+                // 卡片下方没有可折射的内容，空背板会让玻璃把
                 // 自己的边缘渲染成一圈灰边，卡片中心与边缘出现明显色差，所以直接换成纯色卡片。
                 // Over a photo (API 31+) the card is frosted instead. No shadow then: it would show
                 // through the translucent tint as a grey rim.
@@ -544,33 +531,27 @@ fun ChatDrawerContent(
                     onAgentModeChange = { vm.setAgentModeEnabled(it) },
                 )
             }
-            // 列表铺满整块，从上下玻璃卡片下方滚过；上方功能区固定悬浮，底部功能区浮在列表之上。
-            Box(
+            // 固定上下操作区，列表只占剩余高度，避免滚动时文字透过玻璃控件。
+            Column(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
             ) {
+                Column(Modifier.fillMaxWidth()) {
+                    drawerTopArea()
+                }
+
                 ConversationList(
                     current = current,
                     conversations = conversations,
                     subAgentConversations = subAgentConversations,
                     conversationJobs = conversationJobs.keys,
                     listState = conversationListState,
-                    contentPadding = PaddingValues(top = topAreaHeight + 12.dp, bottom = bottomBarHeight + 12.dp),
+                    contentPadding = PaddingValues(vertical = 12.dp),
                     modifier = Modifier
-                        .fillMaxSize()
-                        .then(
-                            // 胶囊路径没有底板挡在列表前面，所以让列表自己在控件所在的那一段淡出；
-                            // 卡片路径由卡片遮挡，保持原来的硬边界。
-                            if (drawerCapsules) {
-                                Modifier.drawerFadeEdges(
-                                    topFade = topAreaHeight,
-                                    bottomFade = bottomBarHeight,
-                                )
-                            } else {
-                                Modifier
-                            }
-                        ),
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .clipToBounds(),
                     onClick = {
                         navigateToChatPage(navController, it.id)
                     },
@@ -608,16 +589,6 @@ fun ChatDrawerContent(
                     onToggleSelect = { toggleSelected(it) },
                     onEnterSelection = { enterSelection(it) },
                 )
-
-                // 上方功能区：固定悬浮在抽屉顶部，对话列表从其下方滚过时被玻璃折射虚化。
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxWidth()
-                        .onSizeChanged { topAreaHeightPx = it.height },
-                ) {
-                    drawerTopArea()
-                }
 
                 // Flat action grid stays above the gesture navigation area.
                 val bottomBarShape = RoundedCornerShape(20.dp)
@@ -733,14 +704,12 @@ fun ChatDrawerContent(
                 }
                 Column(
                     modifier = Modifier
-                        .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .padding(
                             horizontal = if (selectionMode) 0.dp else if (drawerCapsules) 12.dp else 8.dp,
                             vertical = if (selectionMode) 0.dp else 8.dp,
                         )
-                        .navigationBarsPadding()
-                        .onSizeChanged { bottomBarHeightPx = it.height },
+                        .navigationBarsPadding(),
                 ) {
                     drawerBottomContent()
                 }
@@ -1593,31 +1562,3 @@ private fun AssistantItem(
         }
     }
 }
-
-/** 胶囊底色。比面板亮一档，但不加描边和阴影——它不该再读成一张卡。 */
-/**
- * 让列表在顶部/底部控件所在的那一段淡出。
- *
- * 卡片被拿掉以后，滚过去的文字会直接穿过胶囊之间的缝隙。这里用 DstIn 只擦列表自己的像素，
- * 所以不需要知道背后是纯色面板还是照片壁纸；换成一层渐变色盖上去，浅色主题下又会变成
- * 之前在聊天页顶部见过的那种白雾。
- */
-private fun Modifier.drawerFadeEdges(topFade: Dp, bottomFade: Dp): Modifier = this
-    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-    .drawWithContent {
-        drawContent()
-        if (size.height <= 0f) return@drawWithContent
-        val top = topFade.toPx().coerceIn(0f, size.height)
-        val bottom = bottomFade.toPx().coerceIn(0f, size.height)
-        if (top <= 0f && bottom <= 0f) return@drawWithContent
-        val end = (size.height - bottom).coerceIn(top, size.height)
-        drawRect(
-            brush = Brush.verticalGradient(
-                0f to Color.Transparent,
-                top / size.height to Color.White,
-                end / size.height to Color.White,
-                1f to Color.Transparent,
-            ),
-            blendMode = BlendMode.DstIn,
-        )
-    }
