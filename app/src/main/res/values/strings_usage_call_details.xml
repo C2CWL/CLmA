@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+  <string name="chat_usage_chat_group">Generation %1$d</string>
   <string name="chat_usage_call_opening">First model call</string>
   <string name="chat_usage_call_input">Input %1$s</string>
   <string name="chat_usage_call_output">Output %1$s</string>

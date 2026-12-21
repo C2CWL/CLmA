@@ -57,10 +57,24 @@ class TurnUsageCardTest {
         val tool2 = call(400, 330, true, purpose = UsagePurpose.TOOL_LOOP)
         val otherMain = call(500, 0, false, purpose = UsagePurpose.MAIN)
         val details = usageCardCallDetails(listOf(compaction, first, tool1, otherMain, tool2))
-        assertEquals(first, details.opening)
-        assertEquals(listOf(tool1, tool2), details.toolContinuations)
-        assertEquals(listOf(compaction, otherMain), details.other)
-        assertNull(usageCardCallDetails(listOf(compaction, tool1)).opening)
+        assertEquals(listOf(first, otherMain), details.groups.map { it.opening })
+        assertEquals(listOf(tool1), details.groups[0].toolContinuations)
+        assertEquals(listOf(tool2), details.groups[1].toolContinuations)
+        assertEquals(listOf(compaction), details.other)
+        assertNull(usageCardCallDetails(listOf(compaction, tool1)).groups.single().opening)
+    }
+
+    @Test
+    fun modelSwitchKeepsEarlierUsageSeparateWithoutDroppingBilledCalls() {
+        val original = call(1000, 0, true).copy(modelKey = "old")
+        val retry = call(2000, 0, true)
+        val tools = List(8) { call(100, 80, true, purpose = UsagePurpose.TOOL_LOOP) }
+        val calls = listOf(original, retry) + tools
+        val details = usageCardCallDetails(calls)
+        assertEquals(listOf(1010L, 2890L), details.groups.map { it.tokens })
+        assertEquals(tools, details.groups.last().toolContinuations)
+        assertEquals(calls, details.groups.flatMap { it.calls })
+        assertEquals(emptyList<UsageCallView>(), details.other)
     }
 
     @Test

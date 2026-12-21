@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+  <string name="chat_usage_chat_group">第 %1$d 次生成</string>
   <string name="chat_usage_call_opening">首发</string>
   <string name="chat_usage_call_input">输入 %1$s</string>
   <string name="chat_usage_call_output">输出 %1$s</string>
