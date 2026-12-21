@@ -915,16 +915,21 @@ internal fun List<UIMessage>.markFailedTurnFinished(
  * 删掉一条会让后续 messages 与 messageNodes 的 index 对应整体错位（插话消息会被写进
  * 上一条 assistant 的版本列表里）。保留一个空壳节点是唯一安全的做法。
  *
- * 半截工具调用不会解析成 Tool part（StreamChunkHandler 只在 JSON 完整时产出），
- * 所以这里不需要额外过滤工具。
+ * StreamChunkHandler 在 ToolCallStart 就创建 Tool，参数可能只收到一半。被打断的
+ * 流不会进入工具执行分支；丢弃未启动的草稿，否则恢复逻辑会补写 finishedAt，拆散插话。
  */
 internal fun List<UIMessage>.trimSteeredTail(): List<UIMessage> {
     val last = lastOrNull() ?: return this
     if (last.role != MessageRole.ASSISTANT) return this
-    val hasContent = last.parts.any { part ->
+    val retained = last.parts.filterNot { part ->
+        part is UIMessagePart.Tool && part.approvalState is ToolApprovalState.Auto &&
+            !part.isExecuted && part.executionStartedAt == null
+    }
+    val hasContent = retained.any { part ->
         part !is UIMessagePart.Text || part.text.isNotBlank()
     }
-    return if (hasContent) this else dropLast(1) + last.copy(parts = emptyList())
+    if (hasContent && retained.size == last.parts.size) return this
+    return dropLast(1) + last.copy(parts = if (hasContent) retained else emptyList())
 }
 
 class GenerationLoop(
@@ -1461,7 +1466,7 @@ class GenerationLoop(
                     queuedRepeatReminders.clear()
                 }
                 if (steered) {
-                    // 插话打断：最后一条 assistant 若没有任何内容就丢掉，避免空气泡；
+                    // 插话打断：清除未启动的工具草稿，保留空节点以维持索引；
                     // 有内容则保留为“话说到一半”的半截回复（不 finalize，不出操作栏）。
                     messages = messages.trimSteeredTail()
                 }

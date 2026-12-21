@@ -4,6 +4,7 @@ import com.clma.ai.ui.UIMessage
 import com.clma.ai.ui.UIMessagePart
 import com.clma.app.data.ai.ContextCompactionPresentation
 import com.clma.app.data.ai.markFailedTurnFinished
+import com.clma.app.data.ai.trimSteeredTail
 import com.clma.app.data.model.Conversation
 import com.clma.app.data.model.ConversationCompaction
 import com.clma.app.data.model.MessageNode
@@ -19,6 +20,29 @@ import kotlin.time.Clock
 import kotlin.uuid.Uuid
 
 class AutoCompactionMessageGroupTest {
+    @Test
+    fun `steering during parallel tool deltas leaves no dangling calls for recovery`() {
+        val done = UIMessagePart.Tool("done", "ssh_exec_saved", "{}", output = listOf(UIMessagePart.Text("ok")))
+        val draft = UIMessagePart.Tool("draft", "ssh_exec_saved", "{")
+        val half = UIMessage.assistant("first").copy(parts = listOf(done, draft, draft.copy(toolCallId = "other")))
+        val trimmed = listOf(half).trimSteeredTail().single()
+        assertEquals(listOf(done), trimmed.parts)
+        assertNull(trimmed.finishedAt)
+        val nodes = listOf(trimmed, UIMessage.user("wait"), UIMessage.assistant("next")).map {
+            MessageNode(messages = listOf(it))
+        }
+        assertEquals(nodes, nodes.groupAutomaticCompactionMessages().single().nodes)
+    }
+
+    @Test
+    fun `steering keeps the empty node and never discards started attempts`() {
+        val draft = UIMessagePart.Tool("draft", "ssh_exec_saved", "")
+        val half = UIMessage.assistant("").copy(parts = listOf(UIMessagePart.Text(" "), draft))
+        assertEquals(half.copy(parts = emptyList()), listOf(half).trimSteeredTail().single())
+        val started = half.copy(parts = listOf(draft.copy(executionStartedAt = 1L)))
+        assertEquals(started, listOf(started).trimSteeredTail().single())
+    }
+
     @Test
     fun `compaction card and continuation render as one assistant message`() {
         val user = MessageNode(messages = listOf(UIMessage.user("question")))
