@@ -29,6 +29,13 @@ class ErrorLocalizationTest {
         }
     }
 
+    @Test fun exactTransportLabelsSurviveRepeatedAndWrappedCauses() {
+        val offline = IllegalStateException("offline", IllegalStateException("offline"))
+        assertEquals(zh(R.string.error_explain_network_title), offline.userMessage(zh, provider = true))
+        assertEquals(R.string.error_explain_timeout_title, IOException("wrapper", IOException("timeout")).summaryTitle())
+        assertEquals(R.string.ui_io, IOException("offline cache missing").summaryTitle())
+    }
+
     @Test fun fileAndServiceFailuresAreDistinct() {
         assertEquals(R.string.ui_io, IOException("other").explainForUser().title)
         assertEquals(R.string.error_explain_storage_title, FileNotFoundException().explainForUser().title)

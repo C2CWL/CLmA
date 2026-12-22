@@ -72,6 +72,8 @@ private val SERVER_HINTS = listOf(
 private fun String.containsAny(hints: List<String>): Boolean =
     hints.any { hint -> if (hint.all { it.isDigit() }) Regex("\\b$hint\\b").containsMatchIn(this) else contains(hint) }
 
+private val whitespace = Regex("""\s+""")
+
 private fun transportTitle(text: String): Int? = when {
     "connection reset" in text -> R.string.ui_reset
     "broken pipe" in text -> R.string.ui_broken_pipe
@@ -94,9 +96,11 @@ fun Throwable.explainForUser(provider: Boolean = true): UserFacingError {
         message?.takeIf { it.isNotBlank() }?.let { append(": ").append(it) }
     }
     val chain = causeChain().toList()
-    // Join every message in the chain: a wrapped IOException often carries the useful text.
-    val text = chain.mapNotNull { it.message }.joinToString(" | ").lowercase().trim().replace(Regex("""\s+"""), " ")
-    val transport = transportTitle(text)
+    // Coroutine stack recovery may repeat the same message in a nested cause.
+    // Match exact transport labels per cause, not against "offline | offline".
+    val messages = chain.mapNotNull { it.message?.lowercase()?.trim()?.replace(whitespace, " ") }
+    val transport = messages.firstNotNullOfOrNull(::transportTitle)
+    val text = messages.joinToString(" | ")
 
     return when {
         // --- the request itself did not fit in memory: retrying cannot help --------------
