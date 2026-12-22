@@ -1,0 +1,12 @@
+## CLmA 9.6
+
+- 修复插话后旧工具持续闪动、消息随后自动拆分
+- 优化回合用量卡片，标注插话次数和每次发送时间
+- 改进常见错误中文提示，补齐设置和聊天文案，修复重试动画裁切
+- 优化消息进入聊天列表时的卡顿和滚动定位
+
+## Changes
+- Discard unstarted streaming tool drafts on interjection to keep message grouping
+- Highlight turn usage cards and show interjection count and send timestamps
+- Unify Chinese error prompts, complete UI copy, and fix retry animation clipping
+- Reduce chat list jank and improve scroll positioning when messages arrive
