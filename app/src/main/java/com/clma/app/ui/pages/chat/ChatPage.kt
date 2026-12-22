@@ -473,6 +473,23 @@ internal fun ChatPageContent(
     val pendingInterject by vm.pendingInterject.collectAsStateWithLifecycle()
     val workspaceRepository: WorkspaceRepository = koinInject()
     val turnFooters by vm.turnFooters.collectAsStateWithLifecycle()
+    // Scroll on the actual append, not a timer racing Room and the keyboard animation.
+    var sentAfterCount by remember(conversation.id) { mutableStateOf<Int?>(null) }
+    val nodes = conversation.messageNodes
+    LaunchedEffect(sentAfterCount, nodes.size) {
+        val before = sentAfterCount ?: return@LaunchedEffect
+        if (nodes.size == before) return@LaunchedEffect
+        sentAfterCount = null
+        if (nodes.getOrNull(before)?.role == com.clma.ai.core.MessageRole.USER && !chatListState.isScrollInProgress) {
+            chatListState.requestScrollToItem(nodes.size + 5)
+        }
+    }
+
+    fun followSubmission() {
+        if (loadingJob == null) sentAfterCount = nodes.size
+        else chatListState.requestScrollToItem(nodes.size + 5)
+    }
+
     var previewMode by rememberSaveable { mutableStateOf(false) }
     val assistant = AssistantResolver.forConversation(setting, conversation.assistantId).assistant
     val geminiLayout = setting.displaySetting.effectiveChatLayout == ChatLayout.GEMINI
@@ -646,10 +663,7 @@ internal fun ChatPageContent(
                                 )
                             } else {
                                 vm.handleMessageSend(inputState.getContents())
-                                scope.launch {
-                                    delay(100.milliseconds)
-                                    chatListState.requestScrollToItem(conversation.currentMessages.size + 5)
-                                }
+                                followSubmission()
                             }
                             inputState.clearInput()
                         },
@@ -661,9 +675,7 @@ internal fun ChatPageContent(
                                 )
                             } else {
                                 vm.handleMessageSend(content = inputState.getContents(), answer = false)
-                                scope.launch {
-                                    chatListState.requestScrollToItem(conversation.currentMessages.size + 5)
-                                }
+                                followSubmission()
                             }
                             inputState.clearInput()
                         },
@@ -677,10 +689,7 @@ internal fun ChatPageContent(
                                 }
                                 vm.handleMessageSend(inputState.getContents(), reasoningOverride = level)
                                 inputState.clearInput()
-                                scope.launch {
-                                    delay(100.milliseconds)
-                                    chatListState.requestScrollToItem(conversation.currentMessages.size + 5)
-                                }
+                                followSubmission()
                             }
                         },
                         onInterjectClick = if (setting.displaySetting.enableInterject) {

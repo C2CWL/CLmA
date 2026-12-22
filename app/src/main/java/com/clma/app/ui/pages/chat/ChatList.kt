@@ -410,11 +410,13 @@ private fun ChatListNormal(
                 key = { it.id },
             ) { group ->
                 val node = group.terminalNode
-                // 新消息淡入、删消息淡出、上方变高时下方平滑让位（统一节拍）。
+                // 新发的用户气泡首帧就显示，避免与键盘收起和列表定位叠加动画。
+                val immediate = node.id == lastMessageNodeId && node.role == com.clma.ai.core.MessageRole.USER
+                val animate = !immediate && !com.clma.app.powersave.LocalPowerSaving.current
                 Column(
                     modifier = messageModifier.animateItem(
-                        fadeInSpec = if (com.clma.app.powersave.LocalPowerSaving.current) null else Motion.enter(Motion.FAST),
-                        placementSpec = if (com.clma.app.powersave.LocalPowerSaving.current) null else Motion.placementSpring,
+                        fadeInSpec = if (animate) Motion.enter(Motion.FAST) else null,
+                        placementSpec = if (animate) Motion.placementSpring else null,
                         fadeOutSpec = if (com.clma.app.powersave.LocalPowerSaving.current) null else Motion.exit(Motion.FAST),
                     )
                 ) {

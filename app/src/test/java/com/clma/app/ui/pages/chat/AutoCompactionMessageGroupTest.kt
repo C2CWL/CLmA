@@ -21,6 +21,14 @@ import kotlin.uuid.Uuid
 
 class AutoCompactionMessageGroupTest {
     @Test
+    fun `standalone bubbles reuse messages without tagging user text as an interjection`() {
+        val messages = listOf(UIMessage.user("question"), UIMessage.assistant("answer"))
+        val groups = messages.map { MessageNode(messages = listOf(it)) }.groupAutomaticCompactionMessages()
+        assertEquals(2, groups.size)
+        messages.indices.forEach { org.junit.Assert.assertSame(messages[it], groups[it].displayMessage) }
+    }
+
+    @Test
     fun `steering during parallel tool deltas leaves no dangling calls for recovery`() {
         val done = UIMessagePart.Tool("done", "ssh_exec_saved", "{}", output = listOf(UIMessagePart.Text("ok")))
         val draft = UIMessagePart.Tool("draft", "ssh_exec_saved", "{")

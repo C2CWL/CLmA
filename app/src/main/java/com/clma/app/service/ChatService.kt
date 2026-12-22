@@ -1385,7 +1385,7 @@ class ChatService(
             // A pending tool approval is still part of the current turn.
             val activeJob = session.getJob()
             val pendingTools = activeJob == null &&
-                PendingToolInteractions.hasPendingTools(session.state.value.currentMessages)
+                PendingToolInteractions.pendingFromNodes(session.state.value.messageNodes).isNotEmpty()
             if (activeJob != null || pendingTools) {
                 GenerationDiagnostics.sendPath(
                     "dispatch_blocked",
@@ -5323,8 +5323,9 @@ class ChatService(
             return
         }
         persistenceMutexFor(id).withLock {
-            if (!persistConversationSnapshot(id, snapshot, updateSearchIndex = false)) return@withLock
+            if (!persistConversationSnapshot(id, snapshot, updateSearchIndex = false, incremental = true)) return@withLock
             updateConversation(id, snapshot)
+            GenerationDiagnostics.sendPath("user_message_published")
             try {
                 conversationRepo.indexSavedConversation(snapshot)
             } catch (e: Exception) {

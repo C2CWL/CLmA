@@ -26,7 +26,11 @@ internal data class AutoCompactionMessageGroup(
     val id: Uuid = nodes.first().id
     val terminalNode: MessageNode = nodes.last()
 
-    val displayMessage: UIMessage = terminalNode.currentMessage.copy(
+    // Only merged groups need synthetic parts. Reuse ordinary messages as-is, including
+    // standalone user text which must not acquire interjection metadata.
+    val displayMessage: UIMessage = if (nodes.size == 1) terminalNode.currentMessage else mergedMessage()
+
+    private fun mergedMessage(): UIMessage = terminalNode.currentMessage.copy(
         parts = nodes.flatMap { node ->
             val message = node.currentMessage
             if (message.role == MessageRole.USER) {
