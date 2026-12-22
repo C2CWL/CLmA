@@ -139,7 +139,7 @@ fun SettingAccessibilityPage() {
                 }
                 is ScreenshotOutcome.Failure ->
                     toaster.show(String.format(captureError, result.reason), type = ToastType.Error)
-                null -> toaster.show(String.format(captureError, "service not active"), type = ToastType.Error)
+                null -> toaster.show(String.format(captureError, context.getString(R.string.ui_unavailable)), type = ToastType.Error)
             }
         }
     }
@@ -289,7 +289,7 @@ private fun RecentActions(entries: List<ActionLogEntry>) {
                 supportingContent = { ActionAge(entry.timestampMs) },
                 trailingContent = {
                     val colors = MaterialTheme.colorScheme
-                    if (entry.success) Text("OK", color = colors.primary) else Text("FAIL", color = colors.error)
+                    if (entry.success) Text(stringResource(R.string.ui_success), color = colors.primary) else Text(stringResource(R.string.ui_failed), color = colors.error)
                 },
             )
         }

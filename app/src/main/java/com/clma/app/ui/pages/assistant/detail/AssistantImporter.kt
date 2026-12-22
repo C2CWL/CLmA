@@ -1,5 +1,6 @@
 package com.clma.app.ui.pages.assistant.detail
 
+import com.clma.app.utils.userMessage
 import android.content.Context
 import android.net.Uri
 import android.util.Base64
@@ -86,7 +87,7 @@ private fun SillyTavernImporter(
                         )
                     }.onFailure { exception ->
                         exception.printStackTrace()
-                        toaster.show(exception.message ?: context.getString(R.string.assistant_importer_import_failed))
+                        toaster.show(exception.userMessage(context))
                     }
                 } finally {
                     isLoading = false
@@ -112,7 +113,7 @@ private fun SillyTavernImporter(
                         )
                     }.onFailure { exception ->
                         exception.printStackTrace()
-                        toaster.show(exception.message ?: context.getString(R.string.assistant_importer_import_failed))
+                        toaster.show(exception.userMessage(context))
                     }
                 } finally {
                     isLoading = false
@@ -288,7 +289,7 @@ private suspend fun importAssistantFromUri(
     } catch (exception: Exception) {
         exception.printStackTrace()
         toaster.show(
-            message = exception.message ?: context.getString(R.string.assistant_importer_import_failed),
+            message = exception.userMessage(context),
             type = ToastType.Error
         )
     }

@@ -1,5 +1,7 @@
 package com.clma.app.ui.pages.imggen
 
+import com.clma.app.R
+import com.clma.app.utils.userMessage
 import android.app.Application
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
@@ -217,7 +219,7 @@ class ImgGenVM(
             } catch (e: Exception) {
                 if(e is CancellationException) return@launch
                 Log.e(TAG, "Failed to generate image", e)
-                _error.value = e.message ?: "Unknown error occurred"
+                _error.value = e.userMessage(getApplication<Application>(), provider = true)
             } finally {
                 _isGenerating.value = false
             }
@@ -265,7 +267,7 @@ class ImgGenVM(
             } catch (e: Exception) {
                 if (e is CancellationException) return@launch
                 Log.e(TAG, "Failed to edit image", e)
-                _error.value = e.message ?: "Unknown error occurred"
+                _error.value = e.userMessage(getApplication<Application>(), provider = true)
             } finally {
                 _isGenerating.value = false
             }
@@ -384,7 +386,7 @@ class ImgGenVM(
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to delete image", e)
-                _error.value = "Failed to delete image"
+                _error.value = getApplication<Application>().getString(R.string.ui_delete_image)
             }
         }
     }

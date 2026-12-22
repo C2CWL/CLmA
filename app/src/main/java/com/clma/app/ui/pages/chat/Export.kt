@@ -1,5 +1,6 @@
 package com.clma.app.ui.pages.chat
 
+import com.clma.app.utils.userMessage
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
@@ -294,7 +295,7 @@ fun ChatExportSheet(
                                         }.onFailure {
                                             it.printStackTrace()
                                             toaster.show(
-                                                message = "Failed to export image: ${it.message}",
+                                                message = context.getString(R.string.ui_export_failed, it.userMessage(context)),
                                                 type = ToastType.Error
                                             )
                                         }
@@ -545,7 +546,7 @@ private suspend fun exportToImage(
     val activity = context.getActivity()
     if (activity == null) {
         withContext(Dispatchers.Main) {
-            Toast.makeText(context, "Failed to get activity", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, context.getString(R.string.ui_activity_failed), Toast.LENGTH_SHORT).show()
         }
         return
     }
@@ -593,7 +594,7 @@ private suspend fun exportToImage(
     } catch (e: Exception) {
         e.printStackTrace()
         withContext(Dispatchers.Main) {
-            Toast.makeText(context, "Failed to export image: ${e.message}", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, context.getString(R.string.ui_export_failed, e.userMessage(context)), Toast.LENGTH_SHORT).show()
         }
     } finally {
         bitmap.recycle()

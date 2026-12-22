@@ -1,5 +1,9 @@
 package com.clma.app.ui.pages.extensions.workspace
 
+import com.clma.app.utils.userMessage
+import androidx.compose.ui.platform.LocalContext
+import com.clma.app.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
@@ -51,6 +55,7 @@ fun WorkspaceFileEditorPage(
     area: WorkspaceStorageArea,
     path: String,
 ) {
+    val errorContext = LocalContext.current
     val repository = koinInject<WorkspaceRepository>()
     val toaster = LocalToaster.current
     val scope = rememberCoroutineScope()
@@ -76,7 +81,7 @@ fun WorkspaceFileEditorPage(
             textState.setTextAndPlaceCursorAtEnd(content)
             loading = false
         }.onFailure {
-            loadError = it.message ?: "读取文件失败"
+            loadError = it.userMessage(errorContext)
             loading = false
         }
     }
@@ -114,14 +119,14 @@ fun WorkspaceFileEditorPage(
                                     }.onSuccess {
                                         toaster.show("已保存", type = ToastType.Success)
                                     }.onFailure {
-                                        toaster.show(it.message ?: "保存失败", type = ToastType.Error)
+                                        toaster.show(it.userMessage(errorContext), type = ToastType.Error)
                                     }
                                     saving = false
                                 }
                             },
                             enabled = !saving,
                         ) {
-                            Text("Save")
+                            Text(stringResource(R.string.ui_save))
                         }
                     }
                 },

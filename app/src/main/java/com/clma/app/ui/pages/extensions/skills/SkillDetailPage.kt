@@ -298,7 +298,7 @@ private fun SkillTesterSheet(skillName: String, onDismiss: () -> Unit) {
                         )
                         if (s.imageUrls.isNotEmpty()) {
                             Text(
-                                text = "[${s.imageUrls.size} image part(s)]",
+                                text = stringResource(R.string.ui_image_parts, s.imageUrls.size),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

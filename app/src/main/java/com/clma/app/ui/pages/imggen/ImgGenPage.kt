@@ -1,5 +1,6 @@
 package com.clma.app.ui.pages.imggen
 
+import com.clma.app.utils.userMessage
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -355,7 +356,7 @@ private fun InputBar(
                         withContext(Dispatchers.IO) {
                             runCatching {
                                 val bitmap = ImageUtils.loadOptimizedBitmap(context, uri, maxSize = 2048)
-                                    ?: error("Failed to decode image")
+                                    ?: error(context.getString(R.string.ui_image_decode))
                                 val pngBytes = FileUtils.compressBitmapToPng(bitmap)
                                 bitmap.recycle()
                                 val file = File(context.appTempFolder, "imggen_ref_${Uuid.random()}.png")
@@ -728,7 +729,7 @@ private fun ImageGalleryScreen(
                                                             toaster.show(
                                                                 message = context.getString(
                                                                     R.string.imggen_page_save_failed,
-                                                                    e.message
+                                                                    e.userMessage(context)
                                                                 ),
                                                                 type = ToastType.Error
                                                             )

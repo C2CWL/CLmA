@@ -1,5 +1,6 @@
 package com.clma.app.ui.pages.backup.tabs
 
+import com.clma.app.utils.userMessage
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.File01
 import me.rerere.hugeicons.stroke.FileImport
@@ -130,7 +131,7 @@ fun ImportExportTab(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                toaster.show(context.getString(R.string.backup_local_export_failed, error.message.orEmpty()),
+                toaster.show(context.getString(R.string.backup_local_export_failed, error.userMessage(context)),
                     type = ToastType.Error)
             } finally {
                 isExporting = false
@@ -163,7 +164,7 @@ fun ImportExportTab(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                toaster.show(context.getString(R.string.backup_page_restore_failed, error.message.orEmpty()),
+                toaster.show(context.getString(R.string.backup_page_restore_failed, error.userMessage(context)),
                     type = ToastType.Error)
             } finally {
                 if (pendingRestoreFile != tempFile) tempFile.delete()
@@ -245,7 +246,7 @@ fun ImportExportTab(
                         }.onFailure { e ->
                             e.printStackTrace()
                             toaster.show(
-                                context.getString(R.string.backup_page_restore_failed, e.message ?: ""),
+                                context.getString(R.string.backup_page_restore_failed, e.userMessage(context)),
                                 type = ToastType.Error
                             )
                         }
@@ -277,7 +278,7 @@ fun ImportExportTab(
                         }.onFailure { e ->
                             e.printStackTrace()
                             toaster.show(
-                                context.getString(R.string.backup_page_restore_failed, e.message ?: ""),
+                                context.getString(R.string.backup_page_restore_failed, e.userMessage(context)),
                                 type = ToastType.Error
                             )
                         }

@@ -294,7 +294,7 @@ private fun ActionRow(index: Int, action: WorkflowAction) {
         if (action.args.isNotEmpty()) {
             TextButton(onClick = { expanded = !expanded },
                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
-                Text(if (expanded) "hide args" else "show args",
+                Text(if (expanded) stringResource(R.string.ui_hide_args) else stringResource(R.string.ui_show_args),
                     style = MaterialTheme.typography.bodySmall)
             }
             if (expanded) {

@@ -1,5 +1,6 @@
 package com.clma.app.ui.pages.setting
 
+import com.clma.app.utils.userMessage
 import android.content.Context
 import android.graphics.Typeface
 import android.net.Uri
@@ -93,7 +94,7 @@ fun SettingFontsPage(vm: SettingVM = koinViewModel()) {
                 )
                 toaster.show(importSuccessMsg, type = ToastType.Success)
             }.onFailure { error ->
-                toaster.show(importFailedMsg.format(error.message.orEmpty()), type = ToastType.Error)
+                toaster.show(importFailedMsg.format(error.userMessage(context)), type = ToastType.Error)
             }
         }
     }
@@ -117,7 +118,7 @@ fun SettingFontsPage(vm: SettingVM = koinViewModel()) {
                 )
                 toaster.show(importSuccessMsg, type = ToastType.Success)
             }.onFailure { error ->
-                toaster.show(importFailedMsg.format(error.message.orEmpty()), type = ToastType.Error)
+                toaster.show(importFailedMsg.format(error.userMessage(context)), type = ToastType.Error)
             }
         }
     }
@@ -394,7 +395,7 @@ private fun importCustomChatFontInternal(context: Context, uri: Uri, prefix: Str
             tempFile.outputStream().use { output ->
                 input.copyTo(output)
             }
-        } ?: error("Unable to open selected font")
+        } ?: error(context.getString(R.string.ui_font_open))
 
         runCatching {
             Typeface.createFromFile(tempFile)

@@ -76,11 +76,11 @@ fun SettingNotificationsPage() {
                     shown.forEach { entry ->
                         item(
                             headlineContent = {
-                                Text("${entry.label}: ${entry.title.ifBlank { "(no title)" }}")
+                                Text("${entry.label}: ${entry.title.ifBlank { stringResource(R.string.ui_no_title) }}")
                             },
                             supportingContent = {
                                 Text(
-                                    text = entry.text.take(RECENT_TEXT_LIMIT).ifBlank { "(no text)" } + " · " +
+                                    text = entry.text.take(RECENT_TEXT_LIMIT).ifBlank { stringResource(R.string.ui_no_text) } + " · " +
                                         relativeTime(System.currentTimeMillis() - entry.postTimeMs),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,

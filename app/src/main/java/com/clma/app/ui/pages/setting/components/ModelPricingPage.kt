@@ -88,7 +88,7 @@ fun ModelPricingPage(
     val candidate = read.pricing?.withWindows(windows.windows)
 
     val note = when {
-        read.error != null -> read.error
+        read.error != null -> stringResource(R.string.ui_price_invalid, read.error)
         windows.error != null -> windows.error
         candidate == null -> stringResource(R.string.setting_provider_page_pricing_unpriced)
         else -> UsagePriceTable.validate(
@@ -250,7 +250,7 @@ private data class RateDraft(
             }
             val parsed = text.toDoubleOrNull()
             if (parsed == null || !parsed.isFinite() || parsed < 0) {
-                if (error == null) error = "rate must be a non-negative number (got: $text)"
+                if (error == null) error = text
                 values += null
             } else {
                 values += parsed

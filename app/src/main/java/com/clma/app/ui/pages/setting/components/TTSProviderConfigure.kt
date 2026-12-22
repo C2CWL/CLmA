@@ -687,8 +687,8 @@ private fun QwenTTSConfiguration(
     val formats = listOf("wav", "mp3", "pcm", "opus")
 
     FormItem(
-        label = { Text("Audio Format") },
-        description = { Text("Audio encoding returned by Qwen TTS") }
+        label = { Text(stringResource(R.string.ui_audio_format)) },
+        description = { Text(stringResource(R.string.ui_qwen_encoding)) }
     ) {
         SelectTextField(
             value = setting.format,
@@ -705,8 +705,8 @@ private fun QwenTTSConfiguration(
     val sampleRates = listOf(8000, 16000, 22050, 24000, 44100, 48000)
 
     FormItem(
-        label = { Text("Sample Rate") },
-        description = { Text("Audio sample rate in Hz") }
+        label = { Text(stringResource(R.string.ui_sample_rate)) },
+        description = { Text(stringResource(R.string.ui_sample_hz)) }
     ) {
         SelectTextField(
             value = setting.sampleRate.toString(),
@@ -892,7 +892,7 @@ private fun XAITTSConfiguration(
     )
 
     FormItem(
-        label = { Text("Language") },
+        label = { Text(stringResource(R.string.ui_language)) },
     ) {
         SelectTextField(
             value = setting.language,
@@ -1266,7 +1266,7 @@ private fun StepTTSConfiguration(
     val formats = listOf("mp3", "wav", "pcm", "opus", "flac")
 
     FormItem(
-        label = { Text("Response Format") },
+        label = { Text(stringResource(R.string.ui_response_format)) },
         description = { Text("音频编码格式 (注意 StepFun API 字段名为 camelCase)") }
     ) {
         SelectTextField(
@@ -1301,7 +1301,7 @@ private fun StepTTSConfiguration(
 
     // Volume
     FormItem(
-        label = { Text("Volume") },
+        label = { Text(stringResource(R.string.ui_volume)) },
         description = { Text("音量 (0.1 - 2.0, 1.0 为正常)") }
     ) {
         OutlinedNumberInput(
@@ -1312,7 +1312,7 @@ private fun StepTTSConfiguration(
                 }
             },
             modifier = Modifier.fillMaxWidth(),
-            label = "Volume"
+            label = stringResource(R.string.ui_volume)
         )
     }
 
@@ -1320,7 +1320,7 @@ private fun StepTTSConfiguration(
     val sampleRates = listOf(8000, 16000, 22050, 24000)
 
     FormItem(
-        label = { Text("Sample Rate") },
+        label = { Text(stringResource(R.string.ui_sample_rate)) },
         description = { Text("采样率 (Hz)") }
     ) {
         SelectTextField(
@@ -1337,7 +1337,7 @@ private fun StepTTSConfiguration(
 
     // Instruction (仅 stepaudio-2.5-tts 生效)
     FormItem(
-        label = { Text("Instruction") },
+        label = { Text(stringResource(R.string.ui_instruction)) },
         description = { Text("全局语境指令, 仅 stepaudio-2.5-tts 生效 (≤200 字符, 留空不下发)") }
     ) {
         val fieldLabel = stringResource(R.string.setting_tts_page_speed)

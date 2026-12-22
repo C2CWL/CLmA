@@ -2,6 +2,7 @@
 
 package com.clma.app.ui.pages.setting
 
+import com.clma.app.utils.userMessage
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -389,7 +390,7 @@ private fun McpServerItem(
                     if (status is McpStatus.Error) {
                         val error = status as McpStatus.Error
                         Text(
-                            text = error.message,
+                            text = error.summaryRes?.let { stringResource(it) } ?: error.message,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.error,
                             maxLines = 3,
@@ -1038,6 +1039,7 @@ private fun McpImportModal(
     var jsonText by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     val noValidConfigMsg = stringResource(R.string.setting_mcp_page_import_no_valid_config)
+    val errorContext = LocalContext.current
     val parseErrorMsg = stringResource(R.string.setting_mcp_page_import_parse_error)
 
     ModalBottomSheet(
@@ -1090,7 +1092,7 @@ private fun McpImportModal(
                                 onImport(configs)
                             }
                         } catch (e: Exception) {
-                            errorMessage = parseErrorMsg.format(e.message ?: "")
+                            errorMessage = parseErrorMsg.format(e.userMessage(errorContext))
                         }
                     }
                 ) {

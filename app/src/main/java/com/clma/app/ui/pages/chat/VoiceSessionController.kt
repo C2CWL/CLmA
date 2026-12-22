@@ -1,5 +1,6 @@
 package com.clma.app.ui.pages.chat
 
+import com.clma.app.utils.userMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -74,9 +75,9 @@ class VoiceSessionController(
                     it.copy(
                         phase = VoicePhase.Error,
                         error = when (e) {
-                            is TimeoutCancellationException -> "Speech recognition timed out. Restart voice mode."
+                            is TimeoutCancellationException -> getString(R.string.ui_voice_timeout)
                             is MessageQueuePausedException -> getString(R.string.chat_page_voice_queue_paused)
-                            else -> e.message ?: getString(R.string.chat_page_voice_failed)
+                            else -> e.userMessage(getString, provider = true)
                         },
                     )
                 }
@@ -177,12 +178,12 @@ class VoiceSessionController(
                 asr.state.first {
                     check(it.errorMessage == null) { it.errorMessage.orEmpty() }
                     it.status != ASRStatus.Connecting
-                }.also { check(it.status == ASRStatus.Listening || it.voiceTurn.isComplete) { "Unable to start speech recognition" } }
+                }.also { check(it.status == ASRStatus.Listening || it.voiceTurn.isComplete) { getString(R.string.ui_voice_start) } }
             }
             val ended = withTimeout(120_000) {
                 asr.state.onEach {
                     check(it.errorMessage == null) { it.errorMessage.orEmpty() }
-                    check(it.status == ASRStatus.Listening || it.voiceTurn.isComplete) { "Speech recognition disconnected" }
+                    check(it.status == ASRStatus.Listening || it.voiceTurn.isComplete) { getString(R.string.ui_voice_disconnect) }
                     mutableState.update { current -> current.copy(phase = VoicePhase.Listening, transcript = it.transcript) }
                 }.first { it.voiceTurn.speechEnded }
             }
@@ -192,7 +193,7 @@ class VoiceSessionController(
                 asr.state.first {
                     check(it.errorMessage == null) { it.errorMessage.orEmpty() }
                     check(it.voiceTurn.isComplete || it.status == ASRStatus.Listening) {
-                        "Speech recognition disconnected before the final transcript was received"
+                        getString(R.string.ui_voice_incomplete)
                     }
                     it.voiceTurn.isComplete
                 }.voiceTurn.finalText.orEmpty()

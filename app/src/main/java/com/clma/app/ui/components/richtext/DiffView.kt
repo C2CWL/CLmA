@@ -1,5 +1,7 @@
 package com.clma.app.ui.components.richtext
 
+import com.clma.app.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Column
@@ -74,7 +76,7 @@ fun DiffView(
         }
         if (hiddenCount > 0) {
             Text(
-                text = "… +$hiddenCount lines",
+                text = stringResource(R.string.ui_more_lines, hiddenCount),
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                 fontFamily = FontFamily.Monospace,
                 fontSize = 11.sp,

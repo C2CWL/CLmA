@@ -1,5 +1,7 @@
 package com.clma.app.ui.pages.extensions
 
+import com.clma.app.utils.userMessage
+import androidx.compose.ui.platform.LocalContext
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Book01
 import me.rerere.hugeicons.stroke.ArrowDown01
@@ -188,13 +190,14 @@ private fun ModeInjectionTab(
         }
     }
     val importSuccessMsg = stringResource(R.string.export_import_success)
+    val errorContext = LocalContext.current
     val importFailedMsg = stringResource(R.string.export_import_failed)
     val importer = rememberImporter(ModeInjectionSerializer) { result ->
         result.onSuccess { imported ->
             onUpdate(currentModeInjections + imported)
             toaster.show(importSuccessMsg)
         }.onFailure { error ->
-            toaster.show(importFailedMsg.format(error.message))
+            toaster.show(importFailedMsg.format(error.userMessage(errorContext)))
         }
     }
 
@@ -600,13 +603,14 @@ private fun LorebookTab(
         }
     }
     val importSuccessMsg = stringResource(R.string.export_import_success)
+    val errorContext = LocalContext.current
     val importFailedMsg = stringResource(R.string.export_import_failed)
     val importer = rememberImporter(LorebookSerializer) { result ->
         result.onSuccess { imported ->
             onUpdate(currentLorebooks + imported)
             toaster.show(importSuccessMsg)
         }.onFailure { error ->
-            toaster.show(importFailedMsg.format(error.message))
+            toaster.show(importFailedMsg.format(error.userMessage(errorContext)))
         }
     }
 
