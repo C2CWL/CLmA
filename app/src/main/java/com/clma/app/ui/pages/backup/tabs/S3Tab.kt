@@ -1,5 +1,6 @@
 package com.clma.app.ui.pages.backup.tabs
 
+import com.clma.app.utils.userMessage
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.View
 import me.rerere.hugeicons.stroke.ViewOff
@@ -162,7 +163,7 @@ fun S3Tab(
             }.onFailure {
                 it.printStackTrace()
                 toaster.show(
-                    it.message ?: context.getString(R.string.backup_page_unknown_error),
+                    it.userMessage(context),
                     type = ToastType.Error
                 )
             }
@@ -344,7 +345,7 @@ fun S3Tab(
                             toaster.show(
                                 context.getString(
                                     R.string.backup_page_connection_failed,
-                                    e.message ?: ""
+                                    e.userMessage(context)
                                 ),
                                 type = ToastType.Error
                             )
@@ -442,7 +443,7 @@ fun S3Tab(
                                             toaster.show(
                                                 context.getString(
                                                     R.string.backup_page_delete_failed,
-                                                    err.message ?: ""
+                                                    err.userMessage(context)
                                                 ),
                                                 type = ToastType.Error
                                             )
@@ -465,7 +466,7 @@ fun S3Tab(
                                             toaster.show(
                                                 context.getString(
                                                     R.string.backup_page_restore_failed,
-                                                    err.message ?: ""
+                                                    err.userMessage(context)
                                                 ),
                                                 type = ToastType.Error
                                             )
@@ -482,7 +483,7 @@ fun S3Tab(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = stringResource(R.string.backup_page_loading_failed, it.message ?: ""),
+                            text = stringResource(R.string.backup_page_loading_failed, it.userMessage(context)),
                             color = MaterialTheme.colorScheme.error
                         )
                     }

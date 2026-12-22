@@ -1,5 +1,6 @@
 package com.clma.app.ui.pages.setting
 
+import com.clma.app.utils.userMessage
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -157,7 +158,7 @@ fun SettingPreferencesNetworkPage(vm: SettingVM = koinViewModel()) {
                 toaster.show(
                     resources.getString(
                         R.string.backup_page_connection_failed,
-                        error.message.orEmpty(),
+                        error.userMessage(resources::getString),
                     ),
                     type = ToastType.Error,
                 )

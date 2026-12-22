@@ -1,5 +1,6 @@
 package com.clma.app.ui.pages.videogen
 
+import com.clma.app.utils.userMessage
 import android.app.Application
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
@@ -219,7 +220,7 @@ class VideoGenVM(
             } catch (e: Exception) {
                 if (e is CancellationException) return@launch
                 Log.e(TAG, "Failed to generate video", e)
-                _error.value = e.message ?: "Unknown error occurred"
+                _error.value = e.userMessage(getApplication<Application>(), provider = true)
             } finally {
                 _isGenerating.value = false
             }

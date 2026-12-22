@@ -1,5 +1,7 @@
 package com.clma.app.ui.pages.setting
 
+import com.clma.app.utils.userMessage
+import androidx.compose.ui.platform.LocalContext
 import android.content.ClipData
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -326,7 +328,7 @@ private fun CustomThemeItem(
             .padding(horizontal = 8.dp)
             .clip(RoundedCornerShape(16.dp))
             .clickable { onSelect() },
-        headlineContent = { Text(theme.name.ifEmpty { "Unnamed" }) },
+        headlineContent = { Text(theme.name.ifEmpty { stringResource(R.string.ui_unnamed) }) },
         leadingContent = {
             Box(contentAlignment = Alignment.Center) {
                 Canvas(
@@ -499,6 +501,7 @@ private fun ImportThemeDialog(
     onDismiss: () -> Unit,
     onImport: (CustomTheme) -> Unit,
 ) {
+    val errorContext = LocalContext.current
     var jsonText by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
@@ -529,7 +532,7 @@ private fun ImportThemeDialog(
                         val theme = themeJson.decodeFromString<CustomTheme>(jsonText)
                         onImport(theme)
                     } catch (e: Exception) {
-                        errorMessage = e.message
+                        errorMessage = e.userMessage(errorContext)
                     }
                 },
                 enabled = jsonText.isNotBlank()
@@ -638,7 +641,7 @@ internal fun ColorPickerRow(
             singleLine = true,
             isError = hslCodeError,
             supportingText = if (hslCodeError) {
-                { Text("Use hsl(267 36% 48%)") }
+                { Text(stringResource(R.string.ui_hsl_hint)) }
             } else {
                 null
             },

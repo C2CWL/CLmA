@@ -5,7 +5,11 @@ import kotlinx.serialization.SerializationException
 import com.clma.app.R
 import com.clma.ai.util.isMediaTooLarge
 import com.clma.ai.util.isRequestTooLarge
+import android.content.Context
+import java.io.FileNotFoundException
 import java.io.IOException
+import java.net.SocketException
+import java.nio.file.FileSystemException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
@@ -38,7 +42,7 @@ sealed interface ErrorAction {
     data object OpenLogs : ErrorAction
 }
 
-private fun Throwable.causeChain(): Sequence<Throwable> = generateSequence(this) { it.cause }
+private fun Throwable.causeChain(): Sequence<Throwable> = generateSequence(this) { it.cause }.take(16)
 
 private val RATE_LIMIT_HINTS = listOf(
     "429", "rate limit", "too many requests", "rate_limit_exceeded", "频率", "限流",
@@ -68,14 +72,31 @@ private val SERVER_HINTS = listOf(
 private fun String.containsAny(hints: List<String>): Boolean =
     hints.any { hint -> if (hint.all { it.isDigit() }) Regex("\\b$hint\\b").containsMatchIn(this) else contains(hint) }
 
-fun Throwable.explainForUser(): UserFacingError {
+private fun transportTitle(text: String): Int? = when {
+    "connection reset" in text -> R.string.ui_reset
+    "broken pipe" in text -> R.string.ui_broken_pipe
+    "unexpected end of stream" in text || "unexpected eof" in text -> R.string.ui_stream_end
+    "stream was reset" in text || "stream reset" in text -> R.string.ui_stream_reset
+    "connection closed" in text || "socket closed" in text || "socket is closed" in text ->
+        R.string.chat_retry_connection_closed
+    "connection refused" in text || "econnrefused" in text -> R.string.ui_refused
+    "unable to resolve host" in text || "unknownhostexception" in text -> R.string.ui_dns
+    "read timed out" in text || "read timeout" in text -> R.string.ui_read_timeout
+    "timed out" in text || text == "timeout" || "sockettimeoutexception" in text -> R.string.error_explain_timeout_title
+    text == "offline" || "network is unreachable" in text || "network unreachable" in text -> R.string.error_explain_network_title
+    "ssl handshake" in text || "sslhandshakeexception" in text -> R.string.error_explain_ssl_title
+    else -> null
+}
+
+fun Throwable.explainForUser(provider: Boolean = true): UserFacingError {
     val detail = buildString {
         append(this@explainForUser.javaClass.simpleName)
         message?.takeIf { it.isNotBlank() }?.let { append(": ").append(it) }
     }
     val chain = causeChain().toList()
     // Join every message in the chain: a wrapped IOException often carries the useful text.
-    val text = chain.mapNotNull { it.message }.joinToString(" | ").lowercase()
+    val text = chain.mapNotNull { it.message }.joinToString(" | ").lowercase().trim().replace(Regex("""\s+"""), " ")
+    val transport = transportTitle(text)
 
     return when {
         // --- the request itself did not fit in memory: retrying cannot help --------------
@@ -94,6 +115,10 @@ fun Throwable.explainForUser(): UserFacingError {
         )
 
         // --- transport-level failures: the type itself is unambiguous -------------------
+        transport != null -> UserFacingError(
+            transport, R.string.ui_interrupted_hint, ErrorAction.OpenLogs, detail,
+        )
+
         chain.any { it is UnknownHostException } -> UserFacingError(
             R.string.error_explain_network_title,
             R.string.error_explain_network_reason,
@@ -122,50 +147,62 @@ fun Throwable.explainForUser(): UserFacingError {
             detail,
         )
 
+        chain.any { it is SocketException } -> UserFacingError(
+            R.string.ui_interrupted, R.string.ui_interrupted_hint, ErrorAction.OpenLogs, detail,
+        )
+
+        "no space left on device" in text || "enospc" in text -> UserFacingError(
+            R.string.ui_full, R.string.ui_full_hint, ErrorAction.OpenLogs, detail,
+        )
+
+        chain.any { it is FileNotFoundException || it is FileSystemException } -> UserFacingError(
+            R.string.error_explain_storage_title, R.string.error_explain_storage_reason, ErrorAction.OpenLogs, detail,
+        )
+
         // --- provider-side semantics: only the message tells us anything ---------------
-        text.containsAny(QUOTA_HINTS) -> UserFacingError(
+        provider && text.containsAny(QUOTA_HINTS) -> UserFacingError(
             R.string.error_explain_quota_title,
             R.string.error_explain_quota_reason,
             ErrorAction.OpenModelSettings,
             detail,
         )
 
-        text.containsAny(RATE_LIMIT_HINTS) -> UserFacingError(
+        provider && text.containsAny(RATE_LIMIT_HINTS) -> UserFacingError(
             R.string.error_explain_rate_limit_title,
             R.string.error_explain_rate_limit_reason,
             ErrorAction.OpenModelSettings,
             detail,
         )
 
-        text.containsAny(AUTH_HINTS) -> UserFacingError(
+        provider && text.containsAny(AUTH_HINTS) -> UserFacingError(
             R.string.error_explain_auth_title,
             R.string.error_explain_auth_reason,
             ErrorAction.OpenModelSettings,
             detail,
         )
 
-        text.containsAny(FORBIDDEN_HINTS) -> UserFacingError(
+        provider && text.containsAny(FORBIDDEN_HINTS) -> UserFacingError(
             R.string.error_explain_forbidden_title,
             R.string.error_explain_forbidden_reason,
             ErrorAction.OpenModelSettings,
             detail,
         )
 
-        text.containsAny(CONTEXT_HINTS) -> UserFacingError(
+        provider && text.containsAny(CONTEXT_HINTS) -> UserFacingError(
             R.string.error_explain_context_title,
             R.string.error_explain_context_reason,
             ErrorAction.OpenLogs,
             detail,
         )
 
-        text.containsAny(MODEL_HINTS) -> UserFacingError(
+        provider && text.containsAny(MODEL_HINTS) -> UserFacingError(
             R.string.error_explain_model_title,
             R.string.error_explain_model_reason,
             ErrorAction.OpenModelSettings,
             detail,
         )
 
-        text.containsAny(SERVER_HINTS) -> UserFacingError(
+        provider && text.containsAny(SERVER_HINTS) -> UserFacingError(
             R.string.error_explain_server_title,
             R.string.error_explain_server_reason,
             ErrorAction.OpenLogs,
@@ -180,7 +217,7 @@ fun Throwable.explainForUser(): UserFacingError {
             detail,
         )
 
-        text.contains("mcp") -> UserFacingError(
+        provider && text.contains("mcp") -> UserFacingError(
             R.string.error_explain_tool_title,
             R.string.error_explain_tool_reason,
             ErrorAction.OpenLogs,
@@ -195,8 +232,8 @@ fun Throwable.explainForUser(): UserFacingError {
         )
 
         chain.any { it is IOException } -> UserFacingError(
-            R.string.error_explain_storage_title,
-            R.string.error_explain_storage_reason,
+            R.string.ui_io,
+            R.string.ui_io_hint,
             ErrorAction.OpenLogs,
             detail,
         )
@@ -208,4 +245,47 @@ fun Throwable.explainForUser(): UserFacingError {
             detail,
         )
     }
+}
+
+private val httpStatus = Regex("""(?:^|\bhttp(?:/\d(?:\.\d)?)?\s+|\b(?:status|code)[:= ]+)([45]\d{2})\b""")
+
+/** Short UI summaries only. Never alter the exception, logs, or tool response. */
+internal fun Throwable.summaryTitle(provider: Boolean = false): Int {
+    val title = explainForUser(provider).title
+    if (title != R.string.ui_io && title != R.string.error_explain_unknown_title) return title
+    val text = causeChain().mapNotNull { it.message }.joinToString(" | ").lowercase().trim()
+    return when (httpStatus.find(text)?.groupValues?.get(1)?.toIntOrNull() ?: 0) {
+        400 -> R.string.ui_bad_request
+        401 -> R.string.ui_unauthorized
+        403 -> R.string.error_explain_forbidden_title
+        404 -> R.string.ui_not_found
+        408, 504 -> R.string.error_explain_timeout_title
+        429 -> R.string.error_explain_rate_limit_title
+        in 500..599 -> R.string.ui_server_error
+        else -> when {
+            text == "no model selected" || text == "no video model selected" -> R.string.ui_missing_model
+            text == "provider not found" -> R.string.ui_missing_provider
+            text == "invalid font file" -> R.string.ui_invalid_font
+            "permission denied" in text || "eacces" in text -> R.string.error_explain_permission_title
+            "no such file or directory" in text -> R.string.error_explain_storage_title
+            "unauthorized" in text -> R.string.ui_unauthorized
+            "invalid json" in text || "jsonexception" in text -> R.string.ui_invalid_data
+            else -> title
+        }
+    }
+}
+
+internal fun Throwable.userMessage(context: Context, provider: Boolean = false): String =
+    userMessage(context::getString, provider)
+
+internal fun Throwable.userMessage(strings: (Int) -> String, provider: Boolean = false): String {
+    val title = summaryTitle(provider)
+    if (title != R.string.error_explain_unknown_title && title != R.string.ui_io) return strings(title)
+    // No details panel on toast-only surfaces. Keep unrecognised diagnostics accessible.
+    val raw = causeChain().mapNotNull { it.message?.trim() }.firstOrNull { it.isNotBlank() }
+    if (raw == null || raw.equals("unknown error", true) || raw.equals("unknown error occurred", true)) {
+        return strings(if (title == R.string.ui_io) title else R.string.ui_unknown)
+    }
+    if (raw.any { it in '一'..'鿿' }) return raw
+    return strings(R.string.ui_raw_error).format(strings(title), raw)
 }

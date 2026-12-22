@@ -1,5 +1,6 @@
 package com.clma.app.data.ai
 
+import com.clma.app.utils.summaryTitle
 import com.clma.app.data.ai.tools.PeerToolPolicy
 import android.content.Context
 import android.content.Intent
@@ -424,9 +425,18 @@ private fun retryFailureReason(failure: Throwable): String =
         }
         ?: failure.javaClass.simpleName
 
-internal fun displayRetryReason(failure: Throwable, connectionClosed: () -> String): String {
+internal fun displayRetryReason(failure: Throwable, strings: (Int) -> String): String {
     val reason = retryFailureReason(failure)
-    return if (reason.equals("connection closed", ignoreCase = true)) connectionClosed() else reason
+    val title = failure.summaryTitle(provider = true)
+    return when {
+        title == com.clma.app.R.string.error_explain_unknown_title || title == com.clma.app.R.string.ui_io ->
+            if (reason.any { it in '一'..'鿿' }) reason else strings(com.clma.app.R.string.ui_raw_error).format(strings(title), reason)
+        reason.equals("connection closed", true) || reason.equals("connection reset", true) ||
+            reason.equals("socket closed", true) || reason.equals("broken pipe", true) ||
+            reason.equals("read timed out", true) || reason.equals("timeout", true) ||
+            reason.equals("unexpected end of stream", true) || reason.equals("connection refused", true) -> strings(title)
+        else -> strings(com.clma.app.R.string.ui_raw_error).format(strings(title), reason)
+    }
 }
 
 private fun retryStatusText(
@@ -438,7 +448,7 @@ private fun retryStatusText(
     com.clma.app.R.string.chat_page_retrying,
     retryNumber,
     maxRetries,
-    displayRetryReason(failure) { context.getString(com.clma.app.R.string.chat_retry_connection_closed) },
+    displayRetryReason(failure, context::getString),
 )
 
 /**

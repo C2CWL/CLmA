@@ -54,7 +54,7 @@ fun DeveloperPage(vm: DeveloperVM = koinViewModel()) {
     val pages = rememberPagerState { 1 }
     val scope = rememberCoroutineScope()
     Scaffold(
-        topBar = { SettingsTopBar(title = { Text("Developer Page", maxLines = 1) }) },
+        topBar = { SettingsTopBar(title = { Text(stringResource(R.string.ui_dev_page), maxLines = 1) }) },
         bottomBar = {
             DeveloperNavigation(pages.currentPage == 0) {
                 scope.launch { pages.animateScrollToPage(0) }
@@ -74,7 +74,7 @@ private fun DeveloperNavigation(active: Boolean, open: () -> Unit) {
             selected = active,
             onClick = open,
             icon = { Icon(HugeIcons.FileScript, null) },
-            label = { Text("Developer") },
+            label = { Text(stringResource(R.string.ui_dev)) },
         )
     }
 }

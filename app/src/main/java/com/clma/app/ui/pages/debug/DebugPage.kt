@@ -1,5 +1,7 @@
 package com.clma.app.ui.pages.debug
 
+import com.clma.app.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -68,7 +70,7 @@ fun DebugPage(vm: DebugVM = koinViewModel()) {
         topBar = {
             SettingsTopBar(
                 title = {
-                    Text("Debug Mode")
+                    Text(stringResource(R.string.ui_debug))
                 },
                 navigationIcon = {
                     BackButton()
@@ -91,7 +93,7 @@ fun DebugPage(vm: DebugVM = koinViewModel()) {
                         }
                     },
                     text = {
-                        Text("Main")
+                        Text(stringResource(R.string.ui_main))
                     }
                 )
                 SettingsScrollingTab(
@@ -102,7 +104,7 @@ fun DebugPage(vm: DebugVM = koinViewModel()) {
                         }
                     },
                     text = {
-                        Text("Colors")
+                        Text(stringResource(R.string.ui_colors))
                     }
                 )
                 SettingsScrollingTab(
@@ -113,7 +115,7 @@ fun DebugPage(vm: DebugVM = koinViewModel()) {
                         }
                     },
                     text = {
-                        Text("Logging")
+                        Text(stringResource(R.string.ui_logging))
                     }
                 )
                 SettingsScrollingTab(
@@ -124,7 +126,7 @@ fun DebugPage(vm: DebugVM = koinViewModel()) {
                         }
                     },
                     text = {
-                        Text("Recovery")
+                        Text(stringResource(R.string.ui_recovery))
                     }
                 )
             }
@@ -254,7 +256,7 @@ private fun MainPage(vm: DebugVM) {
 
         HorizontalDivider()
 
-        Text("Launch Stats", style = MaterialTheme.typography.labelMedium)
+        Text(stringResource(R.string.ui_launch_stats), style = MaterialTheme.typography.labelMedium)
 
         var launchCountInput by remember(settings.launchCount) {
             mutableStateOf(settings.launchCount.toString())
@@ -266,7 +268,7 @@ private fun MainPage(vm: DebugVM) {
             OutlinedTextField(
                 value = launchCountInput,
                 onValueChange = { launchCountInput = it },
-                label = { Text("launchCount (current: ${settings.launchCount})") },
+                label = { Text(stringResource(R.string.ui_launch_count, settings.launchCount)) },
                 modifier = Modifier.weight(1f),
                 singleLine = true,
             )
@@ -275,7 +277,7 @@ private fun MainPage(vm: DebugVM) {
                     vm.updateSettings(settings.copy(launchCount = it))
                 }
             }) {
-                Text("Set")
+                Text(stringResource(R.string.ui_set))
             }
         }
 

@@ -1,5 +1,7 @@
 package com.clma.app.ui.components.ai
 
+import com.clma.app.utils.userMessage
+import com.clma.app.R
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
@@ -48,7 +50,7 @@ internal fun useCropLauncher(
                         "CropLauncher",
                         "crop failed: ${cause?.message} | ${cause?.stackTraceToString()}"
                     )
-                    toaster.show("Failed to crop image: ${cause?.message ?: "unknown error"}", type = ToastType.Error)
+                    toaster.show(context.getString(R.string.ui_crop_failed, cause?.userMessage(context) ?: context.getString(R.string.ui_unknown)), type = ToastType.Error)
                 }
             } finally {
                 destination?.toFile()?.delete()

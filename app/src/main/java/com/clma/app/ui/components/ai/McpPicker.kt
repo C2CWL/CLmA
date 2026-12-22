@@ -234,7 +234,7 @@ private fun ServerChoice(server: McpServerConfig, state: McpStatus, checked: Boo
                 if (state == McpStatus.Connected) {
                     val tools = server.commonOptions.tools
                     val count = tools.count { it.enable }
-                    Tag(type = TagType.INFO) { Text("$count/${tools.size} tools") }
+                    Tag(type = TagType.INFO) { Text(stringResource(R.string.ui_tool_count, count, tools.size)) }
                 }
             }
             Switch(checked = checked, onCheckedChange = toggle)

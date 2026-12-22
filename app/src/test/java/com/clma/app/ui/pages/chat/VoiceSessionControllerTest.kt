@@ -244,7 +244,7 @@ class VoiceSessionControllerTest {
                     }
                 }
                 awaitCondition { rig.voice.state.value.phase == VoicePhase.Error }
-                if (failure == "asr") assertEquals("offline", rig.voice.state.value.error)
+                if (failure == "asr") assertEquals(R.string.error_explain_network_title.toString(), rig.voice.state.value.error)
                 assertTrue(rig.asrs.all { it.disposed })
             } finally { rig.close() }
         }

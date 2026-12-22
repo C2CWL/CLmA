@@ -1,5 +1,6 @@
 package com.clma.app.ui.pages.setting
 
+import com.clma.app.utils.userMessage
 import android.net.Uri
 import me.rerere.hugeicons.HugeIcons
 import com.clma.app.ui.components.ui.AppAlertDialog
@@ -465,7 +466,7 @@ private fun handleQRResult(
         }
     }.onFailure { error ->
         toaster.show(
-            context.getString(R.string.setting_provider_page_qr_decode_failed, error.message ?: ""),
+            context.getString(R.string.setting_provider_page_qr_decode_failed, error.userMessage(context)),
             type = ToastType.Error
         )
     }
@@ -497,7 +498,7 @@ private fun handleImageQRCode(
         )
     }.onFailure { error ->
         toaster.show(
-            context.getString(R.string.setting_provider_page_image_qr_decode_failed, error.message ?: ""),
+            context.getString(R.string.setting_provider_page_image_qr_decode_failed, error.userMessage(context)),
             type = ToastType.Error
         )
     }

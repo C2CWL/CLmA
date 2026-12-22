@@ -1,5 +1,7 @@
 package com.clma.app.ui.pages.extensions.workspace
 
+import com.clma.app.R
+import com.clma.app.utils.userMessage
 import android.content.ContentResolver
 import android.net.Uri
 import android.provider.DocumentsContract
@@ -11,7 +13,6 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.getAndUpdate
@@ -31,6 +32,7 @@ import com.clma.workspace.WorkspaceStorageArea
 
 class WorkspaceDetailVM(
     private val id: String,
+    private val strings: (Int) -> String,
     private val repository: WorkspaceRepository,
     private val terminalSessionManager: WorkspaceTerminalSessionManager,
 ) : ViewModel() {
@@ -79,7 +81,7 @@ class WorkspaceDetailVM(
                         } catch (error: CancellationException) {
                             throw error
                         } catch (error: Exception) {
-                            failures += "${entry.name}：${error.message ?: "导出失败"}"
+                            failures += "${entry.name}：${error.userMessage(strings)}"
                         } finally {
                             // 只清理本次创建但未完整写入的文件。
                             destination?.let { runCatching { DocumentsContract.deleteDocument(resolver, it) } }
@@ -96,7 +98,7 @@ class WorkspaceDetailVM(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                _state.update { it.copy(exportResult = "导出失败：${error.message}") }
+                _state.update { it.copy(exportResult = "导出失败：${error.userMessage(strings)}") }
             } finally {
                 _state.update { it.copy(exporting = false) }
             }
@@ -178,7 +180,7 @@ class WorkspaceDetailVM(
                     it.copy(
                         entries = emptyList(),
                         loading = false,
-                        error = error.message ?: "加载工作区文件失败",
+                        error = error.userMessage(strings),
                     )
                 }
             }
@@ -204,7 +206,7 @@ class WorkspaceDetailVM(
                 _state.update {
                     it.copy(
                         expandedPaths = it.expandedPaths - path,
-                        error = error.message ?: "加载工作区文件失败",
+                        error = error.userMessage(strings),
                     )
                 }
             }
@@ -223,7 +225,7 @@ class WorkspaceDetailVM(
             }.onSuccess {
                 refresh()
             }.onFailure { error ->
-                _state.update { it.copy(error = error.message ?: "删除失败") }
+                _state.update { it.copy(error = error.userMessage(strings)) }
             }
         }
     }
@@ -241,7 +243,7 @@ class WorkspaceDetailVM(
             }.onSuccess {
                 refresh()
             }.onFailure { error ->
-                _state.update { it.copy(error = error.message ?: "导入文件失败") }
+                _state.update { it.copy(error = error.userMessage(strings)) }
             }
         }
     }
@@ -256,7 +258,7 @@ class WorkspaceDetailVM(
                     outputStream = outputStream,
                 )
             }.onFailure { error ->
-                _state.update { it.copy(error = error.message ?: "导出文件失败") }
+                _state.update { it.copy(error = error.userMessage(strings)) }
             }
         }
     }
@@ -285,7 +287,7 @@ class WorkspaceDetailVM(
                 }
                 file
             }.onSuccess(onReady).onFailure { error ->
-                _state.update { it.copy(error = error.message ?: "导出文件失败") }
+                _state.update { it.copy(error = error.userMessage(strings)) }
             }
         }
     }
@@ -317,7 +319,7 @@ class WorkspaceDetailVM(
                     try {
                         val dirDocs = mutableMapOf<String, DocumentFile>()
                         dirDocs[entry.path] = destinationTree.createDirectory(entry.name)
-                            ?: error("Failed to create destination folder: ${entry.name}")
+                            ?: error(strings(R.string.ui_folder_failed).format(entry.name))
 
                         if (showProgress) {
                             _folderExportProgress.value = WorkspaceFolderExportProgress(
@@ -348,7 +350,7 @@ class WorkspaceDetailVM(
                                     Log.w(TAG, "Folder export: failed to create file ${item.sourcePath}")
                                 } else {
                                     runCatching {
-                                        val output = openOutputStream(fileDoc.uri) ?: error("Failed to open output stream")
+                                        val output = openOutputStream(fileDoc.uri) ?: error(strings(R.string.ui_output_failed))
                                         output.use { out ->
                                             repository.exportFile(id = id, area = area, path = item.sourcePath, outputStream = out)
                                         }
@@ -377,7 +379,7 @@ class WorkspaceDetailVM(
                 _folderExportResult.value = WorkspaceFolderExportResult(folderName = entry.name, failures = failures)
             }.onFailure { error ->
                 if (error is CancellationException) throw error
-                _state.update { it.copy(error = error.message ?: "导出文件夹失败") }
+                _state.update { it.copy(error = error.userMessage(strings)) }
             }
         }
     }
@@ -395,7 +397,7 @@ class WorkspaceDetailVM(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                _settingsError.value = error.message.orEmpty()
+                _settingsError.value = error.userMessage(strings)
             }
         }
     }
@@ -423,7 +425,7 @@ class WorkspaceDetailVM(
             } catch (e: CancellationException) {
                 throw e
             } catch (error: Throwable) {
-                _installError.value = error.message ?: "Rootfs 安装失败"
+                _installError.value = error.userMessage(strings)
             } finally {
                 _installProgress.value = null
             }
@@ -464,7 +466,7 @@ class WorkspaceDetailVM(
                 _terminalState.update {
                     it.copy(
                         running = false,
-                        history = it.history + WorkspaceTerminalEntry.Error(error.message ?: "命令执行失败"),
+                        history = it.history + WorkspaceTerminalEntry.Error(error.userMessage(strings)),
                     )
                 }
             }

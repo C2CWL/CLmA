@@ -1,5 +1,6 @@
 package com.clma.app.ui.pages.setting
 
+import com.clma.app.utils.userMessage
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -85,7 +86,7 @@ fun SettingPluginsPage() {
                         .joinToString("; ") { "${it.source}: ${it.message}" }
                         .takeIf { it.isNotBlank() }
                 }
-                .onFailure { marketError = it.message ?: "Market load failed" }
+                .onFailure { marketError = context.getString(R.string.ui_plugin_market) + ": " + it.userMessage(context) }
             marketLoading = false
         }
     }
@@ -415,7 +416,7 @@ fun SettingPluginsPage() {
                         scope.launch {
                             runCatching { repository.install(uri) }
                                 .onFailure { error ->
-                                    installError = error.message ?: "Install failed"
+                                    installError = context.getString(R.string.ui_plugin_install) + ": " + error.userMessage(context)
                                 }
                         }
                     },
@@ -497,7 +498,7 @@ fun SettingPluginsPage() {
                             }.onSuccess {
                                 pendingMarketInstall = null
                             }.onFailure { error ->
-                                marketInstallError = error.message ?: "Install failed"
+                                marketInstallError = context.getString(R.string.ui_plugin_install) + ": " + error.userMessage(context)
                             }
                             downloaded?.delete()
                             marketInstalling = false

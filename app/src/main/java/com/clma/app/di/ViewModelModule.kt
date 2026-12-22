@@ -92,6 +92,7 @@ val viewModelModule = module {
     viewModelOf(::WorkspaceVM)
     viewModel<WorkspaceDetailVM> {
         WorkspaceDetailVM(
+            strings = get<android.content.Context>()::getString,
             id = it.get(),
             repository = get(),
             terminalSessionManager = get(),

@@ -1,5 +1,6 @@
 package com.clma.app.ui.pages.videogen
 
+import com.clma.app.utils.userMessage
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -296,7 +297,7 @@ private fun VideoGenScreen(vm: VideoGenVM) {
                                         } catch (e: Exception) {
                                             if (e is CancellationException) throw e
                                             toaster.show(
-                                                  message = context.getString(R.string.videogen_page_save_failed, e.message),
+                                                  message = context.getString(R.string.videogen_page_save_failed, e.userMessage(context)),
                                                   type = ToastType.Error,
                                             )
                                         }
@@ -371,7 +372,7 @@ private fun InputBar(
                 val path = withContext(Dispatchers.IO) {
                     runCatching {
                         val bitmap = ImageUtils.loadOptimizedBitmap(context, uri, maxSize = 2048)
-                            ?: error("Failed to decode image")
+                            ?: error(context.getString(R.string.ui_image_decode))
                         val pngBytes = FileUtils.compressBitmapToPng(bitmap)
                         bitmap.recycle()
                         val file = File(context.appTempFolder, "videogen_ref_${Uuid.random()}.png")
@@ -711,7 +712,7 @@ private fun VideoGalleryScreen(vm: VideoGenVM) {
                                 } catch (e: Exception) {
                                     if (e is CancellationException) throw e
                                     toaster.show(
-                                          message = context.getString(R.string.videogen_page_save_failed, e.message),
+                                          message = context.getString(R.string.videogen_page_save_failed, e.userMessage(context)),
                                           type = ToastType.Error,
                                     )
                                 }

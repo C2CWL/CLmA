@@ -1,5 +1,6 @@
 package com.clma.app.ui.components.ui
 
+import com.clma.app.utils.userMessage
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -72,14 +73,14 @@ fun TextArea(
         if (uri != null) scope.launch {
             try {
                 val imported = withContext(Dispatchers.IO) {
-                    val stream = context.contentResolver.openInputStream(uri) ?: error("Failed to read file")
+                    val stream = context.contentResolver.openInputStream(uri) ?: error(context.getString(R.string.ui_read_file))
                     stream.bufferedReader().use { it.readText() }
                 }
                 state.setTextAndPlaceCursorAtEnd(imported)
                 toaster.show(context.getString(R.string.text_area_import_success), type = ToastType.Success)
             } catch (failure: Exception) {
                 failure.printStackTrace()
-                val reason = failure.message ?: context.getString(R.string.text_area_import_failed)
+                val reason = failure.userMessage(context)
                 if (onImportError != null) onImportError(reason)
                 else toaster.show(message = reason, type = ToastType.Error)
             }

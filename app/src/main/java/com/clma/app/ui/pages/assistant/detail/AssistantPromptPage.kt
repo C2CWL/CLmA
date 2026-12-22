@@ -1,5 +1,6 @@
 package com.clma.app.ui.pages.assistant.detail
 
+import com.clma.app.utils.userMessage
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.ArrowDown01
 import me.rerere.hugeicons.stroke.ArrowUp01
@@ -380,7 +381,7 @@ private fun AssistantPromptContent(
                 }
                 preview.onError {
                     Text(
-                        text = it.message ?: it.javaClass.name,
+                        text = it.userMessage(context),
                         color = MaterialTheme.colorScheme.error
                     )
                 }

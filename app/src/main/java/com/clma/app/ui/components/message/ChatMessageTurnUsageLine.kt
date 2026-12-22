@@ -95,7 +95,7 @@ private fun UsageTotals(usage: TurnUsageView) {
     if (usage.cacheReported && prompt > 0) {
         val hits = minOf(usage.cacheHitTokens, prompt)
         val misses = prompt - hits
-        Text("(${hits.tokenLabel()} hit / ${misses.tokenLabel()} miss / ${hits * 100 / prompt}%)")
+        Text(stringResource(R.string.ui_cache_ratio, hits.tokenLabel(), misses.tokenLabel(), hits * 100 / prompt))
     }
     Metric(HugeIcons.Download04, R.string.accessibility_output_tokens, "${usage.outputTokens.tokenLabel()} tokens")
     usage.tokensPerSecond?.let {
@@ -140,7 +140,7 @@ private fun CallBreakdown(call: UsageCallView) {
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(purposeResource(call.purpose)), Modifier.padding(end = 2.dp))
         Text("${call.inputTokens.formatNumber()}→${call.outputTokens.formatNumber()}")
-        if (call.cachedTokensReported && call.cachedTokens > 0) Text("(${call.cachedTokens.formatNumber()} hit)")
+        if (call.cachedTokensReported && call.cachedTokens > 0) Text(stringResource(R.string.ui_hits, call.cachedTokens.formatNumber()))
         val latency = call.latencyMs
         if (latency != null) {
             Text(turnDurationLabel(latency))

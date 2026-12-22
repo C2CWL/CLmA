@@ -1,5 +1,7 @@
 package com.clma.app.ui.pages.setting
 
+import com.clma.app.utils.userMessage
+import androidx.compose.ui.platform.LocalContext
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Play
 import me.rerere.hugeicons.stroke.Delete01
@@ -346,7 +348,7 @@ private fun SearchTestSection(
                 }
                 res.onFailure { error ->
                     Text(
-                        text = error.message ?: stringResource(R.string.search_detail_unknown_error),
+                        text = error.userMessage(LocalContext.current),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error
                     )

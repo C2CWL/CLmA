@@ -1,5 +1,7 @@
 package com.clma.app.ui.components.ai
 
+import com.clma.app.utils.userMessage
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -46,6 +48,7 @@ fun CompressContextDialog(
     onDismiss: () -> Unit,
     onConfirm: (additionalPrompt: String, targetTokens: Int, keepRecentMessages: Int) -> Deferred<Result<Unit>>
 ) {
+    val errorContext = LocalContext.current
     var prompt by remember { mutableStateOf("") }
     val thousands = remember(defaultTargetTokens) { mutableStateOf("") }
     var recent by remember { mutableStateOf(32) }
@@ -59,7 +62,7 @@ fun CompressContextDialog(
         val result = runCatching { pending.await() }.getOrNull()
         if (result != null) {
             val cause = result.exceptionOrNull()
-            if (cause == null) onDismiss() else failure = cause.message ?: "Unknown error"
+            if (cause == null) onDismiss() else failure = cause.userMessage(errorContext, provider = true)
         }
         request = null
     }
