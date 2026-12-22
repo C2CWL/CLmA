@@ -424,6 +424,11 @@ private fun retryFailureReason(failure: Throwable): String =
         }
         ?: failure.javaClass.simpleName
 
+internal fun displayRetryReason(failure: Throwable, connectionClosed: () -> String): String {
+    val reason = retryFailureReason(failure)
+    return if (reason.equals("connection closed", ignoreCase = true)) connectionClosed() else reason
+}
+
 private fun retryStatusText(
     context: Context,
     retryNumber: Long,
@@ -433,7 +438,7 @@ private fun retryStatusText(
     com.clma.app.R.string.chat_page_retrying,
     retryNumber,
     maxRetries,
-    retryFailureReason(failure),
+    displayRetryReason(failure) { context.getString(com.clma.app.R.string.chat_retry_connection_closed) },
 )
 
 /**

@@ -106,7 +106,8 @@ internal fun ThinkingLabel(
     }
     val effectiveShimmer = if (isStatus) null else shimmerPhase
     val highlight = MaterialTheme.colorScheme.primary
-    Crossfade(targetState = text, label = "thinking-label") { shown ->
+    // Row measures the Crossfade, not its Text: weight here reserves space for the dots.
+    Crossfade(targetState = text, modifier = modifier, label = "thinking-label") { shown ->
         Text(
             text = shown,
             style = MaterialTheme.typography.bodyMedium,
@@ -115,7 +116,7 @@ internal fun ThinkingLabel(
             // Deliberately no maxLines / overflow: the status text (retry failure reasons in
             // particular) must be readable in full, even when that means several lines.
             modifier = effectiveShimmer?.let { shimmer ->
-                modifier
+                Modifier
                     // Offscreen so SrcAtop paints the band onto the glyphs only.
                     .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
                     .drawWithContent {
@@ -136,7 +137,7 @@ internal fun ThinkingLabel(
                             blendMode = BlendMode.SrcAtop,
                         )
                     }
-            } ?: modifier,
+            } ?: Modifier,
         )
     }
 }
