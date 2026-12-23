@@ -428,6 +428,12 @@
   <string name="error_explain_auth_reason">密钥不正确或已过期，也可能这个模型不允许用它。</string>
   <string name="error_explain_forbidden_title">没有访问权限</string>
   <string name="error_explain_forbidden_reason">当前账号没有这个资源的权限。</string>
+  <string name="error_model_cooldown">模型暂时不可用</string>
+  <string name="error_model_cooldown_reason">当前模型处于冷却期，请稍后重试或切换模型。</string>
+  <string name="error_model_cooldown_limit_reason">当前模型处于冷却期，上次请求已达到使用上限。请稍后重试或切换模型。</string>
+  <string name="error_usage_limit">已达到使用上限</string>
+  <string name="error_usage_limit_reason">请查看服务商的用量限制，稍后重试或切换模型。</string>
+  <string name="error_switch_model">切换模型</string>
   <string name="error_explain_quota_title">额度用完了</string>
   <string name="error_explain_quota_reason">账号余额或额度已经用尽。</string>
   <string name="error_explain_rate_limit_title">请求太频繁</string>

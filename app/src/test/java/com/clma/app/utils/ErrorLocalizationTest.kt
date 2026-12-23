@@ -12,6 +12,20 @@ import org.junit.Test
 class ErrorLocalizationTest {
     private val zh = SettingsSearchTestStrings.chinese
 
+    @Test fun cooldownPreservesNestedLimitAndRawDetails() {
+        val raw = "model_cooldown: All credentials for model example are cooling down " +
+            "(last error: usage_limit_reached: The usage limit has been reached)"
+        val error = IOException(raw).explainForUser()
+        assertEquals("模型暂时不可用", zh(error.title))
+        assertEquals(R.string.error_model_cooldown_limit_reason, error.reason)
+        assertEquals(ErrorAction.SwitchModel, error.action)
+        assertTrue(error.detail.contains(raw))
+        assertEquals(R.string.error_model_cooldown_reason,
+            IOException("model_cooldown (last error: timeout)").explainForUser().reason)
+        assertEquals(R.string.error_usage_limit, IOException("HTTP 429: usage_limit_reached").summaryTitle(true))
+        assertEquals(R.string.ui_io, IOException(raw).summaryTitle(false))
+    }
+
     @Test fun wrappedTransportFailuresKeepOriginalDetail() {
         for ((message, label) in mapOf(
             "connection reset by peer" to "连接被重置",

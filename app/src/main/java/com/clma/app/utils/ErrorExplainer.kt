@@ -40,6 +40,7 @@ data class UserFacingError(
 sealed interface ErrorAction {
     data object OpenModelSettings : ErrorAction
     data object OpenLogs : ErrorAction
+    data object SwitchModel : ErrorAction
 }
 
 private fun Throwable.causeChain(): Sequence<Throwable> = generateSequence(this) { it.cause }.take(16)
@@ -101,6 +102,8 @@ fun Throwable.explainForUser(provider: Boolean = true): UserFacingError {
     val messages = chain.mapNotNull { it.message?.lowercase()?.trim()?.replace(whitespace, " ") }
     val transport = messages.firstNotNullOfOrNull(::transportTitle)
     val text = messages.joinToString(" | ")
+    val usageLimit = provider && ("usage_limit_reached" in text || "usage limit reached" in text ||
+        "usage limit has been reached" in text)
 
     return when {
         // --- the request itself did not fit in memory: retrying cannot help --------------
@@ -115,6 +118,22 @@ fun Throwable.explainForUser(provider: Boolean = true): UserFacingError {
             R.string.error_explain_request_too_large_title,
             R.string.error_explain_request_too_large_reason,
             null,
+            detail,
+        )
+
+        // A cooldown can include a prior HTTP or transport failure. Explain the current state first.
+        provider && ("model_cooldown" in text || ("all credentials for model" in text && "cooling down" in text)) ->
+            UserFacingError(
+                R.string.error_model_cooldown,
+                if (usageLimit) R.string.error_model_cooldown_limit_reason else R.string.error_model_cooldown_reason,
+                ErrorAction.SwitchModel,
+                detail,
+            )
+
+        usageLimit -> UserFacingError(
+            R.string.error_usage_limit,
+            R.string.error_usage_limit_reason,
+            ErrorAction.SwitchModel,
             detail,
         )
 
