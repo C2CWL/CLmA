@@ -8,4 +8,6 @@
   <string name="setting_visual_style_title">Visual style</string>
   <string name="setting_visual_style_desc">Colours of the whole app and the launch screen; picking one turns off dynamic colour</string>
   <string name="setting_visual_style_other">Other theme</string>
+  <string name="setting_grouped_home_title">Grouped settings home (experimental)</string>
+  <string name="setting_grouped_home_desc">Show the six categories in two compact groups with colorful icons. Turn off to restore the original cards.</string>
 </resources>

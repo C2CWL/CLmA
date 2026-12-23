@@ -175,9 +175,17 @@ fun SettingPreferencesThemePage(
         }
 
         if (section == SettingsDetailSection.INTERFACE_EFFECTS) item {
+            var groupedHome by rememberGroupedSettingsHome()
             CardGroup(
                 title = { Text(stringResource(R.string.setting_visual_style_section_details)) },
             ) {
+                item(
+                    headlineContent = { Text(stringResource(R.string.setting_grouped_home_title)) },
+                    supportingContent = { Text(stringResource(R.string.setting_grouped_home_desc)) },
+                    trailingContent = {
+                        Switch(checked = groupedHome, onCheckedChange = { groupedHome = it })
+                    },
+                )
                 item(
                     headlineContent = { Text(stringResource(R.string.setting_display_page_popup_menu_style_title)) },
                     supportingContent = {
