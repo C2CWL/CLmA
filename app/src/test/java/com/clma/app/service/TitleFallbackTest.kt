@@ -9,6 +9,27 @@ import org.junit.Test
 
 class TitleFallbackTest {
     @Test
+    fun `extracts local topics without copying the entire opening`() {
+        val cases = mapOf(
+            "CLmABug，很多时候其实，输出会中断，而且无法继续" to "CLmA 输出会中断",
+            "Bug，又无法同步了，而且重试失败" to "无法同步",
+            "自动标题不准确啊，现在只显示第一句" to "自动标题不准确",
+            "你好，帮我看看，MyStore 同步失败" to "MyStore 同步失败",
+            "ByMusicBug\n播放时闪退" to "ByMusic 播放时闪退",
+            "请问，怎么设置备份？" to "怎么设置备份",
+        )
+        cases.forEach { (input, expected) ->
+            assertEquals(input, expected, titleFallbackFrom(listOf(UIMessage.user(prompt = input))))
+        }
+    }
+
+    @Test
+    fun `does not split emoji at the title limit`() {
+        val input = "中".repeat(17) + "🚀更多文字"
+        assertEquals("中".repeat(17) + "🚀", titleFallbackFrom(listOf(UIMessage.user(prompt = input))))
+    }
+
+    @Test
     fun `uses first non-blank line of the first user message`() {
         val messages = listOf(
             UIMessage.user(prompt = "Hello there\nsecond line"),
