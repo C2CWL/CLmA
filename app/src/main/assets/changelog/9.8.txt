@@ -1,0 +1,20 @@
+## CLmA 9.8
+
+- 新增对话交接：沿用或选择接手模型，支持确认后发送、直接交接与仅存草稿 (#803)
+- 修复主动展示的图片与交付文件在可折叠工具步骤中不可见的问题 (#804)
+- 修复网址软换行行首输入文字回到上一行的问题 (#805)
+- 新增外观设置中默认关闭的彩色分组首页实验开关 (#806)
+- 新增模型冷却与用量上限识别，支持在错误卡片中切换模型 (#807)
+- 修复备份密码长度与不匹配提示及配置回写，WebDAV/S3 可复用本机密码并更新备份页 (#808)
+- 修复生成中插话截断正在输出正文的问题 (#809)
+- 优化本地对话标题提取：保留项目标签与问题，去掉口语前缀 (#810)
+
+## Changes
+- Add handoff to continue with an inherited or chosen model (#803)
+- Keep delivered images and files outside collapsible tool steps (#804)
+- Keep text typed before a soft-wrapped URL on the same line (#805)
+- Add an opt-in grouped colorful home layout in appearance settings (#806)
+- Detect model cooldown and usage limits, with a picker on errors (#807)
+- Fix backup password checks and config writes; reuse local WebDAV/S3 passwords (#808)
+- Defer interjections until streaming model text finishes (#809)
+- Extract local chat titles from the first message, dropping filler (#810)
