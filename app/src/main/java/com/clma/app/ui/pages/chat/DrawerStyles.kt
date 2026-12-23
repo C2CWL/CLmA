@@ -1,5 +1,6 @@
 package com.clma.app.ui.pages.chat
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -75,7 +76,7 @@ import com.composables.icons.lucide.Image as LucideImage
 import com.composables.icons.lucide.Settings as LucideSettings
 
 /*
- * 侧边栏的两种样式（设置 → 聊天布局 →「侧边栏样式」）。
+ * 侧边栏样式（设置 → 聊天布局 →「侧边栏样式」）。
  *
  * - 助手卡片（DrawerStyle.CARD，默认）：顶部一张渐变卡片放当前助手（头像、名字、模型、助手设置），
  *   下面一排可横向滑动的其他助手头像；再下面是「新聊天」主按钮 + 搜索、分段文件夹、会话列表；
@@ -83,8 +84,9 @@ import com.composables.icons.lucide.Settings as LucideSettings
  * - 助手导轨（DrawerStyle.RAIL）：左边 64dp 竖向可滚动的助手导轨，底部挂 收藏 / 工具 / 更多 / 设置
  *   （设置在最左下角）；右边面板是当前助手标题、带「新聊天」按钮的搜索框、分段文件夹、会话列表，
  *   以及底部的用户头像 + 昵称行。
+ * - 紧凑列表和底部停靠共用短标题；停靠版把助手快捷栏和搜索移至底部。
  *
- * 这里只放外观；会话列表、文件夹、多选、切换助手等逻辑都还在 ChatDrawerContent 里，两种样式共用。
+ * 这里只放外观；会话列表、文件夹、多选、切换助手等逻辑都还在 ChatDrawerContent 里，所有样式共用。
  */
 
 private val HeroShape = RoundedCornerShape(14.dp)
@@ -225,7 +227,6 @@ internal fun DrawerAssistantHero(
 ) {
     val defaultName = stringResource(R.string.assistant_page_default_assistant)
     val currentName = current.name.ifBlank { defaultName }
-    val others = remember(assistants, current.id) { assistants.filter { it.id != current.id } }
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -291,7 +292,7 @@ internal fun DrawerAssistantHero(
                         Text(
                             text = modelName,
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -308,30 +309,42 @@ internal fun DrawerAssistantHero(
                 iconSize = 16.dp,
             )
         }
-        LazyRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            items(others, key = { it.id.toString() }) { assistant ->
-                AssistantAvatar(
-                    assistant = assistant,
-                    name = assistant.name.ifBlank { defaultName },
-                    onClick = { onSelect(assistant) },
-                    modifier = Modifier.size(30.dp),
-                )
-            }
-            item(key = "manage") {
-                DrawerSquareButton(
-                    icon = Lucide.Plus,
-                    contentDescription = stringResource(R.string.assistant_page_title),
-                    onClick = onManage,
-                    size = 30.dp,
-                    shape = CircleShape,
-                    container = drawerTonalColor(),
-                    iconSize = 16.dp,
-                )
-            }
+        DrawerAssistantStrip(assistants, current, onSelect, onManage)
+    }
+}
+
+@Composable
+internal fun DrawerAssistantStrip(
+    assistants: List<Assistant>,
+    current: Assistant,
+    onSelect: (Assistant) -> Unit,
+    onManage: () -> Unit,
+) {
+    val defaultName = stringResource(R.string.assistant_page_default_assistant)
+    val others = remember(assistants, current.id) { assistants.filter { it.id != current.id } }
+    LazyRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        items(others, key = { it.id.toString() }) { assistant ->
+            AssistantAvatar(
+                assistant = assistant,
+                name = assistant.name.ifBlank { defaultName },
+                onClick = { onSelect(assistant) },
+                modifier = Modifier.size(30.dp),
+            )
+        }
+        item(key = "manage") {
+            DrawerSquareButton(
+                icon = Lucide.Plus,
+                contentDescription = stringResource(R.string.assistant_page_title),
+                onClick = onManage,
+                size = 30.dp,
+                shape = CircleShape,
+                container = drawerTonalColor(),
+                iconSize = 16.dp,
+            )
         }
     }
 }
@@ -683,13 +696,14 @@ internal fun DrawerAssistantRail(
     }
 }
 
-/** 导轨右侧面板的标题：「当前助手」+ 名字 + 模型，右边是助手设置。点标题可切换助手。 */
+/** 导轨已有头像；单栏布局则用头像替代「当前助手」标签。 */
 @Composable
-internal fun DrawerRailHeader(
+internal fun DrawerAssistantHeader(
     current: Assistant,
     modelName: String?,
     onOpenPicker: () -> Unit,
     onOpenDetail: () -> Unit,
+    withAvatar: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val name = current.name.ifBlank { stringResource(R.string.assistant_page_default_assistant) }
@@ -698,6 +712,14 @@ internal fun DrawerRailHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        if (withAvatar) {
+            AssistantAvatar(
+                assistant = current,
+                name = name,
+                onClick = onOpenPicker,
+                modifier = Modifier.size(38.dp),
+            )
+        }
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -708,16 +730,18 @@ internal fun DrawerRailHeader(
                 )
                 .padding(horizontal = 2.dp, vertical = 2.dp),
         ) {
-            Text(
-                text = stringResource(R.string.drawer_current_assistant),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontWeight = FontWeight.SemiBold,
-            )
+            if (!withAvatar) {
+                Text(
+                    text = stringResource(R.string.drawer_current_assistant),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
             Text(
                 text = name,
                 style = MaterialTheme.typography.titleLarge,
-                fontSize = 19.sp,
+                fontSize = if (withAvatar) 16.sp else 19.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -731,7 +755,7 @@ internal fun DrawerRailHeader(
                     Text(
                         text = modelName,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -766,8 +790,9 @@ internal fun DrawerSearchField(
             onClick = onSearch,
             modifier = Modifier.weight(1f).height(44.dp),
             shape = SmallShape,
-            color = drawerTonalColor(),
-            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         ) {
             Row(
                 modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),

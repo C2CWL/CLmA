@@ -47,6 +47,14 @@ class SettingsSearchQueryTest {
     }
 
     @Test
+    fun `sidebar layouts and contrast are indexed`() {
+        val route = SettingsDetailSection.CHAT_DRAWER.route
+        assertTop("底部停靠", route)
+        assertTop("侧边栏不透明度", route)
+        assertTop("Sidebar profiles", route, search("Sidebar profiles", text = english, fallback = null))
+    }
+
+    @Test
     fun `context inspector is reachable from request logs without developer mode`() {
         assertTop("上下文检查器", Screen.Log)
         assertTop("Context inspector", Screen.Log, search("Context inspector", text = english, fallback = null))

@@ -1509,7 +1509,10 @@ data class DisplaySetting(
     // 抽屉上下功能区：开 = 没有底板，控件直接落在磨砂抽屉上，身份行/入口/文件夹/底部动作
     // 各自是小胶囊，列表在控件所在的那一段渐隐；关 = 原来的上下两张浮岛卡片。默认开。
     val drawerCapsules: Boolean = true,
-    // 侧边栏样式：助手卡片（默认）/ 助手导轨。见 DrawerStyle。
+    // 当前侧边栏方案沿用原有字段，切换时只暂存非活动方案。
+    val drawerAppearance: DrawerAppearance = DrawerAppearance(),
+    val drawerSlot: Int = 1,
+    val savedDrawers: Map<Int, DrawerProfile> = emptyMap(),
     val drawerStyle: DrawerStyle = DrawerStyle.CARD,
     val drawerOpeningMode: DrawerOpeningMode = DrawerOpeningMode.OVERLAY,
     val showModelIcon: Boolean = true,

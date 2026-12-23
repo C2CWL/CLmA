@@ -2,6 +2,8 @@ package com.clma.app.ui.pages.setting
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import com.clma.app.ui.theme.SettingsSegment
+import com.clma.app.ui.theme.SettingsSegmentedRow
 import com.clma.app.ui.theme.SettingsSwitch as Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -17,8 +19,12 @@ import com.clma.app.R
 import com.clma.app.Screen
 import com.clma.app.data.datastore.ChatLayout
 import com.clma.app.data.datastore.DisplaySetting
+import com.clma.app.data.datastore.DrawerAppearance
 import com.clma.app.data.datastore.DrawerOpeningMode
 import com.clma.app.data.datastore.DrawerStyle
+import com.clma.app.data.datastore.activeDrawerSlot
+import com.clma.app.data.datastore.drawerSlots
+import com.clma.app.data.datastore.selectDrawerSlot
 import com.clma.app.data.datastore.effectiveChatLayout
 import com.clma.app.data.datastore.withChatLayout
 import com.clma.app.ui.components.ui.CardGroup
@@ -101,6 +107,19 @@ fun SettingChatLayoutPage(
             }
             SettingsDetailSection.CHAT_DRAWER -> item {
                 CardGroup(modifier = Modifier.padding(horizontal = 8.dp)) {
+                    val appearance = draft.drawerAppearance
+                    previewSetting(R.string.drawer_profiles_title, R.string.drawer_profiles_desc) {
+                        SettingsSegmentedRow(modifier = Modifier.padding(top = 10.dp)) {
+                            drawerSlots.forEach { slot ->
+                                SettingsSegment(
+                                    selected = draft.activeDrawerSlot == slot,
+                                    onClick = { change { selectDrawerSlot(slot) } },
+                                ) {
+                                    Text(stringResource(R.string.drawer_profile_number, slot))
+                                }
+                            }
+                        }
+                    }
                     previewSetting(R.string.setting_display_page_drawer_opening_title, R.string.setting_display_page_drawer_opening_desc) {
                         OptionPreviewRow(
                             options = DrawerOpeningMode.entries,
@@ -116,29 +135,45 @@ fun SettingChatLayoutPage(
                         )
                     }
                     previewSetting(R.string.setting_display_page_drawer_style_title, R.string.setting_display_page_drawer_style_desc) {
-                        OptionPreviewRow(
-                            options = DrawerStyle.entries,
-                            selected = draft.drawerStyle,
-                            onSelect = { change { copy(drawerStyle = it) } },
-                            label = {
-                                stringResource(when (it) {
-                                    DrawerStyle.CARD -> R.string.drawer_style_card
-                                    DrawerStyle.RAIL -> R.string.drawer_style_rail
-                                })
-                            },
-                            preview = { DrawerStylePreview(it) },
+                        DrawerStyle.entries.chunked(2).forEach { styles ->
+                            OptionPreviewRow(
+                                options = styles,
+                                selected = draft.drawerStyle,
+                                onSelect = { change { copy(drawerStyle = it) } },
+                                label = {
+                                    stringResource(when (it) {
+                                        DrawerStyle.CARD -> R.string.drawer_style_card
+                                        DrawerStyle.RAIL -> R.string.drawer_style_rail
+                                        DrawerStyle.COMPACT -> R.string.drawer_style_compact
+                                        DrawerStyle.DOCK -> R.string.drawer_style_dock
+                                    })
+                                },
+                                preview = { DrawerStylePreview(it) },
+                            )
+                        }
+                    }
+                    previewSetting(R.string.drawer_opacity_title, R.string.drawer_opacity_desc) {
+                        PercentSlider(
+                            value = appearance.panelOpacity,
+                            valueRange = DrawerAppearance.OPACITY_RANGE,
+                            title = stringResource(R.string.drawer_opacity_title),
+                            onValueChange = { change { copy(drawerAppearance = drawerAppearance.copy(opacity = it)) } },
                         )
                     }
-                    item(
-                        headlineContent = { Text(stringResource(R.string.setting_display_page_drawer_capsules_title)) },
-                        supportingContent = { Text(stringResource(R.string.setting_display_page_drawer_capsules_desc)) },
-                        trailingContent = {
-                            Switch(
-                                checked = draft.drawerCapsules,
-                                onCheckedChange = { change { copy(drawerCapsules = it) } },
-                            )
-                        },
-                    )
+                    drawerSwitch(
+                        R.string.setting_display_page_drawer_capsules_title,
+                        draft.drawerCapsules,
+                        R.string.setting_display_page_drawer_capsules_desc,
+                    ) { change { copy(drawerCapsules = it) } }
+                    drawerSwitch(R.string.drawer_show_model, appearance.showModel) { checked ->
+                        change { copy(drawerAppearance = drawerAppearance.copy(showModel = checked)) }
+                    }
+                    drawerSwitch(R.string.drawer_show_time, appearance.showTime) { checked ->
+                        change { copy(drawerAppearance = drawerAppearance.copy(showTime = checked)) }
+                    }
+                    drawerSwitch(R.string.drawer_two_line_titles, appearance.twoLineTitles) { checked ->
+                        change { copy(drawerAppearance = drawerAppearance.copy(twoLineTitles = checked)) }
+                    }
                 }
             }
             else -> Unit
@@ -169,6 +204,19 @@ private fun LayoutChoices(current: ChatLayout, choose: (ChatLayout) -> Unit) {
             }
             stringResource(name)
         },
+    )
+}
+
+private fun CardGroupScope.drawerSwitch(
+    title: Int,
+    checked: Boolean,
+    description: Int? = null,
+    save: (Boolean) -> Unit,
+) {
+    item(
+        headlineContent = { Text(stringResource(title)) },
+        supportingContent = if (description == null) null else ({ Text(stringResource(description)) }),
+        trailingContent = { Switch(checked = checked, onCheckedChange = save) },
     )
 }
 

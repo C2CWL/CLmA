@@ -191,6 +191,23 @@ internal fun ChatLayoutPreview(layout: ChatLayout) {
 @Composable
 internal fun DrawerStylePreview(style: DrawerStyle) {
     Miniature(112f) { c ->
+        if (style == DrawerStyle.COMPACT || style == DrawerStyle.DOCK) {
+            val dock = style == DrawerStyle.DOCK
+            drawCircle(c.primary, 6f, Offset(14f, 12f))
+            bar(c.onSurface, 26, 8, 48, 4)
+            bar(c.outline, 26, 15, 34)
+            val searchY = if (dock) 78 else 24
+            bar(c.surfaceContainerHighest, 8, searchY, 76, 12, 5)
+            bar(c.onSurfaceVariant, 14, searchY + 5, 40)
+            bar(c.primary, 90, searchY, 12, 12, 4)
+            repeat(if (dock) 3 else 5) { i ->
+                val y = (if (dock) 25 else 42) + i * 11
+                bar(c.onSurfaceVariant, 10, y, 68 - i % 2 * 18)
+                bar(c.outline, 86, y, 14)
+            }
+            if (dock) repeat(5) { drawCircle(c.primary, 5f, Offset(15f + it * 19, 66f)) }
+            return@Miniature
+        }
         val rail = style == DrawerStyle.RAIL
         if (rail) {
             bar(c.surfaceContainerHighest, 4, 5, 23, 86, 9)

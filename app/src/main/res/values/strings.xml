@@ -1013,9 +1013,19 @@
   <string name="setting_display_page_drawer_capsules_title">Drawer capsules</string>
   <string name="setting_display_page_drawer_capsules_desc">Drop the two floating cards at the top and bottom of the drawer: identity, shortcuts, folders and bottom actions become small capsules sitting on the frosted panel. Turn off to get the two cards back</string>
   <string name="setting_display_page_drawer_style_title">Sidebar style</string>
-  <string name="setting_display_page_drawer_style_desc">Assistant card puts the current assistant on a card at the top; assistant rail lines all assistants up in a vertical rail on the left</string>
+  <string name="setting_display_page_drawer_style_desc">Compact list makes room for chats. Bottom dock puts assistant shortcuts, search and new chat below the list.</string>
   <string name="drawer_style_card">Assistant card</string>
   <string name="drawer_style_rail">Assistant rail</string>
+  <string name="drawer_style_compact">Compact list</string>
+  <string name="drawer_style_dock">Bottom dock</string>
+  <string name="drawer_profiles_title">Sidebar profiles</string>
+  <string name="drawer_profiles_desc">Unused profiles start as a copy of the current one. Changes apply only to the selected profile.</string>
+  <string name="drawer_profile_number">Profile %1$d</string>
+  <string name="drawer_opacity_title">Sidebar opacity</string>
+  <string name="drawer_opacity_desc" formatted="false">With a photo wallpaper, increase the tint for better text contrast. Set to 100% for a solid background.</string>
+  <string name="drawer_show_model">Show assistant model name</string>
+  <string name="drawer_show_time">Show last update time</string>
+  <string name="drawer_two_line_titles">Allow two-line chat titles</string>
   <string name="drawer_new_chat">New chat</string>
   <string name="drawer_tools">Tools</string>
   <string name="drawer_more">More</string>
