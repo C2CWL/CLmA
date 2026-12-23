@@ -8,6 +8,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -56,6 +57,7 @@ fun ErrorCardsDisplay(
     errors: List<ChatError>,
     onDismissError: (Uuid) -> Unit,
     onClearAllErrors: () -> Unit,
+    onSwitchModel: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     AnimatedVisibility(
@@ -66,7 +68,7 @@ fun ErrorCardsDisplay(
     ) {
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (errors.size > 1) ClearErrors(onClearAllErrors)
-            for (item in errors) ErrorCard(item, onDismiss = { onDismissError(item.id) })
+            for (item in errors) ErrorCard(item, onDismiss = { onDismissError(item.id) }, onSwitchModel = onSwitchModel)
         }
     }
 }
@@ -97,8 +99,10 @@ internal fun errorCardAction(solution: ChatErrorSolution?, inferred: ErrorAction
     }
 
 @Composable
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 fun ErrorCard(
     error: ChatError,
+    onSwitchModel: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -127,8 +131,12 @@ fun ErrorCard(
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             ErrorSummary(error.title, explanation, onDismiss)
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            FlowRow(Modifier.fillMaxWidth()) {
                 when (action) {
+                    ErrorAction.SwitchModel -> {
+                        if (onSwitchModel != null) ErrorLink(R.string.error_switch_model, onSwitchModel)
+                        ErrorLink(R.string.error_action_view_logs) { nav.navigate(Screen.Log) }
+                    }
                     ErrorAction.OpenModelSettings -> ErrorLink(R.string.error_action_open_model_settings) {
                         nav.navigate(Screen.SettingModels())
                     }

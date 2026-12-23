@@ -463,6 +463,12 @@
   <string name="error_explain_auth_reason">The key is wrong or expired, or it isn\'t allowed to use this model.</string>
   <string name="error_explain_forbidden_title">No access</string>
   <string name="error_explain_forbidden_reason">This account doesn\'t have permission for the resource.</string>
+  <string name="error_model_cooldown">Model temporarily unavailable</string>
+  <string name="error_model_cooldown_reason">The model is cooling down. Try again later or switch models.</string>
+  <string name="error_model_cooldown_limit_reason">The model is cooling down after reaching a usage limit. Try again later or switch models.</string>
+  <string name="error_usage_limit">Usage limit reached</string>
+  <string name="error_usage_limit_reason">Check your usage with the provider, try again later, or switch models.</string>
+  <string name="error_switch_model">Switch model</string>
   <string name="error_explain_quota_title">Out of quota</string>
   <string name="error_explain_quota_reason">The account balance or rate quota is used up.</string>
   <string name="error_explain_rate_limit_title">Too many requests</string>

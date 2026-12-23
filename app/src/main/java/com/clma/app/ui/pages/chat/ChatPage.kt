@@ -101,6 +101,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.clma.ai.provider.Model
+import com.clma.ai.provider.ModelType
+import com.clma.app.data.model.isBot
+import com.clma.app.ui.components.ai.ModelListSheet
+import com.clma.app.ui.components.ai.rememberModelListState
 import com.clma.ai.provider.ProviderSetting
 import com.clma.ai.ui.UIMessagePart
 import me.rerere.hugeicons.HugeIcons
@@ -521,6 +525,13 @@ internal fun ChatPageContent(
         vm.setConversationChatModel(model)
     }
 
+    val errorModelPicker = rememberModelListState(
+        modelId = setting.resolveChatModel(conversation.chatModelId, conversation.assistantId)?.id,
+        providers = setting.providers,
+        type = ModelType.CHAT,
+    )
+    ModelListSheet(state = errorModelPicker, onSelect = onUpdateChatModel)
+
     TTSAutoPlay(vm = vm, setting = setting, conversation = conversation)
 
     val keepScreenOn = setting.displaySetting.keepScreenOnMode.shouldKeepScreenOn(
@@ -769,6 +780,7 @@ internal fun ChatPageContent(
                         errors = errors,
                         onDismissError = onDismissError,
                         onClearAllErrors = onClearAllErrors,
+                        onSwitchModel = if (assistant.isBot) null else errorModelPicker::open,
                         onRegenerate = {
                             vm.regenerateAtMessage(it)
                         },
