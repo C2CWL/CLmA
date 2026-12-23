@@ -970,9 +970,19 @@
   <string name="setting_display_page_drawer_capsules_title">抽屉胶囊</string>
   <string name="setting_display_page_drawer_capsules_desc">抽屉顶部与底部不再用两张浮岛卡片，身份、入口、文件夹和底部动作各自是小胶囊，直接落在磨砂面板上；关闭后回到原来的两张卡片</string>
   <string name="setting_display_page_drawer_style_title">侧边栏样式</string>
-  <string name="setting_display_page_drawer_style_desc">助手卡片：顶部一张卡片放当前助手；助手导轨：左边一条竖栏排开所有助手</string>
+  <string name="setting_display_page_drawer_style_desc">紧凑列表给会话留出更多空间；底部停靠将助手快捷栏、搜索和新聊天移到下方。</string>
   <string name="drawer_style_card">助手卡片</string>
   <string name="drawer_style_rail">助手导轨</string>
+  <string name="drawer_style_compact">紧凑列表</string>
+  <string name="drawer_style_dock">底部停靠</string>
+  <string name="drawer_profiles_title">侧边栏方案</string>
+  <string name="drawer_profiles_desc">首次切换会复制当前方案。之后的调整只保存到所选方案。</string>
+  <string name="drawer_profile_number">方案 %1$d</string>
+  <string name="drawer_opacity_title">侧边栏不透明度</string>
+  <string name="drawer_opacity_desc" formatted="false">使用照片壁纸时，调高底色可增强文字对比度。调到 100% 使用纯色背景。</string>
+  <string name="drawer_show_model">显示助手模型名</string>
+  <string name="drawer_show_time">显示会话更新时间</string>
+  <string name="drawer_two_line_titles">会话标题最多显示两行</string>
   <string name="drawer_new_chat">新聊天</string>
   <string name="drawer_tools">工具</string>
   <string name="drawer_more">更多</string>

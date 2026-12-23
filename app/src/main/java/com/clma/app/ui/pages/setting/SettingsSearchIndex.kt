@@ -194,8 +194,16 @@ val settingsSearchPages: List<SettingsSearchPageSpec> = listOf(
     ),
     detailPage(
         SettingsDetailSection.CHAT_DRAWER,
+        row(R.string.drawer_profiles_title, R.string.drawer_profiles_desc),
         row(R.string.setting_display_page_drawer_opening_title, R.string.setting_display_page_drawer_opening_desc),
-        row(R.string.setting_display_page_drawer_style_title, R.string.setting_display_page_drawer_style_desc),
+        row(
+            R.string.setting_display_page_drawer_style_title, R.string.setting_display_page_drawer_style_desc,
+            R.string.drawer_style_card, R.string.drawer_style_rail, R.string.drawer_style_compact, R.string.drawer_style_dock,
+        ),
+        row(R.string.drawer_opacity_title, R.string.drawer_opacity_desc),
+        row(R.string.drawer_show_model),
+        row(R.string.drawer_show_time),
+        row(R.string.drawer_two_line_titles),
         row(R.string.setting_display_page_drawer_capsules_title, R.string.setting_display_page_drawer_capsules_desc),
     ),
     SettingsSearchPageSpec(

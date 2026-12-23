@@ -110,11 +110,7 @@ import androidx.compose.ui.draw.shadow
 import com.clma.app.ui.context.LocalToaster
 import com.clma.app.ui.context.Navigator
 import com.dokar.sonner.ToastType
-import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.blur.HazeBlurStyle
-import dev.chrisbanes.haze.blur.hazeBlur
-import dev.chrisbanes.haze.blur.material3.Material3
 import com.clma.app.ui.hooks.EditStateContent
 import com.clma.app.ui.hooks.readBooleanPreference
 import com.clma.app.ui.hooks.useEditState
@@ -278,15 +274,9 @@ fun ChatDrawerContent(
     // 与顶部标题点击共享，见 ChatDrawerVM.conversationToRename
     val conversationToRename by drawerVm.conversationToRename.collectAsStateWithLifecycle()
 
-    // 整块抽屉做成磨砂：面板半透明，背后的聊天页被均匀虚化；上下的通透玻璃卡片与它拉开层次。
     val drawerShape = RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp)
-    val drawerBlurStyle = HazeBlurStyle.Material3 {
-        blurRadius(24.dp)
-    }
-    // 聊天页显示照片壁纸时（API 31+），抽屉里的卡片改成磨砂：模糊背后的页面再叠一层半透明色，
-    // 不再是不透明白块。没有壁纸或系统不支持模糊时保持原样。
     val drawerAssistant = settings.getCurrentAssistant()
-    // 叠色比全局磨砂更淡（见 DrawerFrost.kt），卡片与面板融为一体，靠细描边区分。
+    val appearance = settings.displaySetting.drawerAppearance
     val drawerFrost = drawerFrostedPlateSpec(
         photoShown = chatPhotoShown(
             effectiveBackground(
@@ -299,44 +289,35 @@ fun ChatDrawerContent(
             drawerAssistant.useGradientBackground,
         ),
         sdkInt = com.clma.app.powersave.rememberBlurSdkInt(),
-        darkTheme = LocalDarkMode.current,
+        appearance = appearance,
+    )
+    // Cards layer over the same tinted panel, not a second wallpaper source.
+    val drawerCardColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+        alpha = if (drawerFrost != null) 0.68f else 1f,
     )
     val drawerFrostBorder = if (drawerFrost != null) {
-        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = DRAWER_FROST_OUTLINE_ALPHA))
+        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
     } else {
         null
     }
-    // Keep the legacy card preference; the default path now embeds flat controls.
     val drawerCapsules = settings.displaySetting.drawerCapsules
     val topBarShape = RoundedCornerShape(20.dp)
 
-    // 顶部两条提醒卡两种做法下都保留：它们是内容，不是控件底板。
     val drawerBanners: @Composable () -> Unit = {
         BackupReminderCard(
             settings = settings,
             onClick = { navController.navigate(Screen.Backup()) },
-            modifier = if (drawerFrost != null) {
-                Modifier.frostedPlate(
-                    hazeState = hazeState,
-                    shape = MaterialTheme.shapes.medium,
-                    spec = drawerFrost,
-                    selection = WallpaperOnlySelection,
-                )
-            } else {
-                Modifier
-            },
             colors = if (drawerFrost != null) {
-                CardDefaults.cardColors(containerColor = Color.Transparent)
+                CardDefaults.cardColors(containerColor = drawerCardColor)
             } else {
                 CardDefaults.cardColors()
             },
         )
     }
 
-    // 侧边栏样式：助手卡片（默认）/ 助手导轨，见 DrawerStyles.kt。两种样式共用下面这些状态和动作。
     val drawerStyle = settings.displaySetting.drawerStyle
     val userNickname = settings.displaySetting.userNickname.ifBlank { stringResource(R.string.user_default_name) }
-    val drawerModelName = settings.drawerModelName(drawerAssistant)
+    val drawerModelName = if (appearance.showModel) settings.drawerModelName(drawerAssistant) else null
     val toolsMenu = drawerToolsMenu(navController)
     val moreMenu = drawerMoreMenu(navController)
     var showAssistantSheet by remember { mutableStateOf(false) }
@@ -391,33 +372,35 @@ fun ChatDrawerContent(
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            if (drawerStyle == DrawerStyle.CARD) {
+                DrawerAssistantHero(
+                    assistants = settings.classicAssistants(),
+                    current = drawerAssistant,
+                    modelName = drawerModelName,
+                    onOpenPicker = { showAssistantSheet = true },
+                    onOpenDetail = openAssistantDetail,
+                    onSelect = { switchAssistant(it) },
+                    onManage = openAssistantManage,
+                )
+            } else {
+                DrawerAssistantHeader(
+                    current = drawerAssistant,
+                    modelName = drawerModelName,
+                    onOpenPicker = { showAssistantSheet = true },
+                    onOpenDetail = openAssistantDetail,
+                    withAvatar = drawerStyle != DrawerStyle.RAIL,
+                )
+            }
+            if (drawerStyle != DrawerStyle.RAIL) {
+                DrawerModeSegmented(
+                    agentMode = currentConversation.agentModeEnabled,
+                    onChange = { vm.setAgentModeEnabled(it) },
+                )
+            }
             when (drawerStyle) {
-                DrawerStyle.CARD -> {
-                    DrawerAssistantHero(
-                        assistants = settings.classicAssistants(),
-                        current = drawerAssistant,
-                        modelName = drawerModelName,
-                        onOpenPicker = { showAssistantSheet = true },
-                        onOpenDetail = openAssistantDetail,
-                        onSelect = { switchAssistant(it) },
-                        onManage = openAssistantManage,
-                    )
-                    DrawerModeSegmented(
-                        agentMode = currentConversation.agentModeEnabled,
-                        onChange = { vm.setAgentModeEnabled(it) },
-                    )
-                    DrawerNewChatRow(onNewChat = startNewChat, onSearch = openSearch)
-                }
-
-                DrawerStyle.RAIL -> {
-                    DrawerRailHeader(
-                        current = drawerAssistant,
-                        modelName = drawerModelName,
-                        onOpenPicker = { showAssistantSheet = true },
-                        onOpenDetail = openAssistantDetail,
-                    )
-                    DrawerSearchField(onSearch = openSearch, onNewChat = startNewChat)
-                }
+                DrawerStyle.CARD -> DrawerNewChatRow(onNewChat = startNewChat, onSearch = openSearch)
+                DrawerStyle.RAIL, DrawerStyle.COMPACT -> DrawerSearchField(onSearch = openSearch, onNewChat = startNewChat)
+                DrawerStyle.DOCK -> Unit // Search and assistant shortcuts live below the list.
             }
 
             FolderBar(
@@ -453,27 +436,12 @@ fun ChatDrawerContent(
             ) {
                 drawerBanners()
 
-                // 上方功能区：一块 M3 填充卡片（阴影视作悬浮）。这里刻意不用 hazeGlass——两张固定
-                // 卡片下方没有可折射的内容，空背板会让玻璃把
-                // 自己的边缘渲染成一圈灰边，卡片中心与边缘出现明显色差，所以直接换成纯色卡片。
-                // Over a photo (API 31+) the card is frosted instead. No shadow then: it would show
-                // through the translucent tint as a grey rim.
                 Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(
-                            if (drawerFrost != null) {
-                                Modifier.frostedPlate(
-                                    hazeState, topBarShape, drawerFrost,
-                                    tint = MaterialTheme.colorScheme.surface,
-                                    selection = WallpaperOnlySelection,
-                                )
-                            } else {
-                                Modifier.shadow(4.dp, topBarShape, clip = false)
-                            }
-                        ),
+                    modifier = Modifier.fillMaxWidth().then(
+                        if (drawerFrost == null) Modifier.shadow(4.dp, topBarShape, clip = false) else Modifier,
+                    ),
                     shape = topBarShape,
-                    color = if (drawerFrost != null) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    color = drawerCardColor,
                     border = drawerFrostBorder,
                     tonalElevation = 0.dp,
                 ) {
@@ -498,12 +466,9 @@ fun ChatDrawerContent(
             .clip(drawerShape)
             .then(
                 if (drawerFrost != null) {
-                    Modifier.hazeBlur(
-                        input = HazeInput.Sources(
-                            hazeState,
-                            selection = WallpaperOnlySelection,
-                        ),
-                        style = drawerBlurStyle,
+                    Modifier.frostedPlate(
+                        hazeState, drawerShape, drawerFrost,
+                        selection = WallpaperOnlySelection,
                     )
                 } else {
                     Modifier
@@ -514,7 +479,7 @@ fun ChatDrawerContent(
         drawerContentColor = MaterialTheme.colorScheme.onSurface,
         drawerTonalElevation = 0.dp,
     ) {
-        // 助手导轨样式：左边一条竖向导轨，右边是会话面板；助手卡片样式只有面板。
+        // 只有导轨布局额外占用一列。
         Row(modifier = Modifier.fillMaxSize()) {
             if (drawerStyle == DrawerStyle.RAIL) {
                 DrawerAssistantRail(
@@ -547,6 +512,7 @@ fun ChatDrawerContent(
                     subAgentConversations = subAgentConversations,
                     conversationJobs = conversationJobs.keys,
                     listState = conversationListState,
+                    appearance = appearance,
                     contentPadding = PaddingValues(vertical = 12.dp),
                     modifier = Modifier
                         .weight(1f)
@@ -647,7 +613,16 @@ fun ChatDrawerContent(
                                         verticalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
                                         when (drawerStyle) {
-                                            DrawerStyle.CARD -> {
+                                            DrawerStyle.CARD, DrawerStyle.COMPACT, DrawerStyle.DOCK -> {
+                                                if (drawerStyle == DrawerStyle.DOCK) {
+                                                    DrawerAssistantStrip(
+                                                        assistants = settings.classicAssistants(),
+                                                        current = drawerAssistant,
+                                                        onSelect = { switchAssistant(it) },
+                                                        onManage = openAssistantManage,
+                                                    )
+                                                    DrawerSearchField(onSearch = openSearch, onNewChat = startNewChat)
+                                                }
                                                 DrawerQuickChips(
                                                     onFavorite = openFavorite,
                                                     toolsMenu = toolsMenu,
@@ -677,21 +652,11 @@ fun ChatDrawerContent(
                                     normalContent()
                                 } else {
                                     Surface(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .then(
-                                                if (drawerFrost != null) {
-                                                    Modifier.frostedPlate(
-                                                        hazeState, bottomBarShape, drawerFrost,
-                                                        tint = MaterialTheme.colorScheme.surface,
-                                                        selection = WallpaperOnlySelection,
-                                                    )
-                                                } else {
-                                                    Modifier.shadow(4.dp, bottomBarShape, clip = false)
-                                                },
-                                            ),
+                                        modifier = Modifier.fillMaxWidth().then(
+                                            if (drawerFrost == null) Modifier.shadow(4.dp, bottomBarShape, clip = false) else Modifier,
+                                        ),
                                         shape = bottomBarShape,
-                                        color = if (drawerFrost != null) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        color = drawerCardColor,
                                         border = drawerFrostBorder,
                                         tonalElevation = 0.dp,
                                     ) {
@@ -1391,7 +1356,7 @@ private fun FolderBar(
         modifier = modifier
             .fillMaxWidth()
             .clip(FolderTrackShape)
-            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .padding(3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1480,9 +1445,9 @@ private fun FolderChip(
 ) {
     Surface(
         shape = FolderSegmentShape,
-        color = if (selected) drawerRaisedColor() else Color.Transparent,
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
         contentColor = if (selected) {
-            MaterialTheme.colorScheme.primary
+            MaterialTheme.colorScheme.onPrimaryContainer
         } else {
             MaterialTheme.colorScheme.onSurfaceVariant
         },

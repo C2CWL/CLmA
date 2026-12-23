@@ -1,30 +1,31 @@
 package com.clma.app.ui.pages.chat
 
-import com.clma.app.ui.components.ui.FROSTED_PLATE_BLUR_DP
-import com.clma.app.ui.components.ui.FROSTED_PLATE_TINT_ALPHA
+import com.clma.app.data.datastore.DrawerAppearance
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DrawerFrostTest {
-
     @Test
-    fun `same gating as the shared frosted plate`() {
-        assertNull(drawerFrostedPlateSpec(photoShown = false, sdkInt = 35, darkTheme = false))
-        assertNull(drawerFrostedPlateSpec(photoShown = true, sdkInt = 30, darkTheme = true))
+    fun `flat fallback without a photo, blur support or transparency`() {
+        assertNull(drawerFrostedPlateSpec(false, 35, DrawerAppearance()))
+        assertNull(drawerFrostedPlateSpec(true, 30, DrawerAppearance()))
+        assertNull(drawerFrostedPlateSpec(true, 35, DrawerAppearance(opacity = 1f)))
     }
 
     @Test
-    fun `drawer cards use a lighter tint per theme`() {
-        val dark = drawerFrostedPlateSpec(photoShown = true, sdkInt = 31, darkTheme = true)!!
-        val light = drawerFrostedPlateSpec(photoShown = true, sdkInt = 31, darkTheme = false)!!
-        assertEquals(DRAWER_FROST_TINT_ALPHA_DARK, dark.tintAlpha, 0f)
-        assertEquals(DRAWER_FROST_TINT_ALPHA_LIGHT, light.tintAlpha, 0f)
-        assertTrue(dark.tintAlpha in 0.35f..0.45f)
-        assertTrue(light.tintAlpha in 0.40f..0.50f)
-        assertTrue(dark.tintAlpha < FROSTED_PLATE_TINT_ALPHA && light.tintAlpha < FROSTED_PLATE_TINT_ALPHA)
-        // Blur is unchanged.
-        assertEquals(FROSTED_PLATE_BLUR_DP, dark.blurRadiusDp, 0f)
+    fun `single panel tint preserves the drawer blur radius and respects the slider`() {
+        val panel = drawerFrostedPlateSpec(true, 31, DrawerAppearance())!!
+        assertEquals(0.84f, panel.tintAlpha, 0f)
+        assertEquals(24f, panel.blurRadiusDp, 0f)
+        val custom = drawerFrostedPlateSpec(true, 35, DrawerAppearance(opacity = 0.95f))!!
+        assertEquals(0.95f, custom.tintAlpha, 0f)
+    }
+
+    @Test
+    fun `invalid imported values cannot make the panel transparent`() {
+        assertEquals(0.76f, DrawerAppearance(opacity = -1f).panelOpacity, 0f)
+        assertEquals(1f, DrawerAppearance(opacity = 2f).panelOpacity, 0f)
+        assertEquals(0.84f, DrawerAppearance(opacity = Float.NaN).panelOpacity, 0f)
     }
 }

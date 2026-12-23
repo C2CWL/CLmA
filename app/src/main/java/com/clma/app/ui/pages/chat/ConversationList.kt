@@ -58,6 +58,7 @@ import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.itemKey
 import com.clma.app.R
+import com.clma.app.data.datastore.DrawerAppearance
 import com.clma.app.ui.components.ui.FeatureActionMenu
 import com.clma.app.ui.components.ui.AppMenuEntry
 import com.clma.app.data.model.Conversation
@@ -97,6 +98,7 @@ fun ConversationList(
     subAgentConversations: List<Conversation>,
     conversationJobs: Collection<Uuid>,
     listState: LazyListState,
+    appearance: DrawerAppearance,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     selectionMode: Boolean = false,
@@ -192,6 +194,7 @@ fun ConversationList(
                 is ConversationListItem.Item -> {
                     Column(modifier = Modifier.animateItem()) {
                         ConversationItem(
+                            appearance = appearance,
                             conversation = item.conversation,
                             selected = item.conversation.id == current.id,
                             loading = item.conversation.id in conversationJobs,
@@ -218,11 +221,12 @@ fun ConversationList(
                                 text = stringResource(R.string.chat_subagent_children, if (expanded) "▾" else "▸", children.size),
                                 modifier = Modifier.fillMaxWidth().clickable { expandedParents[item.conversation.id] = !expanded }.padding(start = 24.dp, top = 4.dp, bottom = 4.dp),
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = MaterialTheme.colorScheme.onSurface,
                             )
                             if (expanded) children.forEach { child ->
                                 key(child.id) {
                                     ConversationItem(
+                                        appearance = appearance,
                                         conversation = child, selected = child.id == current.id,
                                         loading = child.id in conversationJobs, selectionMode = selectionMode,
                                         checked = child.id in selectedIds, onClick = onClick, onDelete = onDelete,
@@ -260,7 +264,7 @@ private fun DateHeaderItem(
             text = label,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
+            color = MaterialTheme.colorScheme.onSurface
         )
     }
 }
@@ -286,13 +290,14 @@ private fun PinnedHeader(
             text = stringResource(R.string.pinned_chats),
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary
+            color = MaterialTheme.colorScheme.onSurface
         )
     }
 }
 
 @Composable
 private fun ConversationItem(
+    appearance: DrawerAppearance,
     conversation: Conversation,
     selected: Boolean,
     loading: Boolean,
@@ -313,23 +318,9 @@ private fun ConversationItem(
     val focusManager = LocalFocusManager.current
     val itemShape = RoundedCornerShape(12.dp)
     val highlight = if (selectionMode) checked else selected
-    val backgroundColor = when {
-        selectionMode && checked -> MaterialTheme.colorScheme.primary.copy(alpha = 0.19f)
-        highlight -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-        else -> Color.Transparent
-    }
-    val timeText = remember(conversation.updateAt) {
-        val zoneId = ZoneId.systemDefault()
-        val dt = conversation.updateAt.atZone(zoneId).toLocalDateTime()
-        val today = LocalDate.now(zoneId)
-        if (dt.toLocalDate() == today) {
-            String.format(Locale.getDefault(), "%02d:%02d", dt.hour, dt.minute)
-        } else if (dt.year == today.year) {
-            String.format(Locale.getDefault(), "%d/%d", dt.monthValue, dt.dayOfMonth)
-        } else {
-            String.format(Locale.getDefault(), "%02d/%d/%d", dt.year % 100, dt.monthValue, dt.dayOfMonth)
-        }
-    }
+    val colors = MaterialTheme.colorScheme
+    val backgroundColor = if (highlight) colors.primaryContainer else Color.Transparent
+    val titleColor = if (highlight) colors.onPrimaryContainer else colors.onSurface
     var showDropdownMenu by remember { mutableStateOf(false) }
     var keepMenuDuringExit by remember { mutableStateOf(false) }
     var afterMenuClose by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -389,23 +380,32 @@ private fun ConversationItem(
                 text = conversation.title.ifBlank { stringResource(id = R.string.chat_page_new_message) },
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = if (highlight) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (highlight) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
-                maxLines = 1,
+                color = titleColor,
+                maxLines = if (appearance.twoLineTitles) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
 
-            // 时间戳
-            Text(
-                text = timeText,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (highlight) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                },
-                maxLines = 1,
-            )
+            if (appearance.showTime) {
+                val timeText = remember(conversation.updateAt) {
+                    val zoneId = ZoneId.systemDefault()
+                    val dt = conversation.updateAt.atZone(zoneId).toLocalDateTime()
+                    val today = LocalDate.now(zoneId)
+                    if (dt.toLocalDate() == today) {
+                        String.format(Locale.getDefault(), "%02d:%02d", dt.hour, dt.minute)
+                    } else if (dt.year == today.year) {
+                        String.format(Locale.getDefault(), "%d/%d", dt.monthValue, dt.dayOfMonth)
+                    } else {
+                        String.format(Locale.getDefault(), "%02d/%d/%d", dt.year % 100, dt.monthValue, dt.dayOfMonth)
+                    }
+                }
+                Text(
+                    text = timeText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (highlight) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
 
             // 置顶图标
             AnimatedVisibility(conversation.isPinned) {
