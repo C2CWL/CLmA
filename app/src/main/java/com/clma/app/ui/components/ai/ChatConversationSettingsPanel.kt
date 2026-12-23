@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.clma.ai.provider.Model
+import com.clma.app.data.ai.HandoffMode
 import com.clma.app.data.ai.tools.SearchMode
 import com.clma.app.R
 import com.clma.app.Screen
@@ -80,6 +81,7 @@ import com.clma.app.subagent.SubAgentDispatchProfile
 import com.clma.app.ui.components.ui.AppDropdownMenu
 import com.clma.app.ui.components.ui.AppDropdownMenuItem
 import com.clma.app.ui.context.LocalNavController
+import com.clma.app.ui.hooks.rememberSharedPreferenceString
 import com.clma.app.ui.theme.SettingsChrome
 import com.clma.app.ui.theme.SettingsDesign
 import com.composables.icons.lucide.Bot
@@ -275,10 +277,35 @@ fun ChatConversationSettingsPanel(
                                 modifier = Modifier.padding(start = 50.dp, end = 12.dp),
                                 color = SettingsDesign.divider(),
                             )
+                            var modeName by rememberSharedPreferenceString(HandoffMode.KEY)
+                            val mode = HandoffMode.read(modeName)
+                            var open by remember { mutableStateOf(false) }
+                            Box {
+                                SettingsActionRow(
+                                    icon = HugeIcons.ArrowDown01,
+                                    title = stringResource(R.string.chat_handoff_mode),
+                                    subtitle = handoffModeLabel(mode),
+                                    onClick = { open = true },
+                                )
+                                AppDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                                    HandoffMode.entries.forEach { option ->
+                                        AppDropdownMenuItem(
+                                            text = { Text(handoffModeLabel(option)) },
+                                            leadingIcon = {
+                                                if (option == mode) Icon(HugeIcons.Tick02, null, Modifier.size(16.dp))
+                                            },
+                                            onClick = {
+                                                modeName = option.name
+                                                open = false
+                                            },
+                                        )
+                                    }
+                                }
+                            }
                             SettingsActionRow(
                                 icon = HugeIcons.Share01,
                                 title = stringResource(R.string.chat_handoff_title),
-                                subtitle = stringResource(R.string.chat_handoff_desc),
+                                subtitle = if (mode == HandoffMode.DIRECT) handoffModeLabel(mode) else stringResource(R.string.chat_handoff_desc),
                                 onClick = {
                                     onDismiss()
                                     onHandoff()
@@ -800,6 +827,15 @@ private fun DispatchProfileRow(
         }
     }
 }
+
+@Composable
+private fun handoffModeLabel(mode: HandoffMode): String = stringResource(
+    when (mode) {
+        HandoffMode.REVIEW -> R.string.chat_handoff_review
+        HandoffMode.DIRECT -> R.string.chat_handoff_direct
+        HandoffMode.DRAFT -> R.string.chat_handoff_create
+    },
+)
 
 @Composable
 private fun approvalModeLabel(mode: ApprovalMode): String = stringResource(

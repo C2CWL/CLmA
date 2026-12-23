@@ -49,6 +49,7 @@ import com.clma.app.data.ai.ContextBudgetPlanner
 import com.clma.app.data.ai.ContextCompactionPlanner
 import com.clma.app.data.ai.ContextCompactionPresentation
 import com.clma.app.data.ai.ConversationHandoff
+import com.clma.app.data.ai.canReceiveHandoff
 import com.clma.app.data.ai.HandoffDraft
 import com.clma.app.data.ai.ContextCompactionView
 import com.clma.app.data.ai.GenerationChunk
@@ -2126,7 +2127,7 @@ class ChatService(
     /** Independent, text-only request. No assistant tools, raw transcript, or memory injection. */
     internal suspend fun generateHandoffDraft(source: Conversation, focus: String): HandoffDraft {
         val settings = settingsStore.settingsFlow.first { !it.init }
-        val model = resolveGenerationModel(settings, source)
+        val model = settings.findModelById(source.chatModelId)?.takeIf { settings.canReceiveHandoff(it.id) }
             ?: error(context.getString(R.string.chat_handoff_model_unavailable))
         val provider = model.findProvider(settings.providers)?.takeIf { it.enabled }
             ?: error(context.getString(R.string.chat_handoff_model_unavailable))
@@ -2179,20 +2180,41 @@ class ChatService(
         getOrCreateSession(conversationId).handoffDraft.value = draft
     }
 
-    /** Called only by the chat UI after user confirmation. The body is an unsent composer draft. */
-    internal suspend fun createHandoffConversation(source: Conversation, draft: HandoffDraft, workspaceId: Uuid?): Uuid {
+    internal suspend fun createHandoffConversation(
+        source: Conversation, draft: HandoffDraft, workspaceId: Uuid?, modelId: Uuid?, send: Boolean,
+    ): Uuid {
         check(canOfferHandoff(source))
         val settings = settingsStore.settingsFlow.first { !it.init }
         val assistant = checkNotNull(AssistantResolver.byId(settings, source.assistantId)) {
             context.getString(R.string.chat_handoff_assistant_unavailable)
         }
-        val newChat = ConversationHandoff.newConversation(
+        if (send) check(settings.canReceiveHandoff(modelId)) {
+            context.getString(R.string.chat_handoff_model_unavailable)
+        }
+        val target = ConversationHandoff.newConversation(
             source, draft, keepWorkspaceCwd = workspaceId != null && assistant.workspaceId == workspaceId,
+            modelId = modelId,
         )
-        // Keep DB creation and composer seeding together if the UI disappears after confirmation.
+        val first = if (send) {
+            val parts = preprocessUserInputParts(listOf(UIMessagePart.Text(draft.body)), assistant)
+            check(!parts.isEmptyInputMessage())
+            UIMessage(role = MessageRole.USER, parts = parts)
+        } else null
+        val newChat = if (first == null) target else target.copy(messageNodes = listOf(first.toMessageNode()))
+        // Persist the user turn atomically with the chat. Retry generation, never replay a navigation event.
         withContext(NonCancellable + Dispatchers.IO) {
             conversationRepo.insertConversation(newChat, updateSearchIndex = false)
-            com.clma.app.data.chat.ChatDrafts(context).save(newChat.id, draft.body)
+            if (first == null) {
+                com.clma.app.data.chat.ChatDrafts(context).save(newChat.id, draft.body)
+            } else {
+                try {
+                    updateConversation(newChat.id, newChat)
+                    regenerateAtMessage(newChat.id, first)
+                } catch (e: Exception) {
+                    // The chat already exists. Open it for retry rather than creating a duplicate.
+                    addError(e, newChat.id, title = context.getString(R.string.error_title_send_message))
+                }
+            }
         }
         return newChat.id
     }

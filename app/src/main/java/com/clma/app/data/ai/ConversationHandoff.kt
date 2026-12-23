@@ -1,17 +1,34 @@
 package com.clma.app.data.ai
 
 import com.clma.ai.core.MessageRole
+import com.clma.ai.provider.ModelType
 import com.clma.ai.ui.ToolApprovalState
+import com.clma.app.data.datastore.Settings
 import com.clma.ai.ui.UIMessage
 import com.clma.ai.ui.UIMessagePart
 import com.clma.app.data.ai.compaction.tomc.TomcBm25
 import com.clma.app.data.ai.compaction.tomc.TomcTokenizer
+import com.clma.app.data.datastore.findModelById
 import com.clma.app.data.model.Conversation
 import com.clma.app.data.model.ConversationCompaction
 import com.clma.common.android.DiagnosticRedactor
 import kotlin.uuid.Uuid
 
 internal data class HandoffDraft(val title: String, val body: String)
+
+internal enum class HandoffMode {
+    REVIEW, DIRECT, DRAFT;
+
+    companion object {
+        const val KEY = "chatHandoffMode"
+        fun read(value: String?): HandoffMode = HandoffMode.entries.firstOrNull { it.name == value } ?: REVIEW
+    }
+}
+
+internal fun Settings.canReceiveHandoff(id: Uuid?): Boolean {
+    val model = findModelById(id) ?: return false
+    return model.type == ModelType.CHAT && isEnabledModel(model)
+}
 
 internal object ConversationHandoff {
     const val MAX_BODY_CHARS = 6000
@@ -41,10 +58,10 @@ or bullets, aim for 500–1200 characters, and keep identifiers intact.
     // a contextual "go ahead and hand it off") can use the draft-only tool, not a keyword trigger.
     private val directRequest = Regex(
         """(?:请|麻烦|帮我)?\s*(?:把(?:这个|本|当前)?(?:任务|对话|工作)\s*)?""" +
-            """(?:(?:交接|转到|转去)(?:到|给|至)?\s*(?:一个)?新(?:对话|会话|聊天)(?:里)?(?:继续)?|""" +
+            """(?:(?:直接)?(?:交接|转到|转去)(?:到|给|至)?\s*(?:一个)?新(?:对话|会话|聊天)(?:里)?(?:继续)?|""" +
             """(?:换(?:到|个|一个)?|另开(?:一个)?|新开(?:一个)?|开(?:个|一个)?|开启(?:一个)?|新建(?:一个)?)\s*""" +
             """新?(?:对话|会话|聊天)(?:里)?\s*(?:继续(?:做|处理|这个任务)?|接着(?:做|聊)?|交接)|""" +
-            """(?:请|帮我)?(?:写|整理|生成)(?:一份|个|一下)?(?:新对话)?交接(?:稿|正文|说明|文档)?|""" +
+            """((?:请|帮我)?(?:写|整理|生成))(?:一份|个|一下)?(?:新对话)?交接(?:稿|正文|说明|文档)?|""" +
             """(?:please\s+)?(?:continue(?:\s+this)?\s+in\s+a\s+new\s+(?:chat|conversation)|""" +
             """hand\s+(?:this|it)\s+off\s+to\s+a\s+new\s+(?:chat|conversation)))""" +
             """(?:吧|一下|谢谢)?[。！!.]?(?:(?:[:：]|\n)\s*([\s\S]+))?""",
@@ -53,7 +70,10 @@ or bullets, aim for 500–1200 characters, and keep identifiers intact.
 
     /** Empty focus means an explicit handoff without additional instructions; null means ordinary chat. */
     fun requestedFocus(text: String): String? =
-        directRequest.matchEntire(text.trim())?.groupValues?.get(1)?.trim()
+        directRequest.matchEntire(text.trim())?.groupValues?.get(2)?.trim()
+
+    // Asking for a document never authorizes automatic delivery, even in direct mode.
+    fun requestsDraftOnly(text: String): Boolean = directRequest.matchEntire(text.trim())?.groups?.get(1) != null
 
     fun draft(title: String?, body: String): HandoffDraft? {
         val text = body.trim()
@@ -73,9 +93,15 @@ or bullets, aim for 500–1200 characters, and keep identifiers intact.
         !isHeadless && !conversation.isTemporary && !conversation.isDelegatedConversation
 
     /** Construct a clean continuation, never a delegated child or a copy of the source history. */
-    fun newConversation(source: Conversation, draft: HandoffDraft, keepWorkspaceCwd: Boolean): Conversation =
+    fun newConversation(
+        source: Conversation,
+        draft: HandoffDraft,
+        keepWorkspaceCwd: Boolean,
+        modelId: Uuid? = source.chatModelId,
+    ): Conversation =
         Conversation.ofId(id = Uuid.random(), assistantId = source.assistantId).copy(
             title = draft.title,
+            chatModelId = modelId,
             agentModeEnabled = source.agentModeEnabled,
             workspaceCwd = source.workspaceCwd.takeIf { keepWorkspaceCwd },
         )

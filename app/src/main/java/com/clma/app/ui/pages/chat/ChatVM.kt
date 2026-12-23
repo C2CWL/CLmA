@@ -1,5 +1,8 @@
 package com.clma.app.ui.pages.chat
 
+import com.clma.app.data.ai.HandoffMode
+import com.clma.app.data.ai.canReceiveHandoff
+import com.clma.app.ui.hooks.readStringPreference
 import kotlinx.coroutines.flow.first
 import com.clma.app.data.assistant.isBotAssistantId
 import com.clma.app.data.model.isBot
@@ -126,6 +129,7 @@ class ChatVM(
     private var handoffSource: Conversation? = null
     private var handoffWorkspaceId: Uuid? = null
     private var handoffFocus = ""
+    private var handoffMode = HandoffMode.REVIEW
 
     /**
      * 已暂存但尚未被模型消费的插话；用于提供一次撤销入口。
@@ -248,7 +252,7 @@ class ChatVM(
                     if (draft == null) return@collect
                     if (handoffState == null) {
                         captureHandoffSource("")
-                        handoffState = HandoffUiState.Review(draft)
+                        showHandoff(draft, allowDirect = false)
                     }
                     chatService.dismissHandoffDraft(_conversationId, draft)
                 }
@@ -502,52 +506,74 @@ class ChatVM(
         if (!canStartHandoff) {
             chatService.addError(IllegalStateException(context.getString(R.string.chat_handoff_unavailable)), _conversationId)
         } else {
-            startHandoff(focus)
+            startHandoff(focus, ConversationHandoff.requestsDraftOnly(text))
         }
         return true
     }
 
-    internal fun startHandoff(focus: String = "") {
+    internal fun startHandoff(focus: String = "", draftOnly: Boolean = false) {
         if (!canStartHandoff || handoffState != null) return
         captureHandoffSource(focus)
+        if (draftOnly) handoffMode = HandoffMode.DRAFT
         generateHandoff()
     }
 
     private fun captureHandoffSource(focus: String) {
         val source = conversation.value
-        handoffSource = source
+        handoffMode = HandoffMode.read(context.readStringPreference(HandoffMode.KEY))
+        val modelId = source.chatModelId ?: settings.value.resolveChatModel(null, source.assistantId)?.id
+        handoffSource = source.copy(chatModelId = modelId)
         handoffWorkspaceId = AssistantResolver.byId(settings.value, source.assistantId)?.workspaceId
         handoffFocus = focus
     }
 
     internal fun generateHandoff() {
-        if (handoffState != null && handoffState != HandoffUiState.Failed) return
+        if (handoffState != null && handoffState !is HandoffUiState.Failed) return
         val source = handoffSource ?: return
         handoffState = HandoffUiState.Preparing
         handoffJob = viewModelScope.launch {
             try {
-                handoffState = HandoffUiState.Review(chatService.generateHandoffDraft(source, handoffFocus))
+                showHandoff(chatService.generateHandoffDraft(source, handoffFocus), allowDirect = true)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                handoffState = HandoffUiState.Failed
+                handoffState = HandoffUiState.Failed(source.chatModelId)
             }
         }
     }
 
-    internal fun confirmHandoff(body: String) {
+    internal fun retryHandoff(modelId: Uuid) {
+        if (handoffState !is HandoffUiState.Failed) return
+        if (handoffMode == HandoffMode.DIRECT && modelId != handoffSource?.chatModelId) {
+            handoffMode = HandoffMode.REVIEW
+        }
+        handoffSource = handoffSource?.copy(chatModelId = modelId) ?: return
+        generateHandoff()
+    }
+
+    private fun showHandoff(draft: HandoffDraft, allowDirect: Boolean) {
+        val modelId = handoffSource?.chatModelId
+        handoffState = HandoffUiState.Review(draft, modelId, send = handoffMode != HandoffMode.DRAFT)
+        if (allowDirect && handoffMode == HandoffMode.DIRECT && settings.value.canReceiveHandoff(modelId)) {
+            confirmHandoff(draft.body, modelId, true)
+        }
+    }
+
+    internal fun confirmHandoff(body: String, modelId: Uuid?, send: Boolean) {
         val review = handoffState as? HandoffUiState.Review ?: return
         if (review.saving) return
         val source = handoffSource ?: return
         val draft = ConversationHandoff.draft(review.draft.title, body) ?: return
-        handoffState = review.copy(draft = draft, saving = true, saveFailed = false)
+        val selection = HandoffUiState.Review(draft, modelId, send)
+        handoffState = selection.copy(saving = true)
         handoffJob = viewModelScope.launch {
             try {
-                handoffState = HandoffUiState.Created(chatService.createHandoffConversation(source, draft, handoffWorkspaceId))
+                val id = chatService.createHandoffConversation(source, draft, handoffWorkspaceId, modelId, send)
+                handoffState = HandoffUiState.Created(id)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                handoffState = HandoffUiState.Review(draft, saveFailed = true)
+                handoffState = selection.copy(saveFailed = true)
             }
         }
     }
