@@ -1003,7 +1003,7 @@ class GenerationLoop(
         onTurnOutput: () -> Unit = {},
         isDeferredFailure: ((Throwable) -> Boolean)? = null,
         // 用户插话（steer）：生成中投递的新用户消息。hasPendingSteer 在每个 stream chunk
-        // 到达时检查，用于立刻收尾当前 step；drainSteerMessages 只在即将发起模型请求前
+        // 到达时检查，正文开始后延迟到 step 边界；drainSteerMessages 只在即将发起模型请求前
         // 调用（见 pendingTools.isEmpty 分支），返回的消息会并入 messages 并 emit，
         // 因此既进入请求上下文，也作为真实用户消息落盘。
         hasPendingSteer: () -> Boolean = { false },
@@ -1480,9 +1480,11 @@ class GenerationLoop(
                     deliveredRepeatReminders.addAll(queuedRepeatReminders)
                     queuedRepeatReminders.clear()
                 }
-                if (steered) {
+                // 正文流完后先接收插话，避免旧指令的工具先弹出审批或开始执行。
+                if (steered || hasPendingSteer()) {
+                    steered = true
                     // 插话打断：清除未启动的工具草稿，保留空节点以维持索引；
-                    // 有内容则保留为“话说到一半”的半截回复（不 finalize，不出操作栏）。
+                    // 保留已有正文和思考（不 finalize，不出操作栏）。
                     messages = messages.trimSteeredTail()
                 }
                 if (messages.lastOrNull()?.role == MessageRole.ASSISTANT) {
@@ -1512,14 +1514,8 @@ class GenerationLoop(
 
                 val toolCalls = messages.last().getTools().filter { !it.isExecuted }
                 if (toolCalls.isEmpty()) {
-                    // 插话还没被 drain（最常见的形态：整轮只有一段文本、根本没有工具调用）。
-                    // 这里 break 会把回合直接收掉，这条插话就只能等用户下次发消息才被消费，
-                    // 在界面上表现为一个「排队中」的孤岛气泡。continue 让下一 step 先 drain
-                    // 再重新请求，插话于是成为真正的下一段输入。
-                    if (hasPendingSteer()) {
-                        Log.i(TAG, "generateText: no tool calls but a steer is pending, continuing")
-                        continue
-                    }
+                    // Catch a late arrival during the suspending output transforms above.
+                    if (hasPendingSteer()) continue
                     answerFinished = true
                     // 整轮正常完结：无后续工具调用且未被插话打断，在此处标记最终完成时间并通知 UI。
                     // 有未执行工具或等待用户审批时保持 finishedAt == null，避免多 step 交互中提前出现操作栏与双气泡分裂。
@@ -2757,6 +2753,8 @@ class GenerationLoop(
                 var everReceivedMeaningfulOutput = false
                 var continuationsUsed = 0
                 var restartedAfterPartial = false
+                // A transport continuation still belongs to the same visible reply.
+                val steerGate = StreamSteerGate(hasPendingSteer)
                 while (true) {
                     receivedMeaningfulOutput = false
                     receivedAnyChunk = false
@@ -2923,9 +2921,7 @@ class GenerationLoop(
                                         }
                                         shouldRetry
                                     }.collect {
-                                        // 用户插话：立刻结束当前 step，让下一 step 带着新指令重新请求。
-                                        // 已流出的文本由 catch 分支正常收尾后保留。
-                                        if (hasPendingSteer()) throw SteerInterrupt()
+                                        if (steerGate.shouldInterrupt(it)) throw SteerInterrupt()
                                         receivedAnyChunk = true
                                         if (it is StreamChunk.Usage) attemptBudget?.observe(it.initialRequestUsage)
                                         val meaningful = isMeaningfulStreamChunk(it)
@@ -2961,7 +2957,7 @@ class GenerationLoop(
                             val steerWatchdog = launch {
                                 while (isActive) {
                                     delay(STEER_POLL_INTERVAL_MS)
-                                    if (hasPendingSteer()) {
+                                    if (steerGate.shouldInterrupt()) {
                                         // 流刚好自己结束时不要误判成插话打断。
                                         if (streamJob.isCompleted) return@launch
                                         steerCancelled = true
