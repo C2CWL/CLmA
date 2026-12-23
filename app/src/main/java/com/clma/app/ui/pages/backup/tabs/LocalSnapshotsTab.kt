@@ -6,14 +6,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import com.clma.app.ui.components.ui.AppAlertDialog
+import com.clma.app.ui.components.ui.DialogSecondaryButton
+import com.clma.app.ui.components.ui.DialogPrimaryButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import com.clma.app.ui.theme.SettingsSegment
 import com.clma.app.ui.theme.SettingsSegmentedRow
 import com.clma.app.ui.theme.SettingsSwitch as Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -168,7 +169,7 @@ fun LocalSnapshotsTab(onShowRestartDialog: () -> Unit, databaseOnly: Boolean = f
         }
     }
     selected?.let { snapshot ->
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { selected = null },
             title = { Text(stringResource(R.string.backup_page_restore)) },
             text = {
@@ -177,7 +178,7 @@ fun LocalSnapshotsTab(onShowRestartDialog: () -> Unit, databaseOnly: Boolean = f
                 ))
             },
             confirmButton = {
-                TextButton(onClick = {
+                DialogPrimaryButton(onClick = {
                     selected = null
                     busy = true
                     scope.launch {
@@ -196,7 +197,7 @@ fun LocalSnapshotsTab(onShowRestartDialog: () -> Unit, databaseOnly: Boolean = f
                 }) { Text(stringResource(R.string.confirm)) }
             },
             dismissButton = {
-                TextButton(onClick = { selected = null }) { Text(stringResource(R.string.cancel)) }
+                DialogSecondaryButton(onClick = { selected = null }) { Text(stringResource(R.string.cancel)) }
             },
         )
     }

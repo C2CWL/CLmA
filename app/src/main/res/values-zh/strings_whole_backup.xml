@@ -15,4 +15,10 @@
     <string name="backup_local_save_failed">无法更新已保存的密码。</string>
     <string name="backup_local_changed">备份密码设置已更改，请重新导出。</string>
     <string name="backup_local_export_failed">导出失败：%1$s</string>
+    <string name="backup_use_local">使用本地备份密码</string>
+    <string name="backup_use_local_hint">本页内的备份和恢复使用本机保存的密码，上传时强制整包加密。</string>
+    <string name="backup_missing_local">请先在「本地」设置备份密码，或关闭本地密码选项后输入独立密码。</string>
+    <string name="backup_length">已输入 %1$d 个字符，需 12–256 个字符，不能全为空白。</string>
+    <string name="backup_safeguards">恢复保护说明</string>
+    <string name="backup_optional">未勾选安全密钥时可留空</string>
 </resources>

@@ -7,6 +7,19 @@ import org.junit.Assert.assertSame
 import org.junit.Test
 
 class LocalBackupsTest {
+    @Test fun wholeArchivePasswordBoundariesAndPlainSecrets() {
+        val secrets = listOf(BackupItem.SECRETS)
+        for (input in listOf("x".repeat(11), " ".repeat(12), "x".repeat(257))) {
+            assertEquals(BackupPasswordIssue.INVALID_ARCHIVE_PASSWORD, backupPasswordIssue(true, secrets, input))
+        }
+        for (length in listOf(12, 256)) {
+            assertEquals(null, backupPasswordIssue(true, secrets, "x".repeat(length)))
+        }
+        assertEquals(BackupPasswordIssue.MISSING_SECRETS_PASSWORD, backupPasswordIssue(false, secrets, ""))
+        assertEquals(null, backupPasswordIssue(false, secrets, "nonblank"))
+        assertEquals(null, backupPasswordIssue(false, emptyList(), ""))
+    }
+
     @Test fun plainAndManualRestoresBypassTheSavedPassword() = runBlocking {
         val prompt = LocalRestoreResult.ASK_ARCHIVE_PASSWORD
         val unexpected = { error("Unexpected password lookup") }

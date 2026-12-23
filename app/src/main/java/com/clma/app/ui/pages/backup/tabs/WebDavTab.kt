@@ -32,7 +32,14 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import com.clma.app.ui.theme.SettingsDesign
+import com.clma.app.ui.theme.settingsFieldColors
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.clma.app.data.sync.BackupPasswordIssue
+import com.clma.app.data.sync.backupPasswordIssue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.SheetValue
@@ -87,9 +94,7 @@ fun WebDavTab(
     var isBackingUp by remember { mutableStateOf(false) }
     var pendingPlainBackup by remember { mutableStateOf<WebDavConfig?>(null) }
 
-    fun updateWebDavConfig(newConfig: WebDavConfig) {
-        vm.updateSettings(settings.copy(webDavConfig = newConfig))
-    }
+    var useLocal by rememberSaveable { mutableStateOf(false) }
 
     // Local, IME-safe field state; persisted asynchronously via an atomic transform.
     val urlField = rememberSyncedTextField(
@@ -127,6 +132,13 @@ fun WebDavTab(
         vm.updateSettings { it.copy(webDavConfig = it.webDavConfig.copy(path = text.trim())) }
     }
 
+    val passwordError = if (useLocal) null else when (
+        backupPasswordIssue(webDavConfig.encryptEntireArchive, webDavConfig.items, encPasswordField.text)
+    ) {
+        BackupPasswordIssue.INVALID_ARCHIVE_PASSWORD -> stringResource(R.string.backup_length, encPasswordField.text.length)
+        BackupPasswordIssue.MISSING_SECRETS_PASSWORD -> stringResource(R.string.backup_secrets_password_required)
+        null -> null
+    }
     val lastBackupText = if (settings.backupReminderConfig.lastBackupTime == 0L) {
         stringResource(R.string.backup_page_reminder_no_record)
     } else {
@@ -143,11 +155,11 @@ fun WebDavTab(
         is UiState.Error -> "${stringResource(R.string.backup_page_files)}: -"
     }
 
-    fun runBackup(config: WebDavConfig) {
+    fun runBackup(config: WebDavConfig, preset: Boolean = false) {
         scope.launch {
             isBackingUp = true
             runCatching {
-                vm.backup(config)
+                vm.backup(config, preset)
                 vm.loadBackupFileItems()
                 toaster.show(
                     context.getString(R.string.backup_page_backup_success),
@@ -186,7 +198,9 @@ fun WebDavTab(
                 item(
                     headlineContent = { Text(stringResource(R.string.backup_page_webdav_server_address)) },
                     supportingContent = {
-                        OutlinedTextField(
+                        TextField(
+                            shape = SettingsDesign.SearchShape,
+                            colors = settingsFieldColors(),
                             modifier = Modifier.fillMaxWidth(),
                             value = urlField.value,
                             onValueChange = urlField::onValueChange,
@@ -198,7 +212,9 @@ fun WebDavTab(
                 item(
                     headlineContent = { Text(stringResource(R.string.backup_page_username)) },
                     supportingContent = {
-                        OutlinedTextField(
+                        TextField(
+                            shape = SettingsDesign.SearchShape,
+                            colors = settingsFieldColors(),
                             modifier = Modifier.fillMaxWidth(),
                             value = usernameField.value,
                             onValueChange = usernameField::onValueChange,
@@ -210,10 +226,13 @@ fun WebDavTab(
                     headlineContent = { Text(stringResource(R.string.backup_page_password)) },
                     supportingContent = {
                         var passwordVisible by remember { mutableStateOf(false) }
-                        OutlinedTextField(
+                        TextField(
+                            shape = SettingsDesign.SearchShape,
+                            colors = settingsFieldColors(),
                             modifier = Modifier.fillMaxWidth(),
                             value = passwordField.value,
                             onValueChange = passwordField::onValueChange,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                             visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                             trailingIcon = {
                                 val image = if (passwordVisible) {
@@ -230,39 +249,56 @@ fun WebDavTab(
                     },
                 )
                 item(
-                    headlineContent = { Text(stringResource(R.string.backup_archive_encryption)) },
-                    supportingContent = { Text(stringResource(R.string.backup_archive_remote_note)) },
+                    headlineContent = { Text(stringResource(R.string.backup_use_local)) },
+                    supportingContent = { Text(stringResource(R.string.backup_use_local_hint)) },
                     trailingContent = {
-                        Switch(checked = webDavConfig.encryptEntireArchive,
-                            onCheckedChange = { enabled ->
-                                vm.updateSettings { it.copy(webDavConfig = it.webDavConfig.copy(encryptEntireArchive = enabled)) }
-                            })
+                        Switch(checked = useLocal, onCheckedChange = { useLocal = it }, enabled = !isBackingUp)
                     },
                 )
-                item(
-                    headlineContent = { Text(stringResource(R.string.backup_secrets_encryption_password)) },
-                    supportingContent = {
-                        var encVisible by remember { mutableStateOf(false) }
-                        OutlinedTextField(
-                            modifier = Modifier.fillMaxWidth(),
-                            value = encPasswordField.value,
-                            onValueChange = encPasswordField::onValueChange,
-                            placeholder = { Text(stringResource(R.string.backup_secrets_encryption_password_hint)) },
-                            visualTransformation = if (encVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                            trailingIcon = {
-                                val image = if (encVisible) HugeIcons.ViewOff else HugeIcons.View
-                                IconButton(onClick = { encVisible = !encVisible }) {
-                                    Icon(imageVector = image, contentDescription = null)
-                                }
-                            },
-                            singleLine = true
-                        )
-                    },
-                )
+                if (!useLocal) {
+                    item(
+                        headlineContent = { Text(stringResource(R.string.backup_archive_encryption)) },
+                        supportingContent = { Text(stringResource(R.string.backup_archive_remote_note)) },
+                        trailingContent = {
+                            Switch(checked = webDavConfig.encryptEntireArchive,
+                                onCheckedChange = { enabled ->
+                                    vm.updateSettings { it.copy(webDavConfig = it.webDavConfig.copy(encryptEntireArchive = enabled)) }
+                                })
+                        },
+                    )
+                    item(
+                        headlineContent = { Text(stringResource(R.string.backup_secrets_encryption_password)) },
+                        supportingContent = {
+                            var encVisible by remember { mutableStateOf(false) }
+                            TextField(
+                                shape = SettingsDesign.SearchShape,
+                                colors = settingsFieldColors(),
+                                modifier = Modifier.fillMaxWidth(),
+                                value = encPasswordField.value,
+                                onValueChange = encPasswordField::onValueChange,
+                                placeholder = { Text(stringResource(if (webDavConfig.encryptEntireArchive)
+                                    R.string.backup_archive_encryption else R.string.backup_optional)) },
+                                isError = passwordError != null,
+                                supportingText = if (passwordError != null) { { Text(passwordError) } } else null,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                                visualTransformation = if (encVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                                trailingIcon = {
+                                    val image = if (encVisible) HugeIcons.ViewOff else HugeIcons.View
+                                    IconButton(onClick = { encVisible = !encVisible }) {
+                                        Icon(imageVector = image, contentDescription = null)
+                                    }
+                                },
+                                singleLine = true
+                            )
+                        },
+                    )
+                }
                 item(
                     headlineContent = { Text(stringResource(R.string.backup_page_path)) },
                     supportingContent = {
-                        OutlinedTextField(
+                        TextField(
+                            shape = SettingsDesign.SearchShape,
+                            colors = settingsFieldColors(),
                             modifier = Modifier.fillMaxWidth(),
                             value = pathField.value,
                             onValueChange = pathField::onValueChange,
@@ -280,13 +316,12 @@ fun WebDavTab(
                             selected = BackupItem.normalize(webDavConfig.items),
                             sizes = backupItemSizes,
                             onToggle = { item ->
-                                val current = BackupItem.normalize(webDavConfig.items)
-                                val newItems = if (item in current) {
-                                    current - item
-                                } else {
-                                    current + item
+                                vm.updateSettings { latest ->
+                                    val config = latest.webDavConfig
+                                    val current = BackupItem.normalize(config.items)
+                                    val next = if (item in current) current - item else current + item
+                                    latest.copy(webDavConfig = config.copy(items = BackupItem.normalize(next)))
                                 }
-                                updateWebDavConfig(webDavConfig.copy(items = BackupItem.normalize(newItems)))
                             },
                         )
                     },
@@ -335,8 +370,12 @@ fun WebDavTab(
             }
             Button(
                 onClick = {
-                    if (webDavConfig.encryptEntireArchive) runBackup(webDavConfig)
-                    else pendingPlainBackup = webDavConfig
+                    val config = webDavConfig.copy(encryptionPassword = encPasswordField.text)
+                    when {
+                        passwordError != null -> toaster.show(passwordError, type = ToastType.Error)
+                        useLocal || config.encryptEntireArchive -> runBackup(config, useLocal)
+                        else -> pendingPlainBackup = config
+                    }
                 },
                 enabled = !isBackingUp
             ) {
@@ -423,7 +462,7 @@ fun WebDavTab(
                                     scope.launch {
                                         restoringItemId = restoreItem.displayName
                                         runCatching {
-                                            vm.restore(item = restoreItem)
+                                            vm.restore(restoreItem, useLocal, encPasswordField.text)
                                             toaster.show(
                                                 context.getString(R.string.backup_page_restore_success),
                                                 type = ToastType.Success

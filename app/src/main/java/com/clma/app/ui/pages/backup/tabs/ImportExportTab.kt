@@ -15,11 +15,19 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import com.clma.app.ui.components.ui.AppAlertDialog
+import com.clma.app.ui.components.ui.DialogSecondaryButton
+import com.clma.app.ui.components.ui.DialogPrimaryButton
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import com.clma.app.ui.theme.SettingsDesign
+import com.clma.app.ui.theme.settingsFieldColors
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -294,12 +302,6 @@ fun ImportExportTab(
         verticalArrangement = Arrangement.spacedBy(16.dp),
         contentPadding = PaddingValues(16.dp)
     ) {
-        stickyHeader {
-            StickyHeader {
-                Text(stringResource(R.string.backup_page_local_backup_export))
-            }
-        }
-
         item {
             CardGroup {
                 item(
@@ -319,6 +321,10 @@ fun ImportExportTab(
                         )
                     },
                 )
+            }
+        }
+        item {
+            CardGroup {
                 item(
                     headlineContent = { Text(stringResource(R.string.backup_local_password)) },
                     supportingContent = {
@@ -442,12 +448,12 @@ fun ImportExportTab(
     }
 
     if (showImportConfirmDialog) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { showImportConfirmDialog = false },
             title = { Text(stringResource(R.string.backup_page_local_backup_import)) },
             text = { Text(stringResource(R.string.backup_page_import_overwrite_confirm)) },
             confirmButton = {
-                TextButton(
+                DialogPrimaryButton(
                     onClick = {
                         showImportConfirmDialog = false
                         pendingItems = ArrayList(selectedBackupItems)
@@ -459,7 +465,7 @@ fun ImportExportTab(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showImportConfirmDialog = false }) {
+                DialogSecondaryButton(onClick = { showImportConfirmDialog = false }) {
                     Text(stringResource(R.string.cancel))
                 }
             },
@@ -497,9 +503,9 @@ fun ImportExportTab(
             }
         }
         val passwordMismatch = newPasswordConfirm.isNotEmpty() && newPassword != newPasswordConfirm
-        val canConfirm = newPassword == newPasswordConfirm &&
-            WholeBackupEncryption.acceptsPassword(newPassword)
-        AlertDialog(
+        val valid = WholeBackupEncryption.acceptsPassword(newPassword)
+        val canConfirm = valid && newPassword == newPasswordConfirm
+        AppAlertDialog(
             onDismissRequest = {
                 showPasswordSettings = false
                 newPassword = ""
@@ -507,18 +513,25 @@ fun ImportExportTab(
             },
             title = { Text(stringResource(R.string.backup_local_password)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(stringResource(R.string.backup_local_help))
                     if (hasPassword == true) {
                         TextButton(onClick = { savePassword(null) }) {
                             Text(stringResource(R.string.backup_local_clear))
                         }
                     }
-                    OutlinedTextField(
+                    TextField(
+                        shape = SettingsDesign.SearchShape,
+                        colors = settingsFieldColors(),
                         modifier = Modifier.fillMaxWidth(),
                         value = newPassword,
-                        onValueChange = { if (it.length <= 256) newPassword = it },
+                        isError = newPassword.isNotEmpty() && !valid,
+                        supportingText = if (!valid) {
+                            { Text(stringResource(R.string.backup_length, newPassword.length)) }
+                        } else null,
+                        onValueChange = { newPassword = it },
                         label = { Text(stringResource(R.string.backup_local_password)) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         visualTransformation = if (newPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                         trailingIcon = {
                             val image = if (newPasswordVisible) HugeIcons.ViewOff else HugeIcons.View
@@ -528,22 +541,25 @@ fun ImportExportTab(
                         },
                         singleLine = true,
                     )
-                    OutlinedTextField(
+                    TextField(
+                        shape = SettingsDesign.SearchShape,
+                        colors = settingsFieldColors(),
                         modifier = Modifier.fillMaxWidth(),
                         value = newPasswordConfirm,
-                        onValueChange = { if (it.length <= 256) newPasswordConfirm = it },
+                        onValueChange = { newPasswordConfirm = it },
                         label = { Text(stringResource(R.string.backup_secrets_confirm_password)) },
                         isError = passwordMismatch,
                         supportingText = if (passwordMismatch) {
                             { Text(stringResource(R.string.backup_secrets_password_mismatch)) }
                         } else null,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         visualTransformation = if (newPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                         singleLine = true,
                     )
                 }
             },
             confirmButton = {
-                TextButton(
+                DialogPrimaryButton(
                     onClick = { savePassword(newPassword) },
                     enabled = canConfirm
                 ) {
@@ -551,7 +567,7 @@ fun ImportExportTab(
                 }
             },
             dismissButton = {
-                TextButton(onClick = {
+                DialogSecondaryButton(onClick = {
                     showPasswordSettings = false
                     newPassword = ""
                     newPasswordConfirm = ""
@@ -563,7 +579,7 @@ fun ImportExportTab(
     }
 
     if (showRestorePasswordDialog) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = {
                 showRestorePasswordDialog = false
                 pendingRestoreFile?.delete()
@@ -571,14 +587,17 @@ fun ImportExportTab(
             },
             title = { Text(stringResource(R.string.backup_local_password)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(stringResource(if (restoringEncryptedArchive) R.string.backup_archive_unlock_prompt
                         else R.string.backup_secrets_enter_password))
-                    OutlinedTextField(
+                    TextField(
+                        shape = SettingsDesign.SearchShape,
+                        colors = settingsFieldColors(),
                         modifier = Modifier.fillMaxWidth(),
                         value = restorePassword,
                         onValueChange = { restorePassword = it },
                         label = { Text(stringResource(R.string.backup_local_password)) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         visualTransformation = if (restorePasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                         trailingIcon = {
                             val image = if (restorePasswordVisible) HugeIcons.ViewOff else HugeIcons.View
@@ -591,7 +610,7 @@ fun ImportExportTab(
                 }
             },
             confirmButton = {
-                TextButton(
+                DialogPrimaryButton(
                     onClick = {
                         val fileToRestore = pendingRestoreFile
                         val pwd = restorePassword
@@ -608,7 +627,7 @@ fun ImportExportTab(
                 }
             },
             dismissButton = {
-                TextButton(
+                DialogSecondaryButton(
                     onClick = {
                         showRestorePasswordDialog = false
                         pendingRestoreFile?.delete()

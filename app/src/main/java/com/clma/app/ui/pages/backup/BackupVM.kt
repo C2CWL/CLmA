@@ -65,12 +65,6 @@ class BackupVM(
         }
     }
 
-    fun updateSettings(settings: Settings) {
-        viewModelScope.launch {
-            settingsStore.update(settings)
-        }
-    }
-
     /** Atomic read-modify-write; use for per-keystroke text edits so they never build on a stale snapshot. */
     fun updateSettings(transform: (Settings) -> Settings) {
         viewModelScope.launch {
@@ -103,13 +97,19 @@ class BackupVM(
         webDavSync.testConnection(settings.value.webDavConfig)
     }
 
-    suspend fun backup(config: WebDavConfig) {
-        webDavSync.backup(config)
+    suspend fun backup(config: WebDavConfig, useLocal: Boolean) {
+        webDavSync.backup(
+            if (useLocal) config.copy(encryptionPassword = localBackups.requirePreset(), encryptEntireArchive = true)
+            else config
+        )
         recordBackupTime()
     }
 
-    suspend fun restore(item: WebDavBackupItem) {
-        webDavSync.restore(config = settings.value.webDavConfig, item = item)
+    suspend fun restore(item: WebDavBackupItem, useLocal: Boolean, entered: String) {
+        val config = settings.value.webDavConfig.copy(
+            encryptionPassword = if (useLocal) localBackups.requirePreset() else entered,
+        )
+        webDavSync.restore(config = config, item = item)
     }
 
     suspend fun deleteWebDavBackupFile(item: WebDavBackupItem) {
@@ -193,13 +193,11 @@ class BackupVM(
             throw IllegalArgumentException("No importable providers found in Cherry Studio backup")
         }
 
-        Log.i(TAG, "restoreFromCherryStudio: import ${importProviders.size} providers: $importProviders")
+        Log.i(TAG, "restoreFromCherryStudio: import ${importProviders.size} providers")
 
-        updateSettings(
-            settings.value.copy(
-                providers = importProviders + settings.value.providers,
-            )
-        )
+        updateSettings { current ->
+            current.copy(providers = importProviders + current.providers)
+        }
     }
 
     // S3 Backup methods
@@ -224,13 +222,19 @@ class BackupVM(
         s3Sync.testS3(settings.value.s3Config)
     }
 
-    suspend fun backupToS3(config: S3Config) {
-        s3Sync.backupToS3(config)
+    suspend fun backupToS3(config: S3Config, useLocal: Boolean) {
+        s3Sync.backupToS3(
+            if (useLocal) config.copy(encryptionPassword = localBackups.requirePreset(), encryptEntireArchive = true)
+            else config
+        )
         recordBackupTime()
     }
 
-    suspend fun restoreFromS3(item: S3BackupItem) {
-        s3Sync.restoreFromS3(config = settings.value.s3Config, item = item)
+    suspend fun restoreFromS3(item: S3BackupItem, useLocal: Boolean, entered: String) {
+        val config = settings.value.s3Config.copy(
+            encryptionPassword = if (useLocal) localBackups.requirePreset() else entered,
+        )
+        s3Sync.restoreFromS3(config = config, item = item)
     }
 
     suspend fun deleteS3BackupFile(item: S3BackupItem) {

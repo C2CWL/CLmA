@@ -31,7 +31,14 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import com.clma.app.ui.theme.SettingsDesign
+import com.clma.app.ui.theme.settingsFieldColors
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.clma.app.data.sync.BackupPasswordIssue
+import com.clma.app.data.sync.backupPasswordIssue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.SheetValue
@@ -87,9 +94,7 @@ fun S3Tab(
     var isBackingUp by remember { mutableStateOf(false) }
     var pendingPlainBackup by remember { mutableStateOf<S3Config?>(null) }
 
-    fun updateS3Config(newConfig: S3Config) {
-        vm.updateSettings(settings.copy(s3Config = newConfig))
-    }
+    var useLocal by rememberSaveable { mutableStateOf(false) }
 
     // Local, IME-safe field state; persisted asynchronously via an atomic transform.
     val endpointField = rememberSyncedTextField(
@@ -134,6 +139,13 @@ fun S3Tab(
         vm.updateSettings { it.copy(s3Config = it.s3Config.copy(region = text.trim())) }
     }
 
+    val passwordError = if (useLocal) null else when (
+        backupPasswordIssue(s3Config.encryptEntireArchive, s3Config.items, encPasswordField.text)
+    ) {
+        BackupPasswordIssue.INVALID_ARCHIVE_PASSWORD -> stringResource(R.string.backup_length, encPasswordField.text.length)
+        BackupPasswordIssue.MISSING_SECRETS_PASSWORD -> stringResource(R.string.backup_secrets_password_required)
+        null -> null
+    }
     val lastBackupText = if (settings.backupReminderConfig.lastBackupTime == 0L) {
         stringResource(R.string.backup_page_reminder_no_record)
     } else {
@@ -150,11 +162,11 @@ fun S3Tab(
         is UiState.Error -> "${stringResource(R.string.backup_page_files)}: -"
     }
 
-    fun runBackup(config: S3Config) {
+    fun runBackup(config: S3Config, preset: Boolean = false) {
         scope.launch {
             isBackingUp = true
             runCatching {
-                vm.backupToS3(config)
+                vm.backupToS3(config, preset)
                 vm.loadS3BackupFileItems()
                 toaster.show(
                     context.getString(R.string.backup_page_backup_success),
@@ -193,7 +205,9 @@ fun S3Tab(
                 item(
                     headlineContent = { Text(stringResource(R.string.backup_page_s3_endpoint)) },
                     supportingContent = {
-                        OutlinedTextField(
+                        TextField(
+                            shape = SettingsDesign.SearchShape,
+                            colors = settingsFieldColors(),
                             modifier = Modifier.fillMaxWidth(),
                             value = endpointField.value,
                             onValueChange = endpointField::onValueChange,
@@ -205,7 +219,9 @@ fun S3Tab(
                 item(
                     headlineContent = { Text(stringResource(R.string.backup_page_s3_access_key_id)) },
                     supportingContent = {
-                        OutlinedTextField(
+                        TextField(
+                            shape = SettingsDesign.SearchShape,
+                            colors = settingsFieldColors(),
                             modifier = Modifier.fillMaxWidth(),
                             value = accessKeyIdField.value,
                             onValueChange = accessKeyIdField::onValueChange,
@@ -217,10 +233,13 @@ fun S3Tab(
                     headlineContent = { Text(stringResource(R.string.backup_page_s3_secret_access_key)) },
                     supportingContent = {
                         var passwordVisible by remember { mutableStateOf(false) }
-                        OutlinedTextField(
+                        TextField(
+                            shape = SettingsDesign.SearchShape,
+                            colors = settingsFieldColors(),
                             modifier = Modifier.fillMaxWidth(),
                             value = secretAccessKeyField.value,
                             onValueChange = secretAccessKeyField::onValueChange,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                             visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                             trailingIcon = {
                                 val image = if (passwordVisible) {
@@ -239,7 +258,9 @@ fun S3Tab(
                 item(
                     headlineContent = { Text(stringResource(R.string.backup_page_s3_bucket)) },
                     supportingContent = {
-                        OutlinedTextField(
+                        TextField(
+                            shape = SettingsDesign.SearchShape,
+                            colors = settingsFieldColors(),
                             modifier = Modifier.fillMaxWidth(),
                             value = bucketField.value,
                             onValueChange = bucketField::onValueChange,
@@ -254,44 +275,63 @@ fun S3Tab(
                     trailingContent = {
                         Switch(
                             checked = s3Config.pathStyle,
-                            onCheckedChange = { updateS3Config(s3Config.copy(pathStyle = it)) },
-                        )
-                    },
-                )
-                item(
-                    headlineContent = { Text(stringResource(R.string.backup_archive_encryption)) },
-                    supportingContent = { Text(stringResource(R.string.backup_archive_remote_note)) },
-                    trailingContent = {
-                        Switch(checked = s3Config.encryptEntireArchive,
                             onCheckedChange = { enabled ->
-                                vm.updateSettings { it.copy(s3Config = it.s3Config.copy(encryptEntireArchive = enabled)) }
-                            })
-                    },
-                )
-                item(
-                    headlineContent = { Text(stringResource(R.string.backup_secrets_encryption_password)) },
-                    supportingContent = {
-                        var encVisible by remember { mutableStateOf(false) }
-                        OutlinedTextField(
-                            modifier = Modifier.fillMaxWidth(),
-                            value = encPasswordField.value,
-                            onValueChange = encPasswordField::onValueChange,
-                            placeholder = { Text(stringResource(R.string.backup_secrets_encryption_password_hint)) },
-                            visualTransformation = if (encVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                            trailingIcon = {
-                                val image = if (encVisible) HugeIcons.ViewOff else HugeIcons.View
-                                IconButton(onClick = { encVisible = !encVisible }) {
-                                    Icon(imageVector = image, contentDescription = null)
-                                }
+                                vm.updateSettings { it.copy(s3Config = it.s3Config.copy(pathStyle = enabled)) }
                             },
-                            singleLine = true
                         )
                     },
                 )
+                item(
+                    headlineContent = { Text(stringResource(R.string.backup_use_local)) },
+                    supportingContent = { Text(stringResource(R.string.backup_use_local_hint)) },
+                    trailingContent = {
+                        Switch(checked = useLocal, onCheckedChange = { useLocal = it }, enabled = !isBackingUp)
+                    },
+                )
+                if (!useLocal) {
+                    item(
+                        headlineContent = { Text(stringResource(R.string.backup_archive_encryption)) },
+                        supportingContent = { Text(stringResource(R.string.backup_archive_remote_note)) },
+                        trailingContent = {
+                            Switch(checked = s3Config.encryptEntireArchive,
+                                onCheckedChange = { enabled ->
+                                    vm.updateSettings { it.copy(s3Config = it.s3Config.copy(encryptEntireArchive = enabled)) }
+                                })
+                        },
+                    )
+                    item(
+                        headlineContent = { Text(stringResource(R.string.backup_secrets_encryption_password)) },
+                        supportingContent = {
+                            var encVisible by remember { mutableStateOf(false) }
+                            TextField(
+                                shape = SettingsDesign.SearchShape,
+                                colors = settingsFieldColors(),
+                                modifier = Modifier.fillMaxWidth(),
+                                value = encPasswordField.value,
+                                onValueChange = encPasswordField::onValueChange,
+                                placeholder = { Text(stringResource(if (s3Config.encryptEntireArchive)
+                                    R.string.backup_archive_encryption else R.string.backup_optional)) },
+                                isError = passwordError != null,
+                                supportingText = if (passwordError != null) { { Text(passwordError) } } else null,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                                visualTransformation = if (encVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                                trailingIcon = {
+                                    val image = if (encVisible) HugeIcons.ViewOff else HugeIcons.View
+                                    IconButton(onClick = { encVisible = !encVisible }) {
+                                        Icon(imageVector = image, contentDescription = null)
+                                    }
+                                },
+                                singleLine = true
+                            )
+                        },
+                    )
+                }
                 item(
                     headlineContent = { Text(stringResource(R.string.backup_page_s3_region)) },
                     supportingContent = {
-                        OutlinedTextField(
+                        TextField(
+                            shape = SettingsDesign.SearchShape,
+                            colors = settingsFieldColors(),
                             modifier = Modifier.fillMaxWidth(),
                             value = regionField.value,
                             onValueChange = regionField::onValueChange,
@@ -310,13 +350,12 @@ fun S3Tab(
                             selected = BackupItem.normalize(s3Config.items),
                             sizes = backupItemSizes,
                             onToggle = { item ->
-                                val current = BackupItem.normalize(s3Config.items)
-                                val newItems = if (item in current) {
-                                    current - item
-                                } else {
-                                    current + item
+                                vm.updateSettings { latest ->
+                                    val config = latest.s3Config
+                                    val current = BackupItem.normalize(config.items)
+                                    val next = if (item in current) current - item else current + item
+                                    latest.copy(s3Config = config.copy(items = BackupItem.normalize(next)))
                                 }
-                                updateS3Config(s3Config.copy(items = BackupItem.normalize(newItems)))
                             },
                         )
                     },
@@ -366,8 +405,12 @@ fun S3Tab(
 
             Button(
                 onClick = {
-                    if (s3Config.encryptEntireArchive) runBackup(s3Config)
-                    else pendingPlainBackup = s3Config
+                    val config = s3Config.copy(encryptionPassword = encPasswordField.text)
+                    when {
+                        passwordError != null -> toaster.show(passwordError, type = ToastType.Error)
+                        useLocal || config.encryptEntireArchive -> runBackup(config, useLocal)
+                        else -> pendingPlainBackup = config
+                    }
                 },
                 enabled = !isBackingUp
             ) {
@@ -454,7 +497,7 @@ fun S3Tab(
                                     scope.launch {
                                         restoringItemId = restoreItem.displayName
                                         runCatching {
-                                            vm.restoreFromS3(item = restoreItem)
+                                            vm.restoreFromS3(restoreItem, useLocal, encPasswordField.text)
                                             toaster.show(
                                                 context.getString(R.string.backup_page_restore_success),
                                                 type = ToastType.Success
