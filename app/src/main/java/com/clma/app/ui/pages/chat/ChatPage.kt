@@ -1046,8 +1046,9 @@ internal fun ChatPageContent(
         } else if (handoffState != null) {
             HandoffDialog(
                 state = handoffState,
+                settings = setting,
                 onDismiss = vm::closeHandoff,
-                onRetry = vm::generateHandoff,
+                onRetry = vm::retryHandoff,
                 onCreate = vm::confirmHandoff,
             )
         }

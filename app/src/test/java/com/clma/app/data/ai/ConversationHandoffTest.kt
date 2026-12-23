@@ -34,6 +34,18 @@ class ConversationHandoffTest {
     }
 
     @Test
+    fun `direct handoff is opt in and a writing request only prepares a draft`() {
+        assertEquals(HandoffMode.REVIEW, HandoffMode.read(null))
+        assertEquals(HandoffMode.REVIEW, HandoffMode.read("invalid"))
+        assertEquals(HandoffMode.DIRECT, HandoffMode.read("DIRECT"))
+        assertEquals("核对 CI", ConversationHandoff.requestedFocus("直接交接到新对话继续：核对 CI"))
+        assertFalse(ConversationHandoff.requestsDraftOnly("直接交接到新对话继续"))
+        assertTrue(ConversationHandoff.requestsDraftOnly("请写一份交接稿：核对 CI"))
+        assertEquals("核对 CI", ConversationHandoff.requestedFocus("请写一份交接稿：核对 CI"))
+        assertNull(ConversationHandoff.requestedFocus("不用直接交接到新对话继续"))
+    }
+
+    @Test
     fun `large active task retrieves related history and preserves latest status and exact identifiers`() {
         val sha = "0d5f8f8b9af0df7b4a7f6d8e350256335b8d00bf"
         val history = chat(
@@ -122,6 +134,7 @@ class ConversationHandoffTest {
     fun `new conversation copies mode and binding but not scope state or any message`() {
         val source = chat(UIMessage.user("original task")).copy(
             agentModeEnabled = false,
+            chatModelId = Uuid.random(),
             workspaceCwd = "/workspace/project",
             parentConversationId = Uuid.random(),
             isDelegatedConversation = true,
@@ -131,6 +144,11 @@ class ConversationHandoffTest {
         val created = ConversationHandoff.newConversation(source, draft, keepWorkspaceCwd = true)
         assertNotEquals(source.id, created.id)
         assertEquals(source.assistantId, created.assistantId)
+        assertEquals(source.chatModelId, created.chatModelId)
+        val override = Uuid.random()
+        val switched = ConversationHandoff.newConversation(source, draft, false, modelId = override)
+        assertEquals(override, switched.chatModelId)
+        assertNotEquals(source.chatModelId, switched.chatModelId)
         assertEquals("PR1 status", created.title)
         assertEquals("/workspace/project", created.workspaceCwd)
         assertFalse(created.agentModeEnabled)
