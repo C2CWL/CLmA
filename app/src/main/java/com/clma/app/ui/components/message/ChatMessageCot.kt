@@ -1,6 +1,8 @@
 package com.clma.app.ui.components.message
 
 import com.clma.app.data.ai.tools.RetiredChatToolIds
+import com.clma.app.data.ai.tools.local.TOOL_GENERATE_IMAGE
+import com.clma.app.data.ai.tools.local.TOOL_EDIT_IMAGE
 import kotlinx.serialization.json.JsonObject
 import com.clma.ai.ui.UIMessagePart
 import com.clma.app.data.ai.ContextCompactionPresentation
@@ -25,8 +27,24 @@ sealed interface ThinkingStep {
     ) : ThinkingStep
 }
 
+// Route only explicit deliveries to the body. Screenshots and other diagnostic
+// media stay in the step; never strip output from the original tool record.
+internal fun UIMessagePart.Tool.isBodyAttachment(part: UIMessagePart): Boolean = when (toolName) {
+    "show_image", TOOL_GENERATE_IMAGE, TOOL_EDIT_IMAGE -> part is UIMessagePart.Image
+    "deliver_file" -> part is UIMessagePart.Document
+    else -> false
+}
+
 sealed interface MessagePartBlock {
-    data class ThinkingBlock(val steps: List<ThinkingStep>) : MessagePartBlock
+    data class ThinkingBlock(val steps: List<ThinkingStep>) : MessagePartBlock {
+        val attachments = buildList<UIMessagePart> {
+            for (step in steps) {
+                if (step is ThinkingStep.ToolStep) {
+                    step.tool.output.filterTo(this) { step.tool.isBodyAttachment(it) }
+                }
+            }
+        }
+    }
     data class ContentBlock(val part: UIMessagePart, val index: Int) : MessagePartBlock
 
     data class InteractiveToolBlock(

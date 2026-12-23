@@ -617,6 +617,7 @@ private fun MessagePartsBlock(
                         }
                     }
                 }
+                ChatDeliveryAttachments(block.attachments)
             }
 
             is MessagePartBlock.InteractiveToolBlock -> key(block.index) {
