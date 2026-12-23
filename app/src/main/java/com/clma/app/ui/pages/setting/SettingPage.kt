@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import top.yukonga.miuix.kmp.basic.TopAppBar as MiuixTopAppBar
@@ -37,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -111,6 +113,7 @@ import com.clma.app.ui.components.ui.CardGroup
 import com.clma.app.ui.context.LocalNavController
 import com.clma.app.ui.context.Navigator
 import com.clma.app.ui.hooks.rememberColorMode
+import com.clma.app.ui.hooks.rememberSharedPreferenceBoolean
 import com.clma.app.ui.pages.setting.termux.SettingTermuxViewModel
 import com.clma.app.ui.theme.SettingsChrome
 import com.clma.app.ui.theme.SettingsTopBar
@@ -129,6 +132,7 @@ fun SettingPage(
     val navController = LocalNavController.current
     val settings by vm.settings.collectAsStateWithLifecycle()
     val section = settingsHubSections.firstOrNull { it.id == sectionId }
+    val groupedHome = section == null && rememberGroupedSettingsHome().value
     val pageColor = settingsPageContainerColor()
     val title = stringResource(section?.titleRes ?: R.string.settings)
     val titleColor = settingsPrimaryTextColor()
@@ -219,20 +223,32 @@ fun SettingPage(
                         },
                     )
                 }
-                item("categories_title") {
-                    Text(
-                        text = stringResource(R.string.setting_hub_categories),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = settingsSecondaryTextColor(),
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 2.dp),
-                    )
-                }
-                items(settingsHubSections, key = { it.id.name }) { category ->
-                    HubCategoryCard(
-                        section = category,
-                        onClick = { navController.navigate(category.route) },
-                    )
+                if (groupedHome) {
+                    items(settingsHubSections.chunked(3), key = { "grouped_${it.first().id}" }) { group ->
+                        Surface(shape = SettingsDesign.CardShape, color = SettingsDesign.card()) {
+                            Column {
+                                group.forEach { category ->
+                                    GroupedCategoryRow(category) { navController.navigate(category.route) }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    item("categories_title") {
+                        Text(
+                            text = stringResource(R.string.setting_hub_categories),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = settingsSecondaryTextColor(),
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 2.dp),
+                        )
+                    }
+                    items(settingsHubSections, key = { it.id.name }) { category ->
+                        HubCategoryCard(
+                            section = category,
+                            onClick = { navController.navigate(category.route) },
+                        )
+                    }
                 }
             } else {
                 section.itemGroups().forEachIndexed { groupIndex, (subLabel, itemIds) ->
@@ -261,6 +277,52 @@ fun SettingPage(
     }
 }
 
+@Composable
+internal fun rememberGroupedSettingsHome() =
+    rememberSharedPreferenceBoolean("groupedSettingsHome", defaultValue = false)
+
+private fun categoryIcon(id: SettingsHubSectionId): ImageVector = when (id) {
+    SettingsHubSectionId.MODELS -> HugeIcons.ServerStack01
+    SettingsHubSectionId.CHAT -> HugeIcons.Message01
+    SettingsHubSectionId.AGENT -> HugeIcons.Robot01
+    SettingsHubSectionId.DEVICE -> HugeIcons.SmartPhone01
+    SettingsHubSectionId.APPEARANCE -> HugeIcons.Palette
+    SettingsHubSectionId.DATA -> HugeIcons.Database02
+}
+
+@Composable
+private fun GroupedCategoryRow(section: SettingsHubSectionDef, onClick: () -> Unit) {
+    val badge = when (section.id) {
+        SettingsHubSectionId.MODELS -> Color(0xFF346FE2)
+        SettingsHubSectionId.CHAT -> Color(0xFF00877E)
+        SettingsHubSectionId.AGENT -> Color(0xFF7952D9)
+        SettingsHubSectionId.DEVICE -> Color(0xFFC66512)
+        SettingsHubSectionId.APPEARANCE -> Color(0xFFCE386F)
+        SettingsHubSectionId.DATA -> Color(0xFF268442)
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .clickable(onClick = onClick)
+            .heightIn(min = 60.dp)
+            .padding(horizontal = SettingsDesign.RowInset, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Surface(shape = RoundedCornerShape(8.dp), color = badge, contentColor = Color.White) {
+            Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
+                Icon(categoryIcon(section.id), null, Modifier.size(20.dp))
+            }
+        }
+        Text(
+            text = stringResource(section.titleRes),
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.titleMedium,
+            color = settingsPrimaryTextColor(),
+        )
+        Icon(HugeIcons.ArrowRight01, null, Modifier.size(16.dp), tint = settingsSecondaryTextColor())
+    }
+}
+
 /** Six category entry cards on the hub home — drill into the section's leaf list. */
 @Composable
 private fun HubCategoryCard(section: SettingsHubSectionDef, onClick: () -> Unit) {
@@ -273,14 +335,7 @@ private fun HubCategoryCard(section: SettingsHubSectionDef, onClick: () -> Unit)
         SettingsHubSectionId.AGENT, SettingsHubSectionId.DEVICE ->
             colors.secondaryContainer.copy(alpha = 0.72f) to colors.onSecondaryContainer
     }
-    val icon = when (section.id) {
-        SettingsHubSectionId.MODELS -> HugeIcons.ServerStack01
-        SettingsHubSectionId.CHAT -> HugeIcons.Message01
-        SettingsHubSectionId.AGENT -> HugeIcons.Robot01
-        SettingsHubSectionId.DEVICE -> HugeIcons.SmartPhone01
-        SettingsHubSectionId.APPEARANCE -> HugeIcons.Palette
-        SettingsHubSectionId.DATA -> HugeIcons.Database02
-    }
+    val icon = categoryIcon(section.id)
     Surface(
         onClick = onClick,
         shape = SettingsDesign.CardShape,

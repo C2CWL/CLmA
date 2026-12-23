@@ -8,4 +8,6 @@
   <string name="setting_visual_style_title">视觉风格</string>
   <string name="setting_visual_style_desc">整个应用和启动页的配色；选择后会关闭动态取色</string>
   <string name="setting_visual_style_other">其他主题</string>
+  <string name="setting_grouped_home_title">彩色分组设置页（实验）</string>
+  <string name="setting_grouped_home_desc">用彩色图标和两组简洁列表显示设置首页的六个分类。关闭后恢复原版卡片。</string>
 </resources>
