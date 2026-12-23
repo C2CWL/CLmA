@@ -34,6 +34,35 @@ class GroupMessagePartsTest {
     )
 
     @Test
+    fun explicitDeliveriesStayInOrderOutsideCollapsedSteps() {
+        val image = UIMessagePart.Image(url = "file:///a.png")
+        val second = UIMessagePart.Image(url = "file:///b.png")
+        val file = UIMessagePart.Document(url = "file:///a.pdf", fileName = "a.pdf", mime = "application/pdf")
+        val calls = listOf(
+            tool("1").copy(toolName = "show_image", output = listOf(text("ok"), image)),
+            tool("2").copy(toolName = "generate_image", output = listOf(second, image)),
+            tool("3").copy(toolName = "deliver_file", output = listOf(file)),
+            tool("4").copy(toolName = "edit_image", output = listOf(second)),
+        )
+        val blocks = (calls + text("done")).groupMessageParts(foldProcessNarration = true)
+        val chain = blocks.first() as MessagePartBlock.ThinkingBlock
+        assertEquals(listOf(image, second, image, file, second), chain.attachments)
+        assertEquals(calls, chain.steps.map { (it as ThinkingStep.ToolStep).tool })
+        assertEquals(text("done"), (blocks.last() as MessagePartBlock.ContentBlock).part)
+    }
+
+    @Test
+    fun diagnosticMediaAndFailedDeliveriesStayInSteps() {
+        val screenshot = UIMessagePart.Image(url = "file:///screen.png")
+        val blocks = listOf(
+            tool("1").copy(toolName = "take_screenshot", output = listOf(screenshot)),
+            tool("2").copy(toolName = "show_image", output = listOf(text("failed"))),
+            tool("3").copy(toolName = "generate_image"),
+        ).groupMessageParts()
+        assertTrue((blocks.single() as MessagePartBlock.ThinkingBlock).attachments.isEmpty())
+    }
+
+    @Test
     fun `empty list produces no blocks`() {
         assertTrue(emptyList<UIMessagePart>().groupMessageParts().isEmpty())
     }

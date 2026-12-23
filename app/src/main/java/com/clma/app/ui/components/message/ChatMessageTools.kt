@@ -273,11 +273,12 @@ fun ChainOfThoughtScope.ChatMessageToolStep(
     var userExpanded by remember { mutableStateOf<Boolean?>(null) }
     val isPending = tool.isPending && !com.clma.app.connectors.RetiredGitHubConnector.isTool(tool.toolName)
     val isDenied = tool.approvalState is ToolApprovalState.Denied
-    val images = tool.output.filterIsInstance<UIMessagePart.Image>()
+    val inlineOutput = tool.output.filterNot { tool.isBodyAttachment(it) }
+    val images = inlineOutput.filterIsInstance<UIMessagePart.Image>()
     val documents = if (tool.toolName == com.clma.app.data.ai.tools.local.BOT_VOICE_NOTE_TOOL) {
         emptyList()
     } else {
-        tool.output.filterIsInstance<UIMessagePart.Document>()
+        inlineOutput.filterIsInstance<UIMessagePart.Document>()
     }
     // Text parts nested in tool.output (e.g. run_js's webview payload) that carry
     // rikkahub.webview metadata never reach the top-level Text rendering branch in
@@ -374,64 +375,7 @@ fun ChainOfThoughtScope.ChatMessageToolStep(
                             }
                         }
                     }
-                    if (documents.isNotEmpty()) {
-                        val hostContext = androidx.compose.ui.platform.LocalContext.current
-                        val toastHost = LocalToaster.current
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            documents.forEach { doc ->
-                                Surface(
-                                    tonalElevation = 2.dp,
-                                    onClick = {
-                                        com.clma.app.utils.FileOpenUtil.openUri(
-                                            hostContext, android.net.Uri.parse(doc.url), doc.mime,
-                                        ).onFailure {
-                                            toastHost.show(
-                                                message = hostContext.getString(com.clma.app.R.string.attachment_open_failed),
-                                                type = ToastType.Error,
-                                            )
-                                        }
-                                    },
-                                    shape = RoundedCornerShape(50),
-                                    color = MaterialTheme.colorScheme.tertiaryContainer,
-                                ) {
-                                    ProvideTextStyle(MaterialTheme.typography.labelSmall) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                        ) {
-                                            Icon(
-                                                imageVector = HugeIcons.File02,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(16.dp),
-                                            )
-                                            Text(
-                                                text = doc.fileName,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.widthIn(max = 200.dp),
-                                            )
-                                            TextButton(onClick = {
-                                                com.clma.app.utils.FileOpenUtil.shareUri(
-                                                    hostContext, android.net.Uri.parse(doc.url), doc.mime,
-                                                ).onFailure {
-                                                    toastHost.show(
-                                                        message = hostContext.getString(R.string.setting_page_no_share_app),
-                                                        type = ToastType.Error,
-                                                    )
-                                                }
-                                            }) {
-                                                Text(stringResource(R.string.export_share))
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    if (documents.isNotEmpty()) ToolDocuments(documents)
                     if (isDenied) {
                         val reason = (tool.approvalState as ToolApprovalState.Denied).reason
                         Text(
@@ -548,6 +492,82 @@ fun ChainOfThoughtScope.ChatMessageToolStep(
                 }
             },
         )
+    }
+}
+
+@Composable
+internal fun ChatDeliveryAttachments(attachments: List<UIMessagePart>) {
+    attachments.forEachIndexed { index, part ->
+        when (part) {
+            is UIMessagePart.Image -> key(index, part.url) {
+                ToolResultImage(
+                    url = part.url,
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 480.dp),
+                )
+            }
+            is UIMessagePart.Document -> ToolDocuments(listOf(part))
+            else -> Unit
+        }
+    }
+}
+
+@Composable
+private fun ToolDocuments(documents: List<UIMessagePart.Document>) {
+    val hostContext = androidx.compose.ui.platform.LocalContext.current
+    val toastHost = LocalToaster.current
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        documents.forEach { doc ->
+            Surface(
+                tonalElevation = 2.dp,
+                onClick = {
+                    com.clma.app.utils.FileOpenUtil.openUri(
+                        hostContext, android.net.Uri.parse(doc.url), doc.mime,
+                    ).onFailure {
+                        toastHost.show(
+                            message = hostContext.getString(com.clma.app.R.string.attachment_open_failed),
+                            type = ToastType.Error,
+                        )
+                    }
+                },
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.tertiaryContainer,
+            ) {
+                ProvideTextStyle(MaterialTheme.typography.labelSmall) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(
+                            imageVector = HugeIcons.File02,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = doc.fileName,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(max = 200.dp),
+                        )
+                        TextButton(onClick = {
+                            com.clma.app.utils.FileOpenUtil.shareUri(
+                                hostContext, android.net.Uri.parse(doc.url), doc.mime,
+                            ).onFailure {
+                                toastHost.show(
+                                    message = hostContext.getString(R.string.setting_page_no_share_app),
+                                    type = ToastType.Error,
+                                )
+                            }
+                        }) {
+                            Text(stringResource(R.string.export_share))
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
