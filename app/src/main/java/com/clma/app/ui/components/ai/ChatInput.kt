@@ -1104,8 +1104,12 @@ private fun TextInputRow(
 
         val colors = MiuixTheme.colorScheme
         val inputStyle = MiuixTheme.textStyles.main
+        val urlCaret = remember(state.textContent) { WrappedUrlCaret() }
         BasicTextField(
             state = state.textContent,
+            inputTransformation = urlCaret.input,
+            outputTransformation = urlCaret.output,
+            onTextLayout = { urlCaret.layout = it },
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("chat_input")
@@ -1489,8 +1493,12 @@ private fun FullScreenEditor(
                     val hint = rememberChatInputHint()
 
                     val editorStyle = MiuixTheme.textStyles.main
+                    val urlCaret = remember(state.textContent) { WrappedUrlCaret() }
                     BasicTextField(
                         state = state.textContent,
+                        inputTransformation = urlCaret.input,
+                        outputTransformation = urlCaret.output,
+                        onTextLayout = { urlCaret.layout = it },
                         modifier = Modifier
                             .padding(bottom = 2.dp)
                             .fillMaxSize()
