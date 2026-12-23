@@ -73,8 +73,12 @@ class BackupManager(
         encryptEntireArchive: Boolean = false,
     ): File = withContext(Dispatchers.IO) {
         val selected = BackupItem.normalize(items).toSet()
-        require(!encryptEntireArchive || WholeBackupEncryption.acceptsPassword(encryptionPassword)) {
-            context.getString(R.string.backup_archive_strong_password)
+        when (backupPasswordIssue(encryptEntireArchive, selected, encryptionPassword)) {
+            BackupPasswordIssue.INVALID_ARCHIVE_PASSWORD ->
+                throw IllegalArgumentException(context.getString(R.string.backup_archive_strong_password))
+            BackupPasswordIssue.MISSING_SECRETS_PASSWORD ->
+                throw IllegalArgumentException(context.getString(R.string.backup_secrets_password_required))
+            null -> Unit
         }
         val timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"))
         val archive = File.createTempFile("backup_${timestamp}_", ".zip", context.cacheDir)
@@ -129,9 +133,6 @@ class BackupManager(
                     addWorkspaces(zip)
                 }
                 if (BackupItem.SECRETS in selected) {
-                    require(encryptionPassword.isNotBlank()) {
-                        context.getString(R.string.backup_secrets_password_required)
-                    }
                     val agentSecrets = AgentSecretsStore(context).exportAll()
                     val workflowSecrets = WorkflowSecretsStore(context).exportAll()
                     val skillSecrets = SkillSecretsStore(context).exportAll()

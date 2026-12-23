@@ -2,9 +2,13 @@ package com.clma.app.ui.pages.backup.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
+import com.clma.app.ui.theme.SettingsChoiceMark
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -16,11 +20,6 @@ import com.clma.app.data.sync.BackupItem
 import com.clma.app.data.sync.BackupSizeEstimator
 import com.clma.app.utils.fileSizeToString
 
-/**
- * Multi-select chip list of the backup slices. Replaces the two-button segmented row now that the
- * selection has grown past what a single row can hold (and wraps on narrow screens).
- */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BackupItemPicker(
     selected: Collection<BackupItem>,
@@ -32,18 +31,26 @@ fun BackupItemPicker(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            BackupItem.selectable.forEach { item ->
-                val label = stringResource(backupItemLabelRes(item))
-                val size = sizes?.get(item)
-                FilterChip(
-                    selected = item in selected,
-                    onClick = { onToggle(item) },
-                    label = { Text(if (size != null) "$label · ${size.fileSizeToString()}" else label) },
-                )
+        BackupItem.selectable.chunked(2).forEach { pair ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                pair.forEach { item ->
+                    val checked = item in selected
+                    Row(
+                        modifier = Modifier.weight(1f)
+                            .toggleable(checked, role = Role.Checkbox) { onToggle(item) }
+                            .padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        SettingsChoiceMark(selected = checked)
+                        Column {
+                            Text(stringResource(backupItemLabelRes(item)), style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface)
+                            sizes?.get(item)?.let { Text(it.fileSizeToString(), style = MaterialTheme.typography.bodySmall) }
+                        }
+                    }
+                }
+                if (pair.size == 1) androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
             }
         }
         if (sizes != null) {

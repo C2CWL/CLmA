@@ -36,6 +36,12 @@ internal class LocalBackups(private val context: Context, private val manager: B
         Unit
     }
 
+    // Only resolve an explicitly selected device preset for this operation, never into Settings.
+    suspend fun requirePreset(): String = withContext(Dispatchers.IO) {
+        check(file.exists()) { context.getString(R.string.backup_missing_local) }
+        readPassword()
+    }
+
     private fun readPassword(): String {
         val bytes = cipher.open(file.name, file.readBytes())
         return try { bytes.decodeToString() } finally { bytes.fill(0) }

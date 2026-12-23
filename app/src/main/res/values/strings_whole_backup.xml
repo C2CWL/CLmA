@@ -15,4 +15,10 @@
     <string name="backup_local_save_failed">Could not update the saved password.</string>
     <string name="backup_local_changed">The backup password setting changed. Start the export again.</string>
     <string name="backup_local_export_failed">Export failed: %1$s</string>
+    <string name="backup_use_local">Use local backup password</string>
+    <string name="backup_use_local_hint">Use the saved device password for backup and restore on this page. Uploads are always encrypted in full.</string>
+    <string name="backup_missing_local">Set a password in Local first, or disable the local password option and enter a separate password.</string>
+    <string name="backup_length">%1$d characters entered. Use 12–256 characters, not just whitespace.</string>
+    <string name="backup_safeguards">Restore safeguards</string>
+    <string name="backup_optional">Optional unless Secrets is selected</string>
 </resources>

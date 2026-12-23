@@ -1,7 +1,7 @@
 package com.clma.app.ui.pages.backup.components
 
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import com.clma.app.ui.components.ui.AppAlertDialog
+import com.clma.app.ui.components.ui.DialogPrimaryButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
@@ -10,12 +10,12 @@ import kotlin.system.exitProcess
 
 @Composable
 fun BackupDialog() {
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = {},
         title = { Text(stringResource(R.string.backup_page_restart_app)) },
         text = { Text(stringResource(R.string.backup_page_restart_desc)) },
         confirmButton = {
-            Button(
+            DialogPrimaryButton(
                 onClick = {
                     exitProcess(0)
                 }

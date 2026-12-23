@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.TextButton
+import com.clma.app.ui.components.ui.AppAlertDialog
+import com.clma.app.ui.components.ui.DialogPrimaryButton
 import com.clma.app.ui.theme.SettingsTopBar
 import androidx.compose.material3.Scaffold
 import com.clma.app.ui.theme.SettingsScrollingTabs
@@ -38,6 +40,7 @@ import org.koin.androidx.compose.koinViewModel
 fun BackupPage(initialTab: Int = 0, vm: BackupVM = koinViewModel()) {
     val pagerState = rememberPagerState(initialPage = initialTab.coerceIn(0, 5)) { 6 }
     val scope = rememberCoroutineScope()
+    var showSafeguards by remember { mutableStateOf(false) }
     var showRestartDialog by remember { mutableStateOf(false) }
 
     Scaffold(
@@ -93,11 +96,11 @@ fun BackupPage(initialTab: Int = 0, vm: BackupVM = koinViewModel()) {
                 )
             }
 
-            Text(
-                text = stringResource(R.string.local_snapshot_restore_notice),
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-            )
+            if (pagerState.currentPage in listOf(0, 1, 2, 4)) {
+                TextButton(onClick = { showSafeguards = true }, modifier = Modifier.padding(horizontal = 8.dp)) {
+                    Text(stringResource(R.string.backup_safeguards))
+                }
+            }
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier
@@ -137,6 +140,16 @@ fun BackupPage(initialTab: Int = 0, vm: BackupVM = koinViewModel()) {
         }
     }
 
+    if (showSafeguards) {
+        AppAlertDialog(
+            onDismissRequest = { showSafeguards = false },
+            title = { Text(stringResource(R.string.backup_safeguards)) },
+            text = { Text(stringResource(R.string.local_snapshot_restore_notice)) },
+            confirmButton = {
+                DialogPrimaryButton(onClick = { showSafeguards = false }) { Text(stringResource(R.string.confirm)) }
+            },
+        )
+    }
     if (showRestartDialog) {
         BackupDialog()
     }
