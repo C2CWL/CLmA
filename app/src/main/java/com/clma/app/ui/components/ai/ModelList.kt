@@ -2,7 +2,6 @@ package com.clma.app.ui.components.ai
 
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -13,10 +12,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -25,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -55,6 +53,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -86,6 +85,7 @@ import me.rerere.hugeicons.stroke.DragDropHorizontal
 import me.rerere.hugeicons.stroke.Favourite
 import me.rerere.hugeicons.stroke.Image03
 import me.rerere.hugeicons.stroke.MusicNote03
+import me.rerere.hugeicons.stroke.Palette
 import me.rerere.hugeicons.stroke.Search01
 import me.rerere.hugeicons.stroke.Text
 import me.rerere.hugeicons.stroke.Tools
@@ -93,6 +93,9 @@ import me.rerere.hugeicons.stroke.Tick02
 import me.rerere.hugeicons.stroke.Video01
 import com.clma.app.R
 import com.clma.app.Screen
+import com.clma.app.data.datastore.PickerCapabilities
+import com.clma.app.data.datastore.PickerLayout
+import com.clma.app.data.datastore.PickerStyle
 import com.clma.app.data.datastore.SettingsStore
 import com.clma.app.data.datastore.findModelById
 import com.clma.app.data.datastore.findProvider
@@ -104,7 +107,6 @@ import com.clma.app.ui.components.ui.Tag
 import com.clma.app.ui.components.ui.TagType
 import com.clma.app.ui.components.ui.icons.HeartIcon
 import com.clma.app.ui.context.LocalNavController
-import com.clma.app.ui.theme.extendColors
 import com.clma.app.utils.toDp
 import org.koin.compose.koinInject
 import sh.calvin.reorderable.ReorderableItem
@@ -256,16 +258,7 @@ fun ModelListSheet(
     }
     AppBottomSheet(onDismissRequest = state::close, sheetState = sheet) {
         Column(Modifier.fillMaxHeight(0.84f).imePadding()) {
-            Text(
-                stringResource(R.string.model_list_select_model),
-                Modifier.padding(start = 19.dp, top = 4.dp, bottom = 9.dp).semantics { heading() },
-                fontWeight = FontWeight.SemiBold,
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontSize = 17.sp, lineHeight = 23.sp, letterSpacing = 0.sp,
-                ),
-            )
-            header?.invoke()
-            PickerBody(state.modelId, state.filteredProviders, state.type, hide) {
+            PickerBody(state.modelId, state.filteredProviders, state.type, header, hide) {
                 onSelect(it)
                 hide()
             }
@@ -302,13 +295,16 @@ internal fun reorderFavorites(stored: List<Uuid>, visible: List<Uuid>, from: Int
     return stored.map { if (it in included) replacements.next() else it }
 }
 
-private fun List<ProviderSetting>.pickerGroups(type: ModelType, query: String? = null) =
+internal fun Model.matchesPickerQuery(provider: String, query: String): Boolean =
+    query.isEmpty() || displayName.contains(query, ignoreCase = true) ||
+        modelId.contains(query, ignoreCase = true) || provider.contains(query, ignoreCase = true)
+
+internal fun List<ProviderSetting>.pickerGroups(type: ModelType, query: String) =
     associate { source ->
         source.id to source.models.fastFilter { candidate ->
-            candidate.matchesPickerType(type) &&
-                (query == null || candidate.displayName.contains(query, ignoreCase = true))
+            candidate.matchesPickerType(type) && candidate.matchesPickerQuery(source.name, query)
         }
-    }
+    }.filterValues { it.isNotEmpty() }
 
 private fun List<ProviderSetting>.headerIndices(count: Int, groups: Map<Uuid, List<Model>>): Map<Uuid, Int> {
     var next = if (count == 0) 0 else count + 1
@@ -324,23 +320,36 @@ private fun ColumnScope.PickerBody(
     selectedId: Uuid?,
     sources: List<ProviderSetting>,
     type: ModelType,
+    header: (@Composable () -> Unit)?,
     dismiss: () -> Unit,
     choose: (Model) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val store = koinInject<SettingsStore>()
     val settings by store.settingsFlow.collectAsStateWithLifecycle()
-    val favorites = settings.favoriteModels.mapNotNull { id ->
-        val entry = settings.providers.findModelById(id) ?: return@mapNotNull null
-        if (!entry.matchesPickerType(type)) return@mapNotNull null
-        entry.findProvider(settings.providers, checkOverwrite = false)?.let { entry to it }
-    }
+    val appearance = settings.displaySetting.modelPicker
+    val style = appearance.resolve()
+    var editingStyle by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var sorting by remember { mutableStateOf(false) }
-    val all = remember(sources, type) { sources.pickerGroups(type) }
-    val matches = remember(sources, type, query) { sources.pickerGroups(type, query) }
-    val initial = remember(selectedId, favorites, sources, all) {
-        pickerSelectionIndex(selectedId, favorites.map { it.first }, sources.map { all[it.id].orEmpty() })
+    val term = query.trim()
+    val pinned = remember(settings.favoriteModels, settings.providers, type) {
+        settings.favoriteModels.mapNotNull { id ->
+            val entry = settings.providers.findModelById(id) ?: return@mapNotNull null
+            if (!entry.matchesPickerType(type)) return@mapNotNull null
+            entry.findProvider(settings.providers, checkOverwrite = false)?.let { entry to it }
+        }
+    }
+    val favorites = remember(pinned, term) {
+        pinned.filter { (entry, source) -> entry.matchesPickerQuery(source.name, term) }
+    }
+    val all = remember(sources, type) { sources.pickerGroups(type, "") }
+    val matches = remember(sources, type, term) {
+        if (term.isEmpty()) all else sources.pickerGroups(type, term)
+    }
+    val visibleSources = remember(sources, matches) { sources.filter { it.id in matches } }
+    val initial = remember(selectedId, pinned, all) {
+        pickerSelectionIndex(selectedId, pinned.map { it.first }, all.values.toList())
     }
     val list = rememberLazyListState(initialFirstVisibleItemIndex = initial)
     val drag = rememberReorderableLazyListState(list) { origin, destination ->
@@ -352,7 +361,9 @@ private fun ColumnScope.PickerBody(
         }
     }
     val feedback = LocalHapticFeedback.current
-    val headers = remember(sources, favorites, matches) { sources.headerIndices(favorites.size, matches) }
+    val headers = remember(visibleSources, favorites.size, matches) {
+        visibleSources.headerIndices(favorites.size, matches)
+    }
 
     fun changeFavorite(id: Uuid, remove: Boolean) {
         scope.launch {
@@ -363,27 +374,83 @@ private fun ColumnScope.PickerBody(
         }
     }
 
-    SearchModels(query) { query = it }
+    val focus = LocalFocusManager.current
+    Row(
+        Modifier.fillMaxWidth().padding(start = 18.dp, end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(R.string.model_list_select_model), Modifier.weight(1f).semantics { heading() },
+            color = MiuixTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, letterSpacing = 0.sp),
+        )
+        IconButton(onClick = {
+            focus.clearFocus()
+            editingStyle = true
+        }) {
+            Icon(
+                HugeIcons.Palette, stringResource(R.string.model_picker_appearance), Modifier.size(21.dp),
+                tint = MiuixTheme.colorScheme.primary,
+            )
+        }
+    }
+    if (editingStyle) {
+        PickerAppearanceDialog(
+            initial = appearance,
+            dismiss = { editingStyle = false },
+            onConfirm = { next ->
+                scope.launch {
+                    store.update { it.copy(displaySetting = it.displaySetting.copy(modelPicker = next)) }
+                    editingStyle = false
+                }
+            },
+        ) { preview ->
+            val samples = remember(sources, pinned, type) {
+                (pinned.asSequence() + sources.asSequence().flatMap { provider ->
+                    provider.models.asSequence().filter { it.matchesPickerType(type) }.map { it to provider }
+                }).distinctBy { it.first.id }.take(2).toList()
+            }
+            Column {
+                samples.forEachIndexed { index, (entry, source) ->
+                    PickerRowContent(
+                        entry, source, type, chosen = index == 0, style = preview,
+                        first = index == 0, last = index == samples.lastIndex, showSource = true,
+                    ) {
+                        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                            FavoriteIcon(entry.id in settings.favoriteModels)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    header?.invoke()
+    SearchModels(query) {
+        query = it
+        sorting = false
+        list.requestScrollToItem(if (it.isBlank()) initial else 0)
+    }
     LazyColumn(
         modifier = Modifier.weight(1f).fillMaxWidth().consumeSheetTopOverscroll(list),
         state = list,
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(1.dp),
     ) {
-        if (sources.isEmpty()) item {
+        if (sources.isEmpty() || (matches.isEmpty() && favorites.isEmpty())) item {
+            val message = if (sources.isEmpty()) R.string.model_list_no_providers else R.string.model_picker_no_matches
             Text(
-                stringResource(R.string.model_list_no_providers), Modifier.padding(8.dp),
-                color = MaterialTheme.extendColors.gray6, style = MaterialTheme.typography.bodyMedium,
+                stringResource(message),
+                Modifier.padding(12.dp), color = MiuixTheme.colorScheme.onSurfaceContainerHigh,
+                style = MaterialTheme.typography.bodyMedium,
             )
         }
         if (favorites.isNotEmpty()) {
-            val sortable = favorites.size > 1
+            val sortable = favorites.size > 1 && term.isEmpty()
             stickyHeader {
                 SectionTitle(stringResource(R.string.model_list_favorite)) {
                     if (sortable) SortButton(sorting) { sorting = !sorting }
                 }
             }
-            items(favorites, key = { "favorite:${it.first.id}" }) { (entry, source) ->
+            itemsIndexed(favorites, key = { _, pair -> "favorite:${pair.first.id}" }) { index, (entry, source) ->
                 ReorderableItem(state = drag, key = "favorite:${entry.id}") { moving ->
                     val editing = sortable && sorting
                     val start: (Offset) -> Unit = {
@@ -399,9 +466,10 @@ private fun ColumnScope.PickerBody(
                             Modifier.weight(1f).longPressDraggableHandle(
                                 enabled = editing, onDragStarted = start, onDragStopped = stop,
                             ),
-                            sorting = editing,
+                            style = style, first = index == 0, last = index == favorites.lastIndex,
+                            showSource = true, sorting = editing,
                         ) {
-                            FavoriteButton(true) { changeFavorite(entry.id, true) }
+                            if (!editing) FavoriteButton(true) { changeFavorite(entry.id, true) }
                         }
                         if (editing) {
                             DragGrip(
@@ -412,7 +480,7 @@ private fun ColumnScope.PickerBody(
                 }
             }
         }
-        sources.fastForEach { source ->
+        visibleSources.fastForEach { source ->
             stickyHeader(key = "header:${source.id}") {
                 SectionTitle(source.name) {
                     ProviderBalanceText(
@@ -424,15 +492,21 @@ private fun ColumnScope.PickerBody(
                     )
                 }
             }
-            items(matches[source.id].orEmpty(), key = { it.id }) { entry ->
+            val rows = matches.getValue(source.id)
+            itemsIndexed(rows, key = { _, entry -> entry.id }) { index, entry ->
                 val saved = entry.id in settings.favoriteModels
-                PickerRow(entry, source, type, selectedId == entry.id, choose, dismiss, Modifier.animateItem()) {
+                PickerRow(
+                    entry, source, type, selectedId == entry.id, choose, dismiss, Modifier.animateItem(),
+                    style = style, first = index == 0, last = index == rows.lastIndex, showSource = false,
+                ) {
                     FavoriteButton(saved) { changeFavorite(entry.id, saved) }
                 }
             }
         }
     }
-    ProviderStrip(list, sources, headers) { index -> scope.launch { list.animateScrollToItem(index) } }
+    if (style.showProviderBar) {
+        ProviderStrip(list, visibleSources, headers) { index -> scope.launch { list.animateScrollToItem(index) } }
+    }
 }
 
 @Composable
@@ -454,14 +528,16 @@ private fun DragGrip(modifier: Modifier) {
 
 @Composable
 private fun FavoriteButton(saved: Boolean, click: () -> Unit) {
-    IconButton(onClick = click, modifier = Modifier.size(44.dp)) {
-        val size = Modifier.size(17.dp)
-        if (saved) {
-            Icon(HeartIcon, stringResource(R.string.chat_message_remove_favorite), size, tint = MaterialTheme.colorScheme.tertiary)
-        } else {
-            Icon(HugeIcons.Favourite, stringResource(R.string.chat_message_add_favorite), size)
-        }
-    }
+    IconButton(onClick = click, modifier = Modifier.size(48.dp)) { FavoriteIcon(saved) }
+}
+
+@Composable
+private fun FavoriteIcon(saved: Boolean) {
+    val description = if (saved) R.string.chat_message_remove_favorite else R.string.chat_message_add_favorite
+    Icon(
+        if (saved) HeartIcon else HugeIcons.Favourite, stringResource(description), Modifier.size(18.dp),
+        tint = if (saved) MiuixTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 @OptIn(kotlinx.coroutines.FlowPreview::class)
@@ -472,6 +548,7 @@ private fun ProviderStrip(
     headers: Map<Uuid, Int>,
     jump: (Int) -> Unit,
 ) {
+    if (sources.isEmpty()) return
     val strip = rememberLazyListState()
     fun active(row: Int) = headers.entries.lastOrNull { it.value <= row }?.key
     LaunchedEffect(list, headers) {
@@ -481,11 +558,10 @@ private fun ProviderStrip(
             if (index < 0) strip.requestScrollToItem(0) else strip.animateScrollToItem(index)
         }
     }
-    if (sources.isEmpty()) return
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.44f))
     LazyRow(
         state = strip, modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 3.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         items(sources, key = { it.id }) { source ->
@@ -507,7 +583,7 @@ private fun SectionTitle(name: String, actions: @Composable RowScope.() -> Unit)
     val palette = MiuixTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().background(palette.surfaceContainerHigh)
-            .padding(start = 7.dp, top = 4.dp, end = 4.dp, bottom = 2.dp),
+            .heightIn(min = 36.dp).padding(start = 10.dp, end = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -516,7 +592,7 @@ private fun SectionTitle(name: String, actions: @Composable RowScope.() -> Unit)
             color = palette.onSurfaceContainerHigh,
             fontWeight = FontWeight.SemiBold,
             style = MiuixTheme.textStyles.footnote2.copy(
-                fontSize = 12.sp, lineHeight = 17.sp, letterSpacing = 0.sp,
+                fontSize = 13.sp, lineHeight = 18.sp, letterSpacing = 0.sp,
             ),
             maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
@@ -530,18 +606,18 @@ private fun SearchModels(query: String, edit: (String) -> Unit) {
     val font = MiuixTheme.textStyles.body2.copy(fontSize = 14.sp, lineHeight = 19.sp, letterSpacing = 0.sp)
     val placeholder = stringResource(R.string.model_list_search_placeholder)
     val empty = query.isEmpty()
-    val corners = RoundedCornerShape(10.dp)
+    val corners = RoundedCornerShape(14.dp)
     BasicTextField(
         value = query,
         onValueChange = edit,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp).fillMaxWidth(),
+        modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 2.dp).fillMaxWidth(),
         cursorBrush = SolidColor(palette.primary),
         textStyle = font.copy(color = palette.onSurface),
         singleLine = true,
     ) { field ->
         Row(
             Modifier.fillMaxWidth().background(palette.surface, corners)
-                .border(1.dp, palette.dividerLine, corners).heightIn(min = 44.dp)
+                .heightIn(min = 46.dp)
                 .padding(start = 12.dp, end = if (empty) 12.dp else 3.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -560,23 +636,27 @@ private fun SearchModels(query: String, edit: (String) -> Unit) {
 }
 
 @Composable
-private fun Modifier.selectionFrame(chosen: Boolean): Modifier {
-    val palette = MaterialTheme.colorScheme
-    val corners = RoundedCornerShape(10.dp)
-    val base = fillMaxWidth().clip(corners)
-    if (chosen) return base.background(palette.primary.copy(alpha = 0.07f))
-        .border(1.dp, palette.primary.copy(alpha = 0.30f), corners)
-
-    val stroke = palette.outlineVariant.copy(alpha = 0.28f)
+private fun Modifier.rowSurface(style: PickerStyle, first: Boolean, last: Boolean, chosen: Boolean): Modifier {
+    val colors = MiuixTheme.colorScheme
+    val cards = style.layout == PickerLayout.CARDS
+    val top = if (first || cards) 18.dp else 0.dp
+    val bottom = if (last || cards) 18.dp else 0.dp
+    val corners = when (style.layout) {
+        PickerLayout.PLAIN -> RoundedCornerShape(10.dp)
+        else -> RoundedCornerShape(top, top, bottom, bottom)
+    }
+    val base = fillMaxWidth().padding(bottom = if (cards && !last) 6.dp else 0.dp).clip(corners)
+        .background(if (style.layout == PickerLayout.PLAIN) colors.surfaceContainerHigh else colors.surface)
+    if (chosen) return base.background(colors.primary.copy(alpha = 0.10f))
+    if (last || cards) return base
+    val inset = if (style.showLogo) 54.dp else 12.dp
+    val stroke = colors.dividerLine
     return base.drawBehind {
-        val half = size.width / 2
-        val leading = minOf(52.dp.toPx(), half)
-        val trailing = minOf(7.dp.toPx(), half)
-        val reversed = layoutDirection == LayoutDirection.Rtl
-        val left = if (reversed) trailing else leading
-        val right = size.width - (if (reversed) leading else trailing)
-        val baseline = size.height - 0.5.dp.toPx()
-        drawLine(stroke, Offset(left, baseline), Offset(right, baseline), 1.dp.toPx())
+        val rtl = layoutDirection == LayoutDirection.Rtl
+        val start = if (rtl) 0f else inset.toPx()
+        val end = size.width - if (rtl) inset.toPx() else 0f
+        val y = size.height - 0.5f
+        drawLine(stroke, Offset(start, y), Offset(end, y), 1f)
     }
 }
 
@@ -589,6 +669,10 @@ private fun PickerRow(
     choose: (Model) -> Unit,
     dismiss: () -> Unit,
     modifier: Modifier,
+    style: PickerStyle,
+    first: Boolean,
+    last: Boolean,
+    showSource: Boolean,
     sorting: Boolean = false,
     actions: @Composable RowScope.() -> Unit,
 ) {
@@ -604,69 +688,77 @@ private fun PickerRow(
             navigator.navigate(Screen.SettingProviderDetail(source.id.toString()))
         },
     )
+    PickerRowContent(
+        entry, source, type, chosen, style, first, last, showSource,
+        modifier = modifier, selection = selection, actions = actions,
+    )
+}
+
+@Composable
+private fun PickerRowContent(
+    entry: Model,
+    source: ProviderSetting,
+    type: ModelType,
+    chosen: Boolean,
+    style: PickerStyle,
+    first: Boolean,
+    last: Boolean,
+    showSource: Boolean,
+    modifier: Modifier = Modifier,
+    selection: Modifier = Modifier,
+    actions: @Composable RowScope.() -> Unit,
+) {
+    val colors = MiuixTheme.colorScheme
     Row(
-        modifier.selectionFrame(chosen).semantics { selected = chosen }
-            .then(selection).padding(start = 10.dp, top = 6.dp, end = 4.dp, bottom = 0.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.Top,
+        modifier.rowSurface(style, first, last, chosen).semantics { selected = chosen }
+            .then(selection).heightIn(min = if (style.compact) 48.dp else 62.dp)
+            .padding(start = 12.dp, end = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        val tile = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f)
-        Box(
-            Modifier.padding(top = 2.dp).size(32.dp).background(tile, RoundedCornerShape(10.dp)),
-            contentAlignment = Alignment.Center,
-        ) {
+        if (style.showLogo) {
             ModelAIIcon(
-                modelId = entry.modelId, displayName = entry.displayName,
-                providerName = source.name, modifier = Modifier.size(24.dp),
+                modelId = entry.modelId, displayName = entry.displayName, providerName = source.name,
+                modifier = Modifier.padding(end = 10.dp).size(32.dp),
             )
         }
-        Column(Modifier.weight(1f)) {
-            EntryName(entry, chosen)
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(
-                    Modifier.weight(1f).padding(vertical = 4.dp),
+        Column(
+            Modifier.weight(1f).padding(vertical = if (style.compact) 4.dp else 9.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Text(
+                entry.displayName.ifBlank { entry.modelId },
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = if (style.compact) 14.sp else 15.sp, lineHeight = 20.sp, letterSpacing = 0.sp,
+                ),
+                fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Medium,
+                color = colors.onSurface, maxLines = 3, overflow = TextOverflow.Ellipsis,
+            )
+            val origin = if (showSource) source.name else ""
+            val caption = if (entry.type != type) entry.type.caption() else ""
+            val details = when {
+                origin.isBlank() -> caption
+                caption.isBlank() -> origin
+                else -> "$origin · $caption"
+            }
+            if (details.isNotEmpty() || style.capabilities != PickerCapabilities.HIDDEN) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
-                    EntryOrigin(source.name, entry.type, type)
-                    CapabilityLine(entry)
+                    if (details.isNotEmpty()) {
+                        Text(
+                            details, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall.copy(letterSpacing = 0.sp),
+                            maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    CapabilityLine(entry, style.capabilities)
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, content = actions)
             }
         }
-    }
-}
-
-@Composable
-private fun EntryName(entry: Model, chosen: Boolean) {
-    val palette = MaterialTheme.colorScheme
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            entry.displayName.ifBlank { entry.modelId }, Modifier.weight(1f),
-            style = MaterialTheme.typography.bodyMedium.copy(
-                fontSize = 14.sp, lineHeight = 19.sp, letterSpacing = 0.sp,
-            ),
-            fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Medium,
-            color = palette.onSurface, maxLines = 3, overflow = TextOverflow.Ellipsis,
-        )
-        if (chosen) Icon(HugeIcons.Tick02, null, Modifier.size(17.dp), tint = palette.primary)
-    }
-}
-
-@Composable
-private fun EntryOrigin(provider: String, actual: ModelType, requested: ModelType) {
-    val font = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, lineHeight = 15.sp, letterSpacing = 0.sp)
-    val tint = MaterialTheme.colorScheme.onSurfaceVariant
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        if (provider.isNotBlank()) {
-            Text(provider, style = font, color = tint, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
-        if (actual != requested) Text(actual.caption(), style = font, color = tint)
+        if (chosen) Icon(HugeIcons.Tick02, null, Modifier.size(20.dp), tint = colors.primary)
+        actions()
     }
 }
 
@@ -694,18 +786,34 @@ private fun ModalitySequence(model: Model, draw: @Composable (ImageVector, Boole
     model.outputModalities.fastForEach { draw(it.symbol(), false) }
 }
 
+internal fun Model.summaryMedia(): List<Modality> =
+    (inputModalities + outputModalities).distinct().filterNot { it == Modality.TEXT }
+
 @Composable
-private fun CapabilityLine(entry: Model) {
-    val media = entry.inputModalities.any { it != Modality.TEXT } ||
-        entry.outputModalities.any { it != Modality.TEXT }
-    if (entry.abilities.isEmpty() && !media) return
+private fun CapabilityLine(entry: Model, mode: PickerCapabilities) {
+    if (mode == PickerCapabilities.HIDDEN) return
+    val media = entry.summaryMedia()
+    if (entry.abilities.isEmpty() && media.isEmpty()) return
     val tint = MaterialTheme.colorScheme.onSurfaceVariant
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(5.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        if (media) ModalitySequence(entry) { symbol, arrow ->
-            Icon(symbol, null, Modifier.size(if (arrow) 11.dp else 13.dp), tint)
+        if (mode == PickerCapabilities.SUMMARY) {
+            media.fastForEach { modality ->
+                val label = when (modality) {
+                    Modality.IMAGE -> R.string.setting_provider_page_image
+                    Modality.AUDIO -> R.string.setting_provider_page_audio
+                    Modality.VIDEO -> R.string.setting_provider_page_video
+                    Modality.TEXT -> R.string.setting_provider_page_text
+                }
+                Icon(modality.symbol(), stringResource(label), Modifier.size(13.dp), tint)
+            }
+        } else if (media.isNotEmpty()) {
+            ModalitySequence(entry) { symbol, arrow ->
+                Icon(symbol, null, Modifier.size(if (arrow) 11.dp else 13.dp), tint)
+            }
         }
         entry.abilities.fastForEach { ability ->
             val size = Modifier.size(13.dp)

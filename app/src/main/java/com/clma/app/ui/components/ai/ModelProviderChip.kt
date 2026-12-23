@@ -1,7 +1,6 @@
 package com.clma.app.ui.components.ai
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -30,10 +29,10 @@ internal fun ModelProviderChip(
     label: @Composable () -> Unit,
 ) {
     val colors = MiuixTheme.colorScheme
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(50)
     val foreground = when {
         !enabled -> colors.disabledOnSurface
-        selected -> colors.onPrimaryContainer
+        selected -> colors.onPrimary
         else -> colors.onSurface
     }
     Box(
@@ -44,9 +43,8 @@ internal fun ModelProviderChip(
     ) {
         Row(
             modifier = Modifier
-                .background(if (selected) colors.primaryContainer else colors.surface, shape)
-                .border(1.dp, if (selected) colors.primary else colors.dividerLine, shape)
-                .padding(horizontal = 10.dp, vertical = 7.dp),
+                .background(if (selected) colors.primary else colors.surface, shape)
+                .padding(horizontal = 12.dp, vertical = 7.dp),
             horizontalArrangement = Arrangement.spacedBy(5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

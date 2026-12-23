@@ -3,4 +3,21 @@
     <string name="model_picker_sort_favorites">排序</string>
     <string name="model_picker_finish_sorting">完成</string>
     <string name="model_picker_open_provider_settings">打开供应商设置</string>
+    <string name="model_picker_appearance">选择器外观</string>
+    <string name="model_picker_ios">iOS</string>
+    <string name="model_picker_material">Material</string>
+    <string name="model_picker_minimal">极简</string>
+    <string name="model_picker_custom">自定义</string>
+    <string name="model_picker_layout">列表布局</string>
+    <string name="model_picker_grouped">分组</string>
+    <string name="model_picker_cards">卡片</string>
+    <string name="model_picker_plain">平铺</string>
+    <string name="model_picker_capabilities">模型能力</string>
+    <string name="model_picker_hidden">隐藏</string>
+    <string name="model_picker_summary">精简</string>
+    <string name="model_picker_full">完整</string>
+    <string name="model_picker_compact">紧凑行距</string>
+    <string name="model_picker_logo">模型图标</string>
+    <string name="model_picker_provider_bar">底部供应商快捷栏</string>
+    <string name="model_picker_no_matches">没有匹配的模型</string>
 </resources>

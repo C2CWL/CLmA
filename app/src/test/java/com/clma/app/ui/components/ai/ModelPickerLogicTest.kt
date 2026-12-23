@@ -3,6 +3,7 @@ package com.clma.app.ui.components.ai
 import com.clma.ai.provider.Modality
 import com.clma.ai.provider.Model
 import com.clma.ai.provider.ModelType
+import com.clma.ai.provider.ProviderSetting
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -53,5 +54,31 @@ class ModelPickerLogicTest {
         assertEquals(listOf(b, hidden, c, a), moved)
         assertEquals(stored, reorderFavorites(moved, listOf(b, c, a), 2, 0))
         assertEquals(moved, reorderFavorites(moved, listOf(a, b, c), 0, 2))
+    }
+
+    @Test
+    fun searchMatchesAliasesIdsAndProvidersButSkipsEmptySectionsAndOtherTypes() {
+        val a = Model(displayName = "Fast", modelId = "family/v1")
+        val b = Model(displayName = "Fast", modelId = "family/v2")
+        val image = Model(displayName = "Fast", type = ModelType.IMAGE)
+        val one = ProviderSetting.OpenAI(name = "First", models = listOf(a, image))
+        val two = ProviderSetting.OpenAI(name = "Second", models = listOf(b))
+        val providers = listOf(one, two)
+        assertEquals(listOf(one.id, two.id), providers.pickerGroups(ModelType.CHAT, "fast").keys.toList())
+        assertEquals(mapOf(one.id to listOf(a)), providers.pickerGroups(ModelType.CHAT, "FIRST"))
+        assertEquals(mapOf(two.id to listOf(b)), providers.pickerGroups(ModelType.CHAT, "V2"))
+        assertTrue(providers.pickerGroups(ModelType.CHAT, "none").isEmpty())
+        assertTrue(a.matchesPickerQuery(one.name, ""))
+    }
+
+    @Test
+    fun summaryShowsEachNonTextCapabilityOnceWithoutChangingFullMetadata() {
+        val model = Model(
+            inputModalities = listOf(Modality.TEXT, Modality.AUDIO, Modality.IMAGE),
+            outputModalities = listOf(Modality.IMAGE, Modality.VIDEO),
+        )
+        assertEquals(listOf(Modality.AUDIO, Modality.IMAGE, Modality.VIDEO), model.summaryMedia())
+        assertTrue(Model().summaryMedia().isEmpty())
+        assertTrue(model.matchesPickerType(ModelType.IMAGE))
     }
 }

@@ -3,4 +3,22 @@
     <string name="model_picker_sort_favorites">排序</string>
     <string name="model_picker_finish_sorting">完成</string>
     <string name="model_picker_open_provider_settings">開啟供應商設定</string>
+    <string name="model_picker_appearance">選擇器外觀</string>
+    <string name="model_picker_ios">iOS</string>
+    <string name="model_picker_material">Material</string>
+    <string name="model_picker_minimal">極簡</string>
+    <string name="model_picker_custom">自訂</string>
+    <string name="model_picker_layout">列表配置</string>
+    <string name="model_picker_grouped">分組</string>
+    <string name="model_picker_cards">卡片</string>
+    <string name="model_picker_plain">平鋪</string>
+    <string name="model_picker_capabilities">模型能力</string>
+    <string name="model_picker_hidden">隱藏</string>
+    <string name="model_picker_summary">精簡</string>
+    <string name="model_picker_full">完整</string>
+    <string name="model_picker_compact">緊湊行距</string>
+    <string name="model_picker_logo">模型圖示</string>
+    <string name="model_picker_provider_bar">底部供應商捷徑列</string>
+    <string name="model_picker_no_matches">沒有符合的模型</string>
+    <string name="model_list_search_placeholder">搜尋模型、ID 或供應商</string>
 </resources>
