@@ -636,7 +636,7 @@
   <string name="mermaid_export_success">Export successful</string>
   <string name="model_list_favorite">Favorites</string>
   <string name="model_list_no_providers">No available AI providers, please add in settings</string>
-  <string name="model_list_search_placeholder">Enter model name to search</string>
+  <string name="model_list_search_placeholder">Search models, IDs or providers</string>
   <string name="model_picker_clear_search">Clear search</string>
   <string name="model_picker_tool_capability">Tool calling</string>
   <string name="model_picker_reasoning_capability">Reasoning</string>

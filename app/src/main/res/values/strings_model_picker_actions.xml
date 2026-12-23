@@ -3,4 +3,21 @@
     <string name="model_picker_sort_favorites">Sort</string>
     <string name="model_picker_finish_sorting">Done</string>
     <string name="model_picker_open_provider_settings">Open provider settings</string>
+    <string name="model_picker_appearance">Model picker appearance</string>
+    <string name="model_picker_ios">iOS</string>
+    <string name="model_picker_material">Material</string>
+    <string name="model_picker_minimal">Minimal</string>
+    <string name="model_picker_custom">Custom</string>
+    <string name="model_picker_layout">List layout</string>
+    <string name="model_picker_grouped">Grouped</string>
+    <string name="model_picker_cards">Cards</string>
+    <string name="model_picker_plain">Plain</string>
+    <string name="model_picker_capabilities">Model capabilities</string>
+    <string name="model_picker_hidden">Hidden</string>
+    <string name="model_picker_summary">Summary</string>
+    <string name="model_picker_full">Full</string>
+    <string name="model_picker_compact">Compact rows</string>
+    <string name="model_picker_logo">Model icons</string>
+    <string name="model_picker_provider_bar">Provider shortcuts</string>
+    <string name="model_picker_no_matches">No matching models</string>
 </resources>
