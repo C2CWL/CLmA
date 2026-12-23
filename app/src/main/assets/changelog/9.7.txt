@@ -1,0 +1,10 @@
+## CLmA 9.7
+
+- 修复模型请求脱敏遗漏凭据、请求头与分组号码的问题
+- 优化模型选择器：iOS 式分组、Material 卡片、极简和自定义预览
+- 优化侧边栏对比度，新增紧凑列表、底部停靠和三套自定义方案
+
+## Changes
+- Expand redaction of credentials, headers, and grouped numbers in model requests
+- Redesign model picker with iOS grouping, Material cards, minimal and custom previews
+- Improve sidebar contrast and add compact, dock, and three custom layout presets
