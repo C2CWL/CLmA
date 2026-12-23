@@ -6,6 +6,7 @@ import com.clma.ai.util.redactSecrets
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import javax.crypto.Mac
@@ -41,6 +42,11 @@ internal class CloudTextMasker(
             matches.add(Hit(start, end, kind))
         }
         val existing = placeholder.findAll(text).map { it.range }.toList()
+        if (CloudMaskCategory.CREDENTIAL in rules.categories) {
+            CloudCredentialFields.findIn(text) { range ->
+                if (!existing.containsRange(range)) add(range.first, range.last + 1, CloudMaskCategory.CREDENTIAL)
+            }
+        }
         for ((category, pattern) in builtInPatterns) {
             if (category !in rules.categories) continue
             pattern.findAll(text).forEach { match ->
@@ -50,7 +56,7 @@ internal class CloudTextMasker(
                 val accepted =
                     when (category) {
                         CloudMaskCategory.ID -> value.takeIf(::isMainlandId)
-                        CloudMaskCategory.BANK_CARD -> value.takeIf(::isCardNumber)
+                        CloudMaskCategory.BANK_CARD -> value.takeIf { isCardNumber(it.filter(Char::isDigit)) }
                         CloudMaskCategory.INTL_PHONE -> value.takeUnless { mainlandMobile.matches(it.filter(Char::isDigit)) }
                         CloudMaskCategory.US_SSN -> value.takeIf(::isUsSsn)
                         CloudMaskCategory.IBAN -> ibanPrefix(value)
@@ -93,10 +99,10 @@ internal class CloudTextMasker(
                     hasCredential = hasCredential || next.kind == CloudMaskCategory.CREDENTIAL
                     end = maxOf(end, next.end)
                 }
-                // Keep a complete built-in match when another rule detects only a fragment of it.
-                if (hasInternational && !hasCustom && enclosing.end == end &&
-                    (!hasCredential || enclosing.kind == CloudMaskCategory.CREDENTIAL)
-                ) {
+                // Never create a restorable alias for a credential, even when its value looks like a contact.
+                if (hasCredential && !hasCustom) {
+                    kind = CloudMaskCategory.CREDENTIAL
+                } else if (hasInternational && !hasCustom && enclosing.end == end) {
                     kind = enclosing.kind
                 }
                 maskingHits++
@@ -195,7 +201,19 @@ internal class CloudTextMasker(
     private fun maskJson(value: JsonElement): JsonElement =
         when (value) {
             is JsonObject -> {
-                JsonObject(value.mapValues { (_, item) -> maskJson(item) })
+                // MCP headers can also arrive as a list of {name, value} pairs.
+                val field = (value["name"] as? JsonPrimitive)?.content
+                val sensitivePair = field != null && CloudCredentialFields.isSensitive(field)
+                JsonObject(
+                    value.mapValues { (name, item) ->
+                        val sensitive = (name == "value" && sensitivePair) || CloudCredentialFields.isSensitive(name)
+                        if (CloudMaskCategory.CREDENTIAL in rules.categories && sensitive && item != JsonNull) {
+                            JsonPrimitive("***")
+                        } else {
+                            maskJson(item)
+                        }
+                    },
+                )
             }
 
             is JsonArray -> {
@@ -257,7 +275,10 @@ internal class CloudTextMasker(
             """(?<![A-Za-z0-9._%+!-])[A-Za-z0-9._%+!-]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,63}(?![A-Za-z0-9-])"""
         private const val PHONE =
             """(?<![0-9])(?:\+86[ .-]?1[ .-]?[3-9](?:[ .-]?[0-9]){9}(?![0-9]|[.-][0-9])|""" +
+                """(?:86[ .-]?)?1[3-9][0-9][ .-][0-9]{4}[ .-][0-9]{4}(?![0-9]|[.-][0-9])|""" +
                 """(?:\+?86[ -]?)?1[3-9][0-9]{9}(?![0-9]))"""
+        private const val BANK_CARD =
+            """(?<![0-9])[1-9](?:[0-9]{15,18}|[0-9]{3}(?:[ -][0-9]{4}){3}(?:[ -]?[0-9]{3})?)(?![0-9])"""
         private val mainlandMobile = Regex("861[3-9][0-9]{9}")
         private const val INTL_PHONE = """(?<![0-9+])\+[1-9](?:[ .-]?[0-9]){7,14}(?![0-9]|[ .-][0-9])"""
         private const val US_SSN = """(?<![0-9])[0-9]{3}[- ][0-9]{2}[- ][0-9]{4}(?![0-9])"""
@@ -294,7 +315,7 @@ internal class CloudTextMasker(
                 CloudMaskCategory.INTL_PHONE to Regex(INTL_PHONE),
                 CloudMaskCategory.PHONE to Regex(PHONE),
                 CloudMaskCategory.ID to Regex("""(?<![0-9])[1-9][0-9]{5}(?:19|20)[0-9]{9}[0-9Xx](?![0-9Xx])"""),
-                CloudMaskCategory.BANK_CARD to Regex("""(?<![0-9])[1-9](?:[0-9]{15,18})(?![0-9])"""),
+                CloudMaskCategory.BANK_CARD to Regex(BANK_CARD),
                 CloudMaskCategory.LANDLINE to Regex("""(?<![0-9])(?:0[0-9]{2,3}[- ]?[1-9][0-9]{6,7})(?![0-9])"""),
                 CloudMaskCategory.IP_ADDRESS to Regex(IP_ADDRESS),
             )

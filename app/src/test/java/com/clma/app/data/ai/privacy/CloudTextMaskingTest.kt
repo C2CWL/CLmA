@@ -351,6 +351,70 @@ class CloudTextMaskingTest {
     }
 
     @Test
+    fun `credential labels keep surrounding context and do not create contact aliases`() {
+        val masker = CloudTextMasker("chat") { error("credential values must not become contact aliases") }
+        val disabled = CloudTextMasker("chat", CloudTextMaskingRules(categories = emptySet())) { key }
+        val marker = "[CLMA_CREDENTIAL]"
+        val cases = listOf(
+            "export DB_PASSWORD='fixture with spaces'" to "export DB_PASSWORD='$marker'",
+            """{"clientSecret":"fixture\" tail","ok":true}""" to """{"clientSecret":"$marker","ok":true}""",
+            "password=\"unfinished value" to "password=\"$marker",
+            "密码：临时口令，下一行" to "密码：$marker，下一行",
+            "X-Api-Key: fixture\nAccept: text/plain" to "X-Api-Key: $marker\nAccept: text/plain",
+            "Cookie: sid=\"fixture\"; pref=two\r\nNext: ok" to "Cookie: $marker\r\nNext: ok",
+            "curl -H 'Cookie: a=b; c=d' https://localhost/" to "curl -H 'Cookie: $marker' https://localhost/",
+            "Authorization: Token fixture" to "Authorization: $marker",
+            "https://localhost/?access_token=fixture%2Bvalue&page=2" to "https://localhost/?access_token=$marker&page=2",
+            "postgres://user:p%40ss@localhost/db" to "postgres://$marker@localhost/db",
+            "password=sample@example.test" to "password=$marker",
+        )
+        for ((input, expected) in cases) {
+            assertEquals(expected, masker.mask(input))
+            assertEquals(expected, masker.mask(expected))
+            assertEquals(input, disabled.mask(input))
+        }
+        val safe = "token_count=12 max_tokens=2 password_secret=ref private_key_secret=ref stdin_secret=ref https://localhost/path"
+        assertEquals(safe, masker.mask(safe))
+        assertTrue(masker.contactAliases().isEmpty())
+    }
+
+    @Test
+    fun `tool projection masks nested header maps and name value pairs without editing the source`() {
+        val raw =
+            """{"headers":[{"name":"Authorization","value":"fixture"},{"name":"Accept","value":"ok"}],""" +
+                """"nested":{"accessToken":1234,"Set-Cookie":"a=b"},"password_secret":"ref"}"""
+        val expected =
+            """{"headers":[{"name":"Authorization","value":"***"},{"name":"Accept","value":"ok"}],""" +
+                """"nested":{"accessToken":"***","Set-Cookie":"***"},"password_secret":"ref"}"""
+        val tool = UIMessagePart.Tool("id", "lookup", raw, listOf(UIMessagePart.Text(raw)))
+        val message = UIMessage.assistant("result").copy(parts = listOf(tool))
+        val projected = CloudTextMasker("chat") { key }.messages(listOf(message)).single().getTools().single()
+        assertEquals(Json.parseToJsonElement(expected), projected.inputAsJsonObject())
+        assertEquals(Json.parseToJsonElement(expected), Json.parseToJsonElement((projected.output.single() as UIMessagePart.Text).text))
+        assertEquals(raw, tool.input)
+        assertEquals(raw, (tool.output.single() as UIMessagePart.Text).text)
+        val disabled = CloudTextMasker("chat", CloudTextMaskingRules(categories = emptySet())) { key }
+        assertSame(message, disabled.messages(listOf(message)).single())
+    }
+
+    @Test
+    fun `grouped local phones preserve formatting only in the display mapping and cards still need Luhn`() {
+        val masker = CloudTextMasker("chat") { key }
+        for (number in listOf("138 1234 5678", "138-1234-5678", "86 138.1234.5678")) {
+            val marker = masker.mask(number)
+            assertTrue(marker.matches(Regex("""\[CLMA_PHONE_[a-f0-9]{24}]""")))
+            assertEquals(number, masker.contactAliases()[marker])
+            assertEquals(marker, masker.mask(marker))
+        }
+        assertEquals("138-1234-56789", masker.mask("138-1234-56789"))
+        assertMasking(
+            CloudMaskCategory.BANK_CARD,
+            listOf("4111 1111 1111 1111", "4111-1111-1111-1111", "4000 0000 0000 0000 006"),
+            listOf("4111-1111-1111-1112", "4111 1111 1111 111", "4000 0000 0000 0000 007"),
+        )
+    }
+
+    @Test
     fun `international placeholders survive remasking and restore through the session display aliases`() =
         runBlocking {
             val aliases = ChatContactAliases()
