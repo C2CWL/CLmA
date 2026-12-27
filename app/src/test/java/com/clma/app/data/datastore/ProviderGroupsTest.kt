@@ -11,6 +11,7 @@ class ProviderGroupsTest {
         fun group(name: String) = DEFAULT_PROVIDERS.first { it.name == name }.category()
         assertEquals(ProviderCategory.INTERNATIONAL_OFFICIAL, group("OpenAI"))
         assertEquals(ProviderCategory.INTERNATIONAL_OFFICIAL, group("xAI"))
+        assertEquals(ProviderCategory.INTERNATIONAL_OFFICIAL, group("Mistral"))
         assertEquals(ProviderCategory.INTERNATIONAL_THIRD_PARTY, group("OpenRouter"))
         assertEquals(ProviderCategory.INTERNATIONAL_THIRD_PARTY, group("Vercel AI Gateway"))
         assertEquals(ProviderCategory.DOMESTIC_OFFICIAL, group("DeepSeek"))
@@ -26,7 +27,7 @@ class ProviderGroupsTest {
     @Test
     fun `enabled local and API providers appear only in the enabled view until disabled`() {
         val openAI = (DEFAULT_PROVIDERS.first { it.name == "OpenAI" } as ProviderSetting.OpenAI)
-            .copy(enabled = true, apiKey = "test-key")
+            .copy(enabled = true, apiKey = "[CLMA_CREDENTIAL]")
         val local = ProviderSetting.LlamaCppLocal(enabled = true)
         val providers = listOf(openAI, local)
         assertEquals(providers, visibleProviders(providers, null, ""))

@@ -191,6 +191,14 @@ val DEFAULT_PROVIDERS = listOf(
         builtIn = true,
         useResponseApi = true,
     ),
+    ProviderSetting.OpenAI(
+        id = Uuid.parse("7aca3545-3430-4dee-8330-2be5f9d09c60"),
+        name = "Mistral",
+        baseUrl = "https://api.mistral.ai/v1",
+        apiKey = "",
+        enabled = false,
+        builtIn = true,
+    ),
     ProviderSetting.Claude(
         id = Uuid.parse("b4deabea-20fb-4101-a74c-65679c7e4754"),
         name = "MiniMax",
