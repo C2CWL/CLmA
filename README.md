@@ -8,7 +8,7 @@ This is a personal build, not an official client from any model vendor. It is de
 
 Settings already lists the usual providers. Put in your own key, or add any OpenAI-compatible endpoint.
 
-- International: OpenAI, Gemini, xAI, OpenRouter, Vercel AI Gateway
+- International: OpenAI, Gemini, xAI, Mistral, OpenRouter, Vercel AI Gateway
 - China: DeepSeek, Moonshot, Alibaba DashScope, Volcengine, Zhipu, StepFun, Tencent Hunyuan, MiniMax, Xiaomi MIMO, SiliconFlow
 - Sign-in accounts: Codex (OpenAI OAuth), Grok, and Gemini OAuth (Google sign-in)
 - On the phone: llama.cpp. The catalog has downloadable presets, including MiniCPM5, Qwen3, Qwen3-VL (with vision), and lighter Qwen3.5 and Nexus builds.

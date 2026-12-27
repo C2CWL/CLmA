@@ -8,6 +8,22 @@ import org.junit.Test
 
 class DefaultProvidersTest {
     @Test
+    fun `default providers should include mistral with expected chat completions config`() {
+        val mistralProviders = DEFAULT_PROVIDERS
+            .filterIsInstance<ProviderSetting.OpenAI>()
+            .filter { it.name == "Mistral" }
+
+        assertEquals(1, mistralProviders.size)
+
+        val provider = mistralProviders.single()
+        assertEquals("https://api.mistral.ai/v1", provider.baseUrl)
+        assertFalse(provider.useResponseApi)
+        assertFalse(provider.enabled)
+        assertTrue(provider.builtIn)
+        assertFalse(provider.balanceOption.enabled)
+    }
+
+    @Test
     fun `default providers should include vercel ai gateway with expected balance config`() {
         val vercelProviders = DEFAULT_PROVIDERS
             .filterIsInstance<ProviderSetting.OpenAI>()
