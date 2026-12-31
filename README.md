@@ -4,6 +4,8 @@ I use this as my Android AI chat app. You bring your own model accounts, or down
 
 This is a personal build, not an official client from any model vendor. It is derived from RikkaHub Agent · Pure.
 
+This repository is private. Source code and prebuilt APKs are not publicly accessible; the app's built-in update check can no longer reach this repository's Releases anonymously.
+
 ## Models
 
 Settings already lists the usual providers. Put in your own key, or add any OpenAI-compatible endpoint.
@@ -29,7 +31,7 @@ There is a separate image page, and the assistant can generate or edit pictures 
 
 A new assistant only gets the current time. The rest is opt-in.
 
-Screen automation uses CLmA's accessibility service (you enable that in system settings). Once both that and the tool group are on, the assistant can read the current screen, take a screenshot, tap, long-press, swipe, scroll, type into a field, wake the screen, and fire system actions such as Home, Back, Recents, or lock. Off by default.
+Screen automation uses CLmA's accessibility service (you enable that in system settings). Once both that and that tool group are on, the assistant can read the current screen, take a screenshot, tap, long-press, swipe, scroll, type into a field, wake the screen, and fire system actions such as Home, Back, Recents, or lock. Off by default.
 
 Shizuku is a separate switch. Install the Shizuku app, start its service, and grant access in CLmA → Settings → Shizuku. The assistant can then run shell commands with ADB/shell privileges. That does not require root, and each command needs approval. If the phone is rooted and you started Shizuku as root, the same tool runs as UID 0; it does not assume that. This build has no separate `root_exec` tool. Starting a virtual display tries Shizuku first and, if that is not available, falls back to `su` on a rooted device.
 
@@ -59,7 +61,7 @@ Request logging is on by default. It records URL, method, headers (redacted), si
 
 ## Download
 
-Official APKs are on [Releases](https://github.com/C2CWL/CLmA/releases).
+Official APKs are on [Releases](https://github.com/C2CWL/CLmA/releases), which are now private and require repository access.
 
 - Package name: `com.clma.app`
 - Android 8 and above
