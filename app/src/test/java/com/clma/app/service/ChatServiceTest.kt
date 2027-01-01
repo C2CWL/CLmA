@@ -607,4 +607,22 @@ class ChatServiceTest {
         )
         assertEquals(3, automaticCompactionTailStart(5, listOf(synthetic) + currentTurn))
     }
+
+    @Test
+    fun `tool compaction boundary advances when heavy tool turns exceed the 32-message floor`() {
+        val heavy = "x".repeat(30_000) // ~10K estimated tokens per message
+        val messages = listOf(
+            UIMessage.user("old"),
+            UIMessage.assistant(heavy),
+            UIMessage.assistant(heavy),
+            UIMessage.assistant(heavy),
+            UIMessage.user("current"),
+            UIMessage.assistant(heavy),
+        )
+        val boundary = toolCompactionTailStart(messages, currentRawTailStart = 1, tailTokenBudget = 16_384)
+        assertTrue("boundary must advance past currentRawTailStart", boundary > 1)
+        assertTrue("boundary must retain recent messages", boundary <= messages.size - 1)
+        assertEquals(4, boundary)
+        assertEquals(4, toolCompactionTailStart(messages, currentRawTailStart = 4, tailTokenBudget = 16_384))
+    }
 }

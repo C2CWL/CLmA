@@ -50,12 +50,15 @@ fun checkTokenUsageTool(
 ): Tool = Tool(
     name = "check_token_usage",
     description = """
-        Read the running input + output token totals for a conversation and compare them
-        against the assistant's soft / hard token-budget caps. Use to self-throttle on a
-        long-running task: WARN means slow down or wrap up; OVER_HARD means stop and ask
-        the user before continuing. Returns NO_BUDGET when no caps are configured (the
-        defaults). If conversation_id is omitted, reports against the assistant's current
-        chat. Read-only.
+    Read provider-reported token usage for a conversation. input_tokens, output_tokens and
+    total_tokens are CUMULATIVE billing sums across all past model calls (each tool loop
+    re-sends the whole history, so these grow far larger than the context window) — NEVER
+    treat them as current context window usage. Use last_prompt_tokens (the most recent
+    single-call prompt size) to judge how full the context window is. status / soft_cap /
+    hard_cap compare cumulative billing totals against the assistant's configured token
+    budget caps, not the model's context window. Returns NO_BUDGET when no budget caps are
+    configured (the defaults); that says nothing about the model's context length.
+    If conversation_id is omitted, reports against the assistant's current chat. Read-only.
     """.trimIndent().replace("\n", " "),
     parameters = {
         InputSchema.Obj(
@@ -96,6 +99,7 @@ fun checkTokenUsageTool(
             put("output_tokens", snapshot.totals.outputTokens)
             put("total_tokens", snapshot.totals.totalTokens)
             put("per_message_max", snapshot.totals.perMessageMax)
+            snapshot.totals.lastPromptTokens?.let { put("last_prompt_tokens", it) }
             put("message_count", snapshot.totals.messageCount)
             if (snapshot.softCap != null) put("soft_cap", snapshot.softCap)
             if (snapshot.hardCap != null) put("hard_cap", snapshot.hardCap)

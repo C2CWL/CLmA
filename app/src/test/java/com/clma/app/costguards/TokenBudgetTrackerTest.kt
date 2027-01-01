@@ -66,6 +66,18 @@ class TokenBudgetTrackerTest {
         assertEquals(2, totals.messageCount)
     }
 
+    @Test fun `lastPromptTokens reflects the latest prompt size not the cumulative sum`() {
+        val conv = mkConversation(listOf(
+            mkMessage(prompt = 100, completion = 50),
+            UIMessage(id = Uuid.random(), role = MessageRole.USER, parts = emptyList()),
+            mkMessage(prompt = 200, completion = 100),
+        ))
+        val totals = TokenBudgetTracker.aggregate(conv)
+        assertEquals(300L, totals.inputTokens)
+        assertEquals(200L, totals.lastPromptTokens)
+        assertEquals(null, TokenBudgetTracker.aggregate(mkConversation(emptyList())).lastPromptTokens)
+    }
+
     @Test fun `perMessageMax tracks largest single message`() {
         val conv = mkConversation(listOf(
             mkMessage(prompt = 100, completion = 50),

@@ -44,9 +44,8 @@ class ContextBudgetReminderTransformerTest {
         )
         assertNotNull(reminder)
         assertTrue(reminder!!.contains("<context_reminder>"))
-        assertTrue(reminder.contains("update_progress"))
-        assertFalse(reminder.contains("consider calling compact_context"))
-        assertTrue(reminder.contains("Do not call compact_context"))
+        assertTrue(reminder.contains("compact_context"))
+        assertFalse(reminder.contains("Do not call compact_context"))
     }
 
     @Test
@@ -76,6 +75,30 @@ class ContextBudgetReminderTransformerTest {
         assertTrue(result.last().isSynthetic)
         assertTrue(next.last().isSynthetic)
         assertEquals("<context_reminder>y</context_reminder>", getMessageText(next.last()))
+    }
+
+    @Test
+    fun `calibrated provider tokens override raw character estimate`() {
+        // Raw estimate would be >200K tokens on 600K ASCII chars, while the provider
+        // actually reported only 120K input tokens on a 200K window (95% threshold).
+        val messages = listOf(UIMessage.user("a".repeat(600_000)))
+        assertNull(
+            buildContextBudgetReminder(
+                messages = messages,
+                contextLength = 200_000,
+                reminderPercent = 95,
+                calibratedTokens = 120_000,
+            ),
+        )
+        val reminder = buildContextBudgetReminder(
+            messages = messages,
+            contextLength = 200_000,
+            reminderPercent = 95,
+            calibratedTokens = 195_000,
+        )
+        assertNotNull(reminder)
+        assertTrue(reminder!!.contains("~195000 / 200000"))
+        assertTrue(reminder.contains("(97%)"))
     }
 
     @Test
