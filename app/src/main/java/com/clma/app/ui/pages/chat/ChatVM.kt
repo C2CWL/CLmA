@@ -100,6 +100,9 @@ class ChatVM(
 ) : ViewModel() {
     private val _conversationId: Uuid = Uuid.parse(id)
     val conversation: StateFlow<Conversation> = chatService.getConversationFlow(_conversationId)
+    // 用户设置。必须早于 init 块初始化：init 里启动的 handoff 草稿收集器可能在构造
+    // 尚未结束时同步跑到 captureHandoffSource，读到未初始化的 `settings` 后备字段会 NPE。
+    val settings: StateFlow<Settings> = settingsStore.settingsFlow
     // Append-only text is batched per the chosen pace; immediate publishes every token.
     // 省电模式生效时固定用「省电」节奏，但不改用户保存的值。
     val conversationForUi: StateFlow<Conversation> = combine(
@@ -296,9 +299,6 @@ class ChatVM(
             chatService.dropSession(_conversationId)
         }
     }
-
-    // 用户设置
-    val settings: StateFlow<Settings> = settingsStore.settingsFlow
 
     // 网络搜索(每个助手独立)
     val enableWebSearch = combine(settings, conversation) { settings, conversation ->
