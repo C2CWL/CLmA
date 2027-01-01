@@ -4,8 +4,6 @@ I use this as my Android AI chat app. You bring your own model accounts, or down
 
 This is a personal build, not an official client from any model vendor. It is derived from RikkaHub Agent · Pure.
 
-This repository is private. Source code and prebuilt APKs are not publicly accessible; the app's built-in update check can no longer reach this repository's Releases anonymously.
-
 ## Models
 
 Settings already lists the usual providers. Put in your own key, or add any OpenAI-compatible endpoint.
@@ -61,7 +59,7 @@ Request logging is on by default. It records URL, method, headers (redacted), si
 
 ## Download
 
-Official APKs are on [Releases](https://github.com/C2CWL/CLmA/releases), which are now private and require repository access.
+Official APKs are on [Releases](https://github.com/C2CWL/CLmA/releases).
 
 - Package name: `com.clma.app`
 - Android 8 and above
