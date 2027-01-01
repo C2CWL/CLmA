@@ -2599,7 +2599,7 @@ class GenerationLoop(
             val withReferences = if (referenceTail == null) projectedMessages else projectedMessages + referenceTail
             val withProgress = injectProgressCard(withReferences, progressPrompt)
             val calibratedTokens = if (assistant.enableCompactContextTool) {
-                val ids = preStreamMessages.map { it.id }
+                val ids = messages.map { it.id }
                 requestTokenBudget.estimate(estimateRequest(withProgress), ids).inputTokens
             } else {
                 null
