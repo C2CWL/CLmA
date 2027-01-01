@@ -8,9 +8,8 @@ import com.clma.app.data.ai.ContextBudgetPlanner
  * 上下文预算提醒辅助函数
  *
  * 当请求上下文估算值达到助手配置的提醒阈值时，在请求末尾追加一条合成的
- * `<context_reminder>`，让模型知道上下文快满了。提醒只建议保持简洁并用进度卡片
- * `update_progress` 保存当前进度，不提示调用 `compact_context`，也不要求写入长期记忆。
- * 自动压缩仍由客户端自动执行，不因这条提醒改为手动触发。
+ * `<context_reminder>`，让模型知道上下文快满了。提醒建议保持简洁，必要时调用
+ * `compact_context` 就地压缩（或在用户要求时用 `handoff_conversation`），而不是硬撑到窗口耗尽。
  *
  * 估算必须在工具输出落盘裁剪之后进行，否则会按未裁剪的旧工具输出数字误报。
  * 注入方式参照 [TimeReminderTransformer]（合成 user 消息），放在请求末尾避免破坏缓存前缀。
@@ -61,10 +60,10 @@ internal fun buildContextBudgetReminder(
         append("%) used, at or above the configured reminder threshold (~")
         append(triggerTokens)
         append(" tokens). ")
-        append("Keep replies concise. If useful, call update_progress to record the current goal, ")
-        append("decisions, files, and next step in the progress card. Do not write long-term memory. ")
-        append("Do not call compact_context unless the user explicitly asks; automatic compaction ")
-        append("is handled by the app.")
+        append("Keep replies concise. If context savings are needed, call compact_context to summarize ")
+        append("older history in place (optionally update_progress first for key decisions and next step). ")
+        append("Prefer compact_context over handoff_conversation unless the user asked to move to a new chat. ")
+        append("Do not write long-term memory.")
         append("</context_reminder>")
     }
 }

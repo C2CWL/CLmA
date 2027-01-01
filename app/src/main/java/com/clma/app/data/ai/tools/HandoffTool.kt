@@ -16,6 +16,8 @@ internal fun buildHandoffTool(onDraft: (HandoffDraft) -> Unit): Tool = Tool(
     description = """
         Prepare an editable draft for continuing in a normal new chat with the same assistant.
         Use only at the user's request (e.g. 换个新对话继续 / 交接到新对话 / 写交接稿 / continue in a new chat).
+        Do NOT use handoff to work around a full context window or a context-budget reminder when
+        the task can continue in this chat; use compact_context for in-place compression instead.
         A follow-up like "你可以交接，有工具" refers to new-chat handoff when that is what you just discussed.
         This is NOT delegation, background execution, memory, or in-place compaction. Never substitute
         subagent_dispatch or mission_dispatch, even if this tool is unavailable. Do not run the next task.

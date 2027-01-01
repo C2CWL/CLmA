@@ -64,6 +64,8 @@ class CompactionToolsTest {
         val tool = buildTool { CompactionToolResult(true, 100, 10, 5) }
         assertTrue(tool.description.contains("NEXT turn"))
         assertTrue(tool.description.contains("NOT deleted"))
+        assertTrue(tool.description.contains("context-budget reminder"))
+        assertFalse(tool.description.contains("ONLY when the user explicitly asks"))
     }
 
     @Test

@@ -515,6 +515,42 @@ internal fun automaticCompactionTailStart(requestedTailStart: Int, messages: Lis
 }
 
 /**
+ * `compact_context` tail boundary. A flat message-count floor (32 messages) breaks on tool-heavy
+ * conversations because CLmA stores every tool call and its result inside ONE assistant message:
+ * 32 messages can hold 100K+ tokens, or nearly the whole uncompressed history, so the boundary
+ * cannot advance and compaction fails with "not enough messages" (or reduces nothing).
+ *
+ * Keep the latest real user turn, bounded by [tailTokenBudget] estimated tokens and at least
+ * [minRetainMessages] trailing messages; advance past [currentRawTailStart] when possible.
+ */
+internal fun toolCompactionTailStart(
+    messages: List<UIMessage>,
+    currentRawTailStart: Int,
+    tailTokenBudget: Int = 16_384,
+    minRetainMessages: Int = 4,
+): Int {
+    val size = messages.size
+    if (size <= 1) return currentRawTailStart
+    val lastUserIndex = messages.indexOfLast { it.role == MessageRole.USER && !it.isSynthetic }
+    val userTurnFloor = if (lastUserIndex >= 0) lastUserIndex else size
+
+    var tailTokens = 0L
+    var tokenFloor = size
+    for (index in size - 1 downTo 0) {
+        tailTokens += ContextBudgetPlanner.estimateContextTokens(listOf(messages[index])).toLong()
+        if (tailTokens > tailTokenBudget.coerceAtLeast(1_024)) {
+            tokenFloor = index + 1
+            break
+        }
+        tokenFloor = index
+    }
+
+    val minCountFloor = (size - minRetainMessages.coerceAtLeast(1)).coerceAtLeast(0)
+    val candidate = minOf(userTurnFloor, tokenFloor.coerceAtLeast(minCountFloor)).coerceAtMost(size - 1)
+    return if (candidate > currentRawTailStart) candidate else currentRawTailStart
+}
+
+/**
  * Records [compaction] via [onCreated] only when it is non-null, then returns it unchanged.
  * [ChatService.createAutomaticCompaction] returns null for a no-op boundary rather than the
  * pre-existing compaction (see its kdoc), specifically so its callers can tell a no-op apart
@@ -3945,19 +3981,30 @@ class ChatService(
                 }
 
                 val currentView = loadCompactedMessageView(latestConversation, settings, model)
-                // The retained-message setting is an upper bound. Recent messages and the latest
-                // two user turns stay raw even when the conversation is short: summarizing them
-                // is what makes the newest context look lost after compaction.
-                val requestedTailStart = compactionTailStartPreservingRecentTurns(
-                    requestedTailStart = if (keepRecentMessages in 1 until allMessages.size) {
-                        allMessages.size - keepRecentMessages
-                    } else {
-                        allMessages.size
-                    },
-                    messages = allMessages,
-                    keepRecentMessages = keepRecentMessages,
-                    allowCompactingRecentTurns = allowCompactingRecentTurns,
-                )
+                val requestedTailStart = if (triggeredByTool) {
+                    // compact_context: bound the retained tail by estimated tokens as well as a
+                    // small message minimum, not a flat 32-message floor that tool-heavy turns overflow.
+                    val tailTokenBudget = (compactionContextLength(settings, model) / 12).coerceIn(4_096, 16_384)
+                    toolCompactionTailStart(
+                        messages = allMessages,
+                        currentRawTailStart = currentView.rawTailStartIndex,
+                        tailTokenBudget = tailTokenBudget,
+                    )
+                } else {
+                    // The retained-message setting is an upper bound. Recent messages and the latest
+                    // two user turns stay raw even when the conversation is short: summarizing them
+                    // is what makes the newest context look lost after compaction.
+                    compactionTailStartPreservingRecentTurns(
+                        requestedTailStart = if (keepRecentMessages in 1 until allMessages.size) {
+                            allMessages.size - keepRecentMessages
+                        } else {
+                            allMessages.size
+                        },
+                        messages = allMessages,
+                        keepRecentMessages = keepRecentMessages,
+                        allowCompactingRecentTurns = allowCompactingRecentTurns,
+                    )
+                }
                 val rawTailStartIndex = maxOf(currentView.rawTailStartIndex, requestedTailStart)
                 if (rawTailStartIndex <= currentView.rawTailStartIndex) {
                     reportSkippedCompaction(conversationId, settings, false, reason,

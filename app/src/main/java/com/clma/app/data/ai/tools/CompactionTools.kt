@@ -67,9 +67,10 @@ fun buildCompactionTools(
         name = "compact_context",
         description = """
             Summarise this conversation's earlier history in place, so later turns carry less
-            context. Call ONLY when the user explicitly asks to compress this conversation.
-            Do not call because of a context-size reminder: automatic compaction stays automatic
-            and is handled by the app.
+            context. Call when the user asks to compress the conversation, OR proactively when
+            a context-budget reminder reports usage near/over the threshold and older history
+            is no longer needed verbatim. Do not use handoff_conversation as a substitute for
+            in-place compaction just because the context is getting full.
 
             What happens: everything before a retained recent tail is replaced by a
             model-written summary. Original messages are NOT deleted — only what gets sent to

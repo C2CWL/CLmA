@@ -44,9 +44,8 @@ class ContextBudgetReminderTransformerTest {
         )
         assertNotNull(reminder)
         assertTrue(reminder!!.contains("<context_reminder>"))
-        assertTrue(reminder.contains("update_progress"))
-        assertFalse(reminder.contains("consider calling compact_context"))
-        assertTrue(reminder.contains("Do not call compact_context"))
+        assertTrue(reminder.contains("compact_context"))
+        assertFalse(reminder.contains("Do not call compact_context"))
     }
 
     @Test
