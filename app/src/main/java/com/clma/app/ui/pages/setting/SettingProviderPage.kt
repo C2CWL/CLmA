@@ -80,6 +80,8 @@ import com.clma.app.ui.context.LocalNavController
 import com.clma.app.ui.context.LocalToaster
 import com.clma.app.ui.hooks.useEditState
 import com.clma.app.ui.pages.setting.components.ProviderConfigure
+import com.clma.app.ui.pages.setting.components.rememberProviderDrafts
+import com.clma.app.ui.pages.setting.components.rememberProviderDestinationGate
 import com.clma.app.ui.pages.setting.components.withNewProviderProtocol
 import com.clma.app.ui.theme.CustomColors
 import com.clma.app.utils.ImageUtils
@@ -520,6 +522,7 @@ private fun AddButton(onAdd: (ProviderSetting) -> Unit) {
     }
 
     if (dialogState.isEditing) {
+        val drafts = rememberProviderDrafts()
         AppAlertDialog(
             onDismissRequest = {
                 dialogState.dismiss()
@@ -530,10 +533,7 @@ private fun AddButton(onAdd: (ProviderSetting) -> Unit) {
             text = {
                 dialogState.currentState?.let { current ->
                     var protocolChoice by remember(current.id) { mutableStateOf<Boolean?>(null) }
-                    ProviderConfigure(
-                        provider = current,
-                        modifier = Modifier.verticalScroll(rememberScrollState()),
-                    ) { newState ->
+                    val gatedEdit = rememberProviderDestinationGate(current) { newState ->
                         if (current is ProviderSetting.OpenAI && newState is ProviderSetting.OpenAI &&
                             current.useResponseApi != newState.useResponseApi
                         ) {
@@ -541,11 +541,19 @@ private fun AddButton(onAdd: (ProviderSetting) -> Unit) {
                         }
                         dialogState.currentState = newState.withNewProviderProtocol(protocolChoice)
                     }
+                    ProviderConfigure(
+                        provider = current,
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        drafts = drafts,
+                        onEdit = gatedEdit,
+                    )
                 }
             },
             confirmButton = {
                 DialogPrimaryButton(
                     onClick = {
+                        // Commit an unapplied address draft before adding the provider.
+                        dialogState.currentState = dialogState.currentState?.let { drafts.applyTo(it) }
                         dialogState.confirm()
                     }
                 ) {

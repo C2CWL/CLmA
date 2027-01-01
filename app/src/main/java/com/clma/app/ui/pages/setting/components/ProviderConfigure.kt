@@ -37,7 +37,10 @@ import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.basic.TextField as MiuixTextField
 import top.yukonga.miuix.kmp.basic.TextFieldDefaults as MiuixTextFieldDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -87,12 +90,60 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 
+/** Pending text drafts for the address fields. A screen's own Save button commits them. */
+class ProviderDrafts {
+    private val pending = mutableStateMapOf<String, String>()
+    private val invalid = mutableStateMapOf<String, Boolean>()
+
+    internal fun update(key: String, draft: String, committed: String, valid: Boolean) {
+        val text = draft.trim()
+        if (text == committed) {
+            pending.remove(key)
+            invalid.remove(key)
+        } else {
+            pending[key] = text
+            invalid[key] = !valid
+        }
+    }
+
+    /** Drops a field's draft without committing it (used when that field leaves the screen). */
+    internal fun clear(key: String) {
+        pending.remove(key)
+        invalid.remove(key)
+    }
+
+    val hasPending: Boolean get() = pending.isNotEmpty()
+    val hasInvalid: Boolean get() = invalid.values.any { it }
+
+    /** Applies every valid pending draft on top of [provider]. */
+    fun applyTo(provider: ProviderSetting): ProviderSetting {
+        val base = pending[ADDRESS_BASE_URL]?.takeIf { invalid[ADDRESS_BASE_URL] != true }
+        val location = pending[ADDRESS_LOCATION]?.takeIf { invalid[ADDRESS_LOCATION] != true }
+        val projectId = pending[ADDRESS_PROJECT_ID]?.takeIf { invalid[ADDRESS_PROJECT_ID] != true }
+        return when (provider) {
+            is ProviderSetting.OpenAI -> if (base != null) provider.copy(baseUrl = base) else provider
+            is ProviderSetting.Claude -> if (base != null) provider.copy(baseUrl = base) else provider
+            is ProviderSetting.Google -> {
+                var next: ProviderSetting.Google = provider
+                if (base != null) next = next.copy(baseUrl = base)
+                if (location != null) next = next.copy(location = location)
+                if (projectId != null) next = next.copy(projectId = projectId)
+                next
+            }
+            else -> provider
+        }
+    }
+}
+
 @Composable
-fun ProviderConfigure(
+internal fun rememberProviderDrafts(): ProviderDrafts = remember { ProviderDrafts() }
+
+/** Routes edits through the destination-change confirmation before they reach [onEdit]. */
+@Composable
+internal fun rememberProviderDestinationGate(
     provider: ProviderSetting,
-    modifier: Modifier = Modifier,
     onEdit: (provider: ProviderSetting) -> Unit
-) {
+): (ProviderSetting) -> Unit {
     var routeChange by remember(provider.id) { mutableStateOf<ProviderSetting?>(null) }
     val edit: (ProviderSetting) -> Unit = { next ->
         if (provider.credentialDestinationChanged(next)) routeChange = next
@@ -114,6 +165,19 @@ fun ProviderConfigure(
             },
         )
     }
+    return edit
+}
+
+@Composable
+fun ProviderConfigure(
+    provider: ProviderSetting,
+    modifier: Modifier = Modifier,
+    drafts: ProviderDrafts? = null,
+    onEdit: (provider: ProviderSetting) -> Unit
+) {
+    // Callers wrap onEdit with rememberProviderDestinationGate so their own Save button shares
+    // the same destination-change confirmation as this form.
+    val edit: (ProviderSetting) -> Unit = onEdit
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier
@@ -128,15 +192,15 @@ fun ProviderConfigure(
 
         when (provider) {
             is ProviderSetting.OpenAI -> {
-                ProviderConfigureOpenAI(provider, edit)
+                ProviderConfigureOpenAI(provider, edit, drafts)
             }
 
             is ProviderSetting.Google -> {
-                ProviderConfigureGoogle(provider, edit)
+                ProviderConfigureGoogle(provider, edit, drafts)
             }
 
             is ProviderSetting.Claude -> {
-                ProviderConfigureClaude(provider, edit)
+                ProviderConfigureClaude(provider, edit, drafts)
             }
 
             is ProviderSetting.LlamaCppLocal -> {
@@ -150,9 +214,23 @@ fun ProviderConfigure(
     }
 }
 
+private const val ADDRESS_BASE_URL = "baseUrl"
+private const val ADDRESS_LOCATION = "location"
+private const val ADDRESS_PROJECT_ID = "projectId"
+
 @Composable
-private fun ProviderBaseAddressField(value: String, onApply: (String) -> Unit) =
-    ProviderDraftAddressField(value, R.string.provider_api_base_address, { canonicalProviderBase(it) != null }, onApply)
+private fun ProviderBaseAddressField(
+    value: String,
+    drafts: ProviderDrafts? = null,
+    onApply: (String) -> Unit
+) = ProviderDraftAddressField(
+    value = value,
+    label = R.string.provider_api_base_address,
+    validate = { canonicalProviderBase(it) != null },
+    onApply = onApply,
+    drafts = drafts,
+    draftKey = ADDRESS_BASE_URL,
+)
 
 @Composable
 private fun ProviderDraftAddressField(
@@ -160,10 +238,17 @@ private fun ProviderDraftAddressField(
     label: Int,
     validate: (String) -> Boolean = { it.isNotBlank() },
     onApply: (String) -> Unit,
+    drafts: ProviderDrafts? = null,
+    draftKey: String = ADDRESS_BASE_URL,
 ) {
     var draft by remember(value) { mutableStateOf(value) }
     val changed = draft.trim() != value
     val valid = validate(draft.trim())
+    // An unapplied draft must not be dropped by the screen's Save button, nor by leaving the page.
+    LaunchedEffect(draft, value, valid) { drafts?.update(draftKey, draft, value.trim(), valid) }
+    DisposableEffect(drafts, draftKey) {
+        onDispose { drafts?.clear(draftKey) }
+    }
     ProviderFilledTextField(
         value = draft,
         onValueChange = { draft = it },
@@ -252,7 +337,8 @@ internal fun ProviderFilledTextField(
 @Composable
 private fun ProviderConfigureOpenAI(
     provider: ProviderSetting.OpenAI,
-    onEdit: (provider: ProviderSetting.OpenAI) -> Unit
+    onEdit: (provider: ProviderSetting.OpenAI) -> Unit,
+    drafts: ProviderDrafts? = null
 ) {
     provider.description()
 
@@ -263,7 +349,7 @@ private fun ProviderConfigureOpenAI(
         maxLines = Int.MAX_VALUE,
     )
 
-    ProviderBaseAddressField(provider.baseUrl) { onEdit(provider.copy(baseUrl = it)) }
+    ProviderBaseAddressField(provider.baseUrl, drafts) { onEdit(provider.copy(baseUrl = it)) }
 
     var keyVisible by remember { mutableStateOf(false) }
     ProviderFilledTextField(
@@ -519,7 +605,8 @@ private fun RoutingToggle(label: String, checked: Boolean, onChange: (Boolean) -
 @Composable
 private fun ProviderConfigureClaude(
     provider: ProviderSetting.Claude,
-    onEdit: (provider: ProviderSetting.Claude) -> Unit
+    onEdit: (provider: ProviderSetting.Claude) -> Unit,
+    drafts: ProviderDrafts? = null
 ) {
     provider.description()
 
@@ -530,7 +617,7 @@ private fun ProviderConfigureClaude(
         maxLines = Int.MAX_VALUE,
     )
 
-    ProviderBaseAddressField(provider.baseUrl) { onEdit(provider.copy(baseUrl = it)) }
+    ProviderBaseAddressField(provider.baseUrl, drafts) { onEdit(provider.copy(baseUrl = it)) }
 
     var keyVisible by remember { mutableStateOf(false) }
     ProviderFilledTextField(
@@ -587,7 +674,8 @@ private fun ProviderConfigureClaude(
 @Composable
 private fun ProviderConfigureGoogle(
     provider: ProviderSetting.Google,
-    onEdit: (provider: ProviderSetting.Google) -> Unit
+    onEdit: (provider: ProviderSetting.Google) -> Unit,
+    drafts: ProviderDrafts? = null
 ) {
     val context = LocalContext.current
     val toaster = LocalToaster.current
@@ -641,7 +729,7 @@ private fun ProviderConfigureGoogle(
     }
 
     if (!provider.vertexAI) {
-        ProviderBaseAddressField(provider.baseUrl) { onEdit(provider.copy(baseUrl = it)) }
+        ProviderBaseAddressField(provider.baseUrl, drafts) { onEdit(provider.copy(baseUrl = it)) }
         ProviderFormCard {
             ProviderSwitchRow(
                 title = "Gemini Interactions API",
@@ -710,12 +798,20 @@ private fun ProviderConfigureGoogle(
             },
         )
 
-        ProviderDraftAddressField(provider.location, R.string.setting_provider_page_location) {
-            onEdit(provider.copy(location = it))
-        }
-        ProviderDraftAddressField(provider.projectId, R.string.setting_provider_page_project_id) {
-            onEdit(provider.copy(projectId = it))
-        }
+        ProviderDraftAddressField(
+            value = provider.location,
+            label = R.string.setting_provider_page_location,
+            onApply = { onEdit(provider.copy(location = it)) },
+            drafts = drafts,
+            draftKey = ADDRESS_LOCATION,
+        )
+        ProviderDraftAddressField(
+            value = provider.projectId,
+            label = R.string.setting_provider_page_project_id,
+            onApply = { onEdit(provider.copy(projectId = it)) },
+            drafts = drafts,
+            draftKey = ADDRESS_PROJECT_ID,
+        )
     }
 }
 
