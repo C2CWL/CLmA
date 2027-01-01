@@ -135,6 +135,8 @@ import com.clma.app.ui.hooks.useEditState
 import com.clma.app.ui.pages.assistant.detail.CustomBodies
 import com.clma.app.ui.pages.assistant.detail.CustomHeaders
 import com.clma.app.ui.pages.setting.components.ProviderConfigure
+import com.clma.app.ui.pages.setting.components.rememberProviderDrafts
+import com.clma.app.ui.pages.setting.components.rememberProviderDestinationGate
 import com.clma.app.ui.pages.setting.components.ProviderFilledTextField
 import com.clma.app.ui.components.miuix.MiuixInlineSearchBar
 import com.clma.app.ui.pages.setting.components.CodexProviderConfigure
@@ -485,6 +487,16 @@ private fun SettingProviderConfigPage(
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showResetAddress by remember { mutableStateOf(false) }
     var balancePreview by remember(provider) { mutableStateOf<ProviderSetting?>(null) }
+    val drafts = rememberProviderDrafts()
+    val localEdit: (ProviderSetting) -> Unit = {
+        internalProvider = it
+        balancePreview = null
+    }
+    // Both the inline "apply address" action and the bottom Save share this confirmation.
+    val gatedLocalEdit = rememberProviderDestinationGate(internalProvider, localEdit)
+    val gatedSave = rememberProviderDestinationGate(internalProvider) { onEdit(it) }
+    val toaster = LocalToaster.current
+    val context = LocalContext.current
 
     Column(
         modifier = Modifier
@@ -496,10 +508,8 @@ private fun SettingProviderConfigPage(
     ) {
         ProviderConfigure(
             provider = internalProvider,
-            onEdit = {
-                internalProvider = it
-                balancePreview = null
-            }
+            drafts = drafts,
+            onEdit = gatedLocalEdit,
         )
 
         if (internalProvider is ProviderSetting.OpenAI) {
@@ -565,8 +575,17 @@ private fun SettingProviderConfigPage(
 
             Button(
                 onClick = {
-                    val providerToSave: ProviderSetting = internalProvider
-                    onEdit(providerToSave.copyProvider(name = providerToSave.name.trim()))
+                    // Save commits an unapplied address draft first, so typing a new base URL
+                    // and tapping Save no longer silently keeps the old one.
+                    if (drafts.hasInvalid) {
+                        toaster.show(
+                            context.getString(R.string.provider_address_invalid),
+                            type = ToastType.Error,
+                        )
+                        return@Button
+                    }
+                    val providerToSave: ProviderSetting = drafts.applyTo(internalProvider)
+                    gatedSave(providerToSave.copyProvider(name = providerToSave.name.trim()))
                 },
                 shape = RoundedCornerShape(12.dp),
             ) {
@@ -2281,6 +2300,13 @@ private fun ProviderOverrideSettings(
                 sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
             ) {
                 var internalProvider by remember(currentEditingProvider) { mutableStateOf(currentEditingProvider) }
+                val drafts = rememberProviderDrafts()
+                val gatedLocalEdit = rememberProviderDestinationGate(internalProvider) { internalProvider = it }
+                val gatedSave = rememberProviderDestinationGate(internalProvider) {
+                    onUpdateProviderOverride(it.copyProvider(name = it.name.trim()))
+                    showProviderConfig = false
+                    editingProvider = null
+                }
 
                 Column(
                     modifier = Modifier
@@ -2302,7 +2328,8 @@ private fun ProviderOverrideSettings(
                     ) {
                         ProviderConfigure(
                             provider = internalProvider,
-                            onEdit = { internalProvider = it }
+                            drafts = drafts,
+                            onEdit = gatedLocalEdit,
                         )
                     }
 
@@ -2320,9 +2347,8 @@ private fun ProviderOverrideSettings(
                         ProviderFormAction(
                             text = stringResource(R.string.setting_provider_page_save),
                             onClick = {
-                                onUpdateProviderOverride(internalProvider.copyProvider(name = internalProvider.name.trim()))
-                                showProviderConfig = false
-                                editingProvider = null
+                                if (drafts.hasInvalid) return@ProviderFormAction
+                                gatedSave(drafts.applyTo(internalProvider))
                             },
                         )
                     }

@@ -3687,6 +3687,7 @@ HARDLINE protections still apply: rm -rf /, mkfs, shutdown / reboot, dd to block
   <string name="attachment_inline_limit_kib">Attachment inline limit</string>
     <string name="provider_destination_change">Change provider destination?</string>
     <string name="provider_destination_apply">Apply destination</string>
+    <string name="provider_address_invalid">Invalid base URL</string>
     <string name="provider_destination_change_warning">Existing keys, custom headers, model request overrides and the balance query will not be copied to the new destination. You can enter new credentials after this change.</string>
     <string name="provider_account_imported">Service account imported. Check the selected project separately.</string>
     <string name="provider_account_import_failed">Could not import a complete service account credential.</string>
