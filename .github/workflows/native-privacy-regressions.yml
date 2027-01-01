@@ -131,6 +131,8 @@ jobs:
             'com.clma.app.data.sync.ProtectedPendingRestoreTest#keystoreProtectedMetadataCanBeRestoredAfterReopen'
             'com.clma.app.ui.components.message.AskUserDraftTest#laterAndReopenKeepTypedAnswerAndSelectedOptionsWithoutSubmitting'
             'com.clma.app.ui.pages.setting.ProviderDetailTabsTest#tapConfigurationFromModelsDoesNotStartPagerAnimation'
+            'com.clma.app.ui.components.message.StreamingSelectionTest#streamingContentSupportsSelectionAndSurvivesDeltasAndNodeRecreation'
+            'com.clma.app.ui.components.message.StreamingSelectionTest#narrationStepIsSelectableWhileStreaming'
           )
           filters=$(IFS=,; echo "${tests[*]}")
 

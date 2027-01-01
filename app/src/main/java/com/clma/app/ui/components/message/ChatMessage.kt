@@ -610,7 +610,7 @@ private fun MessagePartsBlock(
                                     ChatMessageNarrationStep(
                                         text = step.text,
                                         assistant = assistant,
-                                        selectable = !loading,
+                                        selectable = true,
                                     )
                                 }
                             }
@@ -683,16 +683,12 @@ private fun MessagePartsBlock(
                             }
                         }
 
-                        // 流式生成期间不启用 SelectionContainer：Markdown 在不断重渲染，
-                        // 内部可选择的 Text 会频繁注册/注销，与 Compose 选择工具栏在绘制阶段
-                        // 对 selectable 列表的排序产生并发修改，导致 ConcurrentModificationException。
-                        // 生成结束后内容稳定，再启用文本选择。
                         if (!renderedAsWebviewCard && !renderedAsInterjection) {
                             // User text uses the long-press menu; selection lives in its copy sheet.
-                            if (loading || role == MessageRole.USER) {
-                                textContent()
-                            } else {
-                                SelectionContainer {
+                            when {
+                                role == MessageRole.USER -> textContent()
+                                loading -> StreamingSelectionContainer(part.text, textContent)
+                                else -> SelectionContainer {
                                     textContent()
                                 }
                             }

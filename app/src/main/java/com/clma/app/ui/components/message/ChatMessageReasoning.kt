@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
@@ -145,7 +144,6 @@ private fun ThinkingBody(
     reasoning: UIMessagePart.Reasoning,
     assistant: Assistant?,
     fade: Float,
-    streaming: Boolean,
 ) {
     val small = MaterialTheme.typography.bodySmall
     val style = small.copy(
@@ -154,7 +152,7 @@ private fun ThinkingBody(
     )
     val width = Modifier.fillMaxWidth()
     Column(if (session.card == ReasoningCardState.Preview) width.previewWindow(session.scroll, fade) else width) {
-        WithSelection(!streaming) {
+        StreamingSelectionContainer(reasoning.reasoning) {
             MarkdownBlock(
                 content = reasoning.reasoning.replaceRegexes(
                     assistant = assistant, scope = AssistantAffectScope.ASSISTANT, visual = true,
@@ -232,7 +230,7 @@ fun ChainOfThoughtScope.ChatMessageReasoningStep(
         },
         collapsedAdaptiveWidth = collapsedAdaptiveWidth,
         contentVisible = state.card.expanded,
-        content = { ThinkingBody(state, reasoning, assistant, fadeHeight, loading) },
+        content = { ThinkingBody(state, reasoning, assistant, fadeHeight) },
     )
 }
 
@@ -280,7 +278,7 @@ fun ChainOfThoughtScope.ChatMessageNarrationStep(
     }
     if (!narrationNeedsDetails(body, heading)) {
         ChainOfThoughtStep(icon = marker, label = {
-            WithSelection(selectable) {
+            WithSelection(selectable, body) {
                 Text(
                     body,
                     style = MaterialTheme.typography.bodySmall.copy(fontFamily = chatFontFamily),
@@ -306,7 +304,7 @@ fun ChainOfThoughtScope.ChatMessageNarrationStep(
             )
         },
         content = {
-            WithSelection(selectable) {
+            WithSelection(selectable, body) {
                 MarkdownBlock(
                     content = body,
                     style = MaterialTheme.typography.bodySmall.copy(fontFamily = chatFontFamily),
@@ -318,6 +316,10 @@ fun ChainOfThoughtScope.ChatMessageNarrationStep(
 }
 
 @Composable
-private fun WithSelection(selectable: Boolean, content: @Composable () -> Unit) {
-    if (selectable) SelectionContainer(content = content) else content()
+private fun WithSelection(selectable: Boolean, body: String, content: @Composable () -> Unit) {
+    if (selectable) {
+        StreamingSelectionContainer(body, content)
+    } else {
+        content()
+    }
 }
