@@ -20,12 +20,14 @@ internal fun applyContextBudgetReminderAfterProjection(
     enabled: Boolean,
     contextLength: Int?,
     reminderPercent: Int,
+    calibratedTokens: Int? = null,
 ): List<UIMessage> {
     if (!enabled || contextLength == null) return messages
     val reminder = buildContextBudgetReminder(
         messages = messages,
         contextLength = contextLength,
         reminderPercent = reminderPercent,
+        calibratedTokens = calibratedTokens,
     ) ?: return messages
     return injectContextReminder(messages, reminder)
 }
@@ -33,16 +35,19 @@ internal fun applyContextBudgetReminderAfterProjection(
 /**
  * 纯函数: 估算 [messages] 的上下文占用, 达到阈值时返回提醒文本, 否则返回 null。
  * 抽离出来以便单元测试, 不依赖 Android / Compose。
+ *
+ * [calibratedTokens] 是 GenerationLoop 用 [com.clma.app.data.ai.RequestTokenBudget] 算出的校准值
+ * （服务商最近一次实测 usage + 之后投影请求的字符增量）。纯字符粗估
+ * `ContextBudgetPlanner.estimateContextTokens` 会把不回传的历史 reasoning 和英文工具输出
+ * 按 1/3 字符 1 token 累加, 比真实输入高出 2 倍以上, 会让模型误以为上下文已满, 因此优先用校准值。
  */
 internal fun buildContextBudgetReminder(
     messages: List<UIMessage>,
     contextLength: Int,
     reminderPercent: Int,
+    calibratedTokens: Int? = null,
 ): String? {
-    // Re-estimate the messages that are actually about to be sent. Provider usage belongs to the
-    // previous request and may still contain old, unprojected tool outputs; using it here makes
-    // the reminder report a stale number that no longer matches the request prefix.
-    val estimatedTokens = ContextBudgetPlanner.estimateContextTokens(messages)
+    val estimatedTokens = calibratedTokens ?: ContextBudgetPlanner.estimateContextTokens(messages)
     val triggerTokens = contextLength.toLong() * reminderPercent.coerceIn(1, 100).toLong() / 100L
     if (estimatedTokens < triggerTokens) return null
     val percent = (estimatedTokens.toLong() * 100L / contextLength).coerceIn(0L, 100L)

@@ -26,6 +26,8 @@ object TokenBudgetTracker {
         val totalTokens: Long,
         val perMessageMax: Long,
         val messageCount: Int,
+        /** 最近一次服务商回报的单次输入 token 数（不含本次输出），最接近当前上下文窗口占用。 */
+        val lastPromptTokens: Long? = null,
     )
 
     enum class BudgetStatus {
@@ -48,9 +50,11 @@ object TokenBudgetTracker {
         var total = 0L
         var perMax = 0L
         var count = 0
+        var lastPrompt: Long? = null
         for (node in conversation.messageNodes) {
             val msg = node.messages.getOrNull(node.selectIndex) ?: continue
             val usage = msg.usage ?: continue
+            if (usage.promptTokens > 0) lastPrompt = usage.promptTokens.toLong()
             input += usage.promptTokens.toLong()
             output += usage.completionTokens.toLong()
             val totalThis = (usage.totalTokens.takeIf { it > 0 }
@@ -65,6 +69,7 @@ object TokenBudgetTracker {
             totalTokens = total,
             perMessageMax = perMax,
             messageCount = count,
+            lastPromptTokens = lastPrompt,
         )
     }
 

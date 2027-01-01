@@ -2561,6 +2561,9 @@ class GenerationLoop(
         logPreSendStage(diagnosticRun, stepIndex, "transforms", requestBuildStartedAt)
 
         val canReadSavedOutputs = ModelAbility.TOOL in model.abilities && tools.any { it.name == "tool_output_read" }
+        val sentTools = if (ModelAbility.TOOL in model.abilities) tools else emptyList()
+        val budgetedRequest = RequestTokenBudget.ProjectedRequest(sentTools, provider)
+        fun estimateRequest(request: List<UIMessage>): Int = budgetedRequest.tokens(request)
         suspend fun projectRequest(
             request: List<UIMessage>,
             pressure: MicroCompaction.RecentOutputPressure? = null,
@@ -2595,11 +2598,18 @@ class GenerationLoop(
             // complete history, so an update cannot invalidate retained history or split tool pairs.
             val withReferences = if (referenceTail == null) projectedMessages else projectedMessages + referenceTail
             val withProgress = injectProgressCard(withReferences, progressPrompt)
+            val calibratedTokens = if (assistant.enableCompactContextTool) {
+                val ids = preStreamMessages.map { it.id }
+                requestTokenBudget.estimate(estimateRequest(withProgress), ids).inputTokens
+            } else {
+                null
+            }
             return applyContextBudgetReminderAfterProjection(
                 messages = withProgress,
                 enabled = assistant.enableCompactContextTool,
                 contextLength = settings.getEffectiveContextLength(model),
                 reminderPercent = assistant.contextBudgetReminderPercent,
+                calibratedTokens = calibratedTokens,
             )
         }
 
@@ -2657,9 +2667,6 @@ class GenerationLoop(
         )
         val firstRequest = projectRequest(internalMessages)
         logPreSendStage(diagnosticRun, stepIndex, "projection", requestBuildStartedAt)
-        val sentTools = if (ModelAbility.TOOL in model.abilities) tools else emptyList()
-        val budgetedRequest = RequestTokenBudget.ProjectedRequest(sentTools, provider)
-        fun estimateRequest(request: List<UIMessage>): Int = budgetedRequest.tokens(request)
 
         val hardWindow = PreSendContextGuard.hardContextLimit(model, settings.getCatalogContextLength(model))
         val inputCapacity = modelInputCapacity(hardWindow, params.maxTokens)

@@ -79,6 +79,30 @@ class ContextBudgetReminderTransformerTest {
     }
 
     @Test
+    fun `calibrated provider tokens override raw character estimate`() {
+        // Raw estimate would be >200K tokens on 600K ASCII chars, while the provider
+        // actually reported only 120K input tokens on a 200K window (95% threshold).
+        val messages = listOf(UIMessage.user("a".repeat(600_000)))
+        assertNull(
+            buildContextBudgetReminder(
+                messages = messages,
+                contextLength = 200_000,
+                reminderPercent = 95,
+                calibratedTokens = 120_000,
+            ),
+        )
+        val reminder = buildContextBudgetReminder(
+            messages = messages,
+            contextLength = 200_000,
+            reminderPercent = 95,
+            calibratedTokens = 195_000,
+        )
+        assertNotNull(reminder)
+        assertTrue(reminder!!.contains("~195000 / 200000"))
+        assertTrue(reminder.contains("(97%)"))
+    }
+
+    @Test
     fun `inject appends at the end when there is no user message`() {
         val messages = listOf(UIMessage.assistant("hi"))
         val result = injectContextReminder(messages, "<context_reminder>x</context_reminder>")
