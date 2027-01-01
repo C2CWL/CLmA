@@ -1,11 +1,11 @@
 package com.clma.app.ui.components.message
 
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.text.selection.rememberSelectionState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberSelectionState
 import androidx.compose.runtime.withFrameNanos
 
 private class SelectionContentSnapshot(var value: Any?)
