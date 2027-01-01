@@ -600,6 +600,12 @@ class ChatServiceTest {
         )
         assertEquals(2, automaticCompactionTailStart(currentTurn.size, currentTurn))
         assertEquals(0, automaticCompactionTailStart(0, currentTurn))
+        val synthetic = UIMessage(
+            role = MessageRole.USER,
+            parts = listOf(UIMessagePart.Text("scaffold")),
+            isSynthetic = true,
+        )
+        assertEquals(3, automaticCompactionTailStart(5, listOf(synthetic) + currentTurn))
     }
 
     @Test
@@ -618,11 +624,5 @@ class ChatServiceTest {
         assertTrue("boundary must retain recent messages", boundary <= messages.size - 1)
         assertEquals(4, boundary)
         assertEquals(4, toolCompactionTailStart(messages, currentRawTailStart = 4, tailTokenBudget = 16_384))
-        val synthetic = UIMessage(
-            role = MessageRole.USER,
-            parts = listOf(UIMessagePart.Text("scaffold")),
-            isSynthetic = true,
-        )
-        assertEquals(3, automaticCompactionTailStart(5, listOf(synthetic) + currentTurn))
     }
 }
