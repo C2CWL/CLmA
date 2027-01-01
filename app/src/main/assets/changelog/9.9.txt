@@ -1,0 +1,17 @@
+## CLmA 9.9
+
+- 新增 Mistral 内置模型服务商
+- 调整公开仓库 README
+- 修复供应商地址修改未保存即生效的问题
+- 修复图片附件缺失诊断并避免子代理误读截图
+- 修复交接设置初始化时序问题
+- 修复上下文预算提醒误报导致模型误判上下文已满，并优化主动压缩与压缩保留边界
+
+## Changes
+
+- Add Mistral as a built-in provider (#812)
+- Restore public README content (#813)
+- Commit unapplied base URL draft on save (#814)
+- Diagnose missing image attachments and restrict sub-agent screenshots (#815)
+- Initialize handoff settings before init collector (#816)
+- Calibrate context budget reminder and allow compact_context near limit (#817)
