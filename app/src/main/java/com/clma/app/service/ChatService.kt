@@ -3984,7 +3984,7 @@ class ChatService(
                 val requestedTailStart = if (triggeredByTool) {
                     // compact_context: bound the retained tail by estimated tokens as well as a
                     // small message minimum, not a flat 32-message floor that tool-heavy turns overflow.
-                    val tailTokenBudget = (compactionContextLength(settings, model) / 12).coerceIn(4_096, 16_384)
+                    val tailTokenBudget = model?.let { compactionContextLength(settings, it) }?.div(12)?.coerceIn(4_096, 16_384) ?: 16_384
                     toolCompactionTailStart(
                         messages = allMessages,
                         currentRawTailStart = currentView.rawTailStartIndex,
