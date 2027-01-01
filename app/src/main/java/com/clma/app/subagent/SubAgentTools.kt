@@ -89,7 +89,9 @@ fun subagentDispatchTool(
         append(
             "To let the sub-agent hear/see what the user just sent, set attach_media=true: the " +
                 "newest user message's audio/video attachments are copied into the sub-agent's " +
-                "first message. Images are never carried."
+                "first message. Images are never carried — a sub-agent runs in its own empty " +
+                "conversation and cannot see this conversation's images, so never dispatch one " +
+                "to view a screenshot."
         )
         appendLine()
         appendLine()

@@ -3,6 +3,7 @@ package com.clma.app.data.ai.tools
 import android.content.Context
 import android.graphics.Bitmap
 import android.util.Base64
+import android.util.Log
 import com.clma.ai.core.InputSchema
 import com.clma.ai.core.MessageRole
 import com.clma.ai.core.Tool
@@ -19,6 +20,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.io.ByteArrayOutputStream
+import java.io.File
 
 /** References identify a part in a stored message, never an arbitrary path supplied by the model. */
 internal fun conversationImageRef(
@@ -37,7 +39,9 @@ fun createConversationImageTool(
             "List or view user-uploaded images in the CURRENT conversation's selected branch, including compacted history. " +
                 "Without image_ref, lists up to 20 stable image references with dates and nearby text (offset paginates). " +
                 "With image_ref, returns one real image for visual inspection, at most 2048px and 2 MiB. " +
-                "Use this instead of text search when an older screenshot has been elided. No arbitrary paths or other conversations.",
+                "Use this instead of text search when an older screenshot has been elided. No arbitrary paths or other conversations. " +
+                "A sub-agent runs in a separate empty conversation and cannot read these images — " +
+                "never dispatch one to look at a screenshot; view it yourself with this tool.",
         parameters = {
             InputSchema.Obj(
                 properties =
@@ -100,7 +104,10 @@ fun createConversationImageTool(
                 if (image == null) {
                     imageRecallError(
                         "image_not_found",
-                        "Reference is not in this conversation's selected user messages. List images to find a valid reference.",
+                        "Reference is not in this conversation's selected user messages. " +
+                            "If this is a sub-agent run, it has its own empty conversation and can " +
+                            "never see the parent's images — report that back instead of retrying. " +
+                            "Otherwise list images to find a valid reference.",
                     )
                 } else if (!image.url.startsWith("file://") && !image.url.startsWith("content://")) {
                     imageRecallError("unsupported_source", "Only locally stored attachments can be recalled; no remote fetch is performed.")
@@ -108,7 +115,23 @@ fun createConversationImageTool(
                     withContext(Dispatchers.IO) {
                         val bitmap = image.toBitmap(context, maxDimension = 2048)
                         if (bitmap == null) {
-                            imageRecallError("image_unavailable", "The attachment could not be decoded or is no longer accessible.")
+                            val missing = imageRecallSourceMissing(context, image.url)
+                            val fileState = describeImageSource(image.url)
+                            Log.w(
+                                TAG,
+                                "conversation_image: decode failed ref=$ref url=$fileState missingSource=$missing",
+                            )
+                            if (missing) {
+                                imageRecallError(
+                                    "image_missing",
+                                    "The attachment file no longer exists on disk ($fileState). It was deleted or the source URI is no longer readable; the original upload cannot be recalled.",
+                                )
+                            } else {
+                                imageRecallError(
+                                    "image_unavailable",
+                                    "The attachment exists ($fileState) but Android could not decode it (unsupported format or corrupt data).",
+                                )
+                            }
                         } else {
                             try {
                                 val bytes =
@@ -140,6 +163,41 @@ fun createConversationImageTool(
             }
         },
     )
+
+private const val TAG = "ConversationImageTool"
+
+/**
+ * Tells a deleted attachment apart from one that is still on disk but undecodable.
+ *
+ * `image_unavailable` used to cover both cases, which made a recall failure impossible to
+ * diagnose after a model switch: a pruned `file://` upload and a HEIC/corrupt bitmap looked
+ * identical to the model and to the log.
+ */
+private fun imageRecallSourceMissing(context: Context, url: String): Boolean = when {
+    url.startsWith("file://") -> runCatching {
+        android.net.Uri.parse(url).path?.let(::File)?.isFile == true
+    }.getOrDefault(false).not()
+    url.startsWith("content://") -> runCatching {
+        context.contentResolver.openInputStream(android.net.Uri.parse(url))?.use { true } ?: false
+    }.getOrDefault(false).not()
+    else -> true
+}
+
+/** Diagnostic form of the source URL: scheme, file name, and whether the file is still there. */
+private fun describeImageSource(url: String): String = runCatching {
+    val scheme = url.substringBefore("://", missingDelimiterValue = "raw")
+    if (url.startsWith("file://")) {
+        val file = android.net.Uri.parse(url).path?.let(::File)
+        val state = when {
+            file == null -> "unparseable-path"
+            file.isFile -> "exists size=${file.length()}"
+            else -> "missing"
+        }
+        "$scheme:${file?.name}($state)"
+    } else {
+        "$scheme:${url.substringAfterLast('/').take(80)}"
+    }
+}.getOrDefault("unparseable")
 
 private fun imageRecallError(
     code: String,
